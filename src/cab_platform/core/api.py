@@ -1314,7 +1314,11 @@ def closure_evaluations(request,project_id:str):
 def session_archives(request,project_id:str='',page:int=1,page_size:int=10,search:str=''):
     from cab_platform.archive_listing import archive_page
     rows,pagination=archive_page(principal(request),project_id,page,page_size,search)
-    return {'sessions':[{**run_data(row.run),'archived_at':row.created.isoformat(),'archive_request_id':row.request_id} for row in rows],**pagination}
+    rows=rows.select_related('run__sessionprojection')
+    return {'sessions':[{**run_data(row.run),
+                         'cycle_totals':getattr(getattr(row.run,'sessionprojection',None),'cycle_totals',{}),
+                         'archived_at':row.created.isoformat(),'archive_request_id':row.request_id}
+                        for row in rows],**pagination}
 
 class SessionTerminalInput(Schema):
     action: Literal['open', 'poll', 'write', 'close']

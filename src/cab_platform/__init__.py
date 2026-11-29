@@ -1,2 +1,2 @@
 """Plateforme CAB système ; aucune initialisation métier à l'import."""
-__version__ = '3.55.1'
+__version__ = '3.56.0'

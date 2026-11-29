@@ -7,7 +7,7 @@ from django.db import close_old_connections, transaction
 from django.db.models import Exists, OuterRef, Q
 from django.utils import timezone
 
-from .core.models import ChangeStage, ChangeStageIteration, CodingSession, Run, RunCycleIteration
+from .core.models import ChangeStage, ChangeStageIteration, CodingSession, Run, RunCycleIteration, SessionProjection
 from .cycle_attribution import PROJECTION_SCHEMA
 
 _guard=Lock()
@@ -16,7 +16,8 @@ _cursor=0
 
 
 def refresh(run_id):
-    from .change_stage_metrics import cycle_summary, summarize
+    from .change_stage_metrics import HOST_UPDATE_ACTIONS, cycle_summary, summarize
+    from .cycle_tokens import cycle_cost_summary, overview as token_overview
     from .cycle_tokens import run_totals, store_cycle_costs, store_session_agents, store_usage
     from .stage_telemetry import diagnose
 
@@ -39,6 +40,22 @@ def refresh(run_id):
         if session:
             changed=store_cycle_costs(run,session) or changed
         summary=cycle_summary(overview['cycles'],tokens=run_totals(run))
+        totals={'duration_seconds':summary.get('duration_seconds'),
+                'duration_complete':summary.get('duration_complete'), 'total_cost':None} if summary else {}
+        if session:
+            run.coding_session=session
+            if totals:
+                passages=ChangeStageIteration.objects.filter(
+                    run=run, stage__change=run.change_record, parent__isnull=True, cycle__isnull=False,
+                ).exclude(stage__key__in=HOST_UPDATE_ACTIONS).values('id','parent_id','cycle_id')
+                token_overview(run.change_record,run,passages,overview['cycles'],costs_only=True)
+                totals['total_cost']=cycle_cost_summary(overview['cycles'])['total_cost']
+            key=str(run_id)
+            if session.cycle_totals.get(key,{})!=totals:
+                session.cycle_totals={**session.cycle_totals,key:totals}
+                session.save(update_fields=['cycle_totals','updated'])
+        projected=SessionProjection.objects.filter(binding_id=run_id).exclude(cycle_totals=totals)
+        changed=bool(projected.update(cycle_totals=totals,updated=timezone.now())) or changed
         for model,key in ((ChangeStageIteration,'passes'),(RunCycleIteration,'cycles')):
             rows=model.objects.filter(run_id=run_id,pk__in=batch[key]).only('time_projection')
             pending=[]

@@ -415,15 +415,14 @@ def _cycle_agents(rows):
     return list(periods.values())
 
 
-def overview(change, run, records, cycles):
+def overview(change, run, records, cycles, *, costs_only=False):
     query = _executed_usage(CycleTokenUsage.objects.filter(change=change))
     if run is not None:
         query = query.filter(run=run)
     passes = token_totals(query, 'stage_passage_id')
-    actions = token_totals(query.exclude(action__isnull=True), 'action_id')
-    by_stage = token_totals(query, 'stage_passage__stage__key')
     by_cycle = token_totals(query, 'stage_passage__cycle_id')
-    agents=stage_agents(run) if run is not None else {}
+    actions = {} if costs_only else token_totals(query.exclude(action__isnull=True), 'action_id')
+    agents=stage_agents(run) if run is not None and not costs_only else {}
     stored_costs=run.coding_session.token_costs.get(str(run.pk),{}) if run is not None and run.coding_session_id else {}
     cycle_passages = defaultdict(list)
     for record in records:
@@ -432,7 +431,8 @@ def overview(change, run, records, cycles):
         if run is not None and record.get('parent_id') is None:
             record['agents']=agents.get(record['id'],[])
             record['token_costs']=stored_costs.get(str(record['id']),{}) if record['tokens'] else {}
-            record['total_cost'] = _total_cost(passage_costs((record,)))
+            if not costs_only:
+                record['total_cost'] = _total_cost(passage_costs((record,)))
             if record.get('cycle_id') is not None:
                 cycle_passages[record['cycle_id']].append(record)
     for cycle in cycles:
@@ -440,8 +440,13 @@ def overview(change, run, records, cycles):
         if run is not None:
             passages = cycle_passages[cycle['id']]
             costs = passage_costs(passages)
-            cycle.update(token_costs=costs, total_cost=_total_cost(costs),
-                         agents=_cycle_agents(agent for record in passages for agent in record['agents']))
+            cycle['token_costs'] = costs
+            if not costs_only:
+                cycle.update(total_cost=_total_cost(costs),
+                             agents=_cycle_agents(agent for record in passages for agent in record['agents']))
+    if costs_only:
+        return
+    by_stage = token_totals(query, 'stage_passage__stage__key')
     total = token_totals(query).get((), {})
     session = {}
     if run is not None and run.coding_session_id:

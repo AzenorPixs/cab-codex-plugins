@@ -12,6 +12,9 @@ export const cycleStages=['Initialisation','Prévol','Analyse','Cadrage','Spéci
 const versionStages=[...cycleStages.slice(0,5),'Lecture du skill Version',...cycleStages.slice(5)]
 const publicationStages=['Initialisation et Prévol','Analyse','Cadrage','Spécification','Versionning','Implémentation','Vérifications','Revue','Archivage','Statistiques','Publication','Clôture']
 export function stageLabel(stage:number|null,steps=11,observedLabels?:string[],profile?:string){const labels=observedLabels?.length?observedLabels:profile==='publication-12-v1'?publicationStages:steps===12?versionStages:cycleStages;return stage!==null&&stage>=1&&stage<=labels.length?stage+'/'+labels.length+' '+labels[stage-1]:'Non renseignée'}
+export function cycleDuration(value:number|null|undefined,complete?:boolean){
+  return value==null?'Non observée':stageDuration(value)+(complete===false?' (partielle)':'')
+}
 type Task={id:number;label:string;completed:boolean;line:number}
 const tabs = [
   {id:'infos',label:'Informations'},
@@ -47,7 +50,7 @@ export function RunView({projectId,runId,routeId}:{projectId:string;runId:string
   const cycleTokens=summary?.tokens??metrics.data?.tokens
   const lastCycle=metrics.data?.cycles?.at(-1)
   const date=(value:string|null|undefined)=>value?new Date(value).toLocaleString('fr-FR'):'Non observée'
-  const duration=(value:number|null|undefined,complete?:boolean)=>value==null?'Non observée':stageDuration(value)+(complete===false?' (partielle)':'')
+  const duration=cycleDuration
   const labels=monitor.stages?.length?monitor.stages:monitor.cycle_steps===12?versionStages:cycleStages
   const steps=monitor.cycle_steps||labels.length
   const cycleTabs=[{id:'summary',label:'Résumé'},...labels.map((_,index)=>({id:String(index+1),label:String(index+1)}))]

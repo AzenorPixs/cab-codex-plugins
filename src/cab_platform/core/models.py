@@ -379,6 +379,7 @@ class CodingSession(models.Model):
     uid=models.PositiveIntegerField()
     configuration=models.JSONField(default=dict)
     token_costs=models.JSONField(default=dict,db_default={})
+    cycle_totals=models.JSONField(default=dict,db_default={})
     created=models.DateTimeField(auto_now_add=True)
     updated=models.DateTimeField(auto_now=True)
     class Meta:
@@ -696,6 +697,7 @@ class SessionProjection(models.Model):
     phase=models.CharField(max_length=32,blank=True)
     tasks_done=models.PositiveIntegerField(null=True)
     tasks_total=models.PositiveIntegerField(null=True)
+    cycle_totals=models.JSONField(default=dict,db_default={})
     updated=models.DateTimeField(auto_now=True)
 
 class Incident(models.Model):

@@ -28,6 +28,12 @@ publication suivant. La recette sur un nouveau RUN est prévue après activation
 
 ## Consultation des sessions archivées
 
+[show-session-cycle-totals](openspec/changes/archive/2026-11-29-show-session-cycle-totals/),
+code non attribué. Les tableaux des sessions affichent les totaux du Résumé
+persistés par RUN et actualisés via Electric. PostgreSQL a vérifié les
+totaux et leur mise à jour après archivage. Le rendu React a vérifié
+l’ordre des colonnes et les valeurs affichées le 29 novembre 2026.
+
 [remove-standalone-session-archive-pages](openspec/changes/archive/2026-11-25-remove-standalone-session-archive-pages/),
 code non attribué. Les pages Sessions globales et par projet regroupent la
 consultation des archives dans l’onglet Archivées. La recette de l’interface
