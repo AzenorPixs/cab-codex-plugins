@@ -387,7 +387,7 @@ def _sum_costs(rows):
             for role, values in amounts.items() if values}
 
 
-def _total_cost(costs):
+def total_cost(costs):
     values = [value for role in costs.values() for value in role.values()]
     if not values or None in values:
         return None
@@ -432,7 +432,7 @@ def overview(change, run, records, cycles, *, costs_only=False):
             record['agents']=agents.get(record['id'],[])
             record['token_costs']=stored_costs.get(str(record['id']),{}) if record['tokens'] else {}
             if not costs_only:
-                record['total_cost'] = _total_cost(passage_costs((record,)))
+                record['total_cost'] = total_cost(passage_costs((record,)))
             if record.get('cycle_id') is not None:
                 cycle_passages[record['cycle_id']].append(record)
     for cycle in cycles:
@@ -441,9 +441,10 @@ def overview(change, run, records, cycles, *, costs_only=False):
             passages = cycle_passages[cycle['id']]
             costs = passage_costs(passages)
             cycle['token_costs'] = costs
-            if not costs_only:
-                cycle.update(total_cost=_total_cost(costs),
-                             agents=_cycle_agents(agent for record in passages for agent in record['agents']))
+            if costs_only:
+                cycle['total_cost'] = total_cost(costs)
+            else:
+                cycle['agents'] = _cycle_agents(agent for record in passages for agent in record['agents'])
     if costs_only:
         return
     by_stage = token_totals(query, 'stage_passage__stage__key')
@@ -457,4 +458,4 @@ def overview(change, run, records, cycles, *, costs_only=False):
 
 def cycle_cost_summary(cycles):
     costs = _sum_costs((cycle['tokens'], cycle['token_costs']) for cycle in cycles)
-    return {'token_costs': costs, 'total_cost': _total_cost(costs)}
+    return {'token_costs': costs, 'total_cost': total_cost(costs)}

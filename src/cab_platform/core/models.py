@@ -588,6 +588,7 @@ class RunCycleIteration(models.Model):
     started_at=models.DateTimeField()
     ended_at=models.DateTimeField(null=True)
     duration_seconds=models.DecimalField(max_digits=20,decimal_places=6,null=True)
+    total_cost=models.TextField(null=True)
     visited=models.JSONField(default=list)
     complete=models.BooleanField(default=False)
     time_projection=models.JSONField(default=dict,db_default={})

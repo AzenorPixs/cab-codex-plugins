@@ -13,7 +13,7 @@ type Passage=Attribution & CycleCosts & {telemetry?:Partial<Record<'coder'|'orch
   token_tracking?:Partial<Record<'coder'|'orchestrator',TokenTracking>>;
   action_accounting?:{actions:Record<string,number>;unrecorded_seconds:number;display_seconds:number}|null;
   raw_action_duration_seconds?:number|null;id:number|string;run_id:string|null;number:number|null;state:string|null;started_at:string|null;ended_at:string|null;duration_seconds:number|null;work_seconds?:number|null;wait_seconds?:number|null;description:string|null;receipt:Record<string,unknown>|null;parent_id?:number|null;source?:string|null;agents?:StageAgent[]}
-export type StageMetric=Attribution & {key:string;label?:string;observed?:boolean;not_required?:boolean;work_seconds?:number|null;wait_seconds?:number|null;iteration_count:number|null;duration_seconds:number|null;iterations:Passage[];children?:StageMetric[];token_costs?:CycleTokenCosts}
+export type StageMetric=Attribution & CycleCosts & {key:string;label?:string;observed?:boolean;not_required?:boolean;work_seconds?:number|null;wait_seconds?:number|null;iteration_count:number|null;duration_seconds:number|null;iterations:Passage[];children?:StageMetric[]}
 export type CycleMetric=Attribution & AgentPeriod & CycleCosts & {display_duration_seconds?:number;id:number;number:number;duration_seconds:number|null;complete:boolean}
 export type CycleSummary={tokens?:CycleTokens;iteration_count?:number;measured_count?:number;duration_complete?:boolean;last_started_at?:string|null;last_ended_at?:string|null;last_duration_seconds?:number|null;duration_seconds?:number|null;cab_seconds?:number|null;agent_seconds?:number|null;waiting_seconds?:number|null;cab_seconds_complete?:boolean;agent_seconds_complete?:boolean;waiting_seconds_complete?:boolean}
 export type StageMetrics={tokens?:CycleTokens;session_tokens?:CycleTokens;piloted?:boolean;stages:StageMetric[];cycles?:CycleMetric[];duration_seconds:number|null;complete_cycle_duration_seconds?:number|null;cycle_summary?:CycleSummary;cycle_cost_summary?:CycleCosts & {tokens?:CycleTokens}}
@@ -44,21 +44,22 @@ function PassageCost({cost}:{cost?:string|null}){
   return <span className="stage-passage-cost">{'| '}{amount?<><em>{amount}</em>{'\u00a0$'}</>:'—'}</span>
 }
 
-export function StagePassageSummary({passage,piloted=false}:{passage:Passage|undefined;piloted?:boolean}){
-  if(!passage)return null
+export function StageCumulativeSummary({stage,piloted=false}:{stage:StageMetric|undefined;piloted?:boolean}){
+  const lastPassage=stage?.iterations.at(-1)
+  if(!stage||!lastPassage)return null
   const roles=piloted?(['coder','orchestrator'] as const):(['coder'] as const)
   return <span className="stage-passage-metrics">
-    <span className="stage-passage-duration">{passageDuration(passage)}</span>{' | '}
+    <span className="stage-passage-duration">{stageDuration(stage.duration_seconds,true)||'—'}</span>{' | '}
     {roles.map((role,index)=>{
-      const tracking=passage.token_tracking?.[role]
+      const tracking=lastPassage.token_tracking?.[role]
       return <span key={role}>{index>0&&' · '}{piloted&&<strong>{role==='coder'?'Codeur':'Orchestrateur'}{' '}</strong>}
         {tokenFields.map(([field,abbr,label],fieldIndex)=><span key={field} title={label}>
-          {fieldIndex>0&&' · '}{abbr}{'\u00a0'}{formatTokens(passage.tokens?.[role]?.[field])}
+          {fieldIndex>0&&' · '}{abbr}{'\u00a0'}{formatTokens(stage.tokens?.[role]?.[field])}
         </span>)}
         {tracking&&tracking.state!=='observed'&&' · '+trackingLabels[tracking.state]}
         {tracking?.reason&&' · '+tracking.reason}
       </span>
-    })}{' '}<PassageCost cost={passage.total_cost}/>
+    })}{' '}<PassageCost cost={stage.total_cost}/>
   </span>
 }
 
@@ -146,12 +147,14 @@ function StageAgentTable({cycleRef,items,piloted,summaryTitle}:{
     const type=typeSample.current
     const reasoning=reasoningSample.current
     if(!cycle||!first||!type||!reasoning)return
-    const cells=second?[...Array.from(first.cells).slice(0,leadingColumns),...Array.from(second.cells),first.cells[first.cells.length-1]]:Array.from(first.cells)
+    const trailingColumns=summary?2:1
+    const firstCells=Array.from(first.cells)
+    const cells=second?[...firstCells.slice(0,leadingColumns),...Array.from(second.cells),...firstCells.slice(-trailingColumns)]:firstCells
     const measure=()=>{
       const width=cycle.getBoundingClientRect().width
       if(!width)return
       const widths=cells.map(cell=>cell.getBoundingClientRect().width)
-      const costStart=widths.length-5
+      const costStart=widths.length-4-trailingColumns
       const preceding=widths.slice(3,costStart).reduce((sum,value)=>sum+value,0)
       const cellStyle=getComputedStyle(cells[0])
       const padding=parseFloat(cellStyle.paddingInlineStart)+parseFloat(cellStyle.paddingInlineEnd)
@@ -162,7 +165,7 @@ function StageAgentTable({cycleRef,items,piloted,summaryTitle}:{
       const costWidths=widths.slice(costStart,costStart+4)
       const providerWidth=summary?Math.min(available/3,typeWidth):available
       const layout=summary
-        ?[width-stateWidth,...widths.slice(0,3),typeWidth,providerWidth,reasoningWidth,available-providerWidth-reasoningWidth,...costWidths]
+        ?[width-widths.slice(-trailingColumns).reduce((sum,value)=>sum+value,0),...widths.slice(0,3),typeWidth,providerWidth,reasoningWidth,available-providerWidth-reasoningWidth,...costWidths]
         :[width,...widths.slice(0,3),typeWidth,providerWidth,...costWidths,reasoningWidth]
       setGeometry(previous=>previous.length===layout.length&&previous.every((value,index)=>value===layout[index])?previous:layout)
     }
@@ -336,10 +339,11 @@ export function CycleIterations({cycles,piloted=false,showAllRows=false,withCost
     <StageTable showAllRows={showAllRows} compact={withCostsAndAgents} title={title} items={cycles}
       tableRef={cycleRef} afterTable={withCostsAndAgents?<StageAgentTable cycleRef={cycleRef} items={cycles} piloted={piloted}
         summaryTitle="LLM par itération du cycle des 12 étapes"/>:undefined}
-      columns={8+tokenColumnCount(piloted)*(withCostsAndAgents?2:1)}
+      columns={(withCostsAndAgents?9:8)+tokenColumnCount(piloted)*(withCostsAndAgents?2:1)}
       header={<><tr>{[withCostsAndAgents?'Itérations':'Itération','Début','Fin','CAB','Agent(s)','Attente','Durée totale'].map(label=>
         <th key={label} scope="col" rowSpan={rowSpan}>{label}</th>)}
-        {grouped?<TokenRoleHeaders/>:tokenHeaders}<th scope="col" rowSpan={rowSpan}>État</th>
+        {grouped?<TokenRoleHeaders/>:tokenHeaders}
+        {withCostsAndAgents&&<th scope="col" rowSpan={rowSpan}>Coût</th>}<th scope="col" rowSpan={rowSpan}>État</th>
       </tr>{grouped&&<tr>{tokenHeaders}</tr>}</>}
       content={cycle=>[cycle.number,date(cycle.started_at),date(cycle.ended_at),stageDuration(cycle.cab_seconds),
         stageDuration(cycle.agent_seconds),stageDuration(cycle.waiting_seconds),
@@ -353,6 +357,7 @@ export function CycleIterations({cycles,piloted=false,showAllRows=false,withCost
           <td>{stageDuration(cycle.cab_seconds)}</td><td>{stageDuration(cycle.agent_seconds)}</td><td><Waiting time={cycle}/></td>
           <td>{stageDuration(cycle.display_duration_seconds??cycle.duration_seconds)}</td>
           <TokenColumns tokens={cycle.tokens} costs={cycle.token_costs} piloted={piloted} includeCosts={withCostsAndAgents}/>
+          {withCostsAndAgents&&<td>{formatCostValue(cycle.total_cost)||'—'}</td>}
           <td>{withCostsAndAgents?<StageStateIcon state={state} label={label}/>:label}</td>
         </tr>
       }}/>

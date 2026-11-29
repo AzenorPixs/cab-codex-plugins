@@ -56,16 +56,21 @@ def refresh(run_id):
                 session.save(update_fields=['cycle_totals','updated'])
         projected=SessionProjection.objects.filter(binding_id=run_id).exclude(cycle_totals=totals)
         changed=bool(projected.update(cycle_totals=totals,updated=timezone.now())) or changed
+        cycle_costs={cycle['id']:cycle['total_cost'] for cycle in overview['cycles']}
         for model,key in ((ChangeStageIteration,'passes'),(RunCycleIteration,'cycles')):
-            rows=model.objects.filter(run_id=run_id,pk__in=batch[key]).only('time_projection')
+            fields=['time_projection','total_cost'] if key=='cycles' else ['time_projection']
+            rows=model.objects.filter(run_id=run_id,pk__in=batch[key]).only(*fields)
             pending=[]
             for row in rows:
                 value=batch[key][row.pk]
-                if row.time_projection!=value:
+                cost_changed=key=='cycles' and row.total_cost!=cycle_costs[row.pk]
+                if row.time_projection!=value or cost_changed:
                     row.time_projection=value
+                    if key=='cycles':
+                        row.total_cost=cycle_costs[row.pk]
                     pending.append(row)
             if pending:
-                model.objects.bulk_update(pending,['time_projection'])
+                model.objects.bulk_update(pending,fields)
                 changed=True
         if changed:
             stamp=timezone.now()

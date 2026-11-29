@@ -41,6 +41,8 @@ contrôle les anciennes adresses, les deux onglets et le retour depuis un RUN re
 
 ## Tableaux des cycles de session
 
+[summarize-all-session-cycle-iterations](openspec/changes/archive/2026-11-29-summarize-all-session-cycle-iterations/), code non attribué. Le Résumé remonte le cumul des cycles dans son en-tête, cumule les passages par étape et affiche le coût total de chaque itération avant son état. Les contrôles du 29 novembre 2026 couvrent PostgreSQL, Chromium, Firefox et l’actualisation du Résumé via Electric.
+
 [inline-last-stage-cycle-metrics](openspec/changes/archive/2026-11-29-inline-last-stage-cycle-metrics/), code non attribué. Durée, compteurs et coût de la dernière itération dans le Résumé, et coût dans les douze onglets d’étape. Les deux vues ont été contrôlées dans Chromium et Firefox le 29 novembre 2026.
 
 [fix-stage-details-with-token-tracking](openspec/changes/archive/2026-11-28-fix-stage-details-with-token-tracking/), code non attribué. Rétablissement de la lecture des étapes avec suivi des tokens persisté.

@@ -2,6 +2,8 @@
 
 ## Non publié
 
+- Afficher le cumul des cycles et celui des passages de chaque étape dans le Résumé, et synchroniser via Electric la colonne Coût de chaque itération.
+
 - Aligner les tableaux des sessions ouvertes et archivées et afficher la durée et le coût de tous les cycles, persistés en base et actualisés via Electric.
 
 - Afficher la durée, les compteurs et le coût de la dernière itération à la suite du bouton de chaque étape dans le Résumé, et ajouter son coût dans chacun des douze onglets.

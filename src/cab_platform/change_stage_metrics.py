@@ -523,17 +523,19 @@ def summarize(change,run=None,*, projection=None,local_only=False,usage=None,age
         values=_projection(item,totals,projection,'cycles',[item.started_at,item.ended_at,evidence],[row[5] for row in evidence])
         cycle_data.append({'id':item.pk,'run_id':item.run.run_id,'number':item.number,
                            'started_at':item.started_at,'ended_at':item.ended_at,'complete':item.complete,
+                           'total_cost':item.total_cost,
                            'duration_seconds':float(item.duration_seconds) if item.duration_seconds is not None else None,**values})
     complete=[r['duration_seconds'] for r in cycle_data if r['complete'] and r['duration_seconds'] is not None]
     measured=[r['duration_seconds'] for r in stages if r['duration_seconds'] is not None]
     result = {'stages':stages,'cycles':cycle_data,'complete_cycle_duration_seconds':sum(complete) if complete else None,'duration_seconds':sum(measured) if measured else None}
     if projection is None:
-        from .cycle_tokens import cycle_cost_summary, overview, passage_costs
+        from .cycle_tokens import cycle_cost_summary, overview, passage_costs, total_cost
         by_stage, total, session = overview(change, run, (item for items in grouped.values() for item in items), cycle_data)
         for stage in stages:
             stage['tokens'] = by_stage.get((stage['key'],), {})
             if run is not None:
                 stage['token_costs'] = passage_costs(stage['iterations'])
+                stage['total_cost'] = total_cost(stage['token_costs'])
         result.update(tokens=total, session_tokens=session, piloted=any(item.mode == 'piloted' for item in runs))
         if run is not None:
             result['cycle_cost_summary'] = {**cycle_cost_summary(cycle_data), 'tokens': total}
