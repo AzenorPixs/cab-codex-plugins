@@ -135,7 +135,14 @@ def execute_operation(operation_id):
                 from .connector_process import identity
                 receipt['executor']=identity(process.pid) or {'pid':process.pid,'exited_before_identity':True}
                 receipt.setdefault('execution_environment','sandbox')
-                commands.event(op.run,'operation-process-started',{'operation_id':op.pk,'request_id':op.request_id,'executor':receipt['executor'],'environment':receipt['execution_environment']})
+                try:
+                    commands.event(op.run,'operation-process-started',{'operation_id':op.pk,'request_id':op.request_id,'executor':receipt['executor'],'environment':receipt['execution_environment']})
+                except DatabaseError as error:
+                    # Le processus est déjà lancé. Le reçu final reste la source de son résultat.
+                    receipt['start_tracking_error'] = type(error).__name__
+                    log.warning('local execution start tracking failed', extra={
+                        'request_id':op.request_id, 'run_id':op.run.run_id, 'code':receipt['start_tracking_error'],
+                    })
             state,exit_code,output=_bounded_process(prepared,op.run.actor.uid,op.request.get('timeout_ms',120000),on_start=process_started);receipt.update(state=state,exit_code=exit_code,output=output)
         elif op.request['kind']=='native':
             from .opencode import control

@@ -25,7 +25,7 @@ def transition(actor,data,action):
     request_id=commands.identifier(data['request_id']);fingerprint=commands.digest({**data,'action':action})
     commands.require(type(data.get('from_coding_start',False)) is bool,'statistics-coverage-invalid',400)
     with transaction.atomic():
-        session=CodingSession.objects.select_for_update().get(pk=run.coding_session_id)
+        session=CodingSession.objects.select_for_update(no_key=True).get(pk=run.coding_session_id)
         run=commands.run_scope(actor,data['run_id'],data['project_id'],lock=True)
         prior=MeasurementAction.objects.filter(run=run,request_id=request_id).first()
         if prior:
@@ -94,8 +94,8 @@ def native_closure(run, validation_at):
                          'work_seconds':str(covered_seconds(turns,run.created,end)), 'tokens':metrics}
         usage.append((role, actor.pk, thread, selected))
     with transaction.atomic():
-        session = CodingSession.objects.select_for_update().get(pk=run.coding_session_id)
-        run = Run.objects.select_for_update().get(pk=run.pk)
+        session = CodingSession.objects.select_for_update(no_key=True).get(pk=run.coding_session_id)
+        run = Run.objects.select_for_update(no_key=True).get(pk=run.pk)
         prior = Event.objects.filter(run=run,kind='native-coding-ended').first()
         if prior:
             return prior.data['roles']

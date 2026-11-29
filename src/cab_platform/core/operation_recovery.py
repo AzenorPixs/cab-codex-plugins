@@ -1,6 +1,7 @@
 """Arrêt constaté d'un test local sans résultat : reçu original immuable."""
 import os
 from pathlib import Path
+from uuid import UUID
 from django.db import transaction,connection
 from django.utils import timezone
 from cab_platform.paths import STATE
@@ -105,7 +106,59 @@ def host_executable_missing(op):
     return {'environment':'host-authorized','executor_started':False,'reason':'host-executable-not-found'}
 
 
-def stopped_facts(op):
+def stopped_archival_check_after_boot(op):
+    """Établir l'arrêt par la frontière noyau, même si l'atelier temporaire a disparu."""
+    from cab_platform.stage_protocol import KEY
+
+    run, receipt, request = op.run, op.receipt, op.request
+    stage = run.configuration.get(KEY, {}).get('current', {})
+    plan = FinalizationPlan.objects.filter(run=run).first()
+    c.require(
+        stage.get('stage') == 9 and op.pk in stage.get('cab', {}).get('operations', ())
+        and request.get('kind') == 'local' and request.get('phase') == 'verification'
+        and not request.get('resources') and not request.get('write_paths')
+        and request.get('session_id') == run.session_id and request.get('generation') == run.generation
+        and plan and c.digest(plan.policy) == plan.digest
+        and any(check['executor'] == 'local' and check['argv'] == request.get('argv')
+                for check in plan.policy.get('checks', ()))
+        and receipt.get('execution_environment') == 'sandbox'
+        and receipt.get('request_id') == op.request_id and receipt.get('exit_code') is None
+        and receipt.get('input_digest') == c.digest(request) == op.input_digest
+        and receipt.get('source_revision') == op.source_revision
+        and Event.objects.filter(run=run, kind='operation-dispatched',
+                                 data__request_id=op.request_id).exists(),
+        'operation-archival-recovery-evidence-divergent',
+    )
+    executor = receipt.get('executor') or {}
+    boot = Path('/proc/sys/kernel/random/boot_id').read_text().strip()
+    try:
+        previous_boot = UUID(str(executor.get('boot')))
+    except ValueError:
+        raise c.Refused('operation-archival-executor-unverified') from None
+    c.require(
+        type(executor.get('pid')) is int and executor['pid'] > 0
+        and executor.get('uid') == run.actor.uid and str(executor.get('start', '')).isdigit(),
+        'operation-archival-executor-unverified',
+    )
+    started = Event.objects.filter(run=run, kind='operation-process-started',
+                                   data__operation_id=op.pk).first()
+    c.require(not started or started.data.get('executor') == executor,
+              'operation-archival-executor-unverified')
+    c.require(previous_boot != UUID(boot), 'operation-archival-executor-same-boot')
+    held = list(Lease.objects.filter(operation=op, state='HELD').select_related('resource'))
+    c.require(all(row.run_id == op.run_id and row.resource_id.startswith('file:' + run.project.root + '/')
+                  and row.fencing == row.resource.fencing for row in held),
+              'operation-recovery-lease-divergent')
+    return {
+        'environment': 'sandbox', 'observed_at': timezone.now().isoformat(),
+        'executor': executor, 'current_boot': boot, 'previous_boot_stopped': True,
+        'held_lease_ids': [row.pk for row in held],
+        'source_changed_since_admission': c.revision(run) != op.source_revision,
+        'result_available': False, 'historical_exit_code_reconstructed': False,
+    }
+
+
+def stopped_facts(op, *, allow_previous_boot=False):
     c.require(op.state=='UNKNOWN' and op.receipt.get('state')=='UNKNOWN','operation-recovery-not-applicable')
     c.require(op.dispatched and op.receipt.get('dispatched') is True and op.receipt.get('finished'),'operation-recovery-receipt-incomplete')
     c.require(not (STATE/'receipts'/(str(op.pk)+'.json')).exists(),'operation-recovery-spool-pending')
@@ -119,6 +172,8 @@ def stopped_facts(op):
         return {**facts, 'observed_at': timezone.now().isoformat(), 'held_lease_ids': [row.pk for row in held],
                 'source_changed_since_admission': c.revision(op.run) != op.source_revision,
                 'result_available': False, 'historical_exit_code_reconstructed': False}
+    if allow_previous_boot and op.receipt.get('error') == 'OperationalError':
+        return stopped_archival_check_after_boot(op)
     c.require(op.receipt.get('error')=='ProcessLookupError','operation-recovery-not-applicable')
     c.require(op.request.get('kind')=='local' and op.request.get('phase')=='test','operation-recovery-sandbox-test-required')
     recorded=op.receipt.get('executor')
@@ -171,7 +226,7 @@ def reconcile_stopped(actor,data,*,automatic=False):
     c.require(op.receipt_digest==data.get('expected_receipt_digest') and c.digest(op.receipt)==op.receipt_digest,'operation-recovery-receipt-divergent')
     reason=data.get('reason');c.require(isinstance(reason,str) and 10<=len(reason)<=4000,'operation-recovery-reason-required',400)
     with connection.cursor() as cursor:cursor.execute('SELECT pg_advisory_xact_lock(%s)',[300001])
-    facts=stopped_facts(op);original=op.receipt.copy();digest=op.receipt_digest
+    facts=stopped_facts(op,allow_previous_boot=not automatic);original=op.receipt.copy();digest=op.receipt_digest
     resources=list(Resource.objects.select_for_update().filter(pk__in=Lease.objects.filter(operation=op,state='HELD').values('resource_id')).order_by('pk'))
     receipt={'request_id':key,'operation_id':op.pk,'operation_request_id':op.request_id,'classification':'stopped-result-unavailable','effective_state':'CANCELLED','original_state':'UNKNOWN','original_receipt_digest':digest,'original_receipt_preserved':True,'facts':facts,'authority':'cab-policy' if automatic else actor.pk,'automatic':automatic,'authorization_kind':'service-policy' if automatic else 'developer-decision','reason':reason,'tests_passed':False,'work_replayed':False}
     if not automatic:receipt['developer_authorized']=True

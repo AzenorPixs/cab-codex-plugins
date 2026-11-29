@@ -30,8 +30,9 @@ def refresh(run_id):
     agents=[]
     overview=summarize(run.change_record,run,projection=batch,usage=usage,agent_observations=agents)
     with transaction.atomic():
-        session = CodingSession.objects.select_for_update().get(pk=run.coding_session_id) if run.coding_session_id else None
-        current=Run.objects.select_for_update().get(pk=run_id)
+        # Les écritures sont sérialisées sans bloquer les insertions qui référencent ces lignes.
+        session = CodingSession.objects.select_for_update(no_key=True).get(pk=run.coding_session_id) if run.coding_session_id else None
+        current=Run.objects.select_for_update(no_key=True).get(pk=run_id)
         if current.updated!=anchor or current.coding_session_id!=run.coding_session_id:
             return False
         changed=store_usage(run, usage)

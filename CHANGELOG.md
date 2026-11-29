@@ -2,6 +2,8 @@
 
 ## Non publié
 
+- Réduire les interblocages lors de la projection des mesures, préserver le résultat des contrôles locaux démarrés et réconcilier sur preuves les contrôles d’archivage interrompus avant un redémarrage.
+
 - Afficher la durée et le coût cumulés dans les douze onglets d’étape, ainsi que le coût de chaque itération enregistré dans PostgreSQL et actualisé par Electric.
 
 - Afficher le cumul des cycles et celui des passages de chaque étape dans le Résumé, et synchroniser via Electric la colonne Coût de chaque itération.

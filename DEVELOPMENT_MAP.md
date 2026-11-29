@@ -9,6 +9,8 @@ le service, Electric, les connexions PostgreSQL CAB et les connecteurs.
 
 ## Réconciliation des admissions de publication
 
+[prevent-stage-check-deadlocks](openspec/changes/archive/2026-11-29-prevent-stage-check-deadlocks/), code non attribué. La recette PostgreSQL du 29 novembre 2026 vérifie la compatibilité des verrous de projection avec les clés étrangères, la conservation des résultats de tests et la réconciliation administrative de contrôles arrêtés par une précédente session du noyau.
+
 [automate-publication-recovery-and-cabu](openspec/changes/archive/2026-11-26-automate-publication-recovery-and-cabu/),
 code non attribué. La qualification PostgreSQL du 26 novembre 2026 couvre la
 compatibilité des verrous MCP avec les clés étrangères, les reprises bornées
