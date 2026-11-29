@@ -35,6 +35,8 @@ contrôle les anciennes adresses, les deux onglets et le retour depuis un RUN re
 
 ## Tableaux des cycles de session
 
+[inline-last-stage-cycle-metrics](openspec/changes/archive/2026-11-29-inline-last-stage-cycle-metrics/), code non attribué. Durée, compteurs et coût de la dernière itération dans le Résumé, et coût dans les douze onglets d’étape. Les deux vues ont été contrôlées dans Chromium et Firefox le 29 novembre 2026.
+
 [fix-stage-details-with-token-tracking](openspec/changes/archive/2026-11-28-fix-stage-details-with-token-tracking/), code non attribué. Rétablissement de la lecture des étapes avec suivi des tokens persisté.
 
 [fix-cycle-and-stage-cost-totals](openspec/changes/archive/2026-11-28-fix-cycle-and-stage-cost-totals/), code non attribué. Périmètre des coûts du Résumé et cumul des coûts du bloc de chaque étape.

@@ -2,6 +2,8 @@
 
 ## Non publié
 
+- Afficher la durée, les compteurs et le coût de la dernière itération à la suite du bouton de chaque étape dans le Résumé, et ajouter son coût dans chacun des douze onglets.
+
 - Activer l’étape 10 Nettoyage des nouveaux RUN. CAB nettoie l’atelier, restitue les bancs et les verrous sur preuves, puis soumet l’inventaire Git à la revue du codeur. La suppression d’un fichier étranger au projet reste soumise à l’accord du développeur.
 
 - Rétablir l’accès au Résumé et au détail des étapes lorsque le suivi des tokens a déjà été enregistré.

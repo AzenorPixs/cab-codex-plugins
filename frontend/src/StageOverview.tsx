@@ -9,10 +9,10 @@ type AgentPeriod={number:number|null;started_at:string|null;ended_at:string|null
 type CycleCosts={token_costs?:CycleTokenCosts;total_cost?:string|null}
 type PassageTelemetry={native:string;allocated_seconds:number;model:string;tokens:string;absent_counters:string[]}
 type TokenTracking={state:'pending'|'observed'|'indeterminate';reason?:string}
-type Passage=Attribution & {telemetry?:Partial<Record<'coder'|'orchestrator',PassageTelemetry>>;
+type Passage=Attribution & CycleCosts & {telemetry?:Partial<Record<'coder'|'orchestrator',PassageTelemetry>>;
   token_tracking?:Partial<Record<'coder'|'orchestrator',TokenTracking>>;
   action_accounting?:{actions:Record<string,number>;unrecorded_seconds:number;display_seconds:number}|null;
-  raw_action_duration_seconds?:number|null;id:number|string;run_id:string|null;number:number|null;state:string|null;started_at:string|null;ended_at:string|null;duration_seconds:number|null;work_seconds?:number|null;wait_seconds?:number|null;description:string|null;receipt:Record<string,unknown>|null;parent_id?:number|null;source?:string|null;token_costs?:CycleTokenCosts;agents?:StageAgent[]}
+  raw_action_duration_seconds?:number|null;id:number|string;run_id:string|null;number:number|null;state:string|null;started_at:string|null;ended_at:string|null;duration_seconds:number|null;work_seconds?:number|null;wait_seconds?:number|null;description:string|null;receipt:Record<string,unknown>|null;parent_id?:number|null;source?:string|null;agents?:StageAgent[]}
 export type StageMetric=Attribution & {key:string;label?:string;observed?:boolean;not_required?:boolean;work_seconds?:number|null;wait_seconds?:number|null;iteration_count:number|null;duration_seconds:number|null;iterations:Passage[];children?:StageMetric[];token_costs?:CycleTokenCosts}
 export type CycleMetric=Attribution & AgentPeriod & CycleCosts & {display_duration_seconds?:number;id:number;number:number;duration_seconds:number|null;complete:boolean}
 export type CycleSummary={tokens?:CycleTokens;iteration_count?:number;measured_count?:number;duration_complete?:boolean;last_started_at?:string|null;last_ended_at?:string|null;last_duration_seconds?:number|null;duration_seconds?:number|null;cab_seconds?:number|null;agent_seconds?:number|null;waiting_seconds?:number|null;cab_seconds_complete?:boolean;agent_seconds_complete?:boolean;waiting_seconds_complete?:boolean}
@@ -23,18 +23,43 @@ const cycleSample='Cycle\u00a0\u00a0'
 const dateSample='00/00/0000 00:00:00\u00a0\u00a0\u00a0'
 const durationSample='9999,9\u202fs\u00a0\u00a0\u00a0\u00a0'
 
-export function StageTokenTracking({passage,piloted=false,showCounters=false}:{passage?:Passage;piloted?:boolean;showCounters?:boolean}){
+const trackingLabels={pending:'En attente de mesure',observed:'Compteurs mesurés',indeterminate:'Attribution indéterminée'}
+
+function StageTokenTracking({passage,piloted=false}:{passage?:Passage;piloted?:boolean}){
   if(!passage?.token_tracking||!Object.keys(passage.token_tracking).length)return null
-  const labels={pending:'En attente de mesure',observed:'Compteurs mesurés',indeterminate:'Attribution indéterminée'}
   return <span className="cycle-token-group" aria-label="Suivi des tokens">{(['coder','orchestrator'] as const).map(role=>{
     const entry=passage.token_tracking?.[role]
     if(!entry)return null
-    const counts=passage.tokens?.[role]
     return <span key={role}>{piloted&&(role==='coder'?'Codeur · ':'Orchestrateur · ')}
-      {labels[entry.state]}{entry.reason&&' · '+entry.reason}
-      {showCounters&&counts&&tokenFields.map(([field,abbr,label])=>
-        <span key={field} title={label}> · {abbr} {formatTokens(counts[field])}</span>)}</span>
+      {trackingLabels[entry.state]}{entry.reason&&' · '+entry.reason}</span>
   })}</span>
+}
+
+function passageDuration(passage:Passage){
+  return stageDuration(passage.action_accounting?.display_seconds??passage.duration_seconds,true)||'—'
+}
+
+function PassageCost({cost}:{cost?:string|null}){
+  const amount=formatCostValue(cost)
+  return <span className="stage-passage-cost">{'| '}{amount?<><em>{amount}</em>{'\u00a0$'}</>:'—'}</span>
+}
+
+export function StagePassageSummary({passage,piloted=false}:{passage:Passage|undefined;piloted?:boolean}){
+  if(!passage)return null
+  const roles=piloted?(['coder','orchestrator'] as const):(['coder'] as const)
+  return <span className="stage-passage-metrics">
+    <span className="stage-passage-duration">{passageDuration(passage)}</span>{' | '}
+    {roles.map((role,index)=>{
+      const tracking=passage.token_tracking?.[role]
+      return <span key={role}>{index>0&&' · '}{piloted&&<strong>{role==='coder'?'Codeur':'Orchestrateur'}{' '}</strong>}
+        {tokenFields.map(([field,abbr,label],fieldIndex)=><span key={field} title={label}>
+          {fieldIndex>0&&' · '}{abbr}{'\u00a0'}{formatTokens(passage.tokens?.[role]?.[field])}
+        </span>)}
+        {tracking&&tracking.state!=='observed'&&' · '+trackingLabels[tracking.state]}
+        {tracking?.reason&&' · '+tracking.reason}
+      </span>
+    })}{' '}<PassageCost cost={passage.total_cost}/>
+  </span>
 }
 
 function StageStateIcon({state,label}:{state:string;label?:string}){
@@ -267,8 +292,9 @@ export function StageOverview({stage,title,expanded=false,piloted=false,showAllR
     {lastPassage?<div className="run-cycle-heading stage-cycle-heading">
       <h2>{title}{lastPassage.state&&<StageStateIcon state={lastPassage.state} label={states[lastPassage.state]||lastPassage.state}/>}</h2>
       <p className="cycle-token-summary"><strong>Dernier Cycle de cette étape</strong>
-        <span>Durée : {stageDuration(lastPassage.action_accounting?.display_seconds??lastPassage.duration_seconds,true)||'—'}</span>
+        <span>Durée : {passageDuration(lastPassage)}</span>
         <TokenSummary tokens={lastPassage.tokens} piloted={piloted}/>
+        <PassageCost cost={lastPassage.total_cost}/>
       </p>
     </div>:<h2>{title}</h2>}{stage?.not_required&&<p>Revue non requise pour ce RUN.</p>}{stage?.observed&&<>
     <div className={'run-metadata stage-metadata'+(showAllRows?' stage-metadata-with-costs':'')} data-piloted={piloted||undefined}>

@@ -432,6 +432,7 @@ def overview(change, run, records, cycles):
         if run is not None and record.get('parent_id') is None:
             record['agents']=agents.get(record['id'],[])
             record['token_costs']=stored_costs.get(str(record['id']),{}) if record['tokens'] else {}
+            record['total_cost'] = _total_cost(passage_costs((record,)))
             if record.get('cycle_id') is not None:
                 cycle_passages[record['cycle_id']].append(record)
     for cycle in cycles:
