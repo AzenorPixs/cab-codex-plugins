@@ -42,13 +42,15 @@ def refresh(run_id):
         summary=cycle_summary(overview['cycles'],tokens=run_totals(run))
         totals={'duration_seconds':summary.get('duration_seconds'),
                 'duration_complete':summary.get('duration_complete'), 'total_cost':None} if summary else {}
+        passage_costs={}
         if session:
             run.coding_session=session
+            passages=list(ChangeStageIteration.objects.filter(
+                run=run, stage__change=run.change_record, parent__isnull=True,
+            ).exclude(stage__key__in=HOST_UPDATE_ACTIONS).values('id','parent_id','cycle_id'))
+            token_overview(run.change_record,run,passages,overview['cycles'],costs_only=True)
+            passage_costs={passage['id']:passage['total_cost'] for passage in passages}
             if totals:
-                passages=ChangeStageIteration.objects.filter(
-                    run=run, stage__change=run.change_record, parent__isnull=True, cycle__isnull=False,
-                ).exclude(stage__key__in=HOST_UPDATE_ACTIONS).values('id','parent_id','cycle_id')
-                token_overview(run.change_record,run,passages,overview['cycles'],costs_only=True)
                 totals['total_cost']=cycle_cost_summary(overview['cycles'])['total_cost']
             key=str(run_id)
             if session.cycle_totals.get(key,{})!=totals:
@@ -57,17 +59,18 @@ def refresh(run_id):
         projected=SessionProjection.objects.filter(binding_id=run_id).exclude(cycle_totals=totals)
         changed=bool(projected.update(cycle_totals=totals,updated=timezone.now())) or changed
         cycle_costs={cycle['id']:cycle['total_cost'] for cycle in overview['cycles']}
-        for model,key in ((ChangeStageIteration,'passes'),(RunCycleIteration,'cycles')):
-            fields=['time_projection','total_cost'] if key=='cycles' else ['time_projection']
+        for model,key,costs in ((ChangeStageIteration,'passes',passage_costs),
+                                (RunCycleIteration,'cycles',cycle_costs)):
+            fields=['time_projection','total_cost']
             rows=model.objects.filter(run_id=run_id,pk__in=batch[key]).only(*fields)
             pending=[]
             for row in rows:
                 value=batch[key][row.pk]
-                cost_changed=key=='cycles' and row.total_cost!=cycle_costs[row.pk]
+                cost=costs.get(row.pk)
+                cost_changed=row.total_cost!=cost
                 if row.time_projection!=value or cost_changed:
                     row.time_projection=value
-                    if key=='cycles':
-                        row.total_cost=cycle_costs[row.pk]
+                    row.total_cost=cost
                     pending.append(row)
             if pending:
                 model.objects.bulk_update(pending,fields)

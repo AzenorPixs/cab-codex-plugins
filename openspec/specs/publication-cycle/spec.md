@@ -466,26 +466,9 @@ Dans les tableaux des douze onglets d’étape, CAB MUST accompagner le libellé
 - **WHEN** un passage est indéterminé
 - **THEN** le pictogramme et le libellé restent visibles dans la cellule État sur une ligne
 
-### Requirement: Dernier cycle dans le titre de chaque étape
-
-Dans chaque onglet d’étape du détail de session, CAB MUST afficher le pictogramme du dernier passage immédiatement après le titre de l’étape. Sa taille MUST suivre celle du titre. À sa suite, « Dernier Cycle de cette étape » MUST présenter la durée et les quatre mesures de tokens de ce passage pour chaque rôle applicable, suivies d’une barre verticale et du coût total de ce passage en dollars.
-
-#### Scenario: Dernier passage disponible
-
-- **WHEN** l’étape possède plusieurs passages chronologiques
-- **THEN** le pictogramme et les valeurs proviennent exclusivement du dernier passage observé de cette étape
-- **AND** la durée est suivie de Token/Entrant, Token/Sortant, Tokens lus dans le cache et Tokens écrits dans le cache pour le ou les rôles applicables
-- **AND** une barre verticale précède le coût total du passage, calculé sur les rôles applicables, avec le signe dollar après le montant
-- **AND** une mesure indisponible affiche un tiret
-
-#### Scenario: Aucun passage disponible
-
-- **WHEN** l’étape n’a aucun passage observé
-- **THEN** son titre reste seul sans résumé du dernier cycle
-
 ### Requirement: Agents observés des passages d’étape
 
-CAB MUST conserver dans PostgreSQL, dans `sessions_agents`, les modèles et niveaux de raisonnement observés pour les passages et rôles applicables. CAB MUST résoudre le fournisseur depuis le catalogue des modèles et fournisseurs lorsque le rapprochement est univoque. Le détail du RUN MUST afficher Agents directement sous Cycle dans le même espace de défilement.
+CAB MUST conserver dans PostgreSQL, dans `sessions_agents`, les modèles et niveaux de raisonnement observés pour les passages et rôles applicables. CAB MUST résoudre le fournisseur depuis le catalogue des modèles et fournisseurs lorsque le rapprochement est univoque. Le détail du RUN MUST afficher « LLM par itérations de l’étape » directement sous « Itérations de l’étape » dans le même espace de défilement.
 
 #### Scenario: Observer le rôle et les réglages
 
@@ -496,10 +479,10 @@ CAB MUST conserver dans PostgreSQL, dans `sessions_agents`, les modèles et nive
 
 #### Scenario: Aligner Agents sous Cycle
 
-- **WHEN** le tableau Cycle d’un onglet d’étape est affiché
-- **THEN** Agents suit immédiatement Cycle, avec les mêmes trois premières colonnes et les mêmes largeurs
+- **WHEN** le tableau « Itérations de l’étape » est affiché
+- **THEN** « LLM par itérations de l’étape » suit immédiatement « Itérations de l’étape », avec les mêmes trois premières colonnes et les mêmes largeurs
 - **AND** Type est dimensionné pour « Orchestrateur » suivi de deux espaces et Fournisseurs précède les quatre coûts
-- **AND** les quatre coûts suivent les bords et largeurs du groupe de coûts le plus à droite de Cycle
+- **AND** les quatre coûts suivent les bords et largeurs du dernier groupe de coûts du tableau des itérations
 - **AND** Raisonnement précède la colonne LLM, dont le nom de modèle occupe le reste sans retour à la ligne
 - **AND** un tarif par type indisponible reste vide
 
@@ -609,7 +592,7 @@ Le Résumé d'un RUN MUST afficher chacun des quatre coûts sous le compteur cor
 - **WHEN** une étape du RUN possède plusieurs passages
 - **THEN** son bloc dans le Résumé affiche la durée, les quatre compteurs et le coût total cumulés sur tous ses passages
 - **AND** les mesures indisponibles sont signalées et les valeurs nulles observées restent visibles
-- **AND** les onglets détaillés conservent le résumé du dernier passage.
+- **AND** les onglets détaillés affichent leur propre cumul de durée et de coût.
 
 #### Scenario: Lire et actualiser le coût d’une itération
 
@@ -721,3 +704,31 @@ Dans le sous-onglet Résumé du cycle de la session, CAB MUST afficher les mesur
 - **AND** CAB omet le libellé « Compteurs mesurés » et conserve les diagnostics de mesure en attente ou indéterminée
 - **AND** le mode piloté identifie les compteurs par rôle et affiche un seul coût total pour le passage
 - **AND** une mesure indisponible affiche un tiret
+
+### Requirement: Cumul des itérations dans chaque onglet d’étape
+
+CAB MUST afficher, après le titre de chaque étape observée et son séparateur vertical, une seule ligne « Totale de toutes les itérations de cette étape » comportant la durée et le coût cumulés. Le pictogramme près du titre représente le dernier état observé. Les durées, compteurs de tokens par rôle et catégorie et coûts du bloc à trois colonnes MUST cumuler tous les passages de cette étape. CAB MUST omettre les lignes de suivi par cycle avec « Compteurs mesurés ».
+
+#### Scenario: Consulter une étape qui possède plusieurs passages
+
+- **WHEN** une étape possède plusieurs passages
+- **THEN** les deux valeurs après le titre sont la durée cumulée et le coût total en dollars
+- **AND** les compteurs de tokens figurent dans le bloc à trois colonnes
+- **AND** le libellé « Dernier Cycle de cette étape » est absent
+- **AND** les diagnostics de mesure en attente ou indéterminée restent visibles.
+
+#### Scenario: Étape sans passage
+
+- **WHEN** une étape ne possède aucun passage
+- **THEN** l’en-tête affiche le titre seul.
+
+### Requirement: Coût total persisté des itérations d’une étape
+
+La première colonne de « Itérations de l’étape » et de « LLM par itérations de l’étape » MUST s’intituler « Itérations ». Dans « Itérations de l’étape », la colonne Coût MUST précéder immédiatement État. PostgreSQL MUST conserver la somme des coûts applicables à un passage, pour tous les rôles et catégories. La lecture initiale MUST utiliser cette valeur et Electric MUST propager ses changements sans rechargement.
+
+#### Scenario: Consulter et actualiser un passage
+
+- **WHEN** un coût calculable est disponible, y compris pour un passage historique
+- **THEN** le tableau affiche le montant enregistré avec une virgule et quatre décimales
+- **AND** un montant observé nul affiche zéro et un montant inconnu affiche un tiret
+- **AND** une modification du coût persisté actualise le détail de la session.

@@ -608,6 +608,7 @@ class ChangeStageIteration(models.Model):
     receipt=models.JSONField(default=dict,db_default={})
     iteration_number=models.PositiveIntegerField(null=True)
     duration_seconds=models.DecimalField(max_digits=20,decimal_places=6,null=True)
+    total_cost=models.TextField(null=True)
     started_at=models.DateTimeField(null=True)
     ended_at=models.DateTimeField(null=True)
     end_reason=models.CharField(max_length=32,blank=True)

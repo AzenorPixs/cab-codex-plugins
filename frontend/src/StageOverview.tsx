@@ -19,7 +19,7 @@ export type CycleSummary={tokens?:CycleTokens;iteration_count?:number;measured_c
 export type StageMetrics={tokens?:CycleTokens;session_tokens?:CycleTokens;piloted?:boolean;stages:StageMetric[];cycles?:CycleMetric[];duration_seconds:number|null;complete_cycle_duration_seconds?:number|null;cycle_summary?:CycleSummary;cycle_cost_summary?:CycleCosts & {tokens?:CycleTokens}}
 const date=(value:string|null)=>value?new Date(value).toLocaleString('fr-FR'):''
 const states:Record<string,string>={RUNNING:'En cours',COMPLETED:'Terminé',FAILED:'Échec',UNKNOWN:'Indéterminé',PENDING:'En attente',SKIPPED:'Non exécuté',NOT_REQUESTED:'Non demandé',CANCELLED:'Annulé'}
-const cycleSample='Cycle\u00a0\u00a0'
+const iterationSample='Itérations\u00a0\u00a0'
 const dateSample='00/00/0000 00:00:00\u00a0\u00a0\u00a0'
 const durationSample='9999,9\u202fs\u00a0\u00a0\u00a0\u00a0'
 
@@ -29,19 +29,15 @@ function StageTokenTracking({passage,piloted=false}:{passage?:Passage;piloted?:b
   if(!passage?.token_tracking||!Object.keys(passage.token_tracking).length)return null
   return <span className="cycle-token-group" aria-label="Suivi des tokens">{(['coder','orchestrator'] as const).map(role=>{
     const entry=passage.token_tracking?.[role]
-    if(!entry)return null
+    if(!entry||entry.state==='observed')return null
     return <span key={role}>{piloted&&(role==='coder'?'Codeur · ':'Orchestrateur · ')}
       {trackingLabels[entry.state]}{entry.reason&&' · '+entry.reason}</span>
   })}</span>
 }
 
-function passageDuration(passage:Passage){
-  return stageDuration(passage.action_accounting?.display_seconds??passage.duration_seconds,true)||'—'
-}
-
-function PassageCost({cost}:{cost?:string|null}){
+function PassageCost({cost,label}:{cost?:string|null;label?:string}){
   const amount=formatCostValue(cost)
-  return <span className="stage-passage-cost">{'| '}{amount?<><em>{amount}</em>{'\u00a0$'}</>:'—'}</span>
+  return <span className="stage-passage-cost">{'| '}{label}{amount?<><em>{amount}</em>{'\u00a0$'}</>:'—'}</span>
 }
 
 export function StageCumulativeSummary({stage,piloted=false}:{stage:StageMetric|undefined;piloted?:boolean}){
@@ -147,7 +143,7 @@ function StageAgentTable({cycleRef,items,piloted,summaryTitle}:{
     const type=typeSample.current
     const reasoning=reasoningSample.current
     if(!cycle||!first||!type||!reasoning)return
-    const trailingColumns=summary?2:1
+    const trailingColumns=2
     const firstCells=Array.from(first.cells)
     const cells=second?[...firstCells.slice(0,leadingColumns),...Array.from(second.cells),...firstCells.slice(-trailingColumns)]:firstCells
     const measure=()=>{
@@ -181,11 +177,11 @@ function StageAgentTable({cycleRef,items,piloted,summaryTitle}:{
     {summaryTitle&&<h2>{summaryTitle}</h2>}
     <span ref={typeSample} className="stage-agents-sample" aria-hidden="true">{'Orchestrateur\u00a0\u00a0'}</span>
     <span ref={reasoningSample} className="stage-agents-sample" aria-hidden="true">{'Raisonnement\u00a0\u00a0'}</span>
-    <table className="stage-passages monitor-table stage-passages-compact stage-table-step stage-agents-table" aria-label={summaryTitle??'Agents'}
+    <table className="stage-passages monitor-table stage-passages-compact stage-table-step stage-agents-table" aria-label={summaryTitle??'LLM par itérations de l’étape'}
       style={{width:geometry[0],visibility:geometry.length?undefined:'hidden'}}>
       <colgroup>{geometry.slice(1).map((width,index)=><col key={index} style={{width}}/>)}{!summary&&<col/>}</colgroup>
       <thead><tr>
-        <th scope="col">{summary?'Itérations':'Cycle'}</th><th scope="col">Début</th><th scope="col">Fin</th>
+        <th scope="col">Itérations</th><th scope="col">Début</th><th scope="col">Fin</th>
         <th scope="col">Type</th><th scope="col">Fournisseurs</th>
         {summary&&modelHeaders}
         {tokenFields.map(([field,abbreviation,label])=><th key={field} scope="col" title={'Tarif en dollars par million de tokens · '+label}>C{abbreviation}</th>)}
@@ -217,25 +213,27 @@ function Passages({items,piloted,showAllRows}:{items:Passage[];piloted:boolean;s
   const tokenHeaders=<TokenColumns header piloted={piloted} includeCosts={showAllRows}/>
   return <StageTable showAllRows={showAllRows} compact={showAllRows} title="Itérations de l’étape" items={items}
     tableRef={cycleRef} afterTable={showAllRows?<StageAgentTable cycleRef={cycleRef} items={items} piloted={piloted}/>:undefined}
-    columns={7+tokenColumnCount(piloted)*(showAllRows?2:1)}
+    columns={(showAllRows?8:7)+tokenColumnCount(piloted)*(showAllRows?2:1)}
     header={<><tr>
-      <th scope="col" rowSpan={rowSpan}>{value(showAllRows?'Cycle':'Itération',cycleSample)}</th>
+      <th scope="col" rowSpan={rowSpan}>{value(showAllRows?'Itérations':'Itération',iterationSample)}</th>
       <th scope="col" rowSpan={rowSpan}>{value('Début',dateSample)}</th><th scope="col" rowSpan={rowSpan}>{value('Fin',dateSample)}</th>
       <th scope="col" rowSpan={rowSpan}>{value(showAllRows?'CAB':'Travail observé par CAB',durationSample)}</th>
       <th scope="col" rowSpan={rowSpan}>{value(showAllRows?'Agents':'Agent(s)',durationSample)}</th>
       <th scope="col" rowSpan={rowSpan}>{value(showAllRows?'Attentes':'Attente',durationSample)}</th>
       {grouped?<TokenRoleHeaders/>:tokenHeaders}
+      {showAllRows&&<th scope="col" rowSpan={rowSpan}>Coût</th>}
       <th className="stage-cycle-state" scope="col" rowSpan={rowSpan}>État</th>
     </tr>{grouped&&<tr>{tokenHeaders}</tr>}</>}
     content={item=>[item.number,date(item.started_at),date(item.ended_at),stageDuration(item.cab_seconds),
       stageDuration(item.agent_seconds),stageDuration(item.waiting_seconds),item.description,item.receipt?.error,
       item.state&&states[item.state],...tokenValues(item.tokens)]}
     render={item=><tr key={item.id}>
-      <td>{value(item.number?.toString()??'',cycleSample)}</td>
+      <td>{value(item.number?.toString()??'',iterationSample)}</td>
       <td>{value(date(item.started_at),dateSample)}</td><td>{value(date(item.ended_at),dateSample)}</td>
       <td>{value(stageDuration(item.cab_seconds,showAllRows),durationSample)}</td><td>{value(stageDuration(item.agent_seconds,showAllRows),durationSample)}</td>
       <td>{value(stageDuration(item.waiting_seconds,showAllRows),durationSample)}</td>
       <TokenColumns tokens={item.tokens} costs={item.token_costs} piloted={piloted} includeCosts={showAllRows}/>
+      {showAllRows&&<td>{formatCostValue(item.total_cost)||'—'}</td>}
       <td className="stage-cycle-state">{showAllRows&&item.state&&<StageStateIcon state={item.state}/>}
         {item.state?states[item.state]||item.state:''}
         {item.description&&<p>{item.description}</p>}
@@ -290,21 +288,19 @@ function StageActions({stage,expanded,piloted,showAllRows}:{stage:StageMetric;ex
 }
 export function StageOverview({stage,title,expanded=false,piloted=false,showAllRows=false}:{stage:StageMetric|undefined;title:string;expanded?:boolean;piloted?:boolean;showAllRows?:boolean}){
   const lastPassage=showAllRows?stage?.iterations.at(-1):undefined
-  const accounted=showAllRows?stage?.iterations.flatMap(item=>item.action_accounting?[item.action_accounting.display_seconds]:[])??[]:[]
+  const duration=stageDuration(stage?.duration_seconds,true)||'—'
   return <section className="change-progress stage-overview" aria-label="Overview de l’étape">
     {lastPassage?<div className="run-cycle-heading stage-cycle-heading">
       <h2>{title}{lastPassage.state&&<StageStateIcon state={lastPassage.state} label={states[lastPassage.state]||lastPassage.state}/>}</h2>
-      <p className="cycle-token-summary"><strong>Dernier Cycle de cette étape</strong>
-        <span>Durée : {passageDuration(lastPassage)}</span>
-        <TokenSummary tokens={lastPassage.tokens} piloted={piloted}/>
-        <PassageCost cost={lastPassage.total_cost}/>
+      <p className="cycle-token-summary"><strong>Totale de toutes les itérations de cette étape</strong>
+        <span>Durée : {duration}</span>
+        <PassageCost cost={stage?.total_cost} label="Coût total : "/>
       </p>
     </div>:<h2>{title}</h2>}{stage?.not_required&&<p>Revue non requise pour ce RUN.</p>}{stage?.observed&&<>
     <div className={'run-metadata stage-metadata'+(showAllRows?' stage-metadata-with-costs':'')} data-piloted={piloted||undefined}>
       <dl className="stage-duration-totals">
         {stage.iteration_count!=null&&<><dt>Itérations</dt><dd>{stage.iteration_count}</dd></>}
-        {accounted.length>0&&<><dt>{stage.iterations.some(item=>!item.ended_at)?'Durée des passages terminés':'Durée totale de l’étape'}</dt>
-          <dd>{stageDuration(accounted.reduce((sum,value)=>sum+value,0),true)}</dd></>}
+        {showAllRows&&stage.duration_seconds!=null&&<><dt>Durée totale de l’étape</dt><dd>{duration}</dd></>}
         {stage.cab_seconds!=null&&<><dt>Travail observé par CAB</dt><dd>{stageDuration(stage.cab_seconds,showAllRows)}</dd></>}
         {stage.agent_seconds!=null&&<><dt>Agent(s)</dt><dd>{stageDuration(stage.agent_seconds,showAllRows)}</dd></>}
         {stage.waiting_seconds!=null&&<><dt>Attente</dt><dd><Waiting time={stage} shortUnits={showAllRows}/></dd></>}
@@ -313,15 +309,15 @@ export function StageOverview({stage,title,expanded=false,piloted=false,showAllR
       {showAllRows&&<div className="stage-cost-totals"><TokenCostSummary costs={stage.token_costs} piloted={piloted}/></div>}
     </div>
     {stage.iterations.some(item=>item.ended_at&&!item.attribution_complete)&&<p>Une case vide indique une durée non mesurée.</p>}
-    {showAllRows&&stage.iterations.map(item=>Object.keys(item.token_tracking??{}).length>0&&
-      <p key={item.id}>Cycle {item.number??'—'} <StageTokenTracking passage={item} piloted={piloted}/></p>)}
+    {showAllRows&&stage.iterations.map(item=>Object.values(item.token_tracking??{}).some(entry=>entry.state!=='observed')&&
+      <p key={item.id}>Itération {item.number??'—'} <StageTokenTracking passage={item} piloted={piloted}/></p>)}
     {showAllRows&&stage.iterations.filter(item=>!Object.keys(item.token_tracking??{}).length).flatMap(item=>Object.entries(item.telemetry??{}).map(([role,entry])=>{
       if(!entry||entry.model==='observed'&&entry.tokens==='observed')return null
       const actor=role==='coder'?'Codeur':'Orchestrateur'
       const model=entry.model==='observed'?'modèle observé':'modèle non remonté'
       const tokens=entry.tokens==='observed'?'tokens observés':entry.tokens==='zero'?'compteurs à zéro':'compteurs absents'
       const source=entry.native==='unavailable'?' · journal natif indisponible':''
-      return <p key={String(item.id)+'-'+role}>Cycle {item.number??'—'} · {actor} · {model} · {tokens}{source}</p>
+      return <p key={String(item.id)+'-'+role}>Itération {item.number??'—'} · {actor} · {model} · {tokens}{source}</p>
     }))}
     <Passages items={stage.iterations} piloted={piloted} showAllRows={showAllRows}/>
     <StageActions stage={stage} expanded={expanded} piloted={piloted} showAllRows={showAllRows}/>

@@ -2,6 +2,8 @@
 
 ## Non publié
 
+- Afficher la durée et le coût cumulés dans les douze onglets d’étape, ainsi que le coût de chaque itération enregistré dans PostgreSQL et actualisé par Electric.
+
 - Afficher le cumul des cycles et celui des passages de chaque étape dans le Résumé, et synchroniser via Electric la colonne Coût de chaque itération.
 
 - Aligner les tableaux des sessions ouvertes et archivées et afficher la durée et le coût de tous les cycles, persistés en base et actualisés via Electric.

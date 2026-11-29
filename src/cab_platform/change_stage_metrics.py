@@ -476,7 +476,8 @@ def summarize(change,run=None,*, projection=None,local_only=False,usage=None,age
             grouped[key].append(_passage(current.run_id, record.pk, start, end,
                 number=record.iteration_number, state=record.state or None, duration=record.duration_seconds,
                 native=native_evidence, intervals=intervals, wait_only=waiting_review, work_from=work_from,
-                attribution={**attribution, 'token_tracking': tracking_view(record, attribution)},
+                attribution={**attribution, 'token_tracking': tracking_view(record, attribution),
+                             'total_cost': record.total_cost},
                 parent_id=record.parent_id, cycle_id=record.cycle_id, reference=record.reference or None,
                 description=visible_description(record.description), source=record.description_source or None,
                 receipt=visible_receipt(record.receipt)))
