@@ -1,5 +1,9 @@
 # Historique des versions
 
+## 3.62.0
+
+- Aligner les tableaux Mandats et Prompts sur les Sessions, éditer leurs métadonnées depuis les lignes et naviguer dans les sections Markdown avant de confirmer la version.
+
 ## 3.61.0
 
 - Ajouter les onglets Actifs et Inactifs, la corbeille restaurable et l’export commun des prompts et mandats. Uniformiser la version initiale à 0.0.1.

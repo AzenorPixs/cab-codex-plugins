@@ -2,6 +2,7 @@ import {useEffect, useState, type FormEvent} from 'react'
 import {Link, useNavigate} from '@tanstack/react-router'
 import {Shape, ShapeStream} from '@electric-sql/client'
 import {useMutation, useQuery, useQueryClient} from '@tanstack/react-query'
+import {ActionMarkdown, ActionOverview, ActionVersionField, type MarkdownDraft} from './ActionMarkdown'
 import {useTablePageSize} from './Appearance'
 import {TableFiller, TableNavigation, filterTableRows, tablePage, useTableSearch} from './TableNavigation'
 import {ApiError, api} from './api'
@@ -97,12 +98,49 @@ const controls: Record<Operation, {label: string; icon: string}> = {
   restore: {label: 'Restaurer', icon: 'M4 10h5m-5 0V5m0 5 3-3a7 7 0 1 1-1 10'},
 }
 
-function ActionLink({row}: {row: Action}) {
-  return <Link to={row.type === 'prompt' ? '/actions/prompts/$code' : '/actions/mandates/$code'}
-    params={{code: row.code.toLowerCase()}}>{row.code}</Link>
+const actionIcons = {
+  metadata: 'M4 4h16v16H4zM8 8h8M8 12h8M8 16h5',
+  edit: 'm14 6 4 4M4 20l1-5L16 4l4 4L9 19l-5 1',
 }
 
-function StatusButtons({row, operations}: {row: Action; operations: Operation[]}) {
+function ActionIcon({path}: {path: string}) {
+  return <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor"
+    strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={path} /></svg>
+}
+
+function ActionLink({row, edit = false}: {row: Action; edit?: boolean}) {
+  const label = edit ? (row.type === 'prompt' ? 'Modifier Prompts' : 'Modifier Mandat') : undefined
+  return <Link to={row.type === 'prompt' ? '/actions/prompts/$code' : '/actions/mandates/$code'}
+    className={edit ? 'action-status-button action-icon-link' : 'text-button'}
+    aria-label={label} title={label} params={{code: row.code.toLowerCase()}}>
+    {edit ? <ActionIcon path={actionIcons.edit} /> : row.code}
+  </Link>
+}
+
+function ActionMetadata({row, onClose}: {row: Action; onClose: () => void}) {
+  const cache = useQueryClient()
+  const change = useMutation({
+    mutationFn: (values: FormData) => api<Markdown>(
+      `actions/${row.type}/${encodeURIComponent(row.code)}/metadata`,
+      {...Object.fromEntries(values), sha256: row.sha256}),
+    onSuccess: async value => {
+      cache.setQueryData(['action-markdown', row.type, row.code], value)
+      await cache.invalidateQueries({queryKey: ['actions', row.type]})
+      onClose()
+    },
+    onError: () => {void cache.invalidateQueries({queryKey: ['actions', row.type]})},
+  })
+  return <ActionOverview title="Éditer les métadonnées" busy={change.isPending} error={change.error?.message ?? ''}
+    onCancel={onClose} onConfirm={event => {event.preventDefault(); change.mutate(new FormData(event.currentTarget))}}>
+    <label>Libellé<input name="label" defaultValue={row.label} maxLength={275} required /></label>
+    <label>Périmètre<input name="scope" defaultValue={row.scope} maxLength={300} /></label>
+    <ActionVersionField version={row.version || '0.0.1'} />
+  </ActionOverview>
+}
+
+function StatusButtons({row, operations, onMetadata}: {
+  row: Action; operations: Operation[]; onMetadata?: (row: Action) => void
+}) {
   const cache = useQueryClient()
   const change = useMutation({
     mutationFn: (operation: Operation) => api<Action>(`actions/${row.type}/${encodeURIComponent(row.code)}/status`,
@@ -115,16 +153,20 @@ function StatusButtons({row, operations}: {row: Action; operations: Operation[]}
     },
   })
   return <div className="action-status-buttons">
+    {onMetadata && <>
+      <button type="button" className="action-status-button" title="Éditer les métadonnées"
+        aria-label="Éditer les métadonnées" onClick={() => onMetadata(row)}>
+        <ActionIcon path={actionIcons.metadata} />
+      </button>
+      <ActionLink row={row} edit />
+    </>}
     {operations.map(operation => <button key={operation} type="button" className="action-status-button"
       aria-label={controls[operation].label} title={controls[operation].label} disabled={change.isPending}
       onClick={() => {
         if (operation === 'delete' && !window.confirm(`Déplacer ${row.code} dans la corbeille ?`)) return
         change.mutate(operation)
       }}>
-      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor"
-        strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-        <path d={controls[operation].icon} />
-      </svg>
+      <ActionIcon path={controls[operation].icon} />
     </button>)}
     {change.error && <span role="alert">{change.error.message}</span>}
   </div>
@@ -135,6 +177,7 @@ function CatalogTable({kind}: {kind: Kind}) {
   const navigation = useTableSearch()
   const pageSize = useTablePageSize('sessions')
   const [status, setStatus] = useState<'active' | 'inactive'>('active')
+  const [metadata, setMetadata] = useState<Action>()
   const matches = filterTableRows((query.data?.actions ?? []).filter(row => row.status === status), navigation.query,
     row => [row.code, row.label, row.scope, row.mode, row.version, row.path])
   const {rows, current, pages} = tablePage(matches, navigation.page, pageSize)
@@ -142,12 +185,13 @@ function CatalogTable({kind}: {kind: Kind}) {
   const title = prompts ? 'Prompts' : 'Mandats'
   return <>
     <h1>{title}</h1>
-    <div className="project-tabs action-status-tabs" role="group" aria-label="Statut des actions">
+    <nav className="table-tabs" aria-label="Statut des actions">
       {(['active', 'inactive'] as const).map(value => <button key={value} type="button"
-        aria-pressed={status === value} onClick={() => {setStatus(value); navigation.setPage(1)}}>
+        aria-current={status === value ? 'page' : undefined} onClick={() => {setStatus(value); navigation.setPage(1)}}>
         {value === 'active' ? 'Actifs' : 'Inactifs'}
       </button>)}
-    </div>
+    </nav>
+    {metadata && <ActionMetadata row={metadata} onClose={() => setMetadata(undefined)} />}
     {query.error && <p role="alert">{query.error.message}</p>}
     <div className="table-wrap">
       <table className="monitor-table">
@@ -161,7 +205,7 @@ function CatalogTable({kind}: {kind: Kind}) {
             <td>{row.label}</td><td>{prompts ? row.mode : row.scope}</td>
             <td>{prompts ? <code title={row.sha256}>{row.sha256.slice(0, 12)}</code> : row.mode === 'run' ? 'RUN' : 'Hôte'}</td>
             <td>{row.version || '—'}</td><td>{row.updated ? new Date(row.updated).toLocaleString('fr-FR') : '—'}</td>
-            <td><StatusButtons row={row} operations={status === 'active' ? ['disable'] : ['enable', 'delete']} /></td>
+            <td><StatusButtons row={row} onMetadata={setMetadata} operations={status === 'active' ? ['disable'] : ['enable', 'delete']} /></td>
           </tr>)}
           <TableFiller count={rows.length} columns={7} empty={query.isPending ? 'Chargement…' : 'Aucun résultat.'} />
         </tbody>
@@ -262,62 +306,24 @@ function ActionDetail({kind, code}: {kind: Kind; code: string}) {
   const key = ['action-markdown', kind, code]
   const endpoint = `actions/${kind}/${encodeURIComponent(code)}`
   const detail = useQuery({queryKey: key, queryFn: () => api<Markdown>(endpoint)})
-  const [draft, setDraft] = useState<{content: string; sha256: string}>()
-  const [conflict, setConflict] = useState(false)
+  const [editorRevision, setEditorRevision] = useState(0)
   const [status, setStatus] = useState('')
-  const [error, setError] = useState('')
-  const [busy, setBusy] = useState(false)
-
-  async function save(event: FormEvent) {
-    event.preventDefault()
-    if (!draft) return
-    setBusy(true)
-    setError('')
-    setStatus('')
-    try {
-      const value = await api<Markdown>(endpoint, draft)
+  const save = useMutation({
+    mutationFn: (draft: MarkdownDraft) => api<Markdown>(endpoint, draft),
+    onSuccess: async value => {
       cache.setQueryData(key, value)
-      await cache.invalidateQueries({queryKey: ['actions', kind]})
-      setDraft(undefined)
-      setConflict(false)
+      setEditorRevision(revision => revision + 1)
       setStatus('Fichier Markdown enregistré.')
-    } catch (failure) {
-      setError(failure instanceof Error ? failure.message : 'Échec de l’enregistrement.')
-      if (failure instanceof ApiError && failure.code === 'action-markdown-conflict') {
-        setConflict(true)
-        await detail.refetch()
-      }
-    } finally {
-      setBusy(false)
-    }
-  }
-  return <section className="action-panel">
-    <h1>{code}{detail.data?.label ? ' — ' + detail.data.label : ''}</h1>
-    {detail.data && <p>Version <strong>{detail.data.version || '—'}</strong></p>}
-    {detail.isPending && <p role="status">Chargement du fichier Markdown…</p>}
-    {detail.error && <p role="alert">{detail.error.message}</p>}
-    {detail.data?.status === 'Delete' && <>
-      <p>Dans la corbeille · Lecture seule</p>
-      <pre>{detail.data.content}</pre>
-    </>}
-    {detail.data && detail.data.status !== 'Delete' && <form onSubmit={save}>
-      <label>Markdown
-        <textarea value={draft?.content ?? detail.data.content} rows={14} disabled={busy}
-          onChange={event => setDraft({content: event.target.value, sha256: draft?.sha256 ?? detail.data.sha256})} />
-      </label>
-      {conflict && <details open><summary>Version actuelle sur disque</summary><pre>{detail.data.content}</pre></details>}
-      <div className="action-buttons">
-        <button disabled={busy || !draft || conflict}>Enregistrer le Markdown</button>
-        {conflict && !detail.isFetching && <button type="button" onClick={() => {
-          if (draft) setDraft({...draft, sha256: detail.data.sha256})
-          setConflict(false)
-          setError('')
-        }}>Conserver ma saisie après comparaison</button>}
-      </div>
-      {error && <p role="alert">{error}</p>}
-      {status && <p role="status">{status}</p>}
-    </form>}
-  </section>
+      await cache.invalidateQueries({queryKey: ['actions', kind]})
+    },
+  })
+  if (!detail.data) return detail.error ? <p role="alert">{detail.error.message}</p> :
+    <p role="status">Chargement du fichier Markdown…</p>
+  const conflict = save.error instanceof ApiError && save.error.code === 'action-markdown-conflict'
+  return <ActionMarkdown key={editorRevision} {...detail.data} readOnly={detail.data.status === 'Delete'}
+    busy={save.isPending} error={save.error?.message ?? ''} conflict={conflict} status={status}
+    onSave={draft => {setStatus(''); save.mutate(draft)}}
+    onReload={() => {save.reset(); if (conflict) void detail.refetch()}} />
 }
 
 function ActionComposer() {

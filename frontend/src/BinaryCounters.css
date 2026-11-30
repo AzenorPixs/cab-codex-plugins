@@ -68,12 +68,21 @@
   border-bottom: 1px solid var(--border);
 }
 
-.table-tabs a {
+.table-tabs > :is(a, button) {
   padding: var(--ui-menus-tabs-padding, .6rem) var(--ui-menus-tabs-padding, .9rem);
   border-bottom: var(--ui-menus-tabs-marker, 2px) solid transparent;
 }
 
-.table-tabs a[aria-current="page"] {
+.table-tabs > button {
+  background: transparent;
+  border: 0;
+  border-bottom: var(--ui-menus-tabs-marker, 2px) solid transparent;
+  border-radius: 0;
+  color: inherit;
+  font: inherit;
+}
+
+.table-tabs > :is(a, button)[aria-current="page"] {
   color: var(--ui-menus-tabs-active, var(--accent-text));
   border-color: currentColor;
   font-weight: var(--ui-menus-tabs-weight, 700);

@@ -2023,3 +2023,6 @@ versions Markdown dans PostgreSQL et leur synchronisation Electric.
 Le change `manage-action-catalog-lifecycle` ajoute les statuts, l’export
 commun, la restauration depuis la corbeille et la remise des versions
 initiales à `0.0.1`.
+
+Le change `edit-action-catalog-markdown` aligne les tableaux Actions sur les
+Sessions et ajoute l’édition des métadonnées et du Markdown par section.

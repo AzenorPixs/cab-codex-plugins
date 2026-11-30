@@ -2496,7 +2496,11 @@ type, un code et la version déclarée dans le Markdown. L’édition CAB vérif
 l’empreinte avant de publier le fichier puis actualise la base. La comparaison
 d’empreintes est également périodique. Les tableaux lisent immédiatement la
 projection PostgreSQL. La forme Electric authentifiée du catalogue est limitée
-à l’identité, au type, au code, à la version et au statut.
+à l’identité, au type, au code, à la version et au statut. Les modifications
+de libellé ou de périmètre sont conservées dans un commentaire Markdown en
+fin de fichier. Elles priment sur l’index lors de la projection, avec la même
+empreinte que le document. La version confirmée et le contenu s’écrivent
+ensemble. La fiche affiche une estimation de tokens à partir de la taille UTF-8.
 
 Le catalogue livré reprend les versions à `0.0.1`. Une migration des fichiers
 existants ajuste une seule fois la déclaration de version et conserve leur

@@ -12,7 +12,7 @@ from tempfile import NamedTemporaryFile
 
 from django.db import transaction
 
-from .action_version import VERSION, initial_index_versions, initial_version, markdown_version
+from .action_version import VERSION, initial_index_versions, initial_version, markdown_version, with_version
 from .core.commands import Refused, require
 from .core.models import ActionMarkdown, CatalogAction
 from .paths import STATE, private_dir
@@ -23,10 +23,25 @@ FOLDERS = {'prompt': 'prompts', 'mandat': 'mandats'}
 CODE = re.compile(r'[A-Z0-9][A-Z0-9_.:-]{0,79}')
 MAX_FILE_BYTES = 2 * 1024 * 1024
 ACTIVE, INACTIVE, DELETED = 'active', 'inactive', 'Delete'
+METADATA = re.compile(r'\n<!-- cab-action-metadata (\{[^\r\n]*\}) -->\n?\Z')
 
 
 def sha256(raw: bytes) -> str:
     return hashlib.sha256(raw).hexdigest()
+
+
+def markdown_metadata(content: str):
+    match = METADATA.search(content)
+    if match:
+        try:
+            value = json.loads(match[1])
+        except ValueError:
+            return None
+        if (isinstance(value, dict) and isinstance(value.get('label'), str)
+                and isinstance(value.get('scope'), str) and 0 < len(value['label']) <= 275
+                and len(value['scope']) <= 300):
+            return value['label'], value['scope']
+    return None
 
 
 def documents(directory: Path):
@@ -276,7 +291,7 @@ def _project(kind: str, root: Path):
         file = current.get(relative)
         if file is None or file.sha256 != digest:
             content = raw.decode('utf-8')
-            changed_versions[relative] = markdown_version(content)
+            changed_versions[relative] = markdown_version(content), markdown_metadata(content)
             file, _ = ActionMarkdown.objects.update_or_create(
                 type=kind, path=relative, defaults={'sha256': digest, 'content': content},
             )
@@ -290,9 +305,14 @@ def _project(kind: str, root: Path):
             if row and row.status == DELETED:
                 continue
             file = observed[path]
-            version = changed_versions.get(path)
-            if version is None:
-                version = row.version if row and row.markdown_id == file.pk else markdown_version(file.content)
+            if version_info := changed_versions.get(path):
+                version, metadata = version_info
+            elif row and row.markdown_id == file.pk and 'INDEX.md' not in changed_versions:
+                version, metadata = row.version, (row.label, row.scope)
+            else:
+                version, metadata = markdown_version(file.content), markdown_metadata(file.content)
+            if metadata is not None:
+                label, scope = metadata
             values = {'label': label, 'markdown_id': file.pk, 'scope': scope, 'mode': mode,
                       'version': version if VERSION.fullmatch(version) else ''}
             if row is None or any(getattr(row, key) != value for key, value in values.items()):
@@ -396,16 +416,34 @@ def _checked_version(content: str, *, initialize=False) -> str:
     return content
 
 
-def edit(kind: str, code: str, content: str, expected: str):
-    raw = _checked_version(content).encode('utf-8')
-    require(len(raw) <= MAX_FILE_BYTES and '\x00' not in content, 'action-markdown-invalid', 400)
+def edit(kind: str, code: str, content: str | None, expected: str, *,
+         version: str | None = None, metadata: tuple[str, str] | None = None):
     require(kind in FOLDERS, 'action-type-invalid', 400)
+    if version is not None:
+        require(bool(VERSION.fullmatch(version)), 'action-version-invalid', 400)
+    if metadata is not None:
+        label, scope = metadata
+        require(bool(label.strip()) and len(label) <= 275 and len(scope) <= 300
+                and not any(symbol in label + scope for symbol in '\r\n\x00'),
+                'action-label-invalid', 400)
     with locked():
         root = _seed(kind)
         _project(kind, root)
         row = action(kind, code)
         require(row.status != DELETED, 'action-status-conflict', 409)
         require(row.markdown.sha256 == expected, 'action-markdown-conflict', 409)
+        original = row.markdown.content
+        body = METADATA.sub('', original if content is None else content)
+        if version is not None:
+            body = with_version(body, version)
+        body = _checked_version(body)
+        values = metadata if metadata is not None else markdown_metadata(original)
+        if values is not None:
+            record = json.dumps(dict(zip(('label', 'scope'), values)), ensure_ascii=False)
+            record = record.replace('<', '\\u003c').replace('>', '\\u003e')
+            body += f'\n<!-- cab-action-metadata {record} -->\n'
+        raw = body.encode('utf-8')
+        require(len(raw) <= MAX_FILE_BYTES and '\x00' not in body, 'action-markdown-invalid', 400)
         try:
             publish(root / row.markdown.path, raw, expected)
         except Refused:

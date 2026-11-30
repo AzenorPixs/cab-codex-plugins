@@ -30,29 +30,33 @@ def markdown_version(content: str) -> str:
     return ''
 
 
-def initial_version(content: str) -> str:
+def with_version(content: str, version: str) -> str:
     lines = content.splitlines(keepends=True)
     declarations = list(_declarations(lines))
     selected = next(((i, value) for i, value in declarations if LEGACY.fullmatch(value)), None)
     if selected:
         i, value = selected
         field, separator, rest = lines[i].partition(':')
-        lines[i] = field + separator + rest.replace(value, INITIAL, 1)
+        lines[i] = field + separator + rest.replace(value, version, 1)
         return ''.join(lines)
     if lines and lines[0].strip() == '---':
         end = next((i for i, line in enumerate(lines[1:], 1) if line.strip() == '---'), None)
         if end is not None:
             i = next((i for i, _ in declarations if i < end), None)
             if i is None:
-                lines.insert(end, f'version: {INITIAL}\n')
+                lines.insert(end, f'version: {version}\n')
             else:
-                lines[i] = f'version: {INITIAL}\n'
+                lines[i] = f'version: {version}\n'
             return ''.join(lines)
     if lines and lines[0].startswith('#'):
-        return lines[0].rstrip('\n') + f'\n\nVersion : {INITIAL}\n' + (
+        return lines[0].rstrip('\n') + f'\n\nVersion : {version}\n' + (
             '' if len(lines) > 1 and not lines[1].strip() else '\n'
         ) + ''.join(lines[1:])
-    return f'Version : {INITIAL}\n\n' + content
+    return f'Version : {version}\n\n' + content
+
+
+def initial_version(content: str) -> str:
+    return with_version(content, INITIAL)
 
 
 def initial_index_versions(content: str) -> str:

@@ -1470,3 +1470,7 @@ reçus ; les skills en décrivent l'usage sans exécuter Git à sa place.
 Le catalogue réunit les prompts du référentiel et les mandats CAB. Un lancement
 depuis le catalogue repose sur au moins un prompt et peut être complété par des
 mandats autorisés. Les révisions sont conservées dans le RUN.
+
+Les tableaux Mandats et Prompts reprennent les styles des onglets et liens RUN
+des Sessions. Ils donnent accès aux métadonnées et à la fiche Markdown. La
+fiche présente quatre niveaux de titres et confirme la version à enregistrer.

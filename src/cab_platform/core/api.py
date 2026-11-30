@@ -149,6 +149,14 @@ class ReservationFileUpdate(Schema):
 class ActionEdit(Schema):
     content: str = Field(max_length=2097152)
     sha256: str = Field(pattern=r'^[0-9a-f]{64}$')
+    version: str | None = Field(default=None, max_length=80)
+
+
+class ActionMetadataEdit(Schema):
+    label: str = Field(max_length=275)
+    scope: str = Field(max_length=300)
+    version: str = Field(max_length=80)
+    sha256: str = Field(pattern=r'^[0-9a-f]{64}$')
 
 
 class ActionCreate(Schema):
@@ -249,7 +257,14 @@ def action_detail(request, kind: str, code: str):
 def action_edit(request, kind: str, code: str, body: ActionEdit):
     from cab_platform.action_catalog import edit
     principal(request, admin=True)
-    return edit(kind, code, body.content, body.sha256)
+    return edit(kind, code, body.content, body.sha256, version=body.version)
+
+
+@api.post('/actions/{kind}/{code}/metadata')
+def action_metadata_edit(request, kind: str, code: str, body: ActionMetadataEdit):
+    from cab_platform.action_catalog import edit
+    principal(request, admin=True)
+    return edit(kind, code, None, body.sha256, version=body.version, metadata=(body.label, body.scope))
 
 
 @api.get('/reservations/{reservation_id}/file')
