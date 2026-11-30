@@ -278,7 +278,7 @@ def run(port=8790):
                 from .action_catalog import synchronize as synchronize_actions
                 from .core.commands import Refused
                 try:
-                    synchronize_actions()
+                    synchronize_actions(refresh_counts=True)
                 except (DatabaseError, OSError, RuntimeError, Refused) as error:
                     log.warning('catalogue Actions indisponible', extra={'code': type(error).__name__})
                 next_action_catalog = time.monotonic() + 15

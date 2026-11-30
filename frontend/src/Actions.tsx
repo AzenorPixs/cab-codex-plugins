@@ -22,6 +22,8 @@ type Action = {
   scope: string
   mode: string
   version: string
+  word_count: number | null
+  token_count: number | null
   path: string
   sha256: string
   updated: string | null
@@ -197,17 +199,22 @@ function CatalogTable({kind}: {kind: Kind}) {
       <table className="monitor-table">
         <thead><tr>
           <th>Code</th><th>Libellé</th><th>{prompts ? 'Mode d’exécution' : 'Périmètre'}</th>
-          <th>{prompts ? 'Révision active' : 'Application'}</th><th>Version</th><th>Dernière modification</th><th>Action</th>
+          <th>{prompts ? 'Révision active' : 'Application'}</th><th>Version</th><th>Mots</th>
+          <th title="Estimation à partir de la taille du Markdown en UTF-8">Tokens</th>
+          <th>Dernière modification</th><th>Action</th>
         </tr></thead>
         <tbody>
           {rows.map(row => <tr key={row.code}>
             <td><ActionLink row={row} /></td>
             <td>{row.label}</td><td>{prompts ? row.mode : row.scope}</td>
             <td>{prompts ? <code title={row.sha256}>{row.sha256.slice(0, 12)}</code> : row.mode === 'run' ? 'RUN' : 'Hôte'}</td>
-            <td>{row.version || '—'}</td><td>{row.updated ? new Date(row.updated).toLocaleString('fr-FR') : '—'}</td>
+            <td>{row.version || '—'}</td>
+            <td>{row.word_count?.toLocaleString('fr-FR') ?? '—'}</td>
+            <td>{row.token_count == null ? '—' : `≈ ${row.token_count.toLocaleString('fr-FR')}`}</td>
+            <td>{row.updated ? new Date(row.updated).toLocaleString('fr-FR') : '—'}</td>
             <td><StatusButtons row={row} onMetadata={setMetadata} operations={status === 'active' ? ['disable'] : ['enable', 'delete']} /></td>
           </tr>)}
-          <TableFiller count={rows.length} columns={7} empty={query.isPending ? 'Chargement…' : 'Aucun résultat.'} />
+          <TableFiller count={rows.length} columns={9} empty={query.isPending ? 'Chargement…' : 'Aucun résultat.'} />
         </tbody>
       </table>
     </div>

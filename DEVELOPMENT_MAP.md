@@ -2026,3 +2026,9 @@ initiales à `0.0.1`.
 
 Le change `edit-action-catalog-markdown` aligne les tableaux Actions sur les
 Sessions et ajoute l’édition des métadonnées et du Markdown par section.
+
+[complete-action-catalog-counts-and-full-editor](openspec/changes/archive/2026-11-30-complete-action-catalog-counts-and-full-editor/),
+code non attribué. Le change archivé ajoute les compteurs PostgreSQL actualisés
+via Electric et l’éditeur du Markdown intégral. La qualification du 30 novembre
+2026 couvre PostgreSQL, Electric, Chromium et Firefox. Le RUN
+`SCM-ACTION-CATALOG-20261130` porte les reçus de publication et d’activation.

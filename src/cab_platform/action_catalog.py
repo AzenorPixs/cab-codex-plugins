@@ -24,6 +24,7 @@ CODE = re.compile(r'[A-Z0-9][A-Z0-9_.:-]{0,79}')
 MAX_FILE_BYTES = 2 * 1024 * 1024
 ACTIVE, INACTIVE, DELETED = 'active', 'inactive', 'Delete'
 METADATA = re.compile(r'\n<!-- cab-action-metadata (\{[^\r\n]*\}) -->\n?\Z')
+WORD = re.compile(r"[^\W_]+(?:[’'-][^\W_]+)*")
 
 
 def sha256(raw: bytes) -> str:
@@ -243,7 +244,9 @@ def _retire(row):
     row.status = DELETED
     row.markdown = None
     row.label = row.scope = row.mode = row.version = ''
-    row.save(update_fields=['trash_path', 'status', 'markdown', 'label', 'scope', 'mode', 'version'])
+    row.word_count = row.token_count = None
+    row.save(update_fields=['trash_path', 'status', 'markdown', 'label', 'scope', 'mode', 'version',
+                            'word_count', 'token_count'])
     document.delete()
 
 
@@ -315,16 +318,29 @@ def _project(kind: str, root: Path):
                 label, scope = metadata
             values = {'label': label, 'markdown_id': file.pk, 'scope': scope, 'mode': mode,
                       'version': version if VERSION.fullmatch(version) else ''}
+            if path in changed_versions or row is None or row.markdown_id != file.pk:
+                values.update(word_count=None, token_count=None)
             if row is None or any(getattr(row, key) != value for key, value in values.items()):
                 CatalogAction.objects.update_or_create(type=kind, code=code, defaults=values)
     CatalogAction.objects.filter(pk__in=[row.pk for row in actions.values() if row.status != DELETED]).delete()
     ActionMarkdown.objects.filter(pk__in=[file.pk for path, file in current.items() if path not in observed]).delete()
 
 
-def synchronize():
+def _refresh_counts():
+    pending = CatalogAction.objects.filter(markdown__isnull=False, word_count__isnull=True)
+    for pk, content in pending.values_list('pk', 'markdown__content').iterator(chunk_size=16):
+        markdown = METADATA.sub('', content)
+        word_count = sum(1 for _ in WORD.finditer(markdown))
+        token_count = (len(markdown.encode('utf-8')) + 3) // 4
+        pending.filter(pk=pk).update(word_count=word_count, token_count=token_count)
+
+
+def synchronize(*, refresh_counts=False):
     with locked():
         for kind in FOLDERS:
             _project(kind, _seed(kind))
+        if refresh_counts:
+            _refresh_counts()
 
 
 def row_data(row, *, content=False):
@@ -332,6 +348,7 @@ def row_data(row, *, content=False):
         result = {
             'type': row.type, 'code': row.code, 'status': row.status, 'path': row.trash_path,
             'label': '', 'scope': '', 'mode': '', 'version': '', 'sha256': '', 'updated': None,
+            'word_count': None, 'token_count': None,
         }
         if content:
             path = _trash_file(row.type, row.code)
@@ -343,6 +360,7 @@ def row_data(row, *, content=False):
         'type': row.type, 'code': row.code, 'label': row.label, 'scope': row.scope, 'status': row.status,
         'mode': row.mode, 'version': row.version, 'path': row.markdown.path, 'sha256': row.markdown.sha256,
         'updated': row.markdown.updated.isoformat(),
+        'word_count': row.word_count, 'token_count': row.token_count,
     }
     if content:
         result['content'] = row.markdown.content

@@ -44,21 +44,27 @@ function markdownSections(content: string) {
   return roots
 }
 
-export function ActionOverview({title, children, busy, error, onConfirm, onCancel}: {
+export function ActionOverview({title, children, busy, error, onConfirm, onCancel,
+  fullScreen = false, submitLabel = 'Valider'}: {
   title: string; children: ReactNode; busy: boolean; error: string
+  fullScreen?: boolean; submitLabel?: string | null
   onConfirm: (event: FormEvent<HTMLFormElement>) => void; onCancel: () => void
 }) {
   const dialog = useRef<HTMLDialogElement>(null)
-  useEffect(() => { dialog.current?.showModal() }, [])
-  return <dialog ref={dialog} className="lifecycle-dialog action-overview" aria-label={title}
+  useEffect(() => {
+    const element = dialog.current
+    element?.showModal()
+    return () => element?.close()
+  }, [])
+  return <dialog ref={dialog} className={`lifecycle-dialog action-overview${fullScreen ? ' action-overview-full' : ''}`} aria-label={title}
     onCancel={event => {event.preventDefault(); if (!busy) onCancel()}}>
     <form onSubmit={onConfirm}>
       <h2>{title}</h2>
       {children}
       {error && <p role="alert">{error}</p>}
       <div className="form-actions">
-        <button disabled={busy}>Valider</button>
-        <button type="button" disabled={busy} onClick={onCancel}>Annuler</button>
+        {submitLabel && <button disabled={busy}>{submitLabel}</button>}
+        <button type="button" disabled={busy} onClick={onCancel}>{submitLabel ? 'Annuler' : 'Fermer'}</button>
       </div>
     </form>
   </dialog>
@@ -80,6 +86,7 @@ export function ActionMarkdown({code, label, version, sha256, content, readOnly,
   const [selection, setSelection] = useState<number[]>([])
   const [changes, setChanges] = useState<Record<number, {end: number; text: string}>>({})
   const [confirm, setConfirm] = useState(false)
+  const [fullDraft, setFullDraft] = useState<MarkdownDraft>()
   const editor = useRef<HTMLElement>(null)
   const source = (base?.content ?? content).replace(metadata, '')
   const roots = useMemo(() => markdownSections(source), [source])
@@ -132,12 +139,20 @@ export function ActionMarkdown({code, label, version, sha256, content, readOnly,
   }
 
   return <section className="action-markdown" ref={editor}>
-    <header className="action-markdown-header">
+    <div className="action-markdown-header">
       <h1>{code}{label && ` - ${label}`}</h1>
-      <span>Version {base?.version || version || '—'}</span>
-      <span>{words} {words === 1 ? 'mot' : 'mots'}</span>
-      <span title="Estimation à partir de la taille du Markdown en UTF-8">≈ {tokens} tokens</span>
-    </header>
+      <div className="action-markdown-metrics">
+        <span>Version {base?.version || version || '—'}</span>
+        <span>{words} {words === 1 ? 'mot' : 'mots'}</span>
+        <span title="Estimation à partir de la taille du Markdown en UTF-8">≈ {tokens} tokens</span>
+      </div>
+    </div>
+    <div className="action-buttons">
+      <button type="button" disabled={busy} onClick={() =>
+        setFullDraft({content: markdown, sha256: base?.sha256 ?? sha256, version: base?.version ?? version})}>
+        Ouvrir {code}
+      </button>
+    </div>
     {groups.map(({sections: siblings, selected: active}, depth) =>
       <nav className="table-tabs action-markdown-tabs" key={depth} aria-label={`Sections Markdown, niveau ${siblings[0].level || 1}`}>
         {siblings.map((section, index) => {
@@ -163,6 +178,23 @@ export function ActionMarkdown({code, label, version, sha256, content, readOnly,
         if (base && typeof next === 'string') onSave({content: markdown, sha256: base.sha256, version: next})
       }}>
       <ActionVersionField version={base?.version || version || '0.0.1'} />
+      {conflict && <p>Annulez pour afficher la révision actuelle du fichier.</p>}
+    </ActionOverview>}
+    {fullDraft && <ActionOverview title={`Markdown intégral · ${code}`} busy={busy} error={error}
+      fullScreen submitLabel={readOnly ? null : 'Modifier'}
+      onCancel={() => {setFullDraft(undefined); if (error) onReload()}}
+      onConfirm={event => {
+        event.preventDefault()
+        if (readOnly) return
+        const values = new FormData(event.currentTarget)
+        const nextContent = values.get('content')
+        const nextVersion = values.get('version')
+        if (typeof nextContent === 'string' && typeof nextVersion === 'string')
+          onSave({content: nextContent, sha256: fullDraft.sha256, version: nextVersion})
+      }}>
+      <textarea name="content" aria-label="Markdown intégral" defaultValue={fullDraft.content}
+        spellCheck={false} readOnly={readOnly || busy} />
+      {!readOnly && <ActionVersionField version={fullDraft.version || '0.0.1'} />}
       {conflict && <p>Annulez pour afficher la révision actuelle du fichier.</p>}
     </ActionOverview>}
   </section>

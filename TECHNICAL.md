@@ -2495,8 +2495,11 @@ SHA-256. Les entrées des index sont projetées dans la table `actions`, avec un
 type, un code et la version déclarée dans le Markdown. L’édition CAB vérifie
 l’empreinte avant de publier le fichier puis actualise la base. La comparaison
 d’empreintes est également périodique. Les tableaux lisent immédiatement la
-projection PostgreSQL. La forme Electric authentifiée du catalogue est limitée
-à l’identité, au type, au code, à la version et au statut. Les modifications
+projection PostgreSQL, y compris les nombres de mots et de tokens estimés.
+La projection marque les compteurs à recalculer après une création ou une
+révision du document. Le traitement de fond du catalogue enregistre les deux
+valeurs ensemble. La forme Electric authentifiée expose l’identité, le type,
+le code, la version, le statut et les deux compteurs. Les modifications
 de libellé ou de périmètre sont conservées dans un commentaire Markdown en
 fin de fichier. Elles priment sur l’index lors de la projection, avec la même
 empreinte que le document. La version confirmée et le contenu s’écrivent

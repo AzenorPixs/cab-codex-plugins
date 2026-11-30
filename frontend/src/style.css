@@ -610,10 +610,10 @@ header .brand {
   min-width: 0;
   height: max(13rem, calc(100dvh - var(--action-editor-top, 11rem) - 1rem));
 }
-.action-markdown-header {display: flex; flex-wrap: wrap; align-items: baseline; gap: .25rem .75rem}
-.action-markdown-header h1 {margin: 0; overflow-wrap: anywhere}
-.action-markdown-header span {white-space: nowrap}
-.action-markdown-header span::before {content: '|'; color: var(--muted); margin-inline-end: .75rem}
+.action-markdown-header h1 {margin: 0; overflow-wrap: anywhere; font-size: calc(21px * var(--font-scale))}
+.action-markdown-metrics {display: flex; flex-wrap: wrap; gap: .25rem .75rem; margin-block-start: .25rem}
+.action-markdown-metrics span {white-space: nowrap}
+.action-markdown-metrics span + span::before {content: '|'; color: var(--muted); margin-inline-end: .75rem}
 .action-markdown-tabs {flex-wrap: nowrap; overflow-x: auto; margin-block: 0}
 .action-markdown-tabs button {flex: 0 0 15ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap}
 .action-markdown textarea {
@@ -625,3 +625,15 @@ header .brand {
 }
 .action-markdown footer {margin-block-start: auto; align-items: center}
 .action-overview form {margin: 0}
+.action-overview-full {
+  box-sizing: border-box;
+  width: calc(100vw - 1rem);
+  height: calc(100dvh - 1rem);
+  max-width: none;
+  max-height: none;
+  padding: clamp(.6rem, 2vw, 1.5rem);
+}
+.action-overview-full form {display: flex; flex-direction: column; gap: .5rem; height: 100%}
+.action-overview-full h2, .action-overview-full label, .action-overview-full p {margin: 0}
+.action-overview-full label input {max-width: 12ch; margin-inline-start: .5rem}
+.action-overview-full textarea {box-sizing: border-box; min-height: 3rem; overflow-y: auto}

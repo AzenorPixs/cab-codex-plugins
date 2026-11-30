@@ -1657,3 +1657,8 @@ Le manifeste Debian installe `integrations/prompts/` et `integrations/mandats/`
 sous `/usr/share/cab/`. Le service amorce les répertoires actifs sous
 `/var/lib/cab/` et conserve leurs révisions lorsque le paquet est mis à jour.
 La migration PostgreSQL du catalogue est additive.
+La migration additive `0074_action_catalog_counts` ajoute deux compteurs à la
+table `actions` et étend les droits de lecture Electric à ces colonnes. Le
+traitement de fond initialise les valeurs des actions existantes au démarrage.
+Le retour de migration retire les deux droits et colonnes dérivées.
+

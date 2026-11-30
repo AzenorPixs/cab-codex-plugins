@@ -324,8 +324,10 @@ fiche dédiée pour consulter ou modifier son Markdown. Le menu latéral ouvre
 l’export des prompts et des mandats, puis la corbeille.
 
 Les deux tableaux affichent les onglets Actifs et Inactifs et la version
-numérique à trois composantes déclarée dans le Markdown. Electric propage
-les changements de version et de statut. Une suppression confirmée déplace
+numérique à trois composantes déclarée dans le Markdown, ainsi que les nombres
+de mots et de tokens estimés. Electric propage les changements de version,
+de statut et de compteurs. Le bouton « Ouvrir » suivi du code sur la fiche donne
+accès à l’éditeur intégral. Une suppression confirmée déplace
 le document dans la corbeille. Le lien d’origine y ouvre une fiche en lecture
 seule. La restauration remet le document dans Inactifs.
 
