@@ -1,4 +1,4 @@
-import {formatTokens,TokenSummary} from './cycleTokens'
+import {formatCycleTokens,TokenSummary} from './cycleTokens'
 import {Link} from '@tanstack/react-router'
 import {useQuery} from '@tanstack/react-query'
 import {useId,useRef,useState} from 'react'
@@ -47,7 +47,7 @@ export function RunView({projectId,runId,routeId}:{projectId:string;runId:string
   const run=query.data;const monitor=run.monitor;const change=monitor.change_record
   const summary=run.cycle_summary
   const piloted=run.mode==='piloted'||metrics.data?.piloted
-  const cycleTokens=summary?.tokens??metrics.data?.tokens
+  const cycleTokens=metrics.data?.tokens??summary?.tokens
   const date=(value:string|null|undefined)=>value?new Date(value).toLocaleString('fr-FR'):'Non observée'
   const duration=cycleDuration
   const labels=monitor.stages?.length?monitor.stages:monitor.cycle_steps===12?versionStages:cycleStages
@@ -72,15 +72,15 @@ export function RunView({projectId,runId,routeId}:{projectId:string;runId:string
       <div><dt>Durée totale des cycles « Agent(s) »</dt><dd>{duration(summary?.agent_seconds,summary?.agent_seconds_complete)}</dd></div>
       <div><dt>Durée totale des cycles « Attente »</dt><dd>{duration(summary?.waiting_seconds,summary?.waiting_seconds_complete)}</dd></div>
       {([
-        ['input_tokens','Tokens Entrant total des cycles'],
+        ['input_tokens','Tokens d’entrée hors cache sur tous les cycles'],
         ['output_tokens','Tokens Sortant total des cycles'],
         ['cache_read_tokens','Tokens lus dans le cache total des cycles'],
         ['cache_write_tokens','Tokens écrits dans le cache total des cycles'],
       ] as const).map(([field,label])=><div key={field}><dt>{label}</dt><dd>
         {piloted?<span className="cycle-token-group">
-          <span>Codeur : {formatTokens(cycleTokens?.coder?.[field])}</span>
-          <span>Orchestrateur : {formatTokens(cycleTokens?.orchestrator?.[field])}</span>
-        </span>:formatTokens(cycleTokens?.coder?.[field])}
+          <span>Codeur : {formatCycleTokens(cycleTokens,'coder',field)}</span>
+          <span>Orchestrateur : {formatCycleTokens(cycleTokens,'orchestrator',field)}</span>
+        </span>:formatCycleTokens(cycleTokens,'coder',field)}
       </dd></div>)}
       <div><dt>Demandes indécises</dt><dd>{monitor.pending_requests??'—'}</dd></div>
       <div><dt>Cause / attente</dt><dd>{monitor.waiting_cause||'Non observée'}</dd></div>

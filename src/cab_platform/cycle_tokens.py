@@ -6,7 +6,7 @@ from decimal import Decimal, ROUND_HALF_UP, localcontext
 from hashlib import sha256
 import json
 
-from django.db.models import Q, Sum
+from django.db.models import BigIntegerField, Case, Count, F, Q, Sum, When
 from django.utils import timezone
 
 from .core.models import Actor, AgentModel, ChangeStageIteration, CycleTokenUsage, Event, SessionAgent
@@ -123,18 +123,34 @@ def store_usage(run, sources):
     return changed
 
 
-def token_totals(query, *dimensions):
+def token_totals(query, *dimensions, display_input=False):
     """Addition exacte en PostgreSQL, transport décimal sans perte en JavaScript."""
     grouped = defaultdict(dict)
-    sums = {name: Sum(name) for name in USAGE_FIELDS}
-    for row in query.order_by().values(*dimensions, 'role').annotate(**{
-        field + '_sum': value for field, value in sums.items()
-    }):
+    sums = {name + '_sum': Sum(name) for name in USAGE_FIELDS}
+    if display_input:
+        codex_agents = ('codex', 'codex-cli')
+        orchestrators = list(Actor.objects.filter(agent__in=codex_agents).values_list('pk', flat=True))
+        codex = Q(role='coder', run__actor__agent__in=codex_agents) | Q(
+            role='orchestrator', run__mandate__orchestrator_id__in=orchestrators)
+        sums['uncached_sum'] = Sum(Case(
+            When(codex, then=F('input_tokens') - F('cache_read_tokens')),
+            default=F('input_tokens'), output_field=BigIntegerField(),
+        ))
+        sums['uncached_incomplete'] = Count('pk', filter=codex & (
+            Q(input_tokens__isnull=True) | Q(cache_read_tokens__isnull=True) |
+            Q(cache_read_tokens__gt=F('input_tokens'))
+        ))
+    for row in query.order_by().values(*dimensions, 'role').annotate(**sums):
         key = tuple(row[field] for field in dimensions)
         grouped[key][row['role']] = {
             name: str(row[name + '_sum']) if row[name + '_sum'] is not None else None
             for name in USAGE_FIELDS
         }
+        if display_input:
+            value = row['uncached_sum']
+            grouped[key].setdefault('uncached_input_tokens', {})[row['role']] = (
+                str(value) if value is not None and not row['uncached_incomplete'] else None
+            )
     return grouped
 
 
@@ -145,7 +161,7 @@ def _executed_usage(query):
 
 
 def run_totals(run):
-    return token_totals(_executed_usage(CycleTokenUsage.objects.filter(run=run))).get((), {})
+    return token_totals(_executed_usage(CycleTokenUsage.objects.filter(run=run)), display_input=True).get((), {})
 
 
 def _agent_catalog(identifiers):
@@ -374,7 +390,7 @@ def _sum_costs(rows):
     with localcontext() as context:
         context.prec = 80
         for tokens, costs in rows:
-            for role in tokens.keys() | costs.keys():
+            for role in (tokens.keys() | costs.keys()) - {'uncached_input_tokens'}:
                 counters = tokens.get(role, {})
                 prices = costs.get(role, {})
                 for field in counters.keys() | prices.keys():
@@ -419,9 +435,10 @@ def overview(change, run, records, cycles, *, costs_only=False):
     query = _executed_usage(CycleTokenUsage.objects.filter(change=change))
     if run is not None:
         query = query.filter(run=run)
-    passes = token_totals(query, 'stage_passage_id')
-    by_cycle = token_totals(query, 'stage_passage__cycle_id')
-    actions = {} if costs_only else token_totals(query.exclude(action__isnull=True), 'action_id')
+    passes = token_totals(query, 'stage_passage_id', display_input=not costs_only)
+    by_cycle = token_totals(query, 'stage_passage__cycle_id', display_input=not costs_only)
+    actions = {} if costs_only else token_totals(
+        query.exclude(action__isnull=True), 'action_id', display_input=True)
     agents=stage_agents(run) if run is not None and not costs_only else {}
     stored_costs=run.coding_session.token_costs.get(str(run.pk),{}) if run is not None and run.coding_session_id else {}
     cycle_passages = defaultdict(list)
@@ -447,12 +464,12 @@ def overview(change, run, records, cycles, *, costs_only=False):
                 cycle['agents'] = _cycle_agents(agent for record in passages for agent in record['agents'])
     if costs_only:
         return
-    by_stage = token_totals(query, 'stage_passage__stage__key')
-    total = token_totals(query).get((), {})
+    by_stage = token_totals(query, 'stage_passage__stage__key', display_input=True)
+    total = token_totals(query, display_input=True).get((), {})
     session = {}
     if run is not None and run.coding_session_id:
         session = token_totals(_executed_usage(CycleTokenUsage.objects.filter(
-            project_id=run.project_id, session_id=run.coding_session_id))).get((), {})
+            project_id=run.project_id, session_id=run.coding_session_id)), display_input=True).get((), {})
     return by_stage, total, session
 
 

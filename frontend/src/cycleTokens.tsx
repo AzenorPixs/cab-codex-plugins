@@ -1,5 +1,5 @@
 export const tokenFields=[
-  ['input_tokens','Te','Token/Entrant'],
+  ['input_tokens','Te','Tokens d’entrée hors cache'],
   ['output_tokens','Ts','Token/Sortant'],
   ['cache_read_tokens','Tr','Tokens lus dans le cache'],
   ['cache_write_tokens','Tw','Tokens écrits dans le cache'],
@@ -7,7 +7,9 @@ export const tokenFields=[
 type TokenField=typeof tokenFields[number][0]
 type TokenRole='coder'|'orchestrator'
 export type TokenCounts=Partial<Record<TokenField,string|null>>
-export type CycleTokens=Partial<Record<TokenRole,TokenCounts>>
+export type CycleTokens=Partial<Record<TokenRole,TokenCounts>> & {
+  uncached_input_tokens?:Partial<Record<TokenRole,string|null>>
+}
 export type CycleTokenCosts=Partial<Record<TokenRole,Partial<Record<TokenField,string|null>>>>
 
 const formatter=new Intl.NumberFormat('fr-FR',{maximumFractionDigits:2})
@@ -22,6 +24,10 @@ export function formatTokens(value:string|null|undefined){
   const hundredths=(tokens*100n+size/2n)/size
   const fraction=String(hundredths%100n).padStart(2,'0').replace(/0+$/,'')
   return formatter.format(hundredths/100n)+(fraction?','+fraction:'')+'\u202f'+suffix
+}
+
+export function formatCycleTokens(tokens:CycleTokens|undefined,role:TokenRole,field:TokenField){
+  return formatTokens(field==='input_tokens'?tokens?.uncached_input_tokens?.[role]:tokens?.[role]?.[field])
 }
 
 const roles=(piloted:boolean):TokenRole[]=>piloted?['coder','orchestrator']:['coder']
@@ -58,7 +64,7 @@ export function TokenColumns({tokens,costs,piloted=false,header=false,includeCos
   return <>{roles(piloted).flatMap(role=>[
     ...tokenFields.map(([field,abbreviation,label])=>{
     const key=role+field
-    const value=formatTokens(tokens?.[role]?.[field])
+    const value=formatCycleTokens(tokens,role,field)
     return header
       ? <th key={key} scope="col" title={label}>{tokenSlot(abbreviation,includeCosts)}{piloted&&!includeCosts&&<small>{roleLabel[role]}</small>}</th>
       : <td key={key} className="cycle-token-value">{tokenSlot(value,includeCosts,value)}</td>
@@ -86,8 +92,8 @@ export function TokenSummary({tokens,piloted=false,withCosts=false,costs,totalCo
   return <>{roles(piloted).map(role=><span key={role} className="cycle-token-group">
     {piloted&&<strong>{roleLabel[role]}</strong>}
     {tokenFields.map(([field,,label])=>withCosts?<span key={field} className="cycle-token-with-cost">
-      <span>{label}</span><span> : {formatTokens(tokens?.[role]?.[field])}</span>
+      <span>{label}</span><span> : {formatCycleTokens(tokens,role,field)}</span>
       <span>Coût</span><span> : {tokenCost(costs,role,field)||'—'}</span>
-    </span>:<span key={field}>{label} : {formatTokens(tokens?.[role]?.[field])}</span>)}
+    </span>:<span key={field}>{label} : {formatCycleTokens(tokens,role,field)}</span>)}
   </span>)}{withCosts&&<strong>Coût total : {formatCostValue(totalCost)||'—'}</strong>}</>
 }

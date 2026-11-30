@@ -1,5 +1,12 @@
 # DEVELOPMENT_MAP.md - Codex Approval Bridge
 
+## Compteurs d’entrée du cycle
+
+`fix-codex-uncached-input-display`, code non attribué. Les vues du cycle
+présentent dans `Te` l’entrée non relue dans le cache pour Codex. PostgreSQL,
+Chromium et Firefox ont vérifié le calcul et son affichage le 30 novembre 2026.
+La publication et l’activation sont établies par leurs reçus CAB.
+
 ## Charge CPU du service
 
 `reduce-cab-background-cpu`, code non attribué. Les veilles de métadonnées et

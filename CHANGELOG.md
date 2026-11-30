@@ -18,6 +18,8 @@
 
 ## Non publié
 
+- Afficher dans `Te` les tokens d’entrée Codex hors cache, par rôle et dans les cumuls du cycle.
+
 - Afficher les compteurs de mots et de tokens estimés des mandats et prompts, actualisés via Electric. Ajouter l’édition du Markdown intégral à la fiche Actions.
 
 - Adapter la typographie du Résumé des étapes du cycle aux profils Mobile, Tablette, HD et Full HD. Les en-têtes et les cellules de ses deux tableaux restent à 12 px à l’échelle de référence.

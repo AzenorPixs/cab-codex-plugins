@@ -1,7 +1,7 @@
 import {useLayoutEffect,useRef,useState,type ReactNode,type RefObject} from 'react'
 import {filterTableRows,TableFiller,TableNavigation,tablePage,useTableSearch} from './TableNavigation'
 import {stageDuration} from './stageDuration'
-import {FixedStageValue,formatCostValue,formatTokens,tokenColumnCount,tokenFields,TokenColumns,TokenCostSummary,TokenRoleHeaders,TokenSummary,type CycleTokenCosts,type CycleTokens,type TokenCounts} from './cycleTokens'
+import {FixedStageValue,formatCostValue,formatCycleTokens,tokenColumnCount,tokenFields,TokenColumns,TokenCostSummary,TokenRoleHeaders,TokenSummary,type CycleTokenCosts,type CycleTokens,type TokenCounts} from './cycleTokens'
 export {stageDuration} from './stageDuration'
 type Attribution={tokens?:CycleTokens;cab_seconds?:number|null;agent_seconds?:number|null;waiting_seconds?:number|null;wait_observed_seconds?:number|null;attribution_complete?:boolean;measured_until?:string}
 type StageAgent={id:number;role:'coder'|'orchestrator';model:string;reasoning:string;provider:string|null;started_at?:string;ended_at?:string|null;rates?:TokenCounts}
@@ -50,7 +50,7 @@ export function StageCumulativeSummary({stage,piloted=false}:{stage:StageMetric|
       const tracking=lastPassage.token_tracking?.[role]
       return <span key={role}>{index>0&&' · '}{piloted&&<strong>{role==='coder'?'Codeur':'Orchestrateur'}{' '}</strong>}
         {tokenFields.map(([field,abbr,label],fieldIndex)=><span key={field} title={label}>
-          {fieldIndex>0&&' · '}{abbr}{'\u00a0'}{formatTokens(stage.tokens?.[role]?.[field])}
+          {fieldIndex>0&&' · '}{abbr}{'\u00a0'}{formatCycleTokens(stage.tokens,role,field)}
         </span>)}
         {tracking&&tracking.state!=='observed'&&' · '+trackingLabels[tracking.state]}
         {tracking?.reason&&' · '+tracking.reason}
@@ -125,7 +125,8 @@ function StageTable<Row>({title,items,columns,header,content,render,showAllRows,
   </>
 }
 function tokenValues(tokens:CycleTokens|undefined){
-  return Object.values(tokens??{}).flatMap(values=>Object.values(values).map(formatTokens))
+  return (['coder','orchestrator'] as const).flatMap(role=>tokens?.[role]
+    ?tokenFields.map(([field])=>formatCycleTokens(tokens,role,field)) : [])
 }
 
 function StageAgentTable({cycleRef,items,piloted,summaryTitle}:{
