@@ -333,6 +333,55 @@ header .brand {
 .run-cycle li .stage-passage-metrics span{margin-right:0}
 .stage-passage-metrics{overflow-wrap:anywhere}
 .stage-passage-duration,.stage-passage-cost{white-space:nowrap}
+
+/* Seuils à mi-distance des profils Mobile, Tablette, HD et Full HD. */
+@media(max-width:1920px){
+  .run-session-block{
+    --cycle-parent-font:17px;
+    --cycle-tabs-font:15px;
+    --cycle-title-font:19px;
+    --cycle-total-font:16px;
+    --cycle-step-font:16px;
+    --cycle-metrics-font:14px;
+    --cycle-help-font:15px;
+  }
+  .run-session-block>.interface-tabs>button[id$="-tab-cycle"]{
+    font-size:calc(var(--cycle-parent-font) * var(--font-scale));
+  }
+  .run-cycle-tabs .interface-tabs>button{
+    font-size:calc(var(--cycle-tabs-font) * var(--font-scale));
+  }
+  .run-session-card .run-cycle-summary h2{font-size:calc(var(--cycle-title-font) * var(--font-scale))}
+  .run-cycle-summary .cycle-total{font-size:calc(var(--cycle-total-font) * var(--font-scale))}
+  .run-cycle-summary .run-cycle li .action-link{font-size:calc(var(--cycle-step-font) * var(--font-scale))}
+  .run-cycle-summary .stage-passage-metrics{font-size:calc(var(--cycle-metrics-font) * var(--font-scale))}
+  .run-cycle-summary .configuration-help{font-size:calc(var(--cycle-help-font) * var(--font-scale))}
+}
+@media(max-width:1643px){
+  .run-session-block{
+    --cycle-parent-font:16px;
+    --cycle-tabs-font:14px;
+    --cycle-title-font:18px;
+    --cycle-total-font:15px;
+    --cycle-step-font:15px;
+    --cycle-metrics-font:13px;
+    --cycle-help-font:14px;
+  }
+}
+@media(max-width:1067px){
+  .run-session-block{--cycle-total-font:14px}
+}
+@media(max-width:579px){
+  .run-session-block{
+    --cycle-parent-font:15px;
+    --cycle-tabs-font:13px;
+    --cycle-title-font:17px;
+    --cycle-step-font:14px;
+    --cycle-metrics-font:12px;
+    --cycle-help-font:13px;
+  }
+}
+
 .cycle-token-with-cost{display:inline-grid;grid-template-columns:auto auto;column-gap:.25em}
 .cycle-token-with-cost>span:nth-child(odd){text-align:end}
 .cycle-table-scroll{max-width:100%;overflow-x:auto}

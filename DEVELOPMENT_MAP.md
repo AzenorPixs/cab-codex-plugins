@@ -43,6 +43,8 @@ contrôle les anciennes adresses, les deux onglets et le retour depuis un RUN re
 
 ## Tableaux des cycles de session
 
+[adjust-cycle-summary-typography](openspec/changes/archive/2026-11-30-adjust-cycle-summary-typography/), code non attribué. La grille typographique du Résumé est vérifiée dans Chromium et Firefox aux largeurs Mobile, Tablette, HD et Full HD. Les deux tableaux restent à 12 px à 100 %.
+
 [summarize-session-stage-iterations](openspec/changes/archive/2026-11-29-summarize-session-stage-iterations/), code non attribué. Les douze onglets d’étape affichent la durée et le coût cumulés. Le coût par passage est repris dans PostgreSQL et actualisé via Electric. PostgreSQL, Chromium et Firefox ont vérifié les données et l’interface le 29 novembre 2026.
 
 [summarize-all-session-cycle-iterations](openspec/changes/archive/2026-11-29-summarize-all-session-cycle-iterations/), code non attribué. Le Résumé remonte le cumul des cycles dans son en-tête, cumule les passages par étape et affiche le coût total de chaque itération avant son état. Les contrôles du 29 novembre 2026 couvrent PostgreSQL, Chromium, Firefox et l’actualisation du Résumé via Electric.

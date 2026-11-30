@@ -102,6 +102,7 @@ export function RunView({projectId,runId,routeId}:{projectId:string;runId:string
         <TabBar items={cycleTabs} selected={activeStage} select={setSelectedStage} prefix={cyclePrefix} label="Navigation dans le cycle" secondary/>
       </div>
       {cycleTabs.map(({id},number)=><div key={id} role="tabpanel" id={cyclePrefix+'-panel-'+id}
+        className={id==='summary'?'run-cycle-summary':undefined}
         aria-labelledby={cyclePrefix+'-tab-'+id} hidden={activeStage!==number} tabIndex={0}>
         {activeStage===number&&(number===0?<>          <section className="run-cycle">
             <div className="run-cycle-heading"><h2>Les {steps} étapes du cycle</h2>
