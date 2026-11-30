@@ -1,5 +1,9 @@
 # Historique des versions
 
+## 3.61.0
+
+- Ajouter les onglets Actifs et Inactifs, la corbeille restaurable et l’export commun des prompts et mandats. Uniformiser la version initiale à 0.0.1.
+
 ## 3.60.0
 
 - Reprendre la navigation de Projets dans Actions, ouvrir les fiches et la création sur des routes dédiées, et actualiser les versions Markdown dans les tableaux via PostgreSQL et Electric.

@@ -6,11 +6,12 @@ import os
 import pwd
 import subprocess
 import sys
+from dataclasses import dataclass
 from pathlib import Path
 
 from . import action_catalog as catalog
 from .core import commands
-from .core.models import ActionMarkdown, Configuration, GitFileReservation, Project
+from .core.models import ActionMarkdown, CatalogAction, Configuration, GitFileReservation, Project
 from .paths import STATE, private_dir
 from .preexisting_git import git_guard
 
@@ -102,6 +103,28 @@ with tempfile.NamedTemporaryFile(dir=target.parent, delete=False) as stream:
 '''
 
 
+@dataclass(frozen=True)
+class ExportDocument:
+    path: str
+    content: str
+    sha256: str
+
+
+def _public_index(content: str, deleted: set[str]) -> str:
+    if not deleted:
+        return content
+    result = []
+    catalogue = False
+    for line in content.splitlines(keepends=True):
+        if line.startswith('## '):
+            catalogue = line.strip() in ('## Prompts disponibles', '## Mandats disponibles',
+                                         '## Versions des sept prompts de codage — état courant')
+        if catalogue and line.startswith('|') and line.split('|', 2)[1].strip().strip('`') in deleted:
+            continue
+        result.append(line)
+    return ''.join(result)
+
+
 def _plan(root, project, kind, mode, codes):
     commands.require(kind in catalog.FOLDERS and mode in ('selection', 'revised', 'all'),
                      'action-export-selection-invalid', 400)
@@ -109,13 +132,19 @@ def _plan(root, project, kind, mode, codes):
     corpus = ActionMarkdown.objects.filter(type=kind).order_by('path')
     if mode == 'selection':
         actions = [catalog.action(kind, code) for code in codes]
+        commands.require(all(action.status != catalog.DELETED for action in actions),
+                         'action-export-deleted', 409)
         selected = [action.markdown_id for action in actions]
         if any(not (catalog.BUNDLED / catalog.FOLDERS[kind] / action.markdown.path).is_file()
                for action in actions):
             selected += list(corpus.filter(path='INDEX.md').values_list('pk', flat=True))
         corpus = corpus.filter(pk__in=selected)
     files = []
+    deleted = set(CatalogAction.objects.filter(type=kind, status=catalog.DELETED).values_list('code', flat=True))
     for file in corpus:
+        if file.path == 'INDEX.md' and deleted:
+            content = _public_index(file.content, deleted)
+            file = ExportDocument(file.path, content, catalog.sha256(content.encode('utf-8')))
         path = root / file.path
         commands.require(path.is_relative_to(root) and path.resolve() == path
                          and not any(part.startswith('.') for part in Path(file.path).parts),
@@ -141,19 +170,25 @@ def export(actor, body):
     root, project = _target(actor, body.destination)
     catalog.synchronize()
     with git_guard():
-        plan = _plan(root, project, body.type, body.mode, body.codes)
-        digest = commands.digest([str(root), *[(f.path, f.sha256, expected) for f, _, expected, _, _ in plan]])
+        if body.type == 'both':
+            plan = _plan(root / 'prompts', project, 'prompt', body.mode, body.codes)
+            plan += _plan(root / 'mandates', project, 'mandat', body.mode, body.mandate_codes)
+        else:
+            plan = _plan(root, project, body.type, body.mode, body.codes)
+        digest = commands.digest([str(root), *[(path.relative_to(root).as_posix(), f.sha256, expected)
+                                               for f, path, expected, _, _ in plan]])
         if not body.preview:
             return {'preview': digest, 'files': [
-                {'path': f.path, 'state': 'conflict' if conflict else 'create' if expected is None else 'update',
+                {'path': path.relative_to(root).as_posix(), 'state': 'conflict' if conflict else 'create' if expected is None else 'update',
                  'diff': ''.join(difflib.unified_diff(current.splitlines(keepends=True),
-                    f.content.splitlines(keepends=True), fromfile=str(path), tofile=f.path))}
+                    f.content.splitlines(keepends=True), fromfile=str(path), tofile=path.relative_to(root).as_posix()))}
                 for f, path, expected, conflict, current in plan
             ]}
         commands.require(body.preview == digest, 'action-export-preview-stale', 409)
         results = []
         for file, path, expected, conflict, _ in plan:
-            if conflict and file.path not in body.overwrite:
+            relative = path.relative_to(root).as_posix()
+            if conflict and relative not in body.overwrite:
                 state = 'conflict'
             elif project and GitFileReservation.objects.filter(
                 project=project, path=str(path.relative_to(project.root)), active=True,
@@ -168,5 +203,5 @@ def export(actor, body):
                     state = 'written'
                 except (commands.Refused, OSError, subprocess.TimeoutExpired):
                     state = 'failed'
-            results.append({'path': file.path, 'state': state})
+            results.append({'path': relative, 'state': state})
         return {'files': results}

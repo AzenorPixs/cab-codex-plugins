@@ -6,6 +6,12 @@ async function bootstrapCSRF(){
   return csrfBootstrap
 }
 const messages:Record<string,string>={
+  'action-version-invalid':'Ajoutez une version numérique au format x.y.z dans le Markdown.',
+  'action-status-conflict':'Le statut de cette action a changé. Actualisez le catalogue.',
+  'action-not-active':'Cette action doit être active pour être utilisée dans un RUN.',
+  'action-trash-index-conflict':'L’entrée du document dans INDEX.md a changé. Vérifiez l’index avant de restaurer.',
+  'action-trash-file-missing':'Le fichier Markdown de la corbeille est introuvable.',
+
   'action-markdown-conflict':'Le fichier Markdown a été modifié sur disque. Comparez les deux versions.',
   'action-export-preview-stale':'Les fichiers ont changé. Prévisualisez à nouveau l’export.',
   'action-export-project-required':'Choisissez le dossier d’export CAB ou un dossier d’un projet enregistré.',

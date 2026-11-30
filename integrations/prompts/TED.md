@@ -1,5 +1,7 @@
 # TED — Travail en Direct
 
+Version : 0.0.1
+
 Version 1.1
 
 ## Activation

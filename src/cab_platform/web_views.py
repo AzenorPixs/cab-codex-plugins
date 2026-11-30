@@ -137,7 +137,7 @@ def sync_projection(request,table,*,all_projects=False,archived=False):
     if table=='cab_binary_counts':params['columns']='id,inactive,active'
     if table=='cab_observed_binaries':params['columns']='id,pid,username,executable,role,active,first_seen,last_seen,stopped'
     if table=='agent_catalog_projection':params['columns']='id,kind,data'
-    if table=='actions':params['columns']='id,type,code,version'
+    if table=='actions':params['columns']='id,type,code,version,status'
     if table=='agents':params['columns']='id,label,position,installed,running,local_version,mcp_connected,mcp_versions'
     if table=='agent_users':params['columns']='id,agent_id,username,home,config_present,config_path,mcp_declared,config_error,reconcile_state'
     if table=='cab_version_projection':params['columns']='id,version,git_version'

@@ -1020,7 +1020,9 @@ class CatalogAction(models.Model):
     scope = models.CharField(max_length=300, blank=True)
     mode = models.CharField(max_length=20, blank=True)
     version = models.CharField(max_length=80, blank=True, default='')
-    markdown = models.ForeignKey(ActionMarkdown, on_delete=models.CASCADE)
+    status = models.CharField(max_length=8, choices=(('active', 'Actif'), ('inactive', 'Inactif'), ('Delete', 'Supprimé')), default='active')
+    trash_path = models.CharField(max_length=1500, blank=True, default='')
+    markdown = models.ForeignKey(ActionMarkdown, null=True, on_delete=models.SET_NULL)
 
     class Meta:
         db_table = 'actions'

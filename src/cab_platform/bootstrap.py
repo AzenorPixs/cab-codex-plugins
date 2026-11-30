@@ -29,7 +29,7 @@ END $$;
 """
 
 ACTION_CATALOG_ELECTRIC_SQL = """
-GRANT SELECT (id, type, code, version) ON actions TO cab_electric;
+GRANT SELECT (id, type, code, version, status) ON actions TO cab_electric;
 ALTER TABLE actions REPLICA IDENTITY FULL;
 DO $$ BEGIN
     IF NOT EXISTS (SELECT 1 FROM pg_publication_tables

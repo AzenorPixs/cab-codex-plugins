@@ -2,6 +2,7 @@
 
 import fcntl
 import hashlib
+import json
 import os
 import stat
 import re
@@ -11,7 +12,7 @@ from tempfile import NamedTemporaryFile
 
 from django.db import transaction
 
-from .action_version import markdown_version
+from .action_version import VERSION, initial_index_versions, initial_version, markdown_version
 from .core.commands import Refused, require
 from .core.models import ActionMarkdown, CatalogAction
 from .paths import STATE, private_dir
@@ -21,6 +22,7 @@ BUNDLED = Path('/usr/share/cab')
 FOLDERS = {'prompt': 'prompts', 'mandat': 'mandats'}
 CODE = re.compile(r'[A-Z0-9][A-Z0-9_.:-]{0,79}')
 MAX_FILE_BYTES = 2 * 1024 * 1024
+ACTIVE, INACTIVE, DELETED = 'active', 'inactive', 'Delete'
 
 
 def sha256(raw: bytes) -> str:
@@ -93,36 +95,45 @@ def _seed(kind: str) -> Path:
     source = BUNDLED / folder
     if not source.is_dir():
         return root
-    if (root / '.installed').exists():
-        if kind == 'mandat':
-            _initialize_mandate_versions(source, root)
-        return root
-    for relative, path in documents(source):
-        target = root / relative
-        if not target.exists():
-            publish(target, read_file(path), None)
-    if (source / 'LICENSE').is_file() and not (root / 'LICENSE').exists():
-        publish(root / 'LICENSE', (source / 'LICENSE').read_bytes(), None)
-    (root / '.installed').touch()
-    if kind == 'mandat':
-        (root / '.initial-versions').touch()
+    if not (root / '.installed').exists():
+        for relative, path in documents(source):
+            target = root / relative
+            if not target.exists():
+                publish(target, read_file(path), None)
+        if (source / 'LICENSE').is_file() and not (root / 'LICENSE').exists():
+            publish(root / 'LICENSE', (source / 'LICENSE').read_bytes(), None)
+        (root / '.installed').touch()
+    _reset_versions(kind, root)
     return root
 
 
-def _initialize_mandate_versions(source: Path, root: Path):
-    marker = root / '.initial-versions'
-    if marker.exists():
+def _document_path(root: Path, relative: str) -> Path:
+    path = root / relative
+    require(path.is_relative_to(root) and path.resolve() == path and path.suffix == '.md'
+            and not any(part.startswith('.') for part in path.relative_to(root).parts),
+            'action-markdown-path-invalid', 400)
+    return path
+
+
+def _reset_versions(kind: str, root: Path):
+    marker = root / '.version-policy-001'
+    index = root / 'INDEX.md'
+    if marker.exists() or not index.is_file():
         return
-    # Seuls les documents actifs identiques à la version livrée initialement sont complétés.
-    for code in ('CAB', 'CABD', 'CABU', 'CCAB', 'CICD', 'CICDF'):
-        target = root / (code + '.md')
-        supplied = source / target.name
-        if not target.is_file() or not supplied.is_file():
+    raw_index = read_file(index)
+    content = raw_index.decode('utf-8')
+    for relative in {row[2] for row in index_rows(kind, content)}:
+        path = _document_path(root, relative)
+        if not path.is_file():
             continue
-        bundled = read_file(supplied)
-        original = bundled.replace(b'Version : 1.0.0\n\n', b'', 1)
-        if original != bundled and read_file(target) == original:
-            publish(target, bundled, sha256(original))
+        old = read_file(path)
+        updated = initial_version(old.decode('utf-8')).encode('utf-8')
+        if updated != old:
+            publish(path, updated, sha256(old))
+    if kind == 'prompt':
+        updated = initial_index_versions(content).encode('utf-8')
+        if updated != raw_index:
+            publish(index, updated, sha256(raw_index))
     marker.touch()
 
 
@@ -148,12 +159,118 @@ def index_rows(kind: str, content: str):
         yield code, label, path, scope, mode
 
 
+def _trash_file(kind: str, code: str) -> Path:
+    return STATE / 'action-trash' / FOLDERS[kind] / (code + '.md')
+
+
+def _index_entries(content: str, code: str):
+    section = ''
+    for number, line in enumerate(content.splitlines(keepends=True)):
+        if line.startswith('## '):
+            section = line.strip()
+        if section not in ('## Prompts disponibles', '## Mandats disponibles',
+                           '## Versions des sept prompts de codage — état courant'):
+            continue
+        if line.startswith('|') and line.split('|', 2)[1].strip().strip('`') == code:
+            yield number, section, line
+
+
+def _archive_entries(root: Path, kind: str, code: str):
+    index = root / 'INDEX.md'
+    raw = read_file(index)
+    content = raw.decode('utf-8')
+    entries = list(_index_entries(content, code))
+    if not entries:
+        return
+    record = _trash_file(kind, code).with_suffix('.index.json')
+    payload = json.dumps({section: line for _, section, line in entries}, ensure_ascii=False).encode('utf-8')
+    if record.is_file():
+        require(read_file(record) == payload, 'action-trash-index-conflict', 409)
+    else:
+        publish(record, payload, None)
+    removed = {number for number, _, _ in entries}
+    remaining = ''.join(line for number, line in enumerate(content.splitlines(keepends=True)) if number not in removed)
+    publish(index, remaining.encode('utf-8'), sha256(raw))
+
+
+def _restore_entries(root: Path, kind: str, code: str):
+    record = _trash_file(kind, code).with_suffix('.index.json')
+    require(record.is_file(), 'action-trash-index-conflict', 409)
+    entries = json.loads(read_file(record))
+    index = root / 'INDEX.md'
+    raw = read_file(index)
+    content = raw.decode('utf-8')
+    existing = {section: line for _, section, line in _index_entries(content, code)}
+    lines = content.splitlines(keepends=True)
+    for section, entry in entries.items():
+        if section in existing:
+            require(existing[section] == entry, 'action-trash-index-conflict', 409)
+            continue
+        try:
+            start = next(i for i, line in enumerate(lines) if line.strip() == section)
+            end = next(i for i in range(start + 1, len(lines)) if lines[i].startswith('|'))
+        except StopIteration:
+            raise Refused('action-trash-index-conflict', 409) from None
+        while end < len(lines) and lines[end].startswith('|'):
+            end += 1
+        if not lines[end - 1].endswith('\n'):
+            lines[end - 1] += '\n'
+        lines.insert(end, entry.rstrip('\n') + '\n')
+    restored = ''.join(lines).encode('utf-8')
+    if restored != raw:
+        publish(index, restored, sha256(raw))
+    return record
+
+
+def _retire(row):
+    document = row.markdown
+    row.trash_path = document.path
+    row.status = DELETED
+    row.markdown = None
+    row.label = row.scope = row.mode = row.version = ''
+    row.save(update_fields=['trash_path', 'status', 'markdown', 'label', 'scope', 'mode', 'version'])
+    document.delete()
+
+
+def _transfer(source: Path, target: Path):
+    require(source.resolve() == source and target.resolve() == target,
+            'action-markdown-path-invalid', 400)
+    raw = read_file(source)
+    try:
+        publish(target, raw, None)
+    except Refused as error:
+        if error.code != 'action-markdown-conflict' or read_file(target) != raw:
+            raise
+    require(read_file(source) == raw, 'action-markdown-conflict', 409)
+    source.unlink()
+
+
 @transaction.atomic
 def _project(kind: str, root: Path):
+    actions = {row.code: row for row in CatalogAction.objects.filter(type=kind)
+               .select_related('markdown').defer('markdown__content')}
+    excluded = set()
+    for row in actions.values():
+        stored = _trash_file(kind, row.code)
+        if row.status == DELETED:
+            if stored.is_file():
+                excluded.add(row.trash_path)
+            elif _document_path(root, row.trash_path).is_file():
+                _trash_file(kind, row.code).with_suffix('.index.json').unlink(missing_ok=True)
+                row.status = INACTIVE
+                row.trash_path = ''
+                row.save(update_fields=['status', 'trash_path'])
+        elif row.markdown and stored.is_file() and not _document_path(root, row.markdown.path).exists():
+            _archive_entries(root, kind, row.code)
+            _retire(row)
+            excluded.add(row.trash_path)
+
     current = {f.path: f for f in ActionMarkdown.objects.filter(type=kind).defer('content')}
     observed = {}
     changed_versions = {}
     for relative, path in documents(root):
+        if relative in excluded:
+            continue
         raw = read_file(path)
         digest = sha256(raw)
         file = current.get(relative)
@@ -164,23 +281,24 @@ def _project(kind: str, root: Path):
                 type=kind, path=relative, defaults={'sha256': digest, 'content': content},
             )
         observed[relative] = file
+
+    if 'INDEX.md' in observed:
+        for code, label, path, scope, mode in index_rows(kind, observed['INDEX.md'].content):
+            if path not in observed or len(label) > 300 or len(scope) > 300 or len(mode) > 20:
+                continue
+            row = actions.pop(code, None)
+            if row and row.status == DELETED:
+                continue
+            file = observed[path]
+            version = changed_versions.get(path)
+            if version is None:
+                version = row.version if row and row.markdown_id == file.pk else markdown_version(file.content)
+            values = {'label': label, 'markdown_id': file.pk, 'scope': scope, 'mode': mode,
+                      'version': version if VERSION.fullmatch(version) else ''}
+            if row is None or any(getattr(row, key) != value for key, value in values.items()):
+                CatalogAction.objects.update_or_create(type=kind, code=code, defaults=values)
+    CatalogAction.objects.filter(pk__in=[row.pk for row in actions.values() if row.status != DELETED]).delete()
     ActionMarkdown.objects.filter(pk__in=[file.pk for path, file in current.items() if path not in observed]).delete()
-    if 'INDEX.md' not in observed:
-        CatalogAction.objects.filter(type=kind).delete()
-        return
-    actions = {row.code: row for row in CatalogAction.objects.filter(type=kind)}
-    for code, label, path, scope, mode in index_rows(kind, observed['INDEX.md'].content):
-        if path not in observed or len(label) > 300 or len(scope) > 300 or len(mode) > 20:
-            continue
-        row = actions.pop(code, None)
-        file = observed[path]
-        version = changed_versions.get(path)
-        if version is None:
-            version = row.version if row and row.markdown_id == file.pk else markdown_version(file.content)
-        values = {'label': label, 'markdown_id': file.pk, 'scope': scope, 'mode': mode, 'version': version}
-        if row is None or any(getattr(row, key) != value for key, value in values.items()):
-            CatalogAction.objects.update_or_create(type=kind, code=code, defaults=values)
-    CatalogAction.objects.filter(pk__in=[row.pk for row in actions.values()]).delete()
 
 
 def synchronize():
@@ -190,8 +308,19 @@ def synchronize():
 
 
 def row_data(row, *, content=False):
+    if row.status == DELETED:
+        result = {
+            'type': row.type, 'code': row.code, 'status': row.status, 'path': row.trash_path,
+            'label': '', 'scope': '', 'mode': '', 'version': '', 'sha256': '', 'updated': None,
+        }
+        if content:
+            path = _trash_file(row.type, row.code)
+            require(path.is_file(), 'action-trash-file-missing', 409)
+            markdown = read_file(path).decode('utf-8')
+            result.update(content=markdown, version=markdown_version(markdown))
+        return result
     result = {
-        'type': row.type, 'code': row.code, 'label': row.label, 'scope': row.scope,
+        'type': row.type, 'code': row.code, 'label': row.label, 'scope': row.scope, 'status': row.status,
         'mode': row.mode, 'version': row.version, 'path': row.markdown.path, 'sha256': row.markdown.sha256,
         'updated': row.markdown.updated.isoformat(),
     }
@@ -202,8 +331,12 @@ def row_data(row, *, content=False):
 
 def rows(kind: str):
     require(kind in FOLDERS, 'action-type-invalid', 400)
-    return [row_data(row) for row in CatalogAction.objects.filter(type=kind).select_related('markdown')
-            .defer('markdown__content').order_by('code')]
+    return [row_data(row) for row in CatalogAction.objects.filter(type=kind, markdown__isnull=False)
+            .exclude(status=DELETED).select_related('markdown').defer('markdown__content').order_by('code')]
+
+
+def trash():
+    return [row_data(row) for row in CatalogAction.objects.filter(status=DELETED).order_by('type', 'code')]
 
 
 def action(kind: str, code: str):
@@ -218,14 +351,60 @@ def detail(kind: str, code: str):
     return row_data(action(kind, code), content=True)
 
 
+TRANSITIONS = {
+    'disable': (ACTIVE, INACTIVE), 'enable': (INACTIVE, ACTIVE),
+    'delete': (INACTIVE, DELETED), 'restore': (DELETED, INACTIVE),
+}
+
+
+def transition(kind: str, code: str, operation: str):
+    require(kind in FOLDERS and operation in TRANSITIONS, 'action-transition-invalid', 400)
+    with locked():
+        root = _seed(kind)
+        _project(kind, root)
+        before, after = TRANSITIONS[operation]
+        with transaction.atomic():
+            row = action(kind, code)
+            require(row.status == before, 'action-status-conflict', 409)
+            if operation == 'delete':
+                require(CatalogAction.objects.filter(markdown=row.markdown).count() == 1,
+                        'action-markdown-shared', 409)
+                source = _document_path(root, row.markdown.path)
+                target = _trash_file(kind, code)
+                private_dir(target.parent)
+                require(sha256(read_file(source)) == row.markdown.sha256, 'action-markdown-conflict', 409)
+                _transfer(source, target)
+                _archive_entries(root, kind, code)
+                _retire(row)
+                _project(kind, root)
+            elif operation == 'restore':
+                _restore_entries(root, kind, code)
+                target = _document_path(root, row.trash_path)
+                _transfer(_trash_file(kind, code), target)
+                _project(kind, root)
+            else:
+                row.status = after
+                row.save(update_fields=['status'])
+        return row_data(action(kind, code))
+
+
+def _checked_version(content: str, *, initialize=False) -> str:
+    version = markdown_version(content)
+    if not version and initialize:
+        return initial_version(content)
+    require(bool(VERSION.fullmatch(version)), 'action-version-invalid', 400)
+    return content
+
+
 def edit(kind: str, code: str, content: str, expected: str):
-    raw = content.encode('utf-8')
+    raw = _checked_version(content).encode('utf-8')
     require(len(raw) <= MAX_FILE_BYTES and '\x00' not in content, 'action-markdown-invalid', 400)
     require(kind in FOLDERS, 'action-type-invalid', 400)
     with locked():
         root = _seed(kind)
         _project(kind, root)
         row = action(kind, code)
+        require(row.status != DELETED, 'action-status-conflict', 409)
         require(row.markdown.sha256 == expected, 'action-markdown-conflict', 409)
         try:
             publish(root / row.markdown.path, raw, expected)
@@ -244,11 +423,15 @@ def selection(prompts: list[str], mandates: list[str], *, require_prompt=True):
             'action-selection-invalid', 400)
     require(prompts or not require_prompt, 'action-prompt-required', 400)
     synchronize()
-    result = [row_data(action('prompt', code), content=True) for code in prompts]
-    for code in mandates:
-        row = action('mandat', code)
-        require(row.mode == 'run', 'action-mandate-outside-run', 400)
-        result.append(row_data(row, content=True))
+    result = []
+    for kind, codes in (('prompt', prompts), ('mandat', mandates)):
+        for code in codes:
+            row = action(kind, code)
+            require(row.status == ACTIVE, 'action-not-active', 409)
+            require(bool(row.version), 'action-version-invalid', 409)
+            if kind == 'mandat':
+                require(row.mode == 'run', 'action-mandate-outside-run', 400)
+            result.append(row_data(row, content=True))
     return result
 
 
@@ -258,7 +441,7 @@ def create(kind: str, code: str, label: str, content: str, mode: str, scope: str
             'action-label-invalid', 400)
     require(mode in ('direct', 'piloté') if kind == 'prompt' else mode in ('run', 'host'),
             'action-mode-invalid', 400)
-    raw = content.encode('utf-8')
+    raw = _checked_version(content, initialize=True).encode('utf-8')
     require(len(raw) <= MAX_FILE_BYTES and '\x00' not in content, 'action-markdown-invalid', 400)
     section = '## Prompts disponibles' if kind == 'prompt' else '## Mandats disponibles'
     with locked():
@@ -267,7 +450,8 @@ def create(kind: str, code: str, label: str, content: str, mode: str, scope: str
         require(index.is_file(), 'action-index-missing', 409)
         previous = read_file(index)
         lines = previous.decode('utf-8').splitlines(keepends=True)
-        require(not any(row[0] == code for row in index_rows(kind, previous.decode('utf-8'))),
+        require(not CatalogAction.objects.filter(type=kind, code=code, status=DELETED).exists()
+                and not any(row[0] == code for row in index_rows(kind, previous.decode('utf-8'))),
                 'action-code-used', 409)
         try:
             start = next(i for i, line in enumerate(lines) if line.strip() == section)

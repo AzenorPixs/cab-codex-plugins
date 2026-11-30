@@ -1,6 +1,6 @@
 # orchestrated-archived-change-revalidation-model
 
-Version : 0.5
+Version : 0.0.1
 
 ## Commits sur demande explicite uniquement
 

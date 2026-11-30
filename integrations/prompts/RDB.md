@@ -1,6 +1,6 @@
 # Réévaluation des dépendances bloquantes
 
-Version : 0.3
+Version : 0.0.1
 
 ## Objectif et mode d’exécution
 

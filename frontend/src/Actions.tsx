@@ -1,26 +1,29 @@
 import {useEffect, useState, type FormEvent} from 'react'
 import {Link, useNavigate} from '@tanstack/react-router'
 import {Shape, ShapeStream} from '@electric-sql/client'
-import {useQuery, useQueryClient} from '@tanstack/react-query'
+import {useMutation, useQuery, useQueryClient} from '@tanstack/react-query'
 import {useTablePageSize} from './Appearance'
 import {TableFiller, TableNavigation, filterTableRows, tablePage, useTableSearch} from './TableNavigation'
 import {ApiError, api} from './api'
 
 type Kind = 'prompt' | 'mandat'
+type ActionStatus = 'active' | 'inactive' | 'Delete'
+type Operation = 'enable' | 'disable' | 'delete' | 'restore'
 export type ActionPage =
-  | {page: 'home' | 'add'}
+  | {page: 'home' | 'add' | 'export' | 'trash'}
   | {page: 'list'; kind: Kind}
   | {page: 'detail'; kind: Kind; code: string}
 type Action = {
   type: Kind
   code: string
+  status: ActionStatus
   label: string
   scope: string
   mode: string
   version: string
   path: string
   sha256: string
-  updated: string
+  updated: string | null
 }
 type Markdown = Action & {content: string}
 type ExportMode = 'selection' | 'revised' | 'all'
@@ -45,7 +48,10 @@ export function ActionsPage(view: ActionPage) {
       onError: () => ({}),
     })
     const shape = new Shape(stream)
-    const unsubscribe = shape.subscribe(() => { void cache.invalidateQueries({queryKey: ['actions']}) })
+    const unsubscribe = shape.subscribe(() => {
+      void cache.invalidateQueries({queryKey: ['actions']})
+      void cache.invalidateQueries({queryKey: ['action-markdown']})
+    })
     return () => { unsubscribe(); controller.abort() }
   }, [cache])
 
@@ -53,6 +59,8 @@ export function ActionsPage(view: ActionPage) {
   switch (view.page) {
     case 'home': content = <ActionComposer />; break
     case 'add': content = <AddActionPage />; break
+    case 'export': content = <ExportActions />; break
+    case 'trash': content = <TrashTable />; break
     case 'list': content = <CatalogTable key={view.kind} kind={view.kind} />; break
     case 'detail': content = <ActionDetail key={view.kind + ':' + view.code} kind={view.kind} code={view.code.toUpperCase()} />; break
   }
@@ -62,6 +70,10 @@ export function ActionsPage(view: ActionPage) {
         <h2><Link to="/actions" aria-label="Revenir au catalogue Actions">Actions</Link></h2>
         <Link to="/actions/add" className="add-project" aria-label="Ajouter une action" title="Ajouter une action">+</Link>
       </div>
+      <nav aria-label="Gestion des actions">
+        <Link to="/actions/export" className={view.page === 'export' ? 'project-link selected' : 'project-link'}>Export</Link>
+        <Link to="/actions/trash" className={view.page === 'trash' ? 'project-link selected' : 'project-link'}>Corbeille</Link>
+      </nav>
     </aside>
     <section className="project-content">
       <nav className="project-tabs" aria-label="Actions">
@@ -78,39 +90,112 @@ export function ActionsPage(view: ActionPage) {
   </div>
 }
 
+const controls: Record<Operation, {label: string; icon: string}> = {
+  enable: {label: 'Activer', icon: 'm5 12 4 4L19 6'},
+  disable: {label: 'Désactiver', icon: 'M8 5h3v14H8zM14 5h3v14h-3z'},
+  delete: {label: 'Supprimer', icon: 'M4 7h16m-14 0 1 13h10l1-13M9 7V4h6v3m-5 3v7m4-7v7'},
+  restore: {label: 'Restaurer', icon: 'M4 10h5m-5 0V5m0 5 3-3a7 7 0 1 1-1 10'},
+}
+
+function ActionLink({row}: {row: Action}) {
+  return <Link to={row.type === 'prompt' ? '/actions/prompts/$code' : '/actions/mandates/$code'}
+    params={{code: row.code.toLowerCase()}}>{row.code}</Link>
+}
+
+function StatusButtons({row, operations}: {row: Action; operations: Operation[]}) {
+  const cache = useQueryClient()
+  const change = useMutation({
+    mutationFn: (operation: Operation) => api<Action>(`actions/${row.type}/${encodeURIComponent(row.code)}/status`,
+      {operation, confirmed: operation === 'delete'}),
+    onSuccess: async () => {
+      await Promise.all([
+        cache.invalidateQueries({queryKey: ['actions']}),
+        cache.invalidateQueries({queryKey: ['action-markdown', row.type, row.code]}),
+      ])
+    },
+  })
+  return <div className="action-status-buttons">
+    {operations.map(operation => <button key={operation} type="button" className="action-status-button"
+      aria-label={controls[operation].label} title={controls[operation].label} disabled={change.isPending}
+      onClick={() => {
+        if (operation === 'delete' && !window.confirm(`Déplacer ${row.code} dans la corbeille ?`)) return
+        change.mutate(operation)
+      }}>
+      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor"
+        strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <path d={controls[operation].icon} />
+      </svg>
+    </button>)}
+    {change.error && <span role="alert">{change.error.message}</span>}
+  </div>
+}
+
 function CatalogTable({kind}: {kind: Kind}) {
   const query = useActions(kind)
   const navigation = useTableSearch()
   const pageSize = useTablePageSize('sessions')
-  const matches = filterTableRows(query.data?.actions ?? [], navigation.query,
+  const [status, setStatus] = useState<'active' | 'inactive'>('active')
+  const matches = filterTableRows((query.data?.actions ?? []).filter(row => row.status === status), navigation.query,
     row => [row.code, row.label, row.scope, row.mode, row.version, row.path])
   const {rows, current, pages} = tablePage(matches, navigation.page, pageSize)
   const prompts = kind === 'prompt'
   const title = prompts ? 'Prompts' : 'Mandats'
   return <>
     <h1>{title}</h1>
+    <div className="project-tabs action-status-tabs" role="group" aria-label="Statut des actions">
+      {(['active', 'inactive'] as const).map(value => <button key={value} type="button"
+        aria-pressed={status === value} onClick={() => {setStatus(value); navigation.setPage(1)}}>
+        {value === 'active' ? 'Actifs' : 'Inactifs'}
+      </button>)}
+    </div>
     {query.error && <p role="alert">{query.error.message}</p>}
     <div className="table-wrap">
       <table className="monitor-table">
         <thead><tr>
           <th>Code</th><th>Libellé</th><th>{prompts ? 'Mode d’exécution' : 'Périmètre'}</th>
-          <th>{prompts ? 'Révision active' : 'Application'}</th><th>Version</th><th>Dernière modification</th>
+          <th>{prompts ? 'Révision active' : 'Application'}</th><th>Version</th><th>Dernière modification</th><th>Action</th>
         </tr></thead>
         <tbody>
           {rows.map(row => <tr key={row.code}>
-            <td><Link to={prompts ? '/actions/prompts/$code' : '/actions/mandates/$code'}
-              params={{code: row.code.toLowerCase()}}>{row.code}</Link></td>
+            <td><ActionLink row={row} /></td>
             <td>{row.label}</td><td>{prompts ? row.mode : row.scope}</td>
             <td>{prompts ? <code title={row.sha256}>{row.sha256.slice(0, 12)}</code> : row.mode === 'run' ? 'RUN' : 'Hôte'}</td>
-            <td>{row.version || '—'}</td><td>{new Date(row.updated).toLocaleString('fr-FR')}</td>
+            <td>{row.version || '—'}</td><td>{row.updated ? new Date(row.updated).toLocaleString('fr-FR') : '—'}</td>
+            <td><StatusButtons row={row} operations={status === 'active' ? ['disable'] : ['enable', 'delete']} /></td>
           </tr>)}
-          <TableFiller count={rows.length} columns={6} empty={query.isPending ? 'Chargement…' : 'Aucun résultat.'} />
+          <TableFiller count={rows.length} columns={7} empty={query.isPending ? 'Chargement…' : 'Aucun résultat.'} />
         </tbody>
       </table>
     </div>
     <TableNavigation {...navigation} current={current} pages={pages} total={matches.length}
       label={`Pagination des ${title.toLowerCase()}`} searchLabel={`Rechercher dans les ${title.toLowerCase()}`} />
-    <ExportPanel kind={kind} code="" />
+  </>
+}
+
+function TrashTable() {
+  const query = useQuery({queryKey: ['actions', 'trash'], queryFn: () => api<{actions: Action[]}>('actions/trash'),
+    refetchInterval: 15000})
+  const navigation = useTableSearch()
+  const pageSize = useTablePageSize('sessions')
+  const matches = filterTableRows(query.data?.actions ?? [], navigation.query,
+    row => [row.code, row.type === 'prompt' ? 'Prompt' : 'Mandat', row.path])
+  const {rows, current, pages} = tablePage(matches, navigation.page, pageSize)
+  return <>
+    <h1>Corbeille</h1>
+    {query.error && <p role="alert">{query.error.message}</p>}
+    <div className="table-wrap"><table className="monitor-table">
+      <thead><tr><th>Code</th><th>Type</th><th>Action</th></tr></thead>
+      <tbody>
+        {rows.map(row => <tr key={row.type + ':' + row.code}>
+          <td><ActionLink row={row} /></td>
+          <td>{row.type === 'prompt' ? 'Prompt' : 'Mandat'}</td>
+          <td><StatusButtons row={row} operations={['restore']} /></td>
+        </tr>)}
+        <TableFiller count={rows.length} columns={3} empty={query.isPending ? 'Chargement…' : 'La corbeille est vide.'} />
+      </tbody>
+    </table></div>
+    <TableNavigation {...navigation} current={current} pages={pages} total={matches.length}
+      label="Pagination de la corbeille" searchLabel="Rechercher dans la corbeille" />
   </>
 }
 
@@ -207,11 +292,15 @@ function ActionDetail({kind, code}: {kind: Kind; code: string}) {
     }
   }
   return <section className="action-panel">
-    <h1>{code}{detail.data ? ' — ' + detail.data.label : ''}</h1>
+    <h1>{code}{detail.data?.label ? ' — ' + detail.data.label : ''}</h1>
     {detail.data && <p>Version <strong>{detail.data.version || '—'}</strong></p>}
     {detail.isPending && <p role="status">Chargement du fichier Markdown…</p>}
     {detail.error && <p role="alert">{detail.error.message}</p>}
-    {detail.data && <form onSubmit={save}>
+    {detail.data?.status === 'Delete' && <>
+      <p>Dans la corbeille · Lecture seule</p>
+      <pre>{detail.data.content}</pre>
+    </>}
+    {detail.data && detail.data.status !== 'Delete' && <form onSubmit={save}>
       <label>Markdown
         <textarea value={draft?.content ?? detail.data.content} rows={14} disabled={busy}
           onChange={event => setDraft({content: event.target.value, sha256: draft?.sha256 ?? detail.data.sha256})} />
@@ -228,7 +317,6 @@ function ActionDetail({kind, code}: {kind: Kind; code: string}) {
       {error && <p role="alert">{error}</p>}
       {status && <p role="status">{status}</p>}
     </form>}
-    {detail.data && <ExportPanel kind={kind} code={code} />}
   </section>
 }
 
@@ -265,12 +353,12 @@ function ActionComposer() {
     <form onSubmit={compose}>
       <label>Prompts requis
         <select multiple value={promptCodes} onChange={event => change(event, setPromptCodes)} size={8}>
-          {prompts.data?.actions.map(row => <option key={row.code} value={row.code}>{row.code} — {row.label}</option>)}
+          {prompts.data?.actions.filter(row => row.status === 'active').map(row => <option key={row.code} value={row.code}>{row.code} — {row.label}</option>)}
         </select>
       </label>
       <label>Mandats facultatifs
         <select multiple value={mandateCodes} onChange={event => change(event, setMandateCodes)} size={4}>
-          {mandates.data?.actions.filter(row => row.mode === 'run').map(row => <option key={row.code} value={row.code}>{row.code} — {row.label}</option>)}
+          {mandates.data?.actions.filter(row => row.status === 'active' && row.mode === 'run').map(row => <option key={row.code} value={row.code}>{row.code} — {row.label}</option>)}
         </select>
       </label>
       <button disabled={!promptCodes.length || busy}>Préparer le cadrage</button>
@@ -291,7 +379,13 @@ function ActionComposer() {
   </section>
 }
 
-function ExportPanel({kind, code}: {kind: Kind; code: string}) {
+function ExportActions() {
+  const prompts = useActions('prompt')
+  const mandates = useActions('mandat')
+  const [includePrompts, setIncludePrompts] = useState(true)
+  const [includeMandates, setIncludeMandates] = useState(false)
+  const [promptCodes, setPromptCodes] = useState<string[]>([])
+  const [mandateCodes, setMandateCodes] = useState<string[]>([])
   const settings = useQuery({queryKey: ['action-export-settings'], queryFn: () => api<{destination: string}>('actions/export/settings')})
   const [destination, setDestination] = useState<string>()
   const [mode, setMode] = useState<ExportMode>('revised')
@@ -300,13 +394,23 @@ function ExportPanel({kind, code}: {kind: Kind; code: string}) {
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const target = destination ?? settings.data?.destination ?? ''
+  const type = includePrompts && includeMandates ? 'both' : includePrompts ? 'prompt' : 'mandat'
+  const hasSelection = (includePrompts || includeMandates) && (mode !== 'selection' ||
+    ((!includePrompts || promptCodes.length > 0) && (!includeMandates || mandateCodes.length > 0)))
+
+  function clearPreview() {
+    setPreview(undefined)
+    setOverwrite([])
+  }
 
   async function submit(apply: boolean) {
     setError('')
     setBusy(true)
     try {
-      const result = await api<ExportResult>('actions/export', {type: kind, mode, destination: target,
-        codes: mode === 'selection' && code ? [code] : [], preview: apply ? preview?.preview : '', overwrite})
+      const result = await api<ExportResult>('actions/export', {type, mode, destination: target,
+        codes: mode === 'selection' ? (type === 'mandat' ? mandateCodes : promptCodes) : [],
+        mandate_codes: type === 'both' && mode === 'selection' ? mandateCodes : [],
+        preview: apply ? preview?.preview : '', overwrite})
       setPreview(result)
       setOverwrite([])
     } catch (failure) {
@@ -328,24 +432,47 @@ function ExportPanel({kind, code}: {kind: Kind; code: string}) {
     }
   }
   return <section className="action-panel">
-    <h2>Exporter les fichiers Markdown</h2>
-    <form onSubmit={event => {event.preventDefault(); void submit(false)}}>
+    <h1>Export</h1>
+    <form onSubmit={event => {event.preventDefault(); if (hasSelection) void submit(false)}}>
+      <fieldset className="action-export-choices">
+        <legend>Familles à exporter</legend>
+        <label><input type="checkbox" checked={includePrompts} onChange={event => {
+          setIncludePrompts(event.target.checked); clearPreview()
+        }} />Prompts</label>
+        <label><input type="checkbox" checked={includeMandates} onChange={event => {
+          setIncludeMandates(event.target.checked); clearPreview()
+        }} />Mandats</label>
+      </fieldset>
       <label>Dossier de destination<input value={target} onChange={event => {
-        setDestination(event.target.value); setPreview(undefined)
+        setDestination(event.target.value); clearPreview()
       }} required /></label>
       <label>Périmètre
         <select value={mode} onChange={event => {
           const value = event.target.value
           if (value === 'revised' || value === 'all' || value === 'selection') setMode(value)
-          setPreview(undefined)
+          clearPreview()
         }}>
           <option value="revised">Révisions actives</option>
           <option value="all">Référentiel complet</option>
-          {code && <option value="selection">{code}</option>}
+          <option value="selection">Sélection de documents</option>
         </select>
       </label>
+      {mode === 'selection' && includePrompts && <label>Prompts
+        <select multiple value={promptCodes} onChange={event => {
+          setPromptCodes(Array.from(event.target.selectedOptions, item => item.value)); clearPreview()
+        }}>
+          {prompts.data?.actions.map(row => <option key={row.code} value={row.code}>{row.code} — {row.label}</option>)}
+        </select>
+      </label>}
+      {mode === 'selection' && includeMandates && <label>Mandats
+        <select multiple value={mandateCodes} onChange={event => {
+          setMandateCodes(Array.from(event.target.selectedOptions, item => item.value)); clearPreview()
+        }}>
+          {mandates.data?.actions.map(row => <option key={row.code} value={row.code}>{row.code} — {row.label}</option>)}
+        </select>
+      </label>}
       <div className="action-buttons">
-        <button disabled={busy || !target}>Prévisualiser</button>
+        <button disabled={busy || !target || !hasSelection}>Prévisualiser</button>
         <button type="button" disabled={busy || !target} onClick={() => void remember()}>Enregistrer le dossier</button>
       </div>
     </form>

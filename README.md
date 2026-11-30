@@ -320,8 +320,14 @@ CAB surveille récursivement les projets enregistrés et regroupe les changement
 La barre principale ouvre le catalogue Actions avant Administration. Le bouton
 + de la colonne de gauche ouvre le formulaire d’ajout. Le menu dans le corps
 donne accès à l’accueil, aux mandats et aux prompts. Chaque entrée ouvre une
-fiche dédiée pour consulter, modifier ou exporter son Markdown.
+fiche dédiée pour consulter ou modifier son Markdown. Le menu latéral ouvre
+l’export des prompts et des mandats, puis la corbeille.
 
-Les deux tableaux affichent la version déclarée par le Markdown actif et la
-mettent à jour par Electric. L’accueil prépare le cadrage d’un RUN avec au
-moins un prompt et des mandats facultatifs. CAB conserve les révisions retenues.
+Les deux tableaux affichent les onglets Actifs et Inactifs et la version
+numérique à trois composantes déclarée dans le Markdown. Electric propage
+les changements de version et de statut. Une suppression confirmée déplace
+le document dans la corbeille. Le lien d’origine y ouvre une fiche en lecture
+seule. La restauration remet le document dans Inactifs.
+
+L’accueil prépare le cadrage d’un RUN avec au moins un prompt actif et des
+mandats actifs facultatifs. CAB conserve les révisions retenues.

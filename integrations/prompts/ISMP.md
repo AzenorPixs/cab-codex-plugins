@@ -46,7 +46,7 @@ interprétée comme une dérogation. Les validations réservées au développeur
 restent identiques. Les instructions explicites du développeur et les limites
 techniques réelles restent applicables.
 
-Version : 0.17
+Version : 0.0.1
 ## Contrat de pilotage du projet
 
 Les statistiques de cette session relèvent de la section « Statistiques des

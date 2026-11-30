@@ -596,3 +596,10 @@ header .brand {
 .action-panel summary {cursor: pointer; overflow-wrap: anywhere}
 .action-buttons {display: flex; flex-wrap: wrap; gap: .5rem}
 .action-code {font: inherit; text-decoration: underline}
+
+.action-status-tabs {margin-block-end: .75rem}
+.action-status-tabs button[aria-pressed="true"] {font-weight: 700; text-decoration: underline}
+.action-status-buttons {display: flex; align-items: center; gap: .35rem}
+.action-status-button {display: inline-flex; align-items: center; justify-content: center; padding: .3rem .45rem}
+.action-export-choices {display: flex; flex-wrap: wrap; gap: .8rem}
+.action-panel form .action-export-choices label {display: flex; align-items: center; width: auto}

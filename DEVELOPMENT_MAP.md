@@ -2019,3 +2019,7 @@ avec le RUN. Ses tâches précisent les contrôles avant publication et activati
 Le change `refine-action-catalog-navigation` couvre le menu dans le corps, les
 fiches et la création sur des routes dédiées ainsi que la projection des
 versions Markdown dans PostgreSQL et leur synchronisation Electric.
+
+Le change `manage-action-catalog-lifecycle` ajoute les statuts, l’export
+commun, la restauration depuis la corbeille et la remise des versions
+initiales à `0.0.1`.

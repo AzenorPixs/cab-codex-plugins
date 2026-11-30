@@ -871,4 +871,4 @@ développeur ; elle n’est ni masquée ni corrigée silencieusement. La restitu
 indique la matrice revue, les fichiers ajustés et les écarts restants.
 
 ---
-Version : 0.15
+Version : 0.0.1

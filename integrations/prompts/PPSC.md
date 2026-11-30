@@ -13,7 +13,7 @@ Ne créer automatiquement ni tag ni publication Git. Une demande de commit
 n’autorise pas à elle seule un tag, un push ou un déploiement.
 En pilotage, l’orchestrateur fait respecter cette limite dans tous les mandats.
 
-Version : 0.1
+Version : 0.0.1
 
 ## Contrat métier commun du couple PPSC/PPSCP
 

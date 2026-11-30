@@ -1,6 +1,6 @@
 # coding-session-model
 
-Version : 1.0.22
+Version : 0.0.1
 
 ## CAB obligatoire et coordination autonome
 

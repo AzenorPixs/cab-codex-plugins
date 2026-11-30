@@ -1,5 +1,7 @@
 # orchestrated-project-diagnostic-orientation-model
 
+Version : 0.0.1
+
 ## Commits sur demande explicite uniquement
 
 Aucun commit ne doit être créé sans demande explicite du développeur pour

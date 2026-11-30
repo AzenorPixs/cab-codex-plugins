@@ -409,13 +409,13 @@ seules sollicitent le parent. Les protections et effets incertains sont dans PG.
 
 | Prompt | Mode CAB | Version propre |
 | --- | --- | --- |
-| SCM | direct | 1.0.22 |
-| SCMP | piloté autonome | 1.0.22 |
-| CISM | direct | 1.0.22 |
-| CISMP | piloté autonome | 1.0.22 |
-| ISM | direct | 0.15 |
-| ISMP | piloté autonome | 0.17 |
-| ACSP | piloté autonome | 0.16 |
+| SCM | direct | 0.0.1 |
+| SCMP | piloté autonome | 0.0.1 |
+| CISM | direct | 0.0.1 |
+| CISMP | piloté autonome | 0.0.1 |
+| ISM | direct | 0.0.1 |
+| ISMP | piloté autonome | 0.0.1 |
+| ACSP | piloté autonome | 0.0.1 |
 
 SCM/SCMP/CISM/CISMP reçoivent ici leur première version explicite ; leurs
 placeholders de journaux de session ne sont pas des versions du document.

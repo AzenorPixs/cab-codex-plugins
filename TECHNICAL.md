@@ -2496,7 +2496,20 @@ type, un code et la version déclarée dans le Markdown. L’édition CAB vérif
 l’empreinte avant de publier le fichier puis actualise la base. La comparaison
 d’empreintes est également périodique. Les tableaux lisent immédiatement la
 projection PostgreSQL. La forme Electric authentifiée du catalogue est limitée
-à l’identité, au type, au code et à la version.
+à l’identité, au type, au code, à la version et au statut.
+
+Le catalogue livré reprend les versions à `0.0.1`. Une migration des fichiers
+existants ajuste une seule fois la déclaration de version et conserve leur
+autre contenu. Chaque version suivante utilise le format numérique `x.y.z`.
+Une action peut être active, inactive ou de statut `Delete`. La suppression
+retire la projection du contenu et déplace le document et son entrée d’index
+sous `/var/lib/cab/action-trash/`. Le lien existant lit ce document en lecture
+seule. La restauration rétablit les fichiers dans le catalogue et fixe le
+statut inactif. Les RUN existants conservent les révisions qui les ont cadrés.
+
+L’export d’une seule famille conserve ses chemins relatifs. L’export commun
+distingue les fichiers dans `prompts/` et `mandates/` sous la destination.
+La prévisualisation lie les écritures aux empreintes des fichiers observés.
 
 Pour une sélection préparée dans Actions, l’appel MCP `run_begin` reçoit
 `action_prompts` et les `mandates` autorisés. Il renvoie `catalog_actions`, les

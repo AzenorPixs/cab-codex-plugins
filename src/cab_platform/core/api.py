@@ -169,12 +169,18 @@ class ActionExportSettings(Schema):
 
 
 class ActionExport(Schema):
-    type: Literal['prompt', 'mandat']
+    type: Literal['prompt', 'mandat', 'both']
     mode: Literal['selection', 'revised', 'all']
     destination: str = Field(max_length=1500)
     codes: list[str] = Field(default_factory=list, max_length=200)
+    mandate_codes: list[str] = Field(default_factory=list, max_length=200)
     preview: str = Field(default='', max_length=64)
     overwrite: list[str] = Field(default_factory=list, max_length=500)
+
+
+class ActionTransition(Schema):
+    operation: Literal['enable', 'disable', 'delete', 'restore']
+    confirmed: bool = False
 
 
 @api.get('/actions/export/settings')
@@ -200,6 +206,22 @@ def action_compose(request, body: ActionSelection):
     from cab_platform.action_catalog import selection
     principal(request)
     return {'actions': selection(body.prompts, body.mandates)}
+
+
+@api.get('/actions/trash')
+def action_trash(request):
+    from cab_platform.action_catalog import trash
+    principal(request)
+    return {'actions': trash()}
+
+
+@api.post('/actions/{kind}/{code}/status')
+def action_status(request, kind: str, code: str, body: ActionTransition):
+    from cab_platform.action_catalog import transition
+    principal(request, admin=True)
+    commands.require(body.operation != 'delete' or body.confirmed,
+                     'action-delete-confirmation-required', 400)
+    return transition(kind, code, body.operation)
 
 
 @api.get('/actions/{kind}')
