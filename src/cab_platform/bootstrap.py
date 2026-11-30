@@ -28,6 +28,18 @@ DO $$ BEGIN
 END $$;
 """
 
+ACTION_CATALOG_ELECTRIC_SQL = """
+GRANT SELECT (id, type, code, version) ON actions TO cab_electric;
+ALTER TABLE actions REPLICA IDENTITY FULL;
+DO $$ BEGIN
+    IF NOT EXISTS (SELECT 1 FROM pg_publication_tables
+        WHERE pubname='electric_publication_default' AND schemaname='public'
+          AND tablename='actions') THEN
+        ALTER PUBLICATION electric_publication_default ADD TABLE actions;
+    END IF;
+END $$;
+"""
+
 STAGE_ELECTRIC_SQL = """
 DO $$
 DECLARE table_name text;
@@ -187,6 +199,7 @@ def initialize(data,token):
                     if not cursor.fetchone():cursor.execute('ALTER PUBLICATION electric_publication_default ADD TABLE cab_observed_binaries')
                     cursor.execute(STAGE_ELECTRIC_SQL)
                     cursor.execute(CHANGE_CATALOGUE_ELECTRIC_SQL)
+                    cursor.execute(ACTION_CATALOG_ELECTRIC_SQL)
                     cursor.execute('ALTER PUBLICATION electric_publication_default OWNER TO cab_electric')
                     cursor.execute('REVOKE CREATE ON DATABASE cab FROM cab_electric')
             finally:db_admin.close()

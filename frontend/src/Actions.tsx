@@ -1,18 +1,23 @@
-import {useState, type FormEvent} from 'react'
-import {Link} from '@tanstack/react-router'
+import {useEffect, useState, type FormEvent} from 'react'
+import {Link, useNavigate} from '@tanstack/react-router'
+import {Shape, ShapeStream} from '@electric-sql/client'
 import {useQuery, useQueryClient} from '@tanstack/react-query'
 import {useTablePageSize} from './Appearance'
 import {TableFiller, TableNavigation, filterTableRows, tablePage, useTableSearch} from './TableNavigation'
 import {ApiError, api} from './api'
 
 type Kind = 'prompt' | 'mandat'
-export type ActionPage = 'home' | 'mandats' | 'prompts'
+export type ActionPage =
+  | {page: 'home' | 'add'}
+  | {page: 'list'; kind: Kind}
+  | {page: 'detail'; kind: Kind; code: string}
 type Action = {
   type: Kind
   code: string
   label: string
   scope: string
   mode: string
+  version: string
   path: string
   sha256: string
   updated: string
@@ -30,22 +35,46 @@ function useActions(kind: Kind) {
     refetchInterval: 15000})
 }
 
-export function ActionsPage({page}: {page: ActionPage}) {
-  return <div className="administration-layout administration-shell">
-    <aside className="administration-sidebar">
-      <nav aria-label="Actions">
-        <Link to="/actions" className={page === 'home' ? 'selected' : ''} aria-label="Accueil des actions" title="Accueil">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+export function ActionsPage(view: ActionPage) {
+  const cache = useQueryClient()
+  useEffect(() => {
+    const controller = new AbortController()
+    const stream = new ShapeStream({
+      url: new URL('/api/v1/sync/actions', location.origin).href,
+      signal: controller.signal,
+      onError: () => ({}),
+    })
+    const shape = new Shape(stream)
+    const unsubscribe = shape.subscribe(() => { void cache.invalidateQueries({queryKey: ['actions']}) })
+    return () => { unsubscribe(); controller.abort() }
+  }, [cache])
+
+  let content
+  switch (view.page) {
+    case 'home': content = <ActionComposer />; break
+    case 'add': content = <AddActionPage />; break
+    case 'list': content = <CatalogTable key={view.kind} kind={view.kind} />; break
+    case 'detail': content = <ActionDetail key={view.kind + ':' + view.code} kind={view.kind} code={view.code.toUpperCase()} />; break
+  }
+  return <div className="projects-layout">
+    <aside className="project-sidebar">
+      <div className="project-sidebar-heading">
+        <h2><Link to="/actions" aria-label="Revenir au catalogue Actions">Actions</Link></h2>
+        <Link to="/actions/add" className="add-project" aria-label="Ajouter une action" title="Ajouter une action">+</Link>
+      </div>
+    </aside>
+    <section className="project-content">
+      <nav className="project-tabs" aria-label="Actions">
+        <Link to="/actions" activeOptions={{exact: true}} className="project-home-link" aria-label="Accueil des actions" title="Accueil">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
             <path d="m3 11 9-8 9 8M5 9v12h5v-7h4v7h5V9" />
           </svg>
         </Link>
-        <Link to="/actions/mandats" className={page === 'mandats' ? 'selected' : ''}>Mandats</Link>
-        <Link to="/actions/prompts" className={page === 'prompts' ? 'selected' : ''}>Prompts</Link>
+        <Link to="/actions/mandates">Mandats</Link>
+        <Link to="/actions/prompts">Prompts</Link>
       </nav>
-    </aside>
-    <div className="administration-content">
-      {page === 'home' ? <ActionComposer /> : <CatalogTable key={page} kind={page === 'mandats' ? 'mandat' : 'prompt'} />}
-    </div>
+      {content}
+    </section>
   </div>
 }
 
@@ -53,9 +82,8 @@ function CatalogTable({kind}: {kind: Kind}) {
   const query = useActions(kind)
   const navigation = useTableSearch()
   const pageSize = useTablePageSize('sessions')
-  const [code, setCode] = useState('')
   const matches = filterTableRows(query.data?.actions ?? [], navigation.query,
-    row => [row.code, row.label, row.scope, row.mode, row.path])
+    row => [row.code, row.label, row.scope, row.mode, row.version, row.path])
   const {rows, current, pages} = tablePage(matches, navigation.page, pageSize)
   const prompts = kind === 'prompt'
   const title = prompts ? 'Prompts' : 'Mandats'
@@ -66,29 +94,41 @@ function CatalogTable({kind}: {kind: Kind}) {
       <table className="monitor-table">
         <thead><tr>
           <th>Code</th><th>Libellé</th><th>{prompts ? 'Mode d’exécution' : 'Périmètre'}</th>
-          <th>{prompts ? 'Révision active' : 'Application'}</th><th>Dernière modification</th>
+          <th>{prompts ? 'Révision active' : 'Application'}</th><th>Version</th><th>Dernière modification</th>
         </tr></thead>
         <tbody>
           {rows.map(row => <tr key={row.code}>
-            <td><button className="action-code" onClick={() => setCode(row.code)}>{row.code}</button></td>
+            <td><Link to={prompts ? '/actions/prompts/$code' : '/actions/mandates/$code'}
+              params={{code: row.code.toLowerCase()}}>{row.code}</Link></td>
             <td>{row.label}</td><td>{prompts ? row.mode : row.scope}</td>
             <td>{prompts ? <code title={row.sha256}>{row.sha256.slice(0, 12)}</code> : row.mode === 'run' ? 'RUN' : 'Hôte'}</td>
-            <td>{new Date(row.updated).toLocaleString('fr-FR')}</td>
+            <td>{row.version || '—'}</td><td>{new Date(row.updated).toLocaleString('fr-FR')}</td>
           </tr>)}
-          <TableFiller count={rows.length} columns={5} empty={query.isPending ? 'Chargement…' : 'Aucun résultat.'} />
+          <TableFiller count={rows.length} columns={6} empty={query.isPending ? 'Chargement…' : 'Aucun résultat.'} />
         </tbody>
       </table>
     </div>
     <TableNavigation {...navigation} current={current} pages={pages} total={matches.length}
       label={`Pagination des ${title.toLowerCase()}`} searchLabel={`Rechercher dans les ${title.toLowerCase()}`} />
-    {code && <MarkdownEditor key={code} kind={kind} code={code} />}
-    <CreateAction kind={kind} onCreated={setCode} />
-    <ExportPanel key={code} kind={kind} code={code} />
+    <ExportPanel kind={kind} code="" />
   </>
 }
 
-function CreateAction({kind, onCreated}: {kind: Kind; onCreated: (code: string) => void}) {
+function AddActionPage() {
+  const [kind, setKind] = useState<Kind>('prompt')
+  return <section className="action-panel">
+    <h1>Ajouter une action</h1>
+    <div className="action-buttons" role="group" aria-label="Type d’action">
+      <button type="button" aria-pressed={kind === 'prompt'} onClick={() => setKind('prompt')}>Prompt</button>
+      <button type="button" aria-pressed={kind === 'mandat'} onClick={() => setKind('mandat')}>Mandat</button>
+    </div>
+    <CreateAction key={kind} kind={kind} />
+  </section>
+}
+
+function CreateAction({kind}: {kind: Kind}) {
   const cache = useQueryClient()
+  const navigate = useNavigate()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const prompt = kind === 'prompt'
@@ -102,15 +142,16 @@ function CreateAction({kind, onCreated}: {kind: Kind; onCreated: (code: string) 
       const created = await api<Markdown>(`actions/${kind}`, values)
       form.reset()
       await cache.invalidateQueries({queryKey: ['actions', kind]})
-      onCreated(created.code)
+      await navigate({to: prompt ? '/actions/prompts/$code' : '/actions/mandates/$code',
+        params: {code: created.code.toLowerCase()}})
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : 'Création impossible.')
     } finally {
       setBusy(false)
     }
   }
-  return <details className="action-panel">
-    <summary>{prompt ? 'Créer un prompt' : 'Créer un mandat'}</summary>
+  return <section>
+    <h2>{prompt ? 'Créer un prompt' : 'Créer un mandat'}</h2>
     <form onSubmit={save}>
       <label>Code<input name="code" pattern="[A-Z0-9][A-Z0-9_.:\-]{0,79}" required /></label>
       <label>Libellé<input name="label" maxLength={275} required /></label>
@@ -122,13 +163,16 @@ function CreateAction({kind, onCreated}: {kind: Kind; onCreated: (code: string) 
         </select>
       </label>
       <label>Markdown<textarea name="content" rows={8} required /></label>
-      <button disabled={busy}>Créer</button>
+      <div className="form-actions">
+        <button disabled={busy}>{prompt ? 'Créer le prompt' : 'Créer le mandat'}</button>
+        <Link to="/actions" className="cancel-project">Annuler</Link>
+      </div>
       {error && <p role="alert">{error}</p>}
     </form>
-  </details>
+  </section>
 }
 
-function MarkdownEditor({kind, code}: {kind: Kind; code: string}) {
+function ActionDetail({kind, code}: {kind: Kind; code: string}) {
   const cache = useQueryClient()
   const key = ['action-markdown', kind, code]
   const endpoint = `actions/${kind}/${encodeURIComponent(code)}`
@@ -163,7 +207,9 @@ function MarkdownEditor({kind, code}: {kind: Kind; code: string}) {
     }
   }
   return <section className="action-panel">
-    <h2>{code}</h2>
+    <h1>{code}{detail.data ? ' — ' + detail.data.label : ''}</h1>
+    {detail.data && <p>Version <strong>{detail.data.version || '—'}</strong></p>}
+    {detail.isPending && <p role="status">Chargement du fichier Markdown…</p>}
     {detail.error && <p role="alert">{detail.error.message}</p>}
     {detail.data && <form onSubmit={save}>
       <label>Markdown
@@ -182,6 +228,7 @@ function MarkdownEditor({kind, code}: {kind: Kind; code: string}) {
       {error && <p role="alert">{error}</p>}
       {status && <p role="status">{status}</p>}
     </form>}
+    {detail.data && <ExportPanel kind={kind} code={code} />}
   </section>
 }
 

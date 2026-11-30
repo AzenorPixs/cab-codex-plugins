@@ -1,4 +1,5 @@
 import mimetypes
+import re
 from pathlib import Path
 import json
 from django.http import FileResponse,HttpResponse,JsonResponse,StreamingHttpResponse
@@ -14,7 +15,8 @@ def frontend(request,path=''):
     target=(WEB/path) if path else WEB/'index.html'
     if target.resolve().is_relative_to(WEB.resolve()) and target.is_file():return FileResponse(target.open('rb'),content_type=mimetypes.guess_type(str(target))[0] or 'application/octet-stream')
     index=WEB/'index.html'
-    if index.is_file() and '.' not in Path(path).name:return FileResponse(index.open('rb'),content_type='text/html')
+    action_detail = re.fullmatch(r'actions/(?:prompts|mandates)/[A-Za-z0-9][A-Za-z0-9_.:-]{0,79}/?', path)
+    if index.is_file() and ('.' not in Path(path).name or action_detail):return FileResponse(index.open('rb'),content_type='text/html')
     return HttpResponse('Interface CAB non construite',status=503,content_type='text/plain')
 
 def sync_sessions(request):return sync_projection(request,'cab_core_sessionprojection')
@@ -38,6 +40,8 @@ def sync_connectors(request):return sync_projection(request,'mcp_connector_proje
 def sync_agents(request):return sync_projection(request,'agents')
 
 def sync_agent_catalog(request):return sync_projection(request,'agent_catalog_projection')
+
+def sync_action_catalog(request):return sync_projection(request,'actions')
 
 def sync_agent_users(request):return sync_projection(request,'agent_users')
 
@@ -103,7 +107,7 @@ def sync_projection(request,table,*,all_projects=False,archived=False):
             if not actor.active:raise Refused('project-not-authorized',403)
             if table not in ('cab_core_sessionprojection', 'resource_reservations'):raise Refused('session-projection-invalid',403)
             project=None
-        elif table in ('cab_version_projection','interface_preferences_projection'):project=None
+        elif table in ('cab_version_projection','interface_preferences_projection','actions'):project=None
         elif table in ('agents','agent_users','agent_catalog_projection','cab_notifications','cab_binary_counts','cab_observed_binaries'):
             if actor.role!='admin':raise Refused('administrator-required',403)
             if table=='agent_users' and request.GET.get('agent') not in ('codex_desktop','codex','opencode'):raise Refused('agent-not-found',404)
@@ -117,7 +121,7 @@ def sync_projection(request,table,*,all_projects=False,archived=False):
     if table=='resource_reservations':where=all_sessions_where(actor,predicate='true')
     elif all_projects:where=all_sessions_where(actor,archived=archived)
     elif table in ('cab_version_projection','interface_preferences_projection','cab_binary_counts'):where='id = 1'
-    elif table in ('agents','agent_catalog_projection','cab_notifications','cab_observed_binaries'):where='true'
+    elif table in ('agents','agent_catalog_projection','cab_notifications','cab_observed_binaries','actions'):where='true'
     elif table=='agent_users':where="agent_id = '"+request.GET['agent']+"'"
     elif table=='mcp_connector_projection':where='true' if actor.role=='admin' else 'uid = '+str(actor.uid)
     else:
@@ -133,6 +137,7 @@ def sync_projection(request,table,*,all_projects=False,archived=False):
     if table=='cab_binary_counts':params['columns']='id,inactive,active'
     if table=='cab_observed_binaries':params['columns']='id,pid,username,executable,role,active,first_seen,last_seen,stopped'
     if table=='agent_catalog_projection':params['columns']='id,kind,data'
+    if table=='actions':params['columns']='id,type,code,version'
     if table=='agents':params['columns']='id,label,position,installed,running,local_version,mcp_connected,mcp_versions'
     if table=='agent_users':params['columns']='id,agent_id,username,home,config_present,config_path,mcp_declared,config_error,reconcile_state'
     if table=='cab_version_projection':params['columns']='id,version,git_version'

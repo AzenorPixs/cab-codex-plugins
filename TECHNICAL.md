@@ -2492,8 +2492,11 @@ n'invente pas de préfixe dans ses recherches de release.
 Les fichiers actifs sous `/var/lib/cab/prompts/` et `/var/lib/cab/mandats/`
 font foi. La table `action_markdown` projette chaque document Markdown avec son
 SHA-256. Les entrées des index sont projetées dans la table `actions`, avec un
-type et un code. L’édition CAB vérifie l’empreinte avant de publier le fichier
-puis actualise la base. La comparaison d’empreintes est également périodique.
+type, un code et la version déclarée dans le Markdown. L’édition CAB vérifie
+l’empreinte avant de publier le fichier puis actualise la base. La comparaison
+d’empreintes est également périodique. Les tableaux lisent immédiatement la
+projection PostgreSQL. La forme Electric authentifiée du catalogue est limitée
+à l’identité, au type, au code et à la version.
 
 Pour une sélection préparée dans Actions, l’appel MCP `run_begin` reçoit
 `action_prompts` et les `mandates` autorisés. Il renvoie `catalog_actions`, les

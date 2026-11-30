@@ -2015,3 +2015,7 @@ Livraison et activation sont vérifiées séparément, sans preuve déduite du c
 Le change `add-action-catalog` relie l’import des référentiels Markdown,
 leur projection en base, la navigation Actions et la conservation des révisions
 avec le RUN. Ses tâches précisent les contrôles avant publication et activation.
+
+Le change `refine-action-catalog-navigation` couvre le menu dans le corps, les
+fiches et la création sur des routes dédiées ainsi que la projection des
+versions Markdown dans PostgreSQL et leur synchronisation Electric.

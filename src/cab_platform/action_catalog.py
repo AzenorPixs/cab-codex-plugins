@@ -11,6 +11,7 @@ from tempfile import NamedTemporaryFile
 
 from django.db import transaction
 
+from .action_version import markdown_version
 from .core.commands import Refused, require
 from .core.models import ActionMarkdown, CatalogAction
 from .paths import STATE, private_dir
@@ -89,10 +90,12 @@ def locked():
 def _seed(kind: str) -> Path:
     folder = FOLDERS[kind]
     root = private_dir(STATE / folder)
-    if (root / '.installed').exists():
-        return root
     source = BUNDLED / folder
     if not source.is_dir():
+        return root
+    if (root / '.installed').exists():
+        if kind == 'mandat':
+            _initialize_mandate_versions(source, root)
         return root
     for relative, path in documents(source):
         target = root / relative
@@ -101,7 +104,26 @@ def _seed(kind: str) -> Path:
     if (source / 'LICENSE').is_file() and not (root / 'LICENSE').exists():
         publish(root / 'LICENSE', (source / 'LICENSE').read_bytes(), None)
     (root / '.installed').touch()
+    if kind == 'mandat':
+        (root / '.initial-versions').touch()
     return root
+
+
+def _initialize_mandate_versions(source: Path, root: Path):
+    marker = root / '.initial-versions'
+    if marker.exists():
+        return
+    # Seuls les documents actifs identiques à la version livrée initialement sont complétés.
+    for code in ('CAB', 'CABD', 'CABU', 'CCAB', 'CICD', 'CICDF'):
+        target = root / (code + '.md')
+        supplied = source / target.name
+        if not target.is_file() or not supplied.is_file():
+            continue
+        bundled = read_file(supplied)
+        original = bundled.replace(b'Version : 1.0.0\n\n', b'', 1)
+        if original != bundled and read_file(target) == original:
+            publish(target, bundled, sha256(original))
+    marker.touch()
 
 
 def index_rows(kind: str, content: str):
@@ -130,13 +152,16 @@ def index_rows(kind: str, content: str):
 def _project(kind: str, root: Path):
     current = {f.path: f for f in ActionMarkdown.objects.filter(type=kind).defer('content')}
     observed = {}
+    changed_versions = {}
     for relative, path in documents(root):
         raw = read_file(path)
         digest = sha256(raw)
         file = current.get(relative)
         if file is None or file.sha256 != digest:
+            content = raw.decode('utf-8')
+            changed_versions[relative] = markdown_version(content)
             file, _ = ActionMarkdown.objects.update_or_create(
-                type=kind, path=relative, defaults={'sha256': digest, 'content': raw.decode('utf-8')},
+                type=kind, path=relative, defaults={'sha256': digest, 'content': content},
             )
         observed[relative] = file
     ActionMarkdown.objects.filter(pk__in=[file.pk for path, file in current.items() if path not in observed]).delete()
@@ -147,8 +172,12 @@ def _project(kind: str, root: Path):
     for code, label, path, scope, mode in index_rows(kind, observed['INDEX.md'].content):
         if path not in observed or len(label) > 300 or len(scope) > 300 or len(mode) > 20:
             continue
-        values = {'label': label, 'markdown_id': observed[path].pk, 'scope': scope, 'mode': mode}
         row = actions.pop(code, None)
+        file = observed[path]
+        version = changed_versions.get(path)
+        if version is None:
+            version = row.version if row and row.markdown_id == file.pk else markdown_version(file.content)
+        values = {'label': label, 'markdown_id': file.pk, 'scope': scope, 'mode': mode, 'version': version}
         if row is None or any(getattr(row, key) != value for key, value in values.items()):
             CatalogAction.objects.update_or_create(type=kind, code=code, defaults=values)
     CatalogAction.objects.filter(pk__in=[row.pk for row in actions.values()]).delete()
@@ -163,7 +192,7 @@ def synchronize():
 def row_data(row, *, content=False):
     result = {
         'type': row.type, 'code': row.code, 'label': row.label, 'scope': row.scope,
-        'mode': row.mode, 'path': row.markdown.path, 'sha256': row.markdown.sha256,
+        'mode': row.mode, 'version': row.version, 'path': row.markdown.path, 'sha256': row.markdown.sha256,
         'updated': row.markdown.updated.isoformat(),
     }
     if content:
@@ -173,7 +202,6 @@ def row_data(row, *, content=False):
 
 def rows(kind: str):
     require(kind in FOLDERS, 'action-type-invalid', 400)
-    synchronize()
     return [row_data(row) for row in CatalogAction.objects.filter(type=kind).select_related('markdown')
             .defer('markdown__content').order_by('code')]
 

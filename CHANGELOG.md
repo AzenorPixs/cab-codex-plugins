@@ -1,5 +1,9 @@
 # Historique des versions
 
+## 3.60.0
+
+- Reprendre la navigation de Projets dans Actions, ouvrir les fiches et la création sur des routes dédiées, et actualiser les versions Markdown dans les tableaux via PostgreSQL et Electric.
+
 ## 3.59.0
 
 - Catalogue Actions pour consulter, réviser et exporter les prompts et les mandats Markdown et préparer leur utilisation dans un RUN.

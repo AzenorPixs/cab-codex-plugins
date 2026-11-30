@@ -1019,6 +1019,7 @@ class CatalogAction(models.Model):
     label = models.CharField(max_length=300)
     scope = models.CharField(max_length=300, blank=True)
     mode = models.CharField(max_length=20, blank=True)
+    version = models.CharField(max_length=80, blank=True, default='')
     markdown = models.ForeignKey(ActionMarkdown, on_delete=models.CASCADE)
 
     class Meta:
