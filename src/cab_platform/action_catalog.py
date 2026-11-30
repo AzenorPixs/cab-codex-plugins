@@ -16,11 +16,11 @@ from .action_version import VERSION, initial_index_versions, initial_version, ma
 from .core.commands import Refused, require
 from .core.models import ActionMarkdown, CatalogAction
 from .paths import STATE, private_dir
+from .prompt_dispatch import CATALOG_CODE as CODE
 
 
 BUNDLED = Path('/usr/share/cab')
 FOLDERS = {'prompt': 'prompts', 'mandat': 'mandats'}
-CODE = re.compile(r'[A-Z0-9][A-Z0-9_.:-]{0,79}')
 MAX_FILE_BYTES = 2 * 1024 * 1024
 ACTIVE, INACTIVE, DELETED = 'active', 'inactive', 'Delete'
 METADATA = re.compile(r'\n<!-- cab-action-metadata (\{[^\r\n]*\}) -->\n?\Z')
@@ -382,6 +382,15 @@ def action(kind: str, code: str):
     row = CatalogAction.objects.filter(type=kind, code=code).select_related('markdown').first()
     require(row is not None, 'action-not-found', 404)
     return row
+
+
+def active_prompt(code: str):
+    """Lit une seule révision de la projection sans resynchroniser le catalogue."""
+    row = action('prompt', code)
+    require(row.status == ACTIVE and row.markdown is not None, 'action-not-active', 409)
+    result = row_data(row, content=True)
+    require(sha256(result['content'].encode('utf-8')) == result['sha256'], 'prompt-revision-invalid', 409)
+    return result
 
 
 def detail(kind: str, code: str):

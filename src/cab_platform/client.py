@@ -29,7 +29,7 @@ class Client:
                 if not stat.S_ISREG(info.st_mode) or info.st_nlink!=1:raise ClientError('client-profile-unsafe')
                 self.profile=json.load(stream)
         except FileNotFoundError:pass
-    def call(self,path,body=None):
+    def call(self,path,body=None,*,response_limit=2*1024*1024):
         headers={'content-type':'application/json'}
         if self.admin:
             if os.getuid()!=0:raise ClientError('root-administration-required')
@@ -41,7 +41,8 @@ class Client:
         conn=UnixConnection(self.socket)
         try:
             conn.request('POST' if body is not None else 'GET','/api/v1/'+path,json.dumps(body) if body is not None else None,headers)
-            response=conn.getresponse();raw=response.read(2*1024*1024)
+            response=conn.getresponse();raw=response.read(response_limit+1)
+            if len(raw)>response_limit:raise ClientError('api-response-too-large')
             try:data=json.loads(raw)
             except ValueError:raise ClientError('api-response-invalid') from None
             if response.status>=400:raise ClientError(str(data.get('error','api-request-failed')))
@@ -49,4 +50,5 @@ class Client:
         except (OSError,http.client.HTTPException):raise ClientError('cab-unavailable') from None
         finally:conn.close()
     def command(self,name,data):return self.call('command',{'name':name,'data':data})
-    def get(self,path,**query):return self.call(path+('?' +urlencode(query) if query else ''))
+    def get(self,path,*,response_limit=2*1024*1024,**query):
+        return self.call(path+('?' +urlencode(query) if query else ''),response_limit=response_limit)

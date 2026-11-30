@@ -1,0 +1,9 @@
+---
+description: Lister ou lancer les procédures du catalogue CAB
+version: 3.65.0
+argument-hint: LIST|CODE
+---
+
+Utilise le skill `prompt` du plugin `PROMPT` pour `/PROMPT $ARGUMENTS` (alias
+`/prompt`). Passe la racine du projet courant à `cab prompt` et applique le
+résultat selon le skill. `$prompt` est l’invocation directe du skill.

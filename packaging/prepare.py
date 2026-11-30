@@ -13,6 +13,9 @@ import tomllib
 
 ROOT=Path(__file__).resolve().parents[1]
 OUT=ROOT/'output/package'
+BASE_CODEX_COMPONENTS=(('CAB','cab'),('CCAB','ccab'),('CABU','cabu'),('CICD','cicd'),
+                       ('CICDF','cicdf'),('CABD','cabd'))
+CODEX_COMPONENTS=(*BASE_CODEX_COMPONENTS,('PROMPT','prompt'))
 
 def validate_versions(root):
     module=ast.parse((root/'src/cab_platform/__init__.py').read_text())
@@ -26,7 +29,9 @@ def validate_versions(root):
     lock=json.loads((root/'frontend/package-lock.json').read_text())
     require(lock['version']==version and lock['packages']['']['version']==version)
     require("import {version as buildVersion} from '../package.json'" in (root/'frontend/src/SystemUpdate.tsx').read_text())
-    for label,folder in [('CAB','cab'),('CCAB','ccab'),('CABU','cabu'),('CICD','cicd'),('CICDF','cicdf'),('CABD','cabd')]:
+    prompt_layout=any((root/path).exists() for path in ('.agents/plugins/marketplace.json',
+                      'integrations/codex/prompt','integrations/commands/PROMPT.md'))
+    for label,folder in (CODEX_COMPONENTS if prompt_layout else BASE_CODEX_COMPONENTS):
         base=root/'integrations/codex'/folder
         manifest=base/'.codex-plugin/plugin.json';skill=base/'skills'/folder/'SKILL.md';command=root/'integrations/commands'/(label+'.md')
         require(all(path.is_file() and not path.is_symlink() for path in (manifest,skill,command)))
@@ -94,7 +99,7 @@ def main(*, output=None, dependencies=None, node=None, expected_version=None):
         shutil.copytree(source,destination)
         for path in [destination,*destination.rglob('*')]:path.chmod(0o755 if path.is_dir() else 0o644)
     catalog=json.loads((ROOT/'.agents/plugins/marketplace.json').read_text())
-    for plugin in catalog['plugins']:plugin['source']['path']='./plugins/'+{'CAB':'cab','CABU':'cabu','CCAB':'ccab','CICD':'cicd','CICDF':'cicdf','CABD':'cabd'}[plugin['name']]
+    for plugin in catalog['plugins']:plugin['source']['path']='./plugins/'+dict(CODEX_COMPONENTS)[plugin['name']]
     (output/'marketplace.json').write_text(json.dumps(catalog,indent=2)+'\n')
     manifest['payload_sha256']={name:payload_digest(output/name) for name in ('python','web')}
     (output/'runtime-manifest.json').write_text(json.dumps(manifest,indent=2)+'\n')

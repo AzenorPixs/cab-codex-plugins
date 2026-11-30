@@ -64,6 +64,8 @@ def main(argv=None):
     update_status.add_argument('--request-id',required=True)
     enroll=sub.add_parser('enroll');enroll.add_argument('--user',required=True);enroll.add_argument('--agent',required=True);enroll.add_argument('--role',choices=['coder','orchestrator','collector'],default='coder')
     call=sub.add_parser('call');call.add_argument('name');call.add_argument('--admin',action='store_true')
+    prompt=sub.add_parser('prompt',help='Consulter un prompt du catalogue CAB')
+    prompt.add_argument('code');prompt.add_argument('--project-root',type=Path,default=Path.cwd())
     native=sub.add_parser('native-source');native.add_argument('--project-id',required=True);native.add_argument('--session-id',default=os.environ.get('CODEX_THREAD_ID',''));native.add_argument('--codex-home',default=os.environ.get('CODEX_HOME',''))
     prepare=sub.add_parser('native-prepare');prepare.add_argument('--agent',choices=['codex','codex-cli'],required=True);prepare.add_argument('--user',required=True);prepare.add_argument('--binary',required=True)
     integrate=sub.add_parser('integrate');integrate.add_argument('agent',choices=['codex','codex-cli','opencode']);integrate.add_argument('--user',required=True);integrate.add_argument('--workspace')
@@ -126,6 +128,9 @@ def main(argv=None):
             from .integration import write_profile
             target=write_profile(user,args.agent,{'actor_id':result['actor_id'],'token':result['token']})
             result={'actor_id':result['actor_id'],'profile':str(target),'token_exposed':False}
+        elif args.action=='prompt':
+            result=Client().get('prompts/resolve',code=args.code,project_root=str(args.project_root.resolve(strict=True)),
+                                response_limit=16*1024*1024)
         elif args.action=='call':result=Client(admin=args.admin).command(args.name,json.load(sys.stdin))
         elif args.action=='native-prepare':
             from .native_setup import prepare

@@ -808,6 +808,13 @@ Le broker doit disposer d'un espace persistant en écriture pour son magasin, so
 
 ## 6. Installation du plugin Codex
 
+Le paquet installe `PROMPT` dans la marketplace CAB et déploie la commande
+source `/PROMPT` lors de l’intégration des comptes Codex déclarés. Dans une
+session fraîche au projet cible, utiliser `$prompt LIST` pour consulter le
+catalogue. Le prévol CLI `cab prompt RDB --project-root RACINE` retourne la
+révision du diagnostic en lecture seule. La commande source délègue au skill.
+
+
 La source de la marketplace et du plugin se trouve à la racine du dépôt :
 
 ```text

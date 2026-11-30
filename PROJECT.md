@@ -1467,6 +1467,12 @@ reçus ; les skills en décrivent l'usage sans exécuter Git à sa place.
 
 ## Catalogue Actions
 
+Le plugin PROMPT et la commande source `/PROMPT` donnent accès au catalogue
+CAB dans la conversation de travail. `$prompt LIST` consulte les métadonnées et
+`$prompt RDB` lance le diagnostic direct depuis sa révision active. La sélection
+retrouve le projet autorisé et le protocole CAB correspondant à la procédure.
+
+
 Le catalogue réunit les prompts du référentiel et les mandats CAB. Un lancement
 depuis le catalogue repose sur au moins un prompt et peut être complété par des
 mandats autorisés. Les révisions sont conservées dans le RUN.

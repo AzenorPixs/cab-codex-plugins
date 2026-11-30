@@ -1,0 +1,9 @@
+{
+  "name": "PROMPT",
+  "version": "3.65.0",
+  "description": "Consulter et lancer les procédures du catalogue CAB.",
+  "author": {
+    "name": "CAB"
+  },
+  "skills": "./skills/"
+}

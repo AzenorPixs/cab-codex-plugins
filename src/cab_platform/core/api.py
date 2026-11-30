@@ -232,6 +232,28 @@ def action_status(request, kind: str, code: str, body: ActionTransition):
     return transition(kind, code, body.operation)
 
 
+@api.get('/prompts/resolve')
+def resolve_prompt(request, code: str, project_root: str):
+    from cab_platform.action_catalog import active_prompt, rows
+    from cab_platform.native_sources import same_git_worktree
+    from cab_platform.prompt_dispatch import PromptError, dispatch
+
+    actor = principal(request)
+    root = str(commands.project_path(project_root))
+    projects = (Project.objects.all() if actor.role == 'admin' else actor.projects.all())
+    projects = projects.filter(creation_state='READY')
+    project = projects.filter(root=root).first()
+    if project is None:
+        project = next((candidate for candidate in projects
+                        if same_git_worktree(actor.uid, candidate.root, root)), None)
+    commands.require(project is not None, 'project-not-authorized', 403)
+    try:
+        result = dispatch(code, root, lambda: rows('prompt'), active_prompt)
+    except PromptError as error:
+        raise commands.Refused(str(error), error.status) from error
+    return {**result, 'project_id': project.pk}
+
+
 @api.get('/actions/{kind}')
 def action_list(request, kind: str):
     from cab_platform.action_catalog import rows

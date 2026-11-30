@@ -16,6 +16,16 @@ changements d’étape, à la frontière d’un lot utile. Ce pointage ne sollic
 pas le parent et n’est pas une validation. Les tâches sont des observations de
 tasks.md mémorisées par change ; aucune réussite du RUN ne s’en déduit.
 
+## Résolution des prompts CAB
+
+Pour une invocation PROMPT, utiliser `cab prompt CODE --project-root RACINE`
+pour charger la procédure versionnée du catalogue Actions. La même résolution
+s’applique aux renvois vers d’autres prompts, dont ACSP. Les références
+historiques à l’index DEVOPS.md sont remplacées par cette consultation. Les
+préconditions du protocole technique et l’inventaire d’outils du projet restent
+applicables. La consultation ne crée pas de RUN. Lorsque des actions cadrent
+un RUN, vérifier la version et l’empreinte retenues avant le premier effet.
+
 ## Git par session et livraison
 
 Le service capture l'état Git initial du change dans git_changes ; une reprise

@@ -16,9 +16,12 @@ def paths(root):
     except (OSError,ValueError):profile={}
     cab=any(isinstance(item,dict) and item.get('destination')=='/usr/lib/cab/runtime-manifest.json' for item in profile.get('files',[]))
     if not cab and not ((root/'packaging/prepare.py').is_file() and (root/'src/cab_platform/__init__.py').is_file()):return []
+    plugins=PLUGINS
+    if (root/'integrations/codex/prompt').exists() or (root/'integrations/commands/PROMPT.md').exists():
+        plugins=(*plugins,'prompt')
     return ['src/cab_platform/__init__.py','pyproject.toml','frontend/package.json','frontend/package-lock.json',
-            *['integrations/codex/'+name+'/.codex-plugin/plugin.json' for name in PLUGINS],
-            *['integrations/commands/'+name.upper()+'.md' for name in PLUGINS]]
+            *['integrations/codex/'+name+'/.codex-plugin/plugin.json' for name in plugins],
+            *['integrations/commands/'+name.upper()+'.md' for name in plugins]]
 
 
 def value(raw,path):

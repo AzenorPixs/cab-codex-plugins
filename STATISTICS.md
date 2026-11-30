@@ -23595,7 +23595,105 @@ Provenance : change-periods:d48b399faa7e2496a347d4d5d01ee33e2bc3e7bc1616337f3ca3
 ## Change `consolidate-scm-openspec-changes` — openspec/changes/archive/2026-11-30-consolidate-scm-openspec-changes/STATISTICS.md
 
 
-STATISTICS.md missing ; aucune donnée inventée.
+# Statistiques du change — consolidate-scm-openspec-changes
+
+<!-- CAB_STATISTICS_CURRENT_V1 -->
+
+Change : `consolidate-scm-openspec-changes` · état local : `archived`. Les valeurs absentes restent N/A.
+
+## 1. Statistiques générales et décisions
+
+| Mesure | Valeur | Preuve ou limite |
+| --- | --- | --- |
+| Durée globale | N/A | Mesure absente ou périmètre exhaustif non identifiable |
+| Durée hors pauses et attentes | N/A | Mesure absente ou périmètre exhaustif non identifiable |
+| Tokens d’entrée | N/A | Mesure absente ou périmètre exhaustif non identifiable |
+| Tokens de sortie | N/A | Mesure absente ou périmètre exhaustif non identifiable |
+| Tokens de raisonnement | N/A | Mesure absente ou périmètre exhaustif non identifiable |
+| Tokens de cache lus | N/A | Mesure absente ou périmètre exhaustif non identifiable |
+| Tokens de cache écrits | N/A | Mesure absente ou périmètre exhaustif non identifiable |
+| Total natif des tokens | N/A | Mesure absente ou périmètre exhaustif non identifiable |
+| Compactions achevées | N/A | Mesure absente ou périmètre exhaustif non identifiable |
+| Demandes d’autorisation distinctes | N/A | Mesure absente ou périmètre exhaustif non identifiable |
+| Demandes approuvées | N/A | Mesure absente ou périmètre exhaustif non identifiable |
+| Demandes refusées | N/A | Mesure absente ou périmètre exhaustif non identifiable |
+| Demandes expirées | N/A | Mesure absente ou périmètre exhaustif non identifiable |
+| Demandes annulées | N/A | Mesure absente ou périmètre exhaustif non identifiable |
+
+
+| Rôle | Agent | Modèle | Raisonnement |
+| --- | --- | --- | --- |
+
+
+Provenance : change-periods:4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945
+
+| RUN | Rôle | Session | Fin native | Travail (s) | Entrants | Sortants | Cache lu | Cache écrit |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| SCM-CONSOLIDATION-20261130-CAB | coder | 01a22d16-7065-7d33-9946-1ca1054e3274 | 2026-11-30T16:12:22.133000+00:00 | 416.170011 | 6359118 | 12641 | 6307200 | 0 |
+
+
+## 2. Messages et outils
+
+| Mesure | Valeur | Preuve ou limite |
+| --- | --- | --- |
+| Messages des codeurs | N/A | Mesure absente ou périmètre exhaustif non identifiable |
+| Messages utilisateur | N/A | Mesure absente ou périmètre exhaustif non identifiable |
+| Messages assistant | N/A | Mesure absente ou périmètre exhaustif non identifiable |
+| Appels d’outils des codeurs | N/A | Mesure absente ou périmètre exhaustif non identifiable |
+| Appels terminés | N/A | Mesure absente ou périmètre exhaustif non identifiable |
+| Erreurs techniques | N/A | Mesure absente ou périmètre exhaustif non identifiable |
+| Appels en cours | N/A | Mesure absente ou périmètre exhaustif non identifiable |
+
+
+## 3. Fichiers et tâches
+
+| Mesure | Valeur | Preuve ou limite |
+| --- | --- | --- |
+| Écritures effectivement exécutées | N/A | Mesure absente ou périmètre exhaustif non identifiable |
+| Fichiers distincts touchés par change | N/A | Mesure absente ou périmètre exhaustif non identifiable |
+
+
+## 4. Commandes et validations
+
+| Mesure | Valeur | Preuve ou limite |
+| --- | --- | --- |
+| Commandes exécutées | N/A | Mesure absente ou périmètre exhaustif non identifiable |
+| Commandes réussies | N/A | Mesure absente ou périmètre exhaustif non identifiable |
+| Commandes en échec | N/A | Mesure absente ou périmètre exhaustif non identifiable |
+| Tests exécutés dans le bilan final | N/A | Mesure absente ou périmètre exhaustif non identifiable |
+| Tests finaux réussis | N/A | Mesure absente ou périmètre exhaustif non identifiable |
+| Tests finaux échoués | N/A | Mesure absente ou périmètre exhaustif non identifiable |
+| Fichiers ayant passé un contrôle syntaxique | N/A | Mesure absente ou périmètre exhaustif non identifiable |
+| Validations OpenSpec standard réussies | N/A | Mesure absente ou périmètre exhaustif non identifiable |
+| Validations OpenSpec standard échouées | N/A | Mesure absente ou périmètre exhaustif non identifiable |
+| Validations OpenSpec strictes réussies | N/A | Mesure absente ou périmètre exhaustif non identifiable |
+| Validations OpenSpec strictes échouées | N/A | Mesure absente ou périmètre exhaustif non identifiable |
+| Tâches OpenSpec prouvées et terminées | 2 | Cases locales de tasks.md ; ne valent pas validation du RUN. |
+
+
+## 5. Accès web
+
+| Mesure | Valeur | Preuve ou limite |
+| --- | --- | --- |
+| Appels aux outils web | N/A | Mesure absente ou périmètre exhaustif non identifiable |
+| Appels web réussis | N/A | Mesure absente ou périmètre exhaustif non identifiable |
+| Recherches web | N/A | Mesure absente ou périmètre exhaustif non identifiable |
+| Consultations web | N/A | Mesure absente ou périmètre exhaustif non identifiable |
+
+
+## 6. Synthèse et couverture
+
+| Mesure | Valeur | Preuve ou limite |
+| --- | --- | --- |
+| Écritures de fichiers | N/A | Mesure absente ou périmètre exhaustif non identifiable |
+| Commandes | N/A | Mesure absente ou périmètre exhaustif non identifiable |
+| Web | N/A | Mesure absente ou périmètre exhaustif non identifiable |
+| Autres outils | N/A | Mesure absente ou périmètre exhaustif non identifiable |
+| Total | N/A | Mesure absente ou périmètre exhaustif non identifiable |
+
+
+<!-- CAB_STATISTICS_CURRENT_END -->
+<!-- CAB_STATISTICS_DOCUMENT_V1 {"content_sha256": "64dfe9051d73525d59543e2461da778f8820cb477daca106f4f4af2448c6bdd7", "generated_at": "2026-11-30T16:12:34.157285+00:00", "revision": "64dfe9051d73525d59543e2461da778f8820cb477daca106f4f4af2448c6bdd7", "scope": "change"} -->
 
 
 ## Change `consolidate-stage-token-telemetry` — openspec/changes/archive/2026-11-28-consolidate-stage-token-telemetry/STATISTICS.md
@@ -45816,6 +45914,12 @@ Ce change est livré dans les sources CAB 1.3.0, synchronisé et archivé avec s
 Les quatre causes globales sont réconciliation commune, maintenance partagée, pause globale et arrêt global explicites. Les validations, publications et rapports ordinaires protègent leurs ressources ; les RUN indépendants progressent. Décisions explicites, mandats unitaires, ask/once, révisions et gates sont conservés. Le broker reste au magasin extensible 2, le registre concurrent passe au schéma 4, les observations utilisent un magasin privé 2 et des bundles 1 ; MCP reste 2024-11-05.
 
 Aucun Git, déploiement, migration active, propagation interprojets ou intervention native sur les RUN actifs. L'écart des anciennes fixtures et les limites de l'import sont conservés ci-dessus. Le scénario OpenCode vivant et les gains réels de productivité restent non qualifiés ; la mise en service et la migration nécessiteront leur autorisation distincte. Aucun autre change n'est laissé à clôturer dans le périmètre autorisé.
+
+
+## Change `integrate-prompt-dispatch-cab` — openspec/changes/archive/2026-11-30-integrate-prompt-dispatch-cab/STATISTICS.md
+
+
+STATISTICS.md missing ; aucune donnée inventée.
 
 
 ## Change `isolate-direct-session-finalization` — openspec/changes/archive/2026-11-08-isolate-direct-session-finalization/STATISTICS.md
@@ -86495,4 +86599,4 @@ ambigus/étrangers, ACK manquant, effets supplémentaires et frontières actives
 restent protégés. Les défauts optionnels ne sont pas normalisés rétroactivement.
 L’input d’une nouvelle proposition edit omet replaceAll faux par défaut.
 Le transfert SID C12 et l’exclusion Syncthing sont des sujets séparés.
-<!-- CAB_STATISTICS_DOCUMENT_V1 {"content_sha256": "e772456292e53568177e036dfef51c9b87a22c379874b252b7c467faa7ff5c1f", "generated_at": "2026-11-30T16:09:18.483793+00:00", "revision": "e772456292e53568177e036dfef51c9b87a22c379874b252b7c467faa7ff5c1f", "scope": "project"} -->
+<!-- CAB_STATISTICS_DOCUMENT_V1 {"content_sha256": "606d7025b177b367bc8be183eb37692ca77857a91788ffe3d1d7220fd5aba233", "generated_at": "2026-11-30T19:45:51.533443+00:00", "revision": "606d7025b177b367bc8be183eb37692ca77857a91788ffe3d1d7220fd5aba233", "scope": "project"} -->

@@ -2489,6 +2489,14 @@ n'invente pas de préfixe dans ses recherches de release.
 
 ## Référentiels du catalogue Actions
 
+`GET /api/v1/prompts/resolve` résout une racine autorisée et un code depuis la
+projection du catalogue. LIST lit les métadonnées. Une résolution de code lit
+une révision active et restitue mode, version, SHA-256 et Markdown. Le CLI
+`cab prompt CODE --project-root RACINE` emploie le client CAB authentifié et
+accepte les alias et variantes historiques. Le service de synchronisation
+maintient la projection indépendamment de la consultation.
+
+
 Les fichiers actifs sous `/var/lib/cab/prompts/` et `/var/lib/cab/mandats/`
 font foi. La table `action_markdown` projette chaque document Markdown avec son
 SHA-256. Les entrées des index sont projetées dans la table `actions`, avec un

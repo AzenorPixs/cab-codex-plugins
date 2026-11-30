@@ -1,5 +1,9 @@
 # Historique des versions
 
+## 3.65.0
+
+- Distribuer PROMPT avec CAB et résoudre les procédures du catalogue Actions depuis le projet autorisé. Prendre en charge RDB en mode direct et conserver les alias et variantes numérotées.
+
 ## 3.62.0
 
 - Aligner les tableaux Mandats et Prompts sur les Sessions, éditer leurs métadonnées depuis les lignes et naviguer dans les sections Markdown avant de confirmer la version.
