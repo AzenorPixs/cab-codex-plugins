@@ -1,6 +1,6 @@
 # coding-session-model
 
-Version : 0.0.1
+Version : 0.1.0
 
 ## CAB obligatoire et coordination autonome
 
@@ -618,7 +618,7 @@ Avant toute proposition ou écriture :
    `AGENTS.md`, `PROJECT.md`, `TECHNICAL.md`, `BUILD.md`, `DEVOPS.md`,
    `DEVELOPMENT_MAP.md`, puis les sources OpenSpec applicables.
 2. Consulte `openspec/config.yaml`, les spécifications pertinentes dans
-   `openspec/specs/` et les changements OpenSpec en cours concernés,
+   `openspec/specs/` et les changes OpenSpec actifs et archivés (voir la barrière de change ciblé),
    puis les conventions applicables.
 3. Examine le code, le routage, les interfaces, les données, la configuration,
    la documentation et les tests directement concernés par l'objectif.
@@ -645,13 +645,48 @@ ou une ambiguïté appelle une clarification ciblée ou une proposition OpenSpec
 conforme aux autorisations, sans sélection d’un autre objectif. Une dépendance
 manquante se traite pour réaliser cet objectif, selon la section dédiée.
 
-Avant la proposition, détermine l’état de `<CHANGEMENT OPENSPEC>` :
+À chaque nouvel objectif, inventorier en lecture seule les changes actifs et
+archivés. À la reprise, vérifier les candidats affectés par les changements
+depuis le dernier inventaire. Comparer le périmètre et les exigences des
+candidats avec l’objectif et les spécifications canoniques en vigueur.
+Relever dans la proposition les recouvrements, la cible retenue et les motifs
+qui écartent les autres candidats.
 
-* s’il désigne un unique change actif cohérent, poursuivre avec ce seul change ;
-* s’il n’existe aucun change ciblé, proposer les artefacts OpenSpec nécessaires
-  à l’objectif, sans les créer avant la validation explicite du développeur ;
-* si plusieurs changes actifs rendent le change ciblé ambigu, ou si le change
-  ciblé présente des artefacts OpenSpec manquants ou incohérents, arrêter et restituer le blocage.
+1. Reprendre en priorité un unique change actif cohérent. Y regrouper les
+   nouveaux deltas relatifs à l’objectif validé. Référencer les archives
+   utiles dans la proposition.
+2. Si aucune cible active ne convient, évaluer le remplacement intégral des
+   archives qui couvrent des exigences communes ou proches. Proposer un seul
+   change actif de remplacement si les périmètres repris forment un ensemble
+   cohérent. Identifier chaque archive reprise, les tâches et preuves héritées,
+   les nouvelles tâches et les dossiers dont le retrait est demandé.
+3. Si aucun change existant ne convient à une reprise ou à un remplacement
+   intégral, justifier la création d’une seule cible pour l’objectif.
+   Référencer les archives pertinentes, notamment en cas de recouvrement partiel.
+
+Pour un remplacement, reprendre le périmètre couvert, les tâches et les
+preuves historiques utiles, avec leur provenance. Conserver l’état vérifié
+des tâches héritées et rouvrir la validation des tâches dont les critères
+évoluent. Distinguer ces tâches des nouvelles. Écrire dans le dossier
+`specs/` du change actif les seuls nouveaux deltas, à partir du canon actuel.
+Conserver les anciens deltas comme preuves historiques hors des chemins
+fusionnés par OpenSpec. Si plusieurs archives recouvrent la même exigence,
+la traiter dans un seul bloc de delta et reprendre tous ses scénarios encore
+applicables.
+
+La création et le retrait des dossiers identifiés doivent être couverts par
+le périmètre OpenSpec explicitement validé. Réaliser, valider et archiver
+d’abord le change de remplacement par le parcours CAB applicable. Vérifier
+ensuite les exigences et tâches reprises, les preuves, les statistiques
+historiques et les références dans CAB, la cartographie et le registre.
+Retirer uniquement les dossiers autorisés dont le remplacement intégral est
+vérifié, avec les réservations et le suivi d’effets CAB applicables. Si une
+preuve, une réconciliation ou le retrait sûr manque, conserver les dossiers
+concernés et signaler précisément le blocage.
+
+
+Si la cible est ambiguë, réservée par un autre RUN ou présente des artefacts
+manquants ou incohérents, arrêter et restituer le blocage.
 
 Des tâches de développement restant ouvertes à cause d'une dépendance
 manquante ne rendent pas, à elles seules, les artefacts OpenSpec incohérents.
