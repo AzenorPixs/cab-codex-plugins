@@ -314,3 +314,10 @@ Le contrôle forcé administratif est l’exception explicite au cache automatiq
 ## Surveillance Git des projets
 
 CAB surveille récursivement les projets enregistrés et regroupe les changements avant de réconcilier leur état Git. Administration / Git permet de régler les délais conservés en base : 7 secondes sans changement, 30 secondes entre analyses et 70 secondes d’attente maximale par défaut. Une seule analyse Git s’exécute à la fois.
+
+## Actions
+
+La barre de menus ouvre le catalogue Actions. Les sous-pages Mandats et Prompts
+permettent de consulter, modifier et exporter les fichiers Markdown. L’accueil
+prépare une sélection d’au moins un prompt et des mandats facultatifs pour le
+cadrage du RUN. CAB conserve les révisions retenues au moment du cadrage.

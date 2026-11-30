@@ -1,5 +1,9 @@
 # Historique des versions
 
+## 3.59.0
+
+- Catalogue Actions pour consulter, réviser et exporter les prompts et les mandats Markdown et préparer leur utilisation dans un RUN.
+
 ## Non publié
 
 - Adapter la typographie du Résumé des étapes du cycle aux profils Mobile, Tablette, HD et Full HD. Les en-têtes et les cellules de ses deux tableaux restent à 12 px à l’échelle de référence.

@@ -1650,3 +1650,10 @@ pas de permission de création de schéma. Après les builds et publications Git
 CAB fige les statistiques et le BLOCKERS.md éventuel, puis publie le commit
 terminal et déplace son tag de version sans v. La clôture attend les reçus.
 Pour 3.2.17, les releases DIU restent différées sur choix explicite du développeur.
+
+## Référentiels Actions du paquet Debian
+
+Le manifeste Debian installe `integrations/prompts/` et `integrations/mandats/`
+sous `/usr/share/cab/`. Le service amorce les répertoires actifs sous
+`/var/lib/cab/` et conserve leurs révisions lorsque le paquet est mis à jour.
+La migration PostgreSQL du catalogue est additive.

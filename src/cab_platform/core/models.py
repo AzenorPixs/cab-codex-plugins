@@ -999,3 +999,28 @@ class ResourceReservation(models.Model):
         constraints = [
             models.UniqueConstraint(fields=('source', 'source_id'), name='cab_reservation_source'),
         ]
+
+
+class ActionMarkdown(models.Model):
+    type = models.CharField(max_length=8)
+    path = models.CharField(max_length=1500)
+    content = models.TextField()
+    sha256 = models.CharField(max_length=64)
+    updated = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = 'action_markdown'
+        constraints = [models.UniqueConstraint(fields=('type', 'path'), name='action_markdown_path_unique')]
+
+
+class CatalogAction(models.Model):
+    type = models.CharField(max_length=8, choices=(('prompt', 'Prompt'), ('mandat', 'Mandat')))
+    code = models.CharField(max_length=80)
+    label = models.CharField(max_length=300)
+    scope = models.CharField(max_length=300, blank=True)
+    mode = models.CharField(max_length=20, blank=True)
+    markdown = models.ForeignKey(ActionMarkdown, on_delete=models.CASCADE)
+
+    class Meta:
+        db_table = 'actions'
+        constraints = [models.UniqueConstraint(fields=('type', 'code'), name='action_catalog_code_unique')]

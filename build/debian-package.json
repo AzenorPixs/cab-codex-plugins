@@ -16,6 +16,8 @@
     {"source":"packaging/systemd/cab-recovery.service","destination":"/usr/lib/systemd/system/cab-recovery.service","mode":"0644"},
     {"source":"packaging/systemd/cab-update.service","destination":"/usr/lib/systemd/system/cab-update.service","mode":"0644"},
     {"source":"output/package/docs","destination":"/usr/share/doc/cab"},
+    {"source":"integrations/prompts","destination":"/usr/share/cab/prompts"},
+    {"source":"integrations/mandats","destination":"/usr/share/cab/mandats"},
     {"source":"output/package/plugins","destination":"/usr/lib/cab/plugins"},
     {"source":"output/package/commands","destination":"/usr/lib/cab/commands"},
     {"source":"output/package/marketplace.json","destination":"/usr/lib/cab/.agents/plugins/marketplace.json","mode":"0644"}

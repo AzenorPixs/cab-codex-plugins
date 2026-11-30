@@ -98,10 +98,15 @@ def add_mandates(actor, data):
     c.require(parent is not None,'stage-parent-not-observed')
     note=redact(authorization.strip())
     run.configuration={**run.configuration,'added_mandates':[*run.configuration.get('added_mandates',[]),*requested]}
+    if 'catalog_actions' in run.configuration:
+        from .action_catalog import selection
+        run.configuration['catalog_actions'] += selection([], requested, require_prompt=False)
     run.save(update_fields=['configuration','updated'])
     receipt={'attempt':current['attempt'],'request_id':key,'actor':actor.pk,'mandates':requested,'note':note}
     row=_capture(run,parent,'mandats-ajoutes','Mandats ajoutés à la session','agent','mandate-add:'+key,at,'COMPLETED',receipt)
     result={'id':row.pk,'added':requested,'mandates':mandates_for(run),'at':at.isoformat()}
+    if 'catalog_actions' in run.configuration:
+        result['catalog_actions'] = run.configuration['catalog_actions']
     c.event(run,'run-mandates-added',{'request_id':key,'fingerprint':fingerprint,'actor':actor.pk,
                                     'before':before,'authorization':note,'result':result})
     return result

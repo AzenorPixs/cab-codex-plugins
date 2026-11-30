@@ -586,3 +586,13 @@ header .brand {
 .session-terminal pre{min-height:clamp(15rem,50dvh,34rem);max-height:55dvh;overflow:auto;
   padding:.8rem;background:#111b20;color:#f4f8f8;white-space:pre-wrap;overflow-wrap:anywhere;font: .8rem/1.4 monospace}
 .session-terminal-command input{flex:1 1 9rem;min-width:0;margin:0;font-family:monospace}
+
+.action-panel {margin-block: 1.25rem; min-width: 0}
+.action-panel form {display: grid; gap: .75rem; max-width: 72rem; justify-items: start}
+.action-panel form label, .action-panel section label {display: grid; gap: .3rem; width: 100%}
+.action-panel textarea, .action-panel pre {font-family: var(--mono, monospace); overflow: auto}
+.action-panel textarea {width: 100%; resize: vertical}
+.action-panel pre {max-height: 28rem; max-width: 100%; white-space: pre-wrap; overflow-wrap: anywhere}
+.action-panel summary {cursor: pointer; overflow-wrap: anywhere}
+.action-buttons {display: flex; flex-wrap: wrap; gap: .5rem}
+.action-code {font: inherit; text-decoration: underline}

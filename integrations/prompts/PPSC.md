@@ -1,0 +1,379 @@
+# Préparation de la Première Session de Codage — modèle
+
+## Commits sur demande explicite uniquement
+
+Aucun commit ne doit être créé sans demande explicite du développeur pour
+l’opération concernée, en session directe comme pilotée. Le lancement du
+prompt, la validation du périmètre, l’archivage, la présence de variables Git
+ou un accord de l’orchestrateur ne constituent pas cette demande.
+Cette règle s’applique aussi aux sous-jobs et aux outils susceptibles de créer
+un commit. Sans demande explicite, conserver les modifications locales ;
+l’absence de commit ne bloque ni la clôture ni le change suivant.
+Ne créer automatiquement ni tag ni publication Git. Une demande de commit
+n’autorise pas à elle seule un tag, un push ou un déploiement.
+En pilotage, l’orchestrateur fait respecter cette limite dans tous les mandats.
+
+Version : 0.1
+
+## Contrat métier commun du couple PPSC/PPSCP
+
+PPSC porte le contrat métier commun du couple : objectifs, périmètre,
+conditions d’entrée, autorisations, paramètres métier, livrables, validations,
+maintenance documentaire applicable et critères de réussite. PPSCP reprend
+ce contrat et adapte uniquement son exécution au pilotage. En direct, l’agent
+réalise lui-même le travail autorisé ; aucune délégation de pilotage n’est implicite.
+
+## Ordre de lecture et place de la Development Map
+
+Pour les seules sources nécessaires au périmètre autorisé, appliquer l’ordre
+prévu par `AGENTS.md` :
+
+1. `AGENTS.md` ;
+2. `PROJECT.md` ;
+3. `TECHNICAL.md` ;
+4. `BUILD.md` ;
+5. `DEVOPS.md` ;
+6. `DEVELOPMENT_MAP.md` à la racine, pour les lots, changes et dépendances concernés ;
+7. la configuration, les spécifications et les changes OpenSpec applicables ;
+8. les conventions applicables du projet ;
+9. le code, les tests et la documentation concernés, dont `README.md` si nécessaire.
+
+La cartographie est un cadrage de navigation et d’aide à la décision,
+subordonné aux sources de vérité et aux preuves. Cet ordre de lecture ne
+change pas leur priorité. Revérifier les informations déterminantes contre
+OpenSpec et les preuves accessibles ; signaler toute divergence et la résoudre
+avant d’utiliser l’information concernée. Distinguer avancement documentaire,
+réalisabilité, validation, livraison et activation.
+
+Appliquer cet ordre au démarrage et lors des nouvelles lectures nécessaires
+à une reprise. En pilotage, le transmettre dans les mandats de lecture et
+respecter les préconditions du protocole avant toute lecture du projet. Cette règle
+ne modifie ni le périmètre, ni les validations, ni les écritures autorisées
+par le présent processus.
+
+## Development Map et registre des codes de lot
+
+Dans la racine réelle du projet cible, lire d’abord `DEVELOPMENT_MAP.md`
+après `DEVOPS.md` et avant les sources OpenSpec, selon l’ordre ci-dessus.
+Examiner ensuite `openspec/BATCH_CODES.md` lors de l’analyse OpenSpec,
+lorsqu’il existe et est non vide. Résoudre
+le prompt ACL depuis le dossier et l’index indiqués dans `DEVOPS.md` ;
+sa seconde partie définit les conventions de cartographie et de progression.
+Cette consultation ne lance pas ACL.
+
+### Codes de lot — conformité obligatoire à ACL
+
+Avant toute création ou tout amendement autorisé d’un change, y compris de
+ses tâches ou rapports, lire la première partie d’`ACL.md`, résolue depuis
+le dossier et l’index des prompts indiqués dans `DEVOPS.md`, et respecter
+l’ensemble de ses règles relatives aux codes de lot. Inclure ces exigences
+dans le plan d’écriture et, en pilotage, dans les mandats concernés :
+
+- conserver à l’identique les codes attestés, les identifiants techniques et
+  les dossiers ; aucune renumérotation, réattribution ou correction de
+  collision automatique ;
+- fonder toute proposition de code sur l’objectif, les capacités et le
+  périmètre documentés du change ; prolonger les familles, préfixes,
+  séparateurs et largeurs existants, sans série générique `LOTxxx`,
+  `LOT0001` ni sigle arbitraire ; justifier toute nouvelle famille ;
+- avant toute allocation proposée, vérifier l’unicité sur tous les changes
+  actifs et archivés et les réservations explicites, selon ACL ; ne pas
+  confondre le code d’une dépendance avec celui du change. Une convention,
+  collision ou couverture incertaine reste à arbitrer, sans allocation sûre
+  revendiquée.
+
+Une autorisation de créer ou d’amender un change, même automatique, ne vaut
+pas autorisation d’attribuer ou de consolider son code. Ces opérations
+relèvent du rapport préalable et de la validation explicite prévus par ACL ;
+sa consultation ne lance pas ce processus. Sans code attesté, conserver le
+repère provisoire « code non attribué » et recommander ACL, sans bloquer le
+seul travail déjà autorisé ni inventer un code.
+
+Après attribution validée, respecter le titre `# <CODE> — <Titre du change>`
+dans `proposal.md`, sans double préfixe ni altération inutile du libellé ;
+toute consolidation d’un titre existant est soumise au plan ACL. Le registre
+`openspec/BATCH_CODES.md` est alors actualisé après vérification des
+attributions, en fin du volet autorisé, selon ACL. La maintenance
+conditionnelle ci-dessous reste distincte et n’autorise aucune attribution
+ni annotation supplémentaire d’une archive.
+
+### Sous-lots — normalisation et maintien selon ACL
+
+Avant toute préparation ou tout amendement autorisé d’un change, lire aussi
+la troisième partie d’`ACL.md`, résolue depuis le dossier et l’index des
+prompts indiqués dans `DEVOPS.md`. Appliquer sa convention aux sous-lots
+créés, affectés ou nécessaires dans le périmètre autorisé :
+
+- titre `<CODE>-SL<NN> — <Libellé descriptif>`, séquence stable par change
+  à partir de `SL01`, au-delà du maximum utilisé ou réservé ; aucun
+  identifiant renuméroté ou réutilisé, même après abandon ;
+- rattachement explicite à une ou plusieurs tâches existantes, objectif,
+  périmètre, dépendances, critères de validation, état et preuves datées ;
+- maintien de la section de référence des sous-lots dans le `tasks.md`
+  existant lorsque son édition est autorisée, sans registre concurrent ;
+  conservation des anciens noms comme libellés ou alias traçables.
+
+Préserver groupes, numéros et libellés des tâches, cases et preuves historiques.
+Une unité partielle validée ne suffit pas à cocher une tâche incomplète.
+Sans code de lot attesté, garder le repère technique provisoire prévu par
+ACL et signaler la normalisation définitive en attente, sans inventer de code.
+En préparation, les contrôles sont futurs et les réalisations non prouvées
+ne sont pas déclarées validées. En pilotage, inclure les sous-lots dans les
+mandats, réserver les identifiants et sérialiser leurs écritures selon le
+protocole du projet.
+
+Cette maintenance ciblée relève de l’autorisation propre au prompt ; elle
+ne lance ni ACL ni convergence globale et ne lève aucune phase de lecture
+seule ou interdiction d’amender les tâches d’une archive. Restituer les écarts
+hors périmètre pour traitement par ACL. Vérifier identifiants, rattachements,
+couverture du périmètre modifié et preuves avant l’unité suivante ou le bilan.
+
+### Fichiers absents, vides ou partiellement renseignés
+
+Vérifier chaque fichier séparément. Pour tout fichier absent ou vide
+(y compris limité à des espaces), indiquer simplement au développeur dans
+le suivi de la conversation : « Exécuter ultérieurement le prompt ACL.md
+pour générer ou compléter DEVELOPMENT_MAP.md et openspec/BATCH_CODES.md. »
+Préciser le fichier concerné, sans répéter inutilement cet avis à chaque tâche.
+Ne pas créer, initialiser ou remplir le fichier absent ou vide, ni lancer ACL
+automatiquement. Continuer le périmètre autorisé à partir des sources OpenSpec
+et preuves accessibles ; cette absence seule ne bloque pas la session.
+Classer aussi les fichiers non vides avant de les utiliser :
+
+- **squelette sans données exploitables** : titres seuls, tableaux sans entrée
+  réelle, diagrammes vides ou textes d’attente ; le signaler comme non initialisé,
+  recommander ACL et ne pas le remplir dans cette session ;
+- **document exploitable mais incomplet** : au moins une entrée identifiant un
+  change réel, avec une source vérifiable ; conserver les entrées acquises et
+  amender uniquement celles affectées par les événements autorisés ci-dessous ;
+- **document illisible ou incohérent** : signaler la limite, écarter les données
+  non fiables du choix et ne pas reconstruire ou écraser le document.
+
+Le classement est indépendant pour les deux chemins. L’un peut être amendé
+sans que l’autre soit utilisable ; limiter alors les contrôles croisés aux
+données accessibles et restituer la couverture partielle. L’absence d’entrée
+pour un change n’atteste ni son absence de dépendance ni sa réalisation.
+La complétion globale, l’initialisation d’un squelette et la reconstruction
+relèvent d’ACL après validation de son plan ; aucun de ces besoins ne lance ACL.
+Une anomalie localisée laisse utilisables les autres entrées vérifiées, sans
+autoriser sa réparation globale. Ne pas assimiler ces limites à une preuve de
+disponibilité ni bloquer le travail pour le seul défaut de ces documents.
+
+### Choix et progression
+
+Lorsqu’un choix de change ou de capacité à préparer relève de ce prompt,
+croiser la cartographie et le registre disponibles avec les artefacts OpenSpec
+et les `BLOCKERS.md` des candidats. Revérifier les prérequis déterminants.
+Respecter d’abord la cible imposée, les priorités explicites, le périmètre
+validé, les réservations et les barrières propres au prompt. Puis pondérer
+le choix dans cet ordre : réalisabilité immédiate ; faible nombre et faible
+difficulté des dépendances non satisfaites ; effet de déblocage direct puis
+transitif ; unité cohérente réalisable et validable ; effort et incertitude
+documentés. Expliquer le classement sans inventer de score ou de dépendance.
+Un candidat partiellement réalisable reste pertinent si des unités
+indépendantes utiles sont identifiées. Une disponibilité inconnue n’est pas
+une disponibilité acquise. Réduire les blocages évitables sans masquer les
+blocages réels ni omettre un `BLOCKERS.md` requis.
+La cartographie ne remplace pas les sources de vérité, les preuves ou les
+validations ; elle n’autorise aucune sélection interdite par ce prompt.
+
+### Amendements conditionnels dans le périmètre autorisé
+
+Comparer les deux documents utilisables à l’état réel après chacun des
+événements suivants, dans le seul périmètre autorisé :
+
+- création effective et autorisée d’un change ;
+- modification autorisée d’un change existant ou d’une spécification affectant
+  le périmètre, les tâches prévues, la couverture documentaire ou les dépendances ;
+- tâche validée sur preuves puis cochée ;
+- archivage autorisé réussi ;
+- constat ou résolution d’un blocage sur preuves, notamment lors de la création
+  ou de la mise à jour autorisée de `BLOCKERS.md` ;
+- mise en place autorisée et vérifiée d’un prérequis modifiant la réalisabilité ;
+- nouvelle preuve de revalidation ou invalidation d’une preuve modifiant une
+  information actuelle de validation, de disponibilité ou de réalisabilité.
+
+Amender chaque fichier si et seulement si cet événement affecte son contenu.
+Une tâche cochée ou un blocage ne justifie pas une réécriture du registre si
+ses correspondances, états, chemins et preuves sont inchangés. Rectifier les
+seules indications devenues inexactes et référencer les nouvelles preuves
+datées. Distinguer état documentaire, validation actuelle, livraison et
+activation ; une nouvelle preuve positive ne prouve que ses critères vérifiés.
+Conserver les états et preuves historiques, sans modifier les cases d’une
+archive ni présenter une revalidation comme une nouvelle livraison.
+Un constat issu d’une phase de lecture seule reste dans la restitution :
+il n’autorise aucune écriture ni bascule automatique vers une phase de correction.
+
+Dans `DEVELOPMENT_MAP.md`, actualiser les seuls nœuds, relations justifiées,
+avancements, réalisabilités et orientations affectés. Dans
+`openspec/BATCH_CODES.md`, actualiser les seules correspondances, états,
+chemins et preuves affectés, notamment les liens après archivage. Conserver
+strictement les codes existants, l’historique utile et les contributions
+concurrentes. Ne pas attribuer ou renuméroter de code par cette maintenance.
+Pour un change concerné sans code attesté, conserver son identifiant technique
+dans une entrée provisoire explicitement « code non attribué », séparée des
+correspondances code/change vérifiées du registre. Dans le diagramme, utiliser
+cet identifiant technique comme repère provisoire, avec le même libellé et
+un style distinct ; il ne constitue pas un code de lot ni une réservation.
+Citer la source du change, sans inventer de dépendance ou d’avancement.
+Signaler le besoin d’ACL pour l’attribution ultérieure ; après attribution
+validée par ACL, remplacer le repère provisoire par le code attesté et mettre
+à jour ses liens sans doublonner le change. Ne pas prétendre la couverture
+des codes complète tant que cette entrée reste non résolue.
+
+Cette autorisation documentaire complète les listes d’écritures permises
+par ce prompt pour ces deux seuls fichiers déjà présents et exploitables.
+Elle est distincte de l’exécution d’ACL : les barrières de rapport et de
+validation propres à ACL ne sont pas réappliquées à cette maintenance.
+En direct, l’autorisation du prompt couvre ces seuls amendements nécessaires,
+dans le périmètre déjà autorisé, sans nouvelle validation ACL.
+Elle ne permet ni création de change, ni coche, ni archivage supplémentaires,
+ni écriture pendant une phase de lecture seule. Pour une opération soumise
+à validation préalable, inclure les amendements nécessaires dans son plan.
+En pilotage, l’agent de codage propose puis écrit sous mandats unitaires
+distincts par fichier, après validation explicite de l’orchestrateur sur
+preuves ; l’orchestrateur ne rédige pas ces amendements à sa place.
+Les deux chemins sont des ressources partagées : vérifier les réservations,
+sérialiser les écritures concurrentes et relire leur état juste avant édition
+sans écraser les apports des autres sessions.
+
+Vérifier la cohérence entre cartographie, registre et artefacts réellement
+présents, les liens, les diagrammes affectés, UTF-8/LF et l’absence de doublons.
+Une absence de changement nécessaire entraîne aucune écriture, même de date.
+Après chacun de ces événements, effectuer et vérifier les amendements
+nécessaires avant l’unité métier suivante ou la restitution finale.
+En pilotage, les mandats documentaires distincts nécessaires à ces amendements
+peuvent se succéder avant cette unité métier. Pour une clôture de blocage,
+traiter le delta avant de libérer les ressources nécessaires à son écriture.
+Si une autorisation manque, qu’un gel demeure ou qu’une écriture sûre est
+impossible, ne pas contourner cette limite : consigner les amendements restant
+à faire et leur motif dans les seules sorties déjà autorisées, sans déclarer
+la maintenance réussie ni rouvrir automatiquement une session clôturée.
+Après archivage, vérifier aussi les amendements avant le commit local ou les
+publications lorsqu’ils sont prévus. Cette vérification documentaire ne
+transforme pas un blocage en clôture réussie.
+En cas d’échec, conserver les preuves acquises et reprendre seulement cet
+amendement, sans réarchiver ni recocher les tâches. Restituer les fichiers
+amendés, ceux laissés inchangés avec motif, les avis ACL et les limites ;
+ne pas annoncer une maintenance réussie sans preuve.
+
+## Préférence d’environnement d’exécution
+
+DE TOUJOURS TRAVAILLER HORS SANDBOX lorsque la plateforme l’autorise. Cette préférence ne remplace pas les autorisations, le sandbox ou les contrôles de sécurité imposés par l’environnement d’exécution.
+
+## Autonomie en session directe
+
+L’agent chargé du prompt réalise lui-même les opérations nécessaires au
+périmètre explicitement validé et conserve les preuves de ses vérifications.
+Il ne demande pas de nouvelle confirmation pour une décision technique déjà
+couverte par ce périmètre. Les validations métier préalables restent requises.
+Il n’instaure ni orchestrateur, ni mandat de pilotage, ni CAB en session directe.
+Toute extension fonctionnelle, opération Git, accès à un secret ou modification
+d’infrastructure hors autorisation conserve sa validation distincte.
+
+Lorsqu’un test est nécessaire et autorisé dans ce périmètre, l’agent peut
+générer localement les mots de passe aléatoires, certificats et clés privées
+éphémères nécessaires. Leurs valeurs ne doivent jamais être lues par un outil
+d’agent, affichées, journalisées, transmises au modèle, enregistrées dans les
+sources ou réutilisées après le test. Les mots de passe générés ne sont pas
+enregistrés dans un fichier ; les clés et certificats temporaires sont supprimés
+avec les artefacts de test concernés. Aucune installation ni extension de
+périmètre n’est autorisée par cette possibilité.
+
+Appliquer les règles de sécurité, de lecture et de traçabilité pertinentes de
+RSM, sans lancer son workflow de reprise. PPSC reste un JOB 0 de préparation.
+
+## VARIABLES
+
+### Identité du projet — `project.env`
+
+<PROJECT NAME> = <PROJECT_NAME>
+<ID PROJECT> = <PROJECT_ID>
+
+`PROJECT_NAME` et `PROJECT_ID` désignent les clés du fichier `project.env`
+à la racine du projet concerné. Les marqueurs ci-dessus reprennent leurs
+valeurs non secrètes ; ils ne sont pas des valeurs littérales ni l'identifiant
+technique d'une conversation ou d'un projet dans la plateforme.
+L’exécution explicitement demandée de ce prompt autorise l’extraction locale
+filtrée des seules valeurs non secrètes `PROJECT_NAME` et `PROJECT_ID`.
+Cette exception limitée prévaut sur les exclusions générales des fichiers
+`.env` dans `AGENTS.md` et dans ce prompt ; elle n’autorise pas la lecture
+directe du fichier par un outil qui en retourne le contenu au modèle.
+Seul le processus local parcourt `project.env` et ne restitue que ces deux
+valeurs, après validation. Il ignore les autres variables sans les exposer,
+ne charge aucun secret et n’exécute jamais le contenu du fichier : ni
+`source`, ni `eval`, ni substitution de commande, ni interpolation.
+Accepter uniquement des affectations littérales sur une seule ligne ; une
+clé dupliquée ou une syntaxe nécessitant une interprétation est ambiguë.
+Ne pas redemander d’autorisation du seul fait de l’exclusion générale des
+fichiers `.env`. Si une instruction du développeur interdit précisément
+cette extraction, si le fichier est absent ou inaccessible, si une clé
+manque ou si une valeur est vide ou ambiguë, demander uniquement les valeurs
+non secrètes manquantes ou non vérifiables, sans les inventer ni afficher
+les lignes rejetées ou le contenu brut du fichier.
+Ne pas créer ni modifier `project.env` pour résoudre ces variables.
+La racine du projet est le répertoire de travail réel vérifié ; ne pas la
+reconstruire à partir de `PROJECT_ID`.
+
+### Paramètres du prompt et de la session
+
+<SESSION NAME> = à définir par l’agent
+
+# JOB 0 — Préparation de la première session de codage : <SESSION NAME>
+
+Ce prompt s’applique uniquement à un projet à l’état spécificatif : aucune
+implémentation ne doit être engagée. Si le projet contient déjà une
+implémentation ou une session de codage commencée, arrête-toi et signale que ce
+prompt n’a aucune légitimité sur ce projet.
+
+1. Établis, en lecture seule, l’état des prérequis nécessaires à la première
+   session de codage : cadrages, OpenSpec, structure attendue, environnement,
+   construction et validations disponibles.
+2. Si une mise en place est nécessaire, soumets au développeur les prérequis,
+   fichiers, effets et validations proposés. Attends son autorisation explicite
+   avant toute écriture de prérequis.
+3. Après cette mise en place, ou immédiatement si elle est sans objet, vérifie
+   les prérequis. Après une mise en place autorisée, vérifie et amende le delta
+   des deux documents existants et exploitables selon la section dédiée, dans
+   le périmètre proposé et autorisé. Réalise ensuite l’inventaire OpenSpec en
+   lecture seule, sans écriture durant cet inventaire.
+4. Ne sélectionne aucun change, ne crée ni ne modifie d’artefact OpenSpec hors
+   prérequis autorisé et amendements conditionnels de `openspec/BATCH_CODES.md`
+   selon la section dédiée, n’implémente aucun code et n’archive aucun change.
+5. Restitue les prérequis observés ou mis en place, les fichiers touchés, les
+   validations exécutées et les incohérences éventuelles. Lorsque le projet est
+   prêt, invite explicitement le développeur à exécuter le prompt unifié
+   `CISM` pour démarrer le cycle `SPCM → ISM → RSM`.
+
+
+## Matrice de cohérence globale
+
+Pendant l’exploration, puis avant la clôture de la session, établir et mettre à
+jour une vision transversale limitée au périmètre concerné :
+
+| Élément | Responsabilité |
+| --- | --- |
+| Projet réel | État effectivement observé |
+| `AGENTS.md` | Règles applicables aux LLM et agents |
+| `PROJECT.md` | Cadrage général, fonctionnel et architectural |
+| `TECHNICAL.md` | Cadrage technique |
+| `BUILD.md` | Construction, packaging et déploiement |
+| `DEVOPS.md` | Environnement de développement |
+| `DEVELOPMENT_MAP.md` | Cartographie des lots, changes, dépendances et avancements ; synthèse subordonnée aux sources de vérité |
+| `README.md` | Présentation synthétique et publique |
+| `openspec/specs/` | Exigences et comportements spécifiés |
+
+Rechercher les contradictions, absences, chevauchements et informations placées
+dans un document inadapté. L’absence d’un fichier optionnel est constatée sans
+être comblée artificiellement. L’objectif n’est pas de répéter chaque
+information partout : chaque information doit avoir un emplacement de référence
+pertinent ; les autres documents peuvent seulement la synthétiser ou y renvoyer
+sans duplication inutile.
+
+Avant toute restitution finale, archivage OpenSpec ou démarrage du mandat
+suivant, ajuster de manière minimale les fichiers de cadrage, la documentation
+publique ou les spécifications devenus inexacts du fait du travail réalisé. Ces
+fichiers et leurs validations doivent être inclus dans le périmètre proposé
+avant écriture. Toute divergence découverte hors périmètre est signalée au
+développeur ; elle n’est ni masquée ni corrigée silencieusement. La restitution
+indique la matrice revue, les fichiers ajustés et les écarts restants.

@@ -6,6 +6,12 @@ async function bootstrapCSRF(){
   return csrfBootstrap
 }
 const messages:Record<string,string>={
+  'action-markdown-conflict':'Le fichier Markdown a été modifié sur disque. Comparez les deux versions.',
+  'action-export-preview-stale':'Les fichiers ont changé. Prévisualisez à nouveau l’export.',
+  'action-export-project-required':'Choisissez le dossier d’export CAB ou un dossier d’un projet enregistré.',
+  'action-prompt-required':'Sélectionnez au moins un prompt.',
+  'action-mandate-outside-run':'Ce mandat s’applique en dehors du RUN.',
+
   'session-terminal-web-admin-required':'L’ouverture du terminal requiert une session administrateur.',
   'session-terminal-owner-unavailable':'Le compte de l’atelier ne peut pas lancer le terminal.',
   'session-terminal-run-inactive':'Le terminal est disponible lorsque le RUN est actif.',

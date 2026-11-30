@@ -1,0 +1,12 @@
+# Mandats CAB
+
+## Mandats disponibles
+
+| Code | Libellé | Fichier | Périmètre | Application |
+| --- | --- | --- | --- | --- |
+| `CAB` | Cadrage CAB | `CAB.md` | Périmètre et critères du RUN | run |
+| `CABD` | Raccourci du daemon Codex | `CABD.md` | Configuration du lancement GNOME | host |
+| `CABU` | Activation de CAB | `CABU.md` | Installation vérifiée sur l’hôte | host |
+| `CCAB` | Correction d’un incident CAB | `CCAB.md` | Correctif, livraison et activation nécessaires | run |
+| `CICD` | Livraison du change | `CICD.md` | Change préparé dans l’index CAB | run |
+| `CICDF` | Livraison du projet | `CICDF.md` | Fichiers admissibles modifiés ou indexés du projet | run |

@@ -245,6 +245,7 @@ def run(port=8790):
     from .agent_key_health import refresh as refresh_agent_keys
     key_pool=concurrent.futures.ThreadPoolExecutor(max_workers=1,thread_name_prefix='cab-agent-keys')
     key_future=None;next_keys=0
+    next_action_catalog=0
     catalog_pool=concurrent.futures.ThreadPoolExecutor(max_workers=1,thread_name_prefix='cab-agent-catalog')
     agents_pool=concurrent.futures.ThreadPoolExecutor(max_workers=1,thread_name_prefix='cab-agents')
     agent_config_pool=concurrent.futures.ThreadPoolExecutor(max_workers=1,thread_name_prefix='cab-agent-config')
@@ -273,6 +274,14 @@ def run(port=8790):
                 finally:reload_requested.clear()
             api=api_recovery.tick()
             if not config().get('initialized'):continue
+            if time.monotonic() >= next_action_catalog:
+                from .action_catalog import synchronize as synchronize_actions
+                from .core.commands import Refused
+                try:
+                    synchronize_actions()
+                except (DatabaseError, OSError, RuntimeError, Refused) as error:
+                    log.warning('catalogue Actions indisponible', extra={'code': type(error).__name__})
+                next_action_catalog = time.monotonic() + 15
             electric=electric_recovery.tick()
             if catalog_future is not None and catalog_future.done():
                 try:catalog_future.result()

@@ -1464,3 +1464,9 @@ La finalisation des sessions inclut un dernier commit des statistiques et des
 blocages, envoyé et vérifié avant CLOSED ou BLOCKED. CAB y déplace le tag de
 version sans préfixe v. Le service porte cette logique, ses réservations et ses
 reçus ; les skills en décrivent l'usage sans exécuter Git à sa place.
+
+## Catalogue Actions
+
+Le catalogue réunit les prompts du référentiel et les mandats CAB. Un lancement
+depuis le catalogue repose sur au moins un prompt et peut être complété par des
+mandats autorisés. Les révisions sont conservées dans le RUN.

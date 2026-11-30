@@ -2009,3 +2009,9 @@ Livraison et activation sont vérifiées séparément, sans preuve déduite du c
 - `recover-cicdf-statistics-index-conflict` — archivé, code non attribué. Reprise du commit CICDF sur le même reçu lorsque seuls les rapports CAB attestés ont modifié l’index partagé. [Proposition](openspec/changes/archive/2026-11-21-recover-cicdf-statistics-index-conflict/proposal.md).
 
 - `recover-retired-statistics-publication` — archivé, code non attribué. Réconciliation d’un rapport retiré sur preuves avec conservation des rapports acquis. [Proposition](openspec/changes/archive/2026-11-21-recover-retired-statistics-publication/proposal.md).
+
+## Catalogue Actions CAB
+
+Le change `add-action-catalog` relie l’import des référentiels Markdown,
+leur projection en base, la navigation Actions et la conservation des révisions
+avec le RUN. Ses tâches précisent les contrôles avant publication et activation.

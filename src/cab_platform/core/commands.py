@@ -296,6 +296,9 @@ def begin_run(actor,data,*,stage_protocol=False):
         configuration[KEY]={'version':VERSION,'active':{},'mandate_confirmation':True,'automatic_telemetry':True}
         configuration['statistics_at_closure']=True
         configuration['cleanup_at_stage_10']=True
+    if 'action_prompts' in data:
+        from cab_platform.action_catalog import selection
+        configuration['catalog_actions'] = selection(data['action_prompts'], data.get('mandates') or [])
     r=Run.objects.create(project=project,run_id=run_id,session_id=sid,actor=actor,mode=mode,change=change,cycle_steps=12,stage=1,configuration=configuration,mandate={**data,'framing_digest':digest(data)})
     from .run_evidence import initialize
     initialize(r,data.get('finalization'))
@@ -404,6 +407,16 @@ def start_operation(actor,data,*,host_authorized=False):
             'cleanup-operation-not-allowed')
     operation_write_paths(r,data)
     if data['kind']=='external':require(data.get('adapter_id') in r.mandate.get('external_adapters',{}),'external-adapter-required',403)
+    if native and data['native_action'] == 'prompt' and r.configuration.get('catalog_actions'):
+        from cab_platform.action_catalog import native_cadrage
+
+        require(not Operation.objects.filter(run=r, request__kind='native', request__native_action='prompt')
+                .exclude(state__in=TERMINAL).exists(), 'action-catalog-native-prompt-pending')
+        sent = Operation.objects.filter(run=r, request__kind='native', request__native_action='prompt',
+                                        state='COMPLETED', receipt__exit_code=0).order_by('-pk').first()
+        prior_hashes = sent.request.get('catalog_action_hashes', []) if sent else []
+        text, hashes = native_cadrage(data['text'], r.configuration['catalog_actions'], prior_hashes)
+        data = {**data, 'text': text, 'catalog_action_hashes': hashes}
     op=Operation.objects.create(run=r,request_id=request_id,input_digest=input_hash,request=data,source_revision=revision(r),dispatch_nonce=secrets.token_hex(32),state='WAITING')
     event(r,'operation-queued',{'request_id':request_id});return op,True
 

@@ -2486,3 +2486,17 @@ Le module versioning impose les écritures sans préfixe v pour les versions du
 projet et de release et les nouveaux tags de version. Le défaut est la version
 du projet. Les lecteurs des données historiques restent compatibles et CABU
 n'invente pas de préfixe dans ses recherches de release.
+
+## Référentiels du catalogue Actions
+
+Les fichiers actifs sous `/var/lib/cab/prompts/` et `/var/lib/cab/mandats/`
+font foi. La table `action_markdown` projette chaque document Markdown avec son
+SHA-256. Les entrées des index sont projetées dans la table `actions`, avec un
+type et un code. L’édition CAB vérifie l’empreinte avant de publier le fichier
+puis actualise la base. La comparaison d’empreintes est également périodique.
+
+Pour une sélection préparée dans Actions, l’appel MCP `run_begin` reçoit
+`action_prompts` et les `mandates` autorisés. Il renvoie `catalog_actions`, les
+révisions exactes à appliquer au cadrage. Les mandats ajoutés à un RUN issu du
+catalogue sont résolus et conservés dans le même cadrage. Les mandats d’hôte
+restent disponibles sur leurs parcours natifs.

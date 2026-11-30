@@ -146,6 +146,90 @@ class ReservationFileUpdate(Schema):
     digest: str = Field(pattern=r'^[0-9a-f]{64}$')
 
 
+class ActionEdit(Schema):
+    content: str = Field(max_length=2097152)
+    sha256: str = Field(pattern=r'^[0-9a-f]{64}$')
+
+
+class ActionCreate(Schema):
+    code: str = Field(max_length=80)
+    label: str = Field(max_length=275)
+    content: str = Field(max_length=2097152)
+    mode: Literal['direct', 'piloté', 'run', 'host']
+    scope: str = Field(default='', max_length=300)
+
+
+class ActionSelection(Schema):
+    prompts: list[str] = Field(default_factory=list, max_length=32)
+    mandates: list[str] = Field(default_factory=list, max_length=32)
+
+
+class ActionExportSettings(Schema):
+    destination: str = Field(max_length=1500)
+
+
+class ActionExport(Schema):
+    type: Literal['prompt', 'mandat']
+    mode: Literal['selection', 'revised', 'all']
+    destination: str = Field(max_length=1500)
+    codes: list[str] = Field(default_factory=list, max_length=200)
+    preview: str = Field(default='', max_length=64)
+    overwrite: list[str] = Field(default_factory=list, max_length=500)
+
+
+@api.get('/actions/export/settings')
+def action_export_settings(request):
+    from cab_platform.action_export import settings
+    return settings(principal(request, admin=True))
+
+
+@api.post('/actions/export/settings')
+def action_save_export_settings(request, body: ActionExportSettings):
+    from cab_platform.action_export import settings
+    return settings(principal(request, admin=True), body.destination)
+
+
+@api.post('/actions/export')
+def action_export(request, body: ActionExport):
+    from cab_platform.action_export import export
+    return export(principal(request, admin=True), body)
+
+
+@api.post('/actions/compose')
+def action_compose(request, body: ActionSelection):
+    from cab_platform.action_catalog import selection
+    principal(request)
+    return {'actions': selection(body.prompts, body.mandates)}
+
+
+@api.get('/actions/{kind}')
+def action_list(request, kind: str):
+    from cab_platform.action_catalog import rows
+    principal(request)
+    return {'actions': rows(kind)}
+
+
+@api.post('/actions/{kind}')
+def action_create(request, kind: str, body: ActionCreate):
+    from cab_platform.action_catalog import create
+    principal(request, admin=True)
+    return create(kind, body.code, body.label, body.content, body.mode, body.scope)
+
+
+@api.get('/actions/{kind}/{code}')
+def action_detail(request, kind: str, code: str):
+    from cab_platform.action_catalog import detail
+    principal(request)
+    return detail(kind, code)
+
+
+@api.post('/actions/{kind}/{code}')
+def action_edit(request, kind: str, code: str, body: ActionEdit):
+    from cab_platform.action_catalog import edit
+    principal(request, admin=True)
+    return edit(kind, code, body.content, body.sha256)
+
+
 @api.get('/reservations/{reservation_id}/file')
 def reservation_file(request, reservation_id: int):
     from cab_platform.reservation_file_view import view
@@ -1343,7 +1427,7 @@ def session_terminal(request, project_id: str, run_id: str, body: SessionTermina
 def run_status(request,project_id:str,run_id:str):
     actor=principal(request);r=commands.run_scope(actor,run_id,project_id,owner=False)
     from .monitor import details
-    return {**run_data(r),'cycle_summary':r.cycle_summary,'monitor':details(r),'mandate':r.mandate,'review':r.review,'operations':[operation_data(o) for o in r.operation_set.order_by('pk')[:200]],'exceptions':list(Event.objects.filter(run=r,kind__startswith='exception-').values('id','kind','data','created'))}
+    return {**run_data(r),'cycle_summary':r.cycle_summary,'monitor':details(r),'mandate':r.mandate,'catalog_actions':r.configuration.get('catalog_actions',[]),'review':r.review,'operations':[operation_data(o) for o in r.operation_set.order_by('pk')[:200]],'exceptions':list(Event.objects.filter(run=r,kind__startswith='exception-').values('id','kind','data','created'))}
 
 @api.get('/operation')
 def operation_status(request,project_id:str,run_id:str,request_id:str):
@@ -1508,7 +1592,7 @@ def command(request,body:Command):
             if thread and not run.configuration.get('reminder_orchestrator_thread'):
                 run.configuration={**run.configuration,'reminder_orchestrator_thread':thread}
                 run.save(update_fields=['configuration'])
-        return run_data(run)
+        return {**run_data(run), 'catalog_actions': run.configuration['catalog_actions']} if 'catalog_actions' in run.configuration else run_data(run)
     if name=='run.cancel_replaced':
         from .run_replacement import reconcile
         return reconcile(actor,data)
