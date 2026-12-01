@@ -405,7 +405,7 @@ def run(port=None):
                         except Exception as error:log.warning('agent configuration reconciliation unavailable',extra={'code':type(error).__name__})
                         agent_config_future=None
                     if agent_config_future is None and time.monotonic()>=next_agent_config:
-                        from .agent_config_reconcile import work_one
+                        from .action_integrations import work_one
                         agent_config_future=agent_config_pool.submit(work_one);next_agent_config=time.monotonic()+1
                     if closure_future is not None and closure_future.done():
                         try:closure_future.result()

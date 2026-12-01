@@ -1029,3 +1029,19 @@ class CatalogAction(models.Model):
     class Meta:
         db_table = 'actions'
         constraints = [models.UniqueConstraint(fields=('type', 'code'), name='action_catalog_code_unique')]
+
+
+class ActionInstallation(models.Model):
+    action = models.ForeignKey(CatalogAction, on_delete=models.PROTECT, related_name='installations')
+    uid = models.PositiveBigIntegerField()
+    username = models.CharField(max_length=128)
+    home = models.CharField(max_length=1500)
+    target = models.CharField(max_length=64, blank=True, default='')
+    observed = models.JSONField(default=dict)
+    state = models.CharField(max_length=16, default='PENDING')
+    error = models.CharField(max_length=100, blank=True, default='')
+    updated = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = 'action_installations'
+        constraints = [models.UniqueConstraint(fields=('action', 'uid'), name='action_installation_uid_unique')]

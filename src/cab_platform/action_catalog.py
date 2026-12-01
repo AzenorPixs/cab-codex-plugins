@@ -12,6 +12,7 @@ from tempfile import NamedTemporaryFile
 
 from django.db import transaction
 
+from .action_integrations import PROTECTED_MANDATES, installations_ready_for_purge
 from .action_version import VERSION, initial_index_versions, initial_version, markdown_version, with_version
 from .core.commands import Refused, require
 from .core.models import ActionMarkdown, CatalogAction
@@ -119,8 +120,34 @@ def _seed(kind: str) -> Path:
         if (source / 'LICENSE').is_file() and not (root / 'LICENSE').exists():
             publish(root / 'LICENSE', (source / 'LICENSE').read_bytes(), None)
         (root / '.installed').touch()
+    if kind == 'mandat':
+        _seed_prompt_mandate(source, root)
     _reset_versions(kind, root)
     return root
+
+
+def _seed_prompt_mandate(source: Path, root: Path):
+    bundled = source / 'PROMPT.md'
+    index = root / 'INDEX.md'
+    if (not bundled.is_file() or not index.is_file()
+            or CatalogAction.objects.filter(type='mandat', code='PROMPT', status=DELETED).exists()):
+        return
+    original = read_file(index)
+    content = original.decode('utf-8')
+    if any(code == 'PROMPT' for code, *_ in index_rows('mandat', content)):
+        return
+    bundled_entry = next((line for _, _, line in _index_entries(
+        read_file(source / 'INDEX.md').decode('utf-8'), 'PROMPT')), None)
+    if bundled_entry is None:
+        return
+    lines = content.splitlines(keepends=True)
+    for position, _, _ in _index_entries(content, 'CAB'):
+        if not (root / 'PROMPT.md').exists():
+            publish(root / 'PROMPT.md', read_file(bundled), None)
+        lines[position] = lines[position].rstrip('\n') + '\n'
+        lines.insert(position + 1, bundled_entry.rstrip('\n') + '\n')
+        publish(index, ''.join(lines).encode(), sha256(original))
+        return
 
 
 def _document_path(root: Path, relative: str) -> Path:
@@ -322,7 +349,17 @@ def _project(kind: str, root: Path):
                 values.update(word_count=None, token_count=None)
             if row is None or any(getattr(row, key) != value for key, value in values.items()):
                 CatalogAction.objects.update_or_create(type=kind, code=code, defaults=values)
-    CatalogAction.objects.filter(pk__in=[row.pk for row in actions.values() if row.status != DELETED]).delete()
+    stale = CatalogAction.objects.filter(pk__in=[row.pk for row in actions.values() if row.status != DELETED])
+    for row in stale.filter(installations__isnull=False).distinct().select_related('markdown'):
+        if row.markdown and row.markdown.path not in observed and (
+                CatalogAction.objects.filter(markdown=row.markdown).count() == 1):
+            if (root / 'INDEX.md').is_file():
+                _archive_entries(root, kind, row.code)
+            _retire(row)
+        elif row.status == ACTIVE:
+            row.status = INACTIVE
+            row.save(update_fields=['status'])
+    stale.filter(installations__isnull=True).delete()
     ActionMarkdown.objects.filter(pk__in=[file.pk for path, file in current.items() if path not in observed]).delete()
 
 
@@ -344,9 +381,19 @@ def synchronize(*, refresh_counts=False):
 
 
 def row_data(row, *, content=False):
+    protected = row.type == 'mandat' and row.code in PROTECTED_MANDATES
+    integration = None
+    if row.type == 'mandat' and not protected:
+        expected = 'INSTALLED' if row.status == ACTIVE else 'ABSENT'
+        installation_states = set(row.installations.values_list('state', flat=True))
+        if 'CONFLICT' in installation_states:
+            integration = 'conflict'
+        elif installation_states - {expected}:
+            integration = 'pending'
     if row.status == DELETED:
         result = {
             'type': row.type, 'code': row.code, 'status': row.status, 'path': row.trash_path,
+            'protected': protected, 'integration': integration,
             'label': '', 'scope': '', 'mode': '', 'version': '', 'sha256': '', 'updated': None,
             'word_count': None, 'token_count': None,
         }
@@ -358,7 +405,7 @@ def row_data(row, *, content=False):
         return result
     result = {
         'type': row.type, 'code': row.code, 'label': row.label, 'scope': row.scope, 'status': row.status,
-        'mode': row.mode, 'version': row.version, 'path': row.markdown.path, 'sha256': row.markdown.sha256,
+        'mode': row.mode, 'version': row.version, 'path': row.markdown.path, 'protected': protected, 'integration': integration, 'sha256': row.markdown.sha256,
         'updated': row.markdown.updated.isoformat(),
         'word_count': row.word_count, 'token_count': row.token_count,
     }
@@ -406,6 +453,8 @@ TRANSITIONS = {
 
 def transition(kind: str, code: str, operation: str):
     require(kind in FOLDERS and operation in TRANSITIONS, 'action-transition-invalid', 400)
+    if operation in ('disable', 'delete'):
+        require(kind != 'mandat' or code not in PROTECTED_MANDATES, 'action-mandate-protected', 409)
     with locked():
         root = _seed(kind)
         _project(kind, root)
@@ -433,6 +482,69 @@ def transition(kind: str, code: str, operation: str):
                 row.status = after
                 row.save(update_fields=['status'])
         return row_data(action(kind, code))
+
+
+def _purge_snapshot(kind: str, code: str):
+    require(kind != 'mandat' or code not in PROTECTED_MANDATES, 'action-mandate-protected', 409)
+    row = action(kind, code)
+    require(row.status == DELETED and row.markdown_id is None, 'action-status-conflict', 409)
+    root = STATE / FOLDERS[kind]
+    source = _document_path(root, row.trash_path)
+    index = _document_path(root, 'INDEX.md')
+    require(not source.exists() and not (index.is_file() and any(
+        _index_entries(read_file(index).decode('utf-8'), code))), 'action-purge-source-conflict', 409)
+
+    stored = _trash_file(kind, code)
+    files = {}
+    for key, path in (('markdown', stored), ('index', stored.with_suffix('.index.json'))):
+        require(path.resolve() == path, 'action-markdown-path-invalid', 400)
+        try:
+            files[key] = (path, sha256(read_file(path)))
+        except FileNotFoundError:
+            continue
+
+    projection = ActionMarkdown.objects.filter(type=kind, path=row.trash_path,
+                                                catalogaction__isnull=True).first()
+    installations = installations_ready_for_purge(row)
+    snapshot = sha256(json.dumps([
+        kind, code, row.pk, row.trash_path, installations,
+        [(key, digest) for key, (_, digest) in files.items()],
+        [projection.pk, projection.sha256] if projection else None,
+    ]).encode('utf-8'))
+    return row, files, projection, installations, snapshot
+
+
+def purge_preview(kind: str, code: str):
+    with locked():
+        row, files, projection, installations, snapshot = _purge_snapshot(kind, code)
+        items = [{'kind': 'catalog', 'name': row.code}]
+        if installations:
+            items.append({'kind': 'installations', 'name': str(len(installations))})
+        if projection:
+            items.append({'kind': 'projection', 'name': row.trash_path})
+        items.extend({'kind': key, 'name': path.name} for key, (path, _) in files.items())
+        return {'type': row.type, 'code': row.code, 'items': items, 'preview': snapshot}
+
+
+def purge(kind: str, code: str, preview: str):
+    with locked(), transaction.atomic():
+        row, files, projection, installations, snapshot = _purge_snapshot(kind, code)
+        require(snapshot == preview, 'action-purge-preview-stale', 409)
+        for path, digest in files.values():
+            try:
+                require(path.resolve() == path and sha256(read_file(path)) == digest,
+                        'action-purge-preview-stale', 409)
+                path.unlink()
+            except FileNotFoundError:
+                raise Refused('action-purge-preview-stale', 409) from None
+            except OSError:
+                raise Refused('action-purge-file-error', 409) from None
+        if projection:
+            projection.delete()
+        if installations:
+            row.installations.all().delete()
+        row.delete()
+    return {'purged': True}
 
 
 def _checked_version(content: str, *, initialize=False) -> str:

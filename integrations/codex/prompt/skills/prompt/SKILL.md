@@ -38,6 +38,4 @@ CISMP conservent le RUN retourné. Le préfixe `1` limite le cycle à un change,
 avec archivage, statistiques et clôture selon les conditions de la procédure.
 
 `RDB` est un diagnostic direct en lecture seule. L’exécuter dans la conversation
-courante, sans créer de RUN. `TED` s’active uniquement sur demande explicite et
-persiste jusqu’à `TED off`, suivant son propre texte et sans RUN ni rattachement.
-La consultation et `LIST` n’activent pas TED.
+courante, sans créer de RUN.

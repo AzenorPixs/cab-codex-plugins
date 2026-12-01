@@ -2,6 +2,11 @@
 
 ## Non publié
 
+- Ajouter la purge confirmée de la Corbeille Actions et le cycle
+  d’installation des composants dédiés des mandats dans les comptes Codex
+  déclarés. Protéger CAB, CABD, CABU, CCAB et le nouveau mandat PROMPT.
+- Retirer TED du corpus distribué par CAB.
+
 - Permettre à CAB de retirer une archive OpenSpec autorisée depuis un RUN ou en administration, puis de recalculer le registre SGS global sur le même reçu. SGS suit la version du paquet CAB.
 
 - Harmoniser la corbeille et le stylo dans la carte Configuration. Les deux icônes ont les mêmes dimensions et s’affichent sans cadre.

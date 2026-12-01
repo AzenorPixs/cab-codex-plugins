@@ -337,7 +337,14 @@ de mots et de tokens estimés. Electric propage les changements de version,
 de statut et de compteurs. Le bouton « Ouvrir » suivi du code sur la fiche donne
 accès à l’éditeur intégral. Une suppression confirmée déplace
 le document dans la corbeille. Le lien d’origine y ouvre une fiche en lecture
-seule. La restauration remet le document dans Inactifs.
+seule. La restauration remet le document dans Inactifs. La Corbeille
+propose aussi une suppression définitive. L’aperçu indique les données à
+purger et demande une confirmation explicite.
+
+Chaque mandat possède une commande, un skill et un plugin. CAB installe
+les composants dédiés dans les comptes Codex déclarés. La désactivation
+les retire et la réactivation les réinstalle. CAB, CABD, CABU, CCAB et
+PROMPT sont des mandats système protégés.
 
 L’accueil prépare le cadrage d’un RUN avec au moins un prompt actif et des
 mandats actifs facultatifs. CAB conserve les révisions retenues.

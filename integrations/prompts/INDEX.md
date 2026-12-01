@@ -383,7 +383,6 @@ vérifiées dans le protocole sans redemander les accords toujours valides.
 | `RSMP` | Reprise des spécifications — pilotée — modèle | `RSMP.md` |
 | `SCM` | Session de codage — modèle | `SCM.md` |
 | `SCMP` | Session de codage — pilotée — modèle | `SCMP.md` |
-| `TED` | Travail en Direct | `TED.md` |
 
 Les statistiques appartiennent au service CAB installé. Les STATISTICS.md locaux
 sont seuls maîtres, PostgreSQL leur projection. Le service synchronise les changes

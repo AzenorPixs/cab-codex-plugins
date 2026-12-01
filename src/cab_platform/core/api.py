@@ -199,6 +199,11 @@ class ActionTransition(Schema):
     confirmed: bool = False
 
 
+class ActionPurge(Schema):
+    preview: str = Field(pattern=r'^[0-9a-f]{64}$')
+    confirmed: bool = False
+
+
 @api.get('/actions/export/settings')
 def action_export_settings(request):
     from cab_platform.action_export import settings
@@ -229,6 +234,21 @@ def action_trash(request):
     from cab_platform.action_catalog import trash
     principal(request)
     return {'actions': trash()}
+
+
+@api.get('/actions/{kind}/{code}/purge')
+def action_purge_preview(request, kind: str, code: str):
+    from cab_platform.action_catalog import purge_preview
+    principal(request, admin=True)
+    return purge_preview(kind, code)
+
+
+@api.post('/actions/{kind}/{code}/purge')
+def action_purge(request, kind: str, code: str, body: ActionPurge):
+    from cab_platform.action_catalog import purge
+    principal(request, admin=True)
+    commands.require(body.confirmed, 'action-purge-confirmation-required', 400)
+    return purge(kind, code, body.preview)
 
 
 @api.post('/actions/{kind}/{code}/status')

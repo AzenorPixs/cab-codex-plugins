@@ -12,6 +12,13 @@ const messages:Record<string,string>={
   'action-trash-index-conflict':'L’entrée du document dans INDEX.md a changé. Vérifiez l’index avant de restaurer.',
   'action-trash-file-missing':'Le fichier Markdown de la corbeille est introuvable.',
 
+  'action-mandate-protected':'Ce mandat système est protégé contre la désactivation et la suppression.',
+  'action-purge-integrations-pending':'Le retrait des installations Codex doit être vérifié avant de supprimer définitivement ce mandat.',
+  'action-purge-source-conflict':'Une copie active ou une entrée d’index de cette action existe. Vérifiez le catalogue.',
+  'action-purge-preview-stale':'Les éléments de cette action ont changé. Actualisez l’aperçu pour les vérifier.',
+  'action-purge-file-error':'Le nettoyage des fichiers a été interrompu. Actualisez l’aperçu avant de reprendre.',
+  'action-purge-confirmation-required':'Confirmez la suppression définitive dans l’aperçu.',
+
   'action-markdown-conflict':'Le fichier Markdown a été modifié sur disque. Comparez les deux versions.',
   'action-export-preview-stale':'Les fichiers ont changé. Prévisualisez à nouveau l’export.',
   'action-export-project-required':'Choisissez le dossier d’export CAB ou un dossier d’un projet enregistré.',

@@ -1675,3 +1675,11 @@ table `actions` et étend les droits de lecture Electric à ces colonnes. Le
 traitement de fond initialise les valeurs des actions existantes au démarrage.
 Le retour de migration retire les deux droits et colonnes dérivées.
 
+La migration additive `0075_action_artifact` crée le registre
+`action_installations`. Son retour retire les reçus de ce registre. La
+qualification de mise à niveau vérifie la migration et l’ajout de PROMPT
+aux installations qui disposent déjà d’un catalogue actif. La
+réconciliation des mandats dédiés passe par les comptes déclarés. Les
+composants système protégés continuent à être installés lors de la
+finalisation du paquet.
+

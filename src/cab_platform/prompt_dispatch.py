@@ -39,12 +39,12 @@ def dispatch(argument, project_root, list_prompts, get_prompt):
     if not row['version'] or not row['sha256'] or not row['content'].strip():
         raise PromptError('prompt-revision-invalid', 409)
     mode = row['mode']
-    expected = {'CISM': 'direct', 'CISMP': 'piloté', 'RDB': 'direct', 'TED': 'direct'}
+    expected = {'CISM': 'direct', 'CISMP': 'piloté', 'RDB': 'direct'}
     if mode not in {'direct', 'piloté'} or mode != expected.get(canonical, mode):
         raise PromptError('prompt-mode-invalid', 409)
 
     return {**result, 'mode': 'execute', 'status': 'ready', 'canonical': canonical,
-            'catalog_mode': mode, 'protocol': None if canonical == 'TED' else mode,
+            'catalog_mode': mode, 'protocol': mode,
             'version': row['version'], 'sha256': row['sha256'], 'prompt_text': row['content'],
             'run': run, 'max_changes': 1 if single else None,
             'finish_actions': ['complete_change', 'archive', 'statistics', 'stop_coding_session']

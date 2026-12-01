@@ -5,6 +5,7 @@
 | Code | Libellé | Fichier | Périmètre | Application |
 | --- | --- | --- | --- | --- |
 | `CAB` | Cadrage CAB | `CAB.md` | Périmètre et critères du RUN | run |
+| `PROMPT` | Résolution des prompts CAB | `PROMPT.md` | Catalogue de prompts CAB | host |
 | `CABD` | Raccourci du daemon Codex | `CABD.md` | Configuration du lancement GNOME | host |
 | `CABU` | Activation de CAB | `CABU.md` | Installation vérifiée sur l’hôte | host |
 | `CCAB` | Correction d’un incident CAB | `CCAB.md` | Correctif, livraison et activation nécessaires | run |

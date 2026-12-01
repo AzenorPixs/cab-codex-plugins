@@ -14,6 +14,7 @@ import sys
 import re
 import stat
 from . import __version__
+from .action_integrations import BUNDLED, PROTECTED_MANDATES
 from .client import ClientError
 from .paths import STATE,private_dir,atomic_json,read_json,config
 
@@ -70,7 +71,8 @@ def initialize_profiles(profiles):
             actor.token_hash=hashlib.sha256(token.encode()).hexdigest();actor.save()
         write_profile(user,agent,{'actor_id':actor.pk,'token':token})
 
-CODEX_COMPONENTS=('CAB', 'CCAB', 'CABU', 'CICD', 'CICDF', 'CABD', 'PROMPT')
+CODEX_COMPONENTS = tuple(BUNDLED)
+SYSTEM_CODEX_COMPONENTS = tuple(code for code in CODEX_COMPONENTS if code in PROTECTED_MANDATES)
 
 def payload_digest(package_root):
     for label in CODEX_COMPONENTS:
@@ -92,10 +94,10 @@ def integration_files(user,agent,package_root):
     home=Path(user.pw_dir);target=home/('.codex/config.toml' if agent in ('codex','codex-cli') else '.config/opencode/opencode.json')
     values={'configuration':hashlib.sha256(read_user_file(target,user.pw_uid)).hexdigest()}
     if agent in ('codex','codex-cli'):
-        for label in CODEX_COMPONENTS:
+        for label in SYSTEM_CODEX_COMPONENTS:
             name=label+'.md'
             values[name]=hashlib.sha256(read_user_file(home/'.codex/commands'/name,user.pw_uid)).hexdigest()
-        for label in CODEX_COMPONENTS:
+        for label in SYSTEM_CODEX_COMPONENTS:
             folder=label.lower()
             source=package_root/'plugins'/folder
             version=json.loads((source/'.codex-plugin/plugin.json').read_text())['version']
@@ -124,7 +126,9 @@ def integrate(agent,username,workspace=None,package_root=Path('/usr/lib/cab')):
             return {**saved['result'],'unchanged':True}
         result=_integrate(agent,username,workspace,package_root)
         actual=integration_files(user,agent,package_root)
-        atomic_json(marker,{'payload_digest':stamp,'files':actual,'result':result})
+        legacy = saved.get('legacy_files', saved.get('files', {}))
+        atomic_json(marker, {'payload_digest': stamp, 'files': actual,
+                             'legacy_files': legacy, 'result': result})
         return {**result,'unchanged':False}
     finally:os.close(fd)
 
@@ -204,12 +208,12 @@ def _integrate(agent,username,workspace=None,package_root=Path('/usr/lib/cab')):
             if removed.returncode:raise ClientError('codex-old-cab-marketplace-removal-failed')
         added=subprocess.run([executable,'plugin','marketplace','add',str(package_root),'--json'],env=env,capture_output=True,text=True,timeout=30,**options)
         if added.returncode:raise ClientError('codex-cab-marketplace-registration-failed')
-        for plugin in CODEX_COMPONENTS:
+        for plugin in SYSTEM_CODEX_COMPONENTS:
             installed=subprocess.run([executable,'plugin','add',plugin+'@cab_codex_plugins','--json'],env=env,capture_output=True,text=True,timeout=30,**options)
             if installed.returncode:raise ClientError('codex-cab-plugin-installation-failed')
         commands=home/'.codex/commands';commands.mkdir(parents=True,exist_ok=True)
         if commands.resolve()!=commands:raise ClientError('codex-command-directory-unsafe')
-        for label in CODEX_COMPONENTS:
+        for label in SYSTEM_CODEX_COMPONENTS:
             name=label+'.md'
             source=package_root/'commands'/name;destination=commands/name
             if destination.exists():

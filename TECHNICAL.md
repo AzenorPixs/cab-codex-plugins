@@ -2532,6 +2532,21 @@ sous `/var/lib/cab/action-trash/`. Le lien existant lit ce document en lecture
 seule. La restauration rétablit les fichiers dans le catalogue et fixe le
 statut inactif. Les RUN existants conservent les révisions qui les ont cadrés.
 
+L’API de purge exige un aperçu administrateur associé au statut Delete et
+aux éléments observés. Elle retire les fichiers avant l’identité
+PostgreSQL afin qu’une interruption permette de reprendre sur un nouvel
+aperçu. Le verrou du catalogue sérialise la purge et les transitions.
+Electric diffuse la disparition de l’entrée de corbeille.
+
+`action_installations` conserve le reçu par mandat et UID déclaré pour
+Codex Desktop et Codex CLI. Le fournisseur désinstalle le plugin et son
+skill embarqué, puis CAB retire la commande dont l’empreinte est attestée.
+Le worker réobserve la marketplace et les fichiers avant tout effet. Les
+conflits de provenance empêchent la purge. Les mandats système protégés
+utilisent l’intégration commune du paquet. Pour les autres mandats, une
+déclaration associe les composants du paquet ou une marketplace privée au
+compte reçoit le trio dérivé du Markdown.
+
 L’export d’une seule famille conserve ses chemins relatifs. L’export commun
 distingue les fichiers dans `prompts/` et `mandates/` sous la destination.
 La prévisualisation lie les écritures aux empreintes des fichiers observés.

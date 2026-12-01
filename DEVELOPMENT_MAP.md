@@ -2045,6 +2045,11 @@ Livraison et activation sont vérifiées séparément, sans preuve déduite du c
 
 ## Catalogue Actions CAB
 
+Le change `purge-action-catalog-trash` étend le cycle de vie à la purge
+confirmée, aux intégrations propres aux mandats et à la protection des
+mandats système. Il retire TED du corpus CAB. Les tâches du change portent
+les preuves de qualification avant livraison.
+
 Le change `add-action-catalog` relie l’import des référentiels Markdown,
 leur projection en base, la navigation Actions et la conservation des révisions
 avec le RUN. Ses tâches précisent les contrôles avant publication et activation.

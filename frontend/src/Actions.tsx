@@ -18,6 +18,8 @@ type Action = {
   type: Kind
   code: string
   status: ActionStatus
+  protected: boolean
+  integration?: 'pending' | 'conflict' | null
   label: string
   scope: string
   mode: string
@@ -162,7 +164,8 @@ function StatusButtons({row, operations, onMetadata}: {
       </button>
       <ActionLink row={row} edit />
     </>}
-    {operations.map(operation => <button key={operation} type="button" className="action-status-button"
+    {operations.filter(operation => !row.protected || operation === 'enable' || operation === 'restore')
+      .map(operation => <button key={operation} type="button" className="action-status-button"
       aria-label={controls[operation].label} title={controls[operation].label} disabled={change.isPending}
       onClick={() => {
         if (operation === 'delete' && !window.confirm(`Déplacer ${row.code} dans la corbeille ?`)) return
@@ -170,8 +173,72 @@ function StatusButtons({row, operations, onMetadata}: {
       }}>
       <ActionIcon path={controls[operation].icon} />
     </button>)}
+    {operations.includes('restore') && !row.protected && <CatalogPurgeButton row={row} disabled={change.isPending} />}
+    {row.integration === 'pending' && <span role="status">Synchronisation Codex…</span>}
+    {row.integration === 'conflict' && <span role="status">Conflit d’intégration Codex</span>}
     {change.error && <span role="alert">{change.error.message}</span>}
   </div>
+}
+
+const purgeItemLabels = {
+  catalog: 'Entrée PostgreSQL', projection: 'Projection Markdown',
+  markdown: 'Markdown en corbeille', index: 'Données d’index', installations: 'Reçus d’installation par compte',
+}
+type PurgePreview = {
+  items: {kind: keyof typeof purgeItemLabels; name: string}[]
+  preview: string
+}
+
+function CatalogPurgeButton({row, disabled}: {row: Action; disabled: boolean}) {
+  const [open, setOpen] = useState(false)
+  const label = 'Supprimer définitivement'
+  return <>
+    <button type="button" className="action-status-button" title={label} aria-label={label} disabled={disabled}
+      onClick={() => setOpen(true)}>
+      <ActionIcon path={controls.delete.icon} />
+    </button>
+    {open && <CatalogPurgeOverview row={row} onClose={() => setOpen(false)} />}
+  </>
+}
+
+function CatalogPurgeOverview({row, onClose}: {row: Action; onClose: () => void}) {
+  const cache = useQueryClient()
+  const path = `actions/${row.type}/${encodeURIComponent(row.code)}/purge`
+  const overview = useQuery({
+    queryKey: ['action-purge', row.type, row.code],
+    queryFn: () => api<PurgePreview>(path),
+    refetchOnMount: 'always',
+    refetchOnWindowFocus: false,
+    retry: false,
+  })
+  const purge = useMutation({
+    mutationFn: (preview: string) => api<{purged: boolean}>(path, {preview, confirmed: true}),
+    onSuccess: async () => {
+      await Promise.all([
+        cache.invalidateQueries({queryKey: ['actions']}),
+        cache.invalidateQueries({queryKey: ['action-markdown', row.type, row.code]}),
+      ])
+      onClose()
+    },
+  })
+  const error = purge.error ?? overview.error
+  const ready = !overview.isFetching && !error ? overview.data : undefined
+  return <ActionOverview title={`Supprimer définitivement ${row.code}`} busy={purge.isPending}
+    error={error?.message ?? ''} onCancel={onClose} submitLabel={ready ? 'Supprimer définitivement' : null}
+    onConfirm={event => {
+      event.preventDefault()
+      if (ready && !purge.isPending) purge.mutate(ready.preview)
+    }}>
+    <p>{row.type === 'prompt' ? 'Prompt' : 'Mandat'} <strong>{row.code}</strong></p>
+    <p>Cette suppression est irréversible.</p>
+    {overview.isFetching && <p role="status">Chargement de l’aperçu…</p>}
+    {ready && <ul>{ready.items.map(item => <li key={item.kind + ':' + item.name}>
+      {purgeItemLabels[item.kind]} · {item.name}
+    </li>)}</ul>}
+    {error && <button type="button" onClick={() => {purge.reset(); void overview.refetch()}}>
+      Actualiser l’aperçu
+    </button>}
+  </ActionOverview>
 }
 
 function CatalogTable({kind}: {kind: Kind}) {

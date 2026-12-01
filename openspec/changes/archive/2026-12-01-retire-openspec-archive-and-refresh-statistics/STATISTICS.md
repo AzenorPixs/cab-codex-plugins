@@ -1,21 +1,21 @@
-# Statistiques du change — delete-project-from-configuration
+# Statistiques du change — retire-openspec-archive-and-refresh-statistics
 
 <!-- CAB_STATISTICS_CURRENT_V1 -->
 
-Change : `delete-project-from-configuration` · état local : `archived`. Les valeurs absentes restent N/A.
+Change : `retire-openspec-archive-and-refresh-statistics` · état local : `archived`. Les valeurs absentes restent N/A.
 
 ## 1. Statistiques générales et décisions
 
 | Mesure | Valeur | Preuve ou limite |
 | --- | --- | --- |
-| Durée globale | 1038.629602 | Bornes serveur et union des périodes fermées. |
-| Durée hors pauses et attentes | 1038.629602 | Bornes serveur et union des périodes fermées. |
-| Tokens d’entrée | 16015630 | Périodes CAB : bornes et empreintes de l’export. |
-| Tokens de sortie | 35558 | Périodes CAB : bornes et empreintes de l’export. |
-| Tokens de raisonnement | 5583 | Périodes CAB : bornes et empreintes de l’export. |
-| Tokens de cache lus | 15868416 | Périodes CAB : bornes et empreintes de l’export. |
+| Durée globale | 650.181518 | Bornes serveur et union des périodes fermées. |
+| Durée hors pauses et attentes | 650.181518 | Bornes serveur et union des périodes fermées. |
+| Tokens d’entrée | 9792017 | Périodes CAB : bornes et empreintes de l’export. |
+| Tokens de sortie | 21233 | Périodes CAB : bornes et empreintes de l’export. |
+| Tokens de raisonnement | 5189 | Périodes CAB : bornes et empreintes de l’export. |
+| Tokens de cache lus | 9758464 | Périodes CAB : bornes et empreintes de l’export. |
 | Tokens de cache écrits | 0 | Périodes CAB : bornes et empreintes de l’export. |
-| Total natif des tokens | 16051188 | Périodes CAB : bornes et empreintes de l’export. |
+| Total natif des tokens | 9813250 | Périodes CAB : bornes et empreintes de l’export. |
 | Compactions achevées | N/A | Mesure absente ou périmètre exhaustif non identifiable |
 | Demandes d’autorisation distinctes | N/A | Mesure absente ou périmètre exhaustif non identifiable |
 | Demandes approuvées | N/A | Mesure absente ou périmètre exhaustif non identifiable |
@@ -29,11 +29,11 @@ Change : `delete-project-from-configuration` · état local : `archived`. Les va
 | coder | codex | N/A | N/A |
 
 
-Provenance : change-periods:cd7ebaaea33e41b0643fb4fc03d6b6ccba38f7f2cb73675fe8e1f672adcbc0ef
+Provenance : change-periods:b73532abcf3c8e9dca551f9d591c51b1558e1dfe3feeadb21f3acb22d022865c
 
 | RUN | Rôle | Session | Fin native | Travail (s) | Entrants | Sortants | Cache lu | Cache écrit |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| DELETE-PROJECT-FROM-CONFIGURATION-20261201 | coder | 01a23133-fe0a-79e2-8d39-4761ffc79d73 | 2026-12-01T11:04:46.801000+00:00 | 1055.298459 | 16316478 | 35898 | 16166528 | 0 |
+| RETIRE-OPENSPEC-ARCHIVE-SGS-20261201 | coder | 01a23133-fe0a-79e2-8d39-4761ffc79d73 | 2026-12-01T14:21:41.160000+00:00 | 659.404206 | 10098581 | 22223 | 10061696 | 0 |
 
 
 ## 2. Messages et outils
@@ -64,8 +64,8 @@ Provenance : change-periods:cd7ebaaea33e41b0643fb4fc03d6b6ccba38f7f2cb73675fe8e1
 | Commandes exécutées | N/A | Mesure absente ou périmètre exhaustif non identifiable |
 | Commandes réussies | N/A | Mesure absente ou périmètre exhaustif non identifiable |
 | Commandes en échec | N/A | Mesure absente ou périmètre exhaustif non identifiable |
-| Tests exécutés dans le bilan final | 12 | Reçus de runners unittest terminés, référencés par la revue ; aucune déclaration LLM. |
-| Tests finaux réussis | 12 | Reçus de runners unittest terminés, référencés par la revue ; aucune déclaration LLM. |
+| Tests exécutés dans le bilan final | 14 | Reçus de runners unittest terminés, référencés par la revue ; aucune déclaration LLM. |
+| Tests finaux réussis | 14 | Reçus de runners unittest terminés, référencés par la revue ; aucune déclaration LLM. |
 | Tests finaux échoués | 0 | Reçus de runners unittest terminés, référencés par la revue ; aucune déclaration LLM. |
 | Fichiers ayant passé un contrôle syntaxique | N/A | Mesure absente ou périmètre exhaustif non identifiable |
 | Validations OpenSpec standard réussies | N/A | Mesure absente ou périmètre exhaustif non identifiable |
@@ -97,4 +97,4 @@ Provenance : change-periods:cd7ebaaea33e41b0643fb4fc03d6b6ccba38f7f2cb73675fe8e1
 
 
 <!-- CAB_STATISTICS_CURRENT_END -->
-<!-- CAB_STATISTICS_DOCUMENT_V1 {"content_sha256": "3db1beaddb365db7dad789e3ee28111c0f9ee7f3af9538603b65e3786d085f77", "generated_at": "2026-12-01T11:04:58.645625+00:00", "revision": "3db1beaddb365db7dad789e3ee28111c0f9ee7f3af9538603b65e3786d085f77", "scope": "change"} -->
+<!-- CAB_STATISTICS_DOCUMENT_V1 {"content_sha256": "4823dc152e004eb7a9a01beced02e17c7957c65736da07e120f9f03dba949a2d", "generated_at": "2026-12-01T14:21:52.289441+00:00", "revision": "4823dc152e004eb7a9a01beced02e17c7957c65736da07e120f9f03dba949a2d", "scope": "change"} -->

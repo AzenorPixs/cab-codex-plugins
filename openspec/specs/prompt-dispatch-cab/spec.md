@@ -19,7 +19,7 @@ CAB MUST résoudre le projet courant parmi les projets autorisés et consulter l
 - **THEN** CAB refuse la résolution sans chercher une autre source
 
 ### Requirement: Codes et variantes de PROMPT
-Le résolveur MUST admettre les codes actifs, les aliases GCM et GCMP vers GSCM et GSCMP, ainsi que CISMx, 1CISMx, CISMPx et 1CISMPx, avec un entier décimal ASCII positif sans zéro initial. Le préfixe 1 MUST conserver le RUN et borner le cycle à un change et sa clôture. RDB MUST se résoudre en mode direct. TED MUST se résoudre sans RUN ni protocole de session et conserver sa règle de désactivation explicite.
+Le résolveur MUST admettre les codes actifs, les aliases GCM et GCMP vers GSCM et GSCMP, ainsi que CISMx, 1CISMx, CISMPx et 1CISMPx, avec un entier décimal ASCII positif sans zéro initial. Le préfixe 1 MUST conserver le RUN et borner le cycle à un change et sa clôture. RDB MUST se résoudre en mode direct.
 
 #### Scenario: RDB direct et variantes historiques
 - **WHEN** le développeur invoque RDB depuis un projet autorisé
@@ -32,3 +32,12 @@ Le paquet CAB MUST exposer la commande source PROMPT, le skill invocable par `$p
 #### Scenario: Renvoi historique entre procédures
 - **WHEN** un prompt résolu renvoie à un autre prompt par un ancien chemin déclaré dans DEVOPS.md
 - **THEN** l’agent résout ce renvoi auprès du même catalogue CAB et poursuit selon le protocole distribué
+
+### Requirement: Corpus livré sans TED
+
+Le corpus distribué par CAB MUST exclure le prompt TED et son entrée d’index.
+
+#### Scenario: Examiner le corpus de la livraison CAB
+
+- **WHEN** le paquet CAB est construit
+- **THEN** le corpus distribué ne contient ni le document TED ni son entrée d’index
