@@ -287,6 +287,12 @@ Nom, version, types et cartes de forges sont filtrés ; les secrets ne figurent
 pas dans la projection publique. L’édition des identifiants reste réservée à
 un administrateur authentifié.
 
+Dans **Configuration**, la corbeille permet à un administrateur de supprimer
+les données CAB d’un projet. Cochez la purge obligatoire, choisissez
+éventuellement d’effacer son dossier, puis vérifiez le récapitulatif avant de
+confirmer. L’effacement du dossier est disponible pour une racine protégée
+par les règles de confinement sous `projects_root`.
+
 L’interface s’adapte aux différentes largeurs d’écran, en conservant sa
 présentation de référence en 3840 × 2160. Sur écran contraint, les tableaux de
 sessions et d’archives se réorganisent avec leurs libellés et leurs actions.

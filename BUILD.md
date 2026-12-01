@@ -93,6 +93,12 @@ La publication vérifie la version et les empreintes des contenus Python, Web
 et des archives depuis le descripteur de fichier utilisé pour le transfert.
 CABU effectue son propre contrôle avant APT.
 
+La corbeille du catalogue utilise la configuration POSIX des projets
+existante. Pour effacer également le dossier, le compte propriétaire du
+projet doit pouvoir supprimer son arborescence et retirer la racine de son
+dossier parent. Un point de montage interdit l’effacement de cette racine.
+Le parcours ne requiert aucune migration de schéma.
+
 Dans la Fabrique d’un projet, la construction et l’inventaire Docker utilisent
 la configuration locale. Une construction réussie applique à la même image
 `latest` et la version du projet sans préfixe `v`. La publication reprend

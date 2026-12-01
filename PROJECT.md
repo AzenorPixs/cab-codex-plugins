@@ -7,6 +7,14 @@ Les déclarations OpenSpec locales font foi. CAB en projette les données utiles
 dans PostgreSQL pour la consultation et les mises à jour Electric.
 La fiche d’un change présente ses données propres et relie les sessions associées.
 
+## Suppression de projet
+
+Dans le bloc Configuration, un administrateur peut confirmer la purge
+définitive des données CAB d’un projet, dont ses changes, sessions et RUN.
+Une case distincte commande l’effacement récursif de son dossier. Une seconde
+fenêtre présente les effets avant leur confirmation. CAB protège les
+opérations actives et les données des autres projets.
+
 ## Réservations de ressources
 
 Les sessions réservent les fichiers et ressources avant leur usage, prorogent

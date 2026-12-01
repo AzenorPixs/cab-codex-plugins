@@ -1,5 +1,12 @@
 # DEVELOPMENT_MAP.md - Codex Approval Bridge
 
+## Suppression de projet
+
+[delete-project-from-configuration](openspec/changes/archive/2026-12-01-delete-project-from-configuration/),
+code non attribué. Les contrôles CAB du 1 décembre 2026 couvrent la double
+confirmation dans Chromium et Firefox, la purge PostgreSQL et les deux
+options de dossier. Publication et activation suivies par CICDF et CABU.
+
 ## Écoute réseau de CAB
 
 [configure-platform-network-listener](openspec/changes/archive/2026-12-01-configure-platform-network-listener/),

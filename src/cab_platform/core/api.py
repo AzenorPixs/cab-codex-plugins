@@ -15,7 +15,7 @@ from django.db import IntegrityError
 from django.utils import timezone
 from ninja import NinjaAPI,Schema
 from ninja.security import HttpBearer,APIKeyHeader,APIKeyCookie
-from pydantic import Field, SecretStr
+from pydantic import Field, SecretStr, StrictBool
 from cab_platform import __version__
 from cab_platform.connector_process import identity,alive
 from cab_platform import bootstrap
@@ -89,6 +89,14 @@ class ProjectConfigurationEdit(Schema):
     fields:dict[str,str]
     revision:str
     project_path:str|None=None
+
+class ProjectDeletionPreview(Schema):
+    delete_files:StrictBool
+
+class ProjectDeletionConfirmation(ProjectDeletionPreview):
+    purge_cab:StrictBool
+    confirm:StrictBool
+    deletion_digest:str=Field(min_length=64,max_length=64)
 
 class VersionPolicyEdit(Schema):
     policy:int
@@ -749,7 +757,7 @@ def operation_data(op):
 def projects(request):
     actor=principal(request);rows=Project.objects.all() if actor.role=='admin' else actor.projects.all()
     from cab_platform.projects import project_data
-    return {'projects':[project_data(p) for p in rows.order_by('name','root')]}
+    return {'projects':[{**project_data(p),'can_delete':actor.role=='admin'} for p in rows.order_by('name','root')]}
 
 @api.get('/projects/settings')
 def projects_settings(request):
@@ -1188,6 +1196,19 @@ def project_configuration_save(request,project_id:str,body:ProjectConfigurationE
     principal(request,admin=True)
     from cab_platform.project_configuration_edit import edit
     return edit(project_id,body.fields,body.revision,body.project_path)
+
+@api.post('/projects/{project_id}/deletion/preview')
+def project_deletion_preview(request,project_id:str,body:ProjectDeletionPreview):
+    actor=principal(request,admin=True)
+    from cab_platform.project_deletion import preview
+    return preview(actor,project_id,body.delete_files)
+
+@api.post('/projects/{project_id}/deletion')
+def project_delete(request,project_id:str,body:ProjectDeletionConfirmation):
+    actor=principal(request,admin=True)
+    from cab_platform.project_deletion import delete
+    return delete(actor,project_id,purge_cab=body.purge_cab,delete_files=body.delete_files,
+                  confirm=body.confirm,expected_digest=body.deletion_digest)
 
 @api.post('/projects/{project_id}/version-policy')
 def project_version_policy(request,project_id:str,body:VersionPolicyEdit):

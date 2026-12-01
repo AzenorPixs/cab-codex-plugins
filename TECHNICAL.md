@@ -81,6 +81,16 @@ aléatoire12–24h. Rapports individuels/globaux générés par le service, sans
 verrou fichier. Contrat et champs : docs/sgs-schema.md. Les descriptions2.x des
 moteurs SGS autonomes ci-dessous sont historiques et ne sont plus applicables.
 
+La suppression du catalogue utilise deux points d’entrée administrateur,
+`POST /api/v1/projects/{project_id}/deletion/preview` et
+`POST /api/v1/projects/{project_id}/deletion`. La confirmation lie
+l’administrateur, le projet, l’option disque et l’état présenté. La purge
+des lignes et de leurs projections s’effectue dans une transaction
+PostgreSQL. L’option disque exige une racine canonique appartenant au compte
+du projet et située sous `projects_root`, sans chevauchement avec un autre
+projet. Le worker agit sous ce compte. En cas d’effet disque incertain, CAB
+conserve l’intention et bloque toute répétition avant réconciliation.
+
 Le catalogue Changes utilise dans `changes` une ligne par identité OpenSpec
 et des entrées séparées pour ses sources locales ouvertes ou archivées.
 Les hashes par fichier incluent `STATISTICS.md` lorsqu’il existe. Seules les

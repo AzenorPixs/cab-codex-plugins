@@ -1,5 +1,8 @@
 # Registre des codes de lot — Codex Approval Bridge
 
+[delete-project-from-configuration](changes/archive/2026-12-01-delete-project-from-configuration/),
+code non attribué. Attribution ultérieure par ACL.
+
 [show-stage-session-agents](changes/archive/2026-11-27-show-stage-session-agents/),
 code non attribué. Attribution ultérieure par ACL.
 

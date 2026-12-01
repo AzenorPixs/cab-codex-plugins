@@ -1,5 +1,11 @@
 # Historique des versions
 
+## Non publié
+
+- Ajouter une corbeille à la configuration des projets. La purge des données
+  CAB exige deux validations. La suppression récursive du dossier est
+  facultative et bornée à la racine de projets configurée.
+
 ## 3.65.0
 
 - Distribuer PROMPT avec CAB et résoudre les procédures du catalogue Actions depuis le projet autorisé. Prendre en charge RDB en mode direct et conserver les alias et variantes numérotées.
