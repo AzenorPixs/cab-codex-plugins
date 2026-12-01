@@ -3819,6 +3819,11 @@ MUST rester applicables.
 
 La carte Configuration MUST proposer aux administrateurs une corbeille à gauche du bouton de modification. La purge CAB MUST être sélectionnée pour accéder à la confirmation. La suppression du dossier MUST être facultative. Le serveur MUST exiger une confirmation définitive liée à la sélection et à l’état courant du projet.
 
+#### Scenario: Présentation cohérente des actions de configuration
+
+- **WHEN** la carte Configuration présente les actions Modifier et Supprimer
+- **THEN** la corbeille MUST être placée à gauche du stylo. Les deux pictogrammes MUST avoir les mêmes dimensions et utiliser une présentation sans cadre apparent.
+
 #### Scenario: Sélection et récapitulatif
 
 - **WHEN** l’administrateur active la corbeille

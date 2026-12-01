@@ -97,7 +97,7 @@ export function ProjectDeletion({project}:{project:Project}){
   }
 
   return <>
-    <button type="button" className="lifecycle-icon danger" title="Supprimer le projet" aria-label="Supprimer le projet" onClick={show}>
+    <button type="button" className="forge-edit" title="Supprimer le projet" aria-label="Supprimer le projet" onClick={show}>
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
         <path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7M14 10v7"/>
       </svg>

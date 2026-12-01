@@ -2,6 +2,8 @@
 
 ## Non publié
 
+- Harmoniser la corbeille et le stylo dans la carte Configuration. Les deux icônes ont les mêmes dimensions et s’affichent sans cadre.
+
 - Ajouter une corbeille à la configuration des projets. La purge des données
   CAB exige deux validations. La suppression récursive du dossier est
   facultative et bornée à la racine de projets configurée.

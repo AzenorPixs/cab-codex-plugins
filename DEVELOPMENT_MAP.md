@@ -1,5 +1,10 @@
 # DEVELOPMENT_MAP.md - Codex Approval Bridge
 
+## Corbeille de la carte Configuration
+
+[align-project-configuration-trash-icon](openspec/changes/archive/2026-12-01-align-project-configuration-trash-icon/), code non attribué.
+Le change reprend les tâches et preuves de la suppression de projet, puis aligne la corbeille sur le stylo. Chromium et Firefox ont vérifié le rendu et le parcours le 1 décembre 2026. L’ancienne archive reste référencée pour sa contribution SGS.
+
 ## Suppression de projet
 
 [delete-project-from-configuration](openspec/changes/archive/2026-12-01-delete-project-from-configuration/),

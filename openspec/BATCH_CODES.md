@@ -1,5 +1,7 @@
 # Registre des codes de lot — Codex Approval Bridge
 
+[align-project-configuration-trash-icon](changes/archive/2026-12-01-align-project-configuration-trash-icon/), code non attribué. Attribution ultérieure par ACL.
+
 [delete-project-from-configuration](changes/archive/2026-12-01-delete-project-from-configuration/),
 code non attribué. Attribution ultérieure par ACL.
 
