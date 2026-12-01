@@ -89,9 +89,9 @@ def project_register(root:str)->dict:
     """Rattache un projet canonique autorisé au compte effectif."""
     return client().command('project.register',{'root':root})
 @public_tool()
-def run_begin(project_id:str,run_id:str,session_id:str,change:str,mode:str,paths:list[str],criteria:list[str],decisions:list[str],resources:list[str]|None=None,orchestrator_id:str='',coder_id:str='',external_profiles:list[dict]|None=None,runtime_roots:list[str]|None=None,model:dict|None=None,finalization:dict|None=None,replaces_run_id:str='',mandates:list[str]|None=None,action_prompts:list[str]|None=None)->dict:
+def run_begin(project_id:str,run_id:str,session_id:str,change:str,mode:str,paths:list[str],criteria:list[str],decisions:list[str],resources:list[str]|None=None,orchestrator_id:str='',coder_id:str='',external_profiles:list[dict]|None=None,runtime_roots:list[str]|None=None,model:dict|None=None,finalization:dict|None=None,replaces_run_id:str='',mandates:list[str]|None=None,action_prompts:list[str]|None=None,archive_retirements:dict[str,str]|None=None)->dict:
     """Cadre un RUN. Piloté : autorité orchestrateur requise, choix résolus avant codage."""
-    return client().command('run.begin',{'project_id':project_id,'run_id':run_id,'session_id':session_id,'change':change,'mode':mode,'paths':paths,'criteria':criteria,'decisions':decisions,'decisions_resolved':True,'resources':resources or [],'orchestrator_id':orchestrator_id,'coder_id':coder_id,'external_profiles':external_profiles or [],'runtime_roots':runtime_roots or [],'model':model,'finalization':finalization,**({'replaces_run_id':replaces_run_id} if replaces_run_id else {}),**({'mandates':mandates} if mandates is not None else {}),**({'action_prompts':action_prompts} if action_prompts is not None else {})})
+    return client().command('run.begin',{'project_id':project_id,'run_id':run_id,'session_id':session_id,'change':change,'mode':mode,'paths':paths,'criteria':criteria,'decisions':decisions,'decisions_resolved':True,'resources':resources or [],'orchestrator_id':orchestrator_id,'coder_id':coder_id,'external_profiles':external_profiles or [],'runtime_roots':runtime_roots or [],'model':model,'finalization':finalization,**({'replaces_run_id':replaces_run_id} if replaces_run_id else {}),**({'mandates':mandates} if mandates is not None else {}),**({'action_prompts':action_prompts} if action_prompts is not None else {}),**({'archive_retirements':archive_retirements} if archive_retirements is not None else {})})
 @public_tool()
 def run_cancel_replaced(project_id:str,run_id:str,replacement_run_id:str,request_id:str)->dict:
     """Annule sur preuves un RUN direct jamais exécuté, relié au RUN livré."""
@@ -408,6 +408,19 @@ def statistics_end(project_id:str,run_id:str,request_id:str)->dict:
 def statistics_change(project_id:str,change:str,after:int=0)->dict:
     """Projection du STATISTICS.md local, seul maître, avec historique et champs structurés."""
     return client().command('statistics.change',locals())
+@public_tool()
+def statistics_archive_retirement(project_id:str,run_id:str,action:str,archive:str='',replacement:str='',request_id:str='',preview_digest:str='',confirm:bool=False)->dict:
+    """Prévisualise ou retire l’archive exacte du mandat, puis réconcilie SGS. Lit ou reprend le même reçu."""
+    data={'project_id':project_id,'run_id':run_id}
+    if action in ('preview','remove'):
+        data.update(archive=archive,replacement=replacement)
+    if action in ('remove','status','resume'):
+        data['request_id']=request_id
+    if action=='remove':
+        data.update(preview_digest=preview_digest,confirm=confirm)
+    return client().command('statistics.archive.'+action,data)
+
+
 @public_tool()
 def statistics_sync(project_id:str,request_id:str,change:str='',full:bool=False)->dict:
     """Demande la synchronisation CAB ; génération automatique, aucune rédaction statistique LLM."""

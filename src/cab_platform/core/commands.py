@@ -265,6 +265,9 @@ def begin_run(actor,data,*,stage_protocol=False):
     require(data.get('criteria') and all(isinstance(x,str) and x for x in data['criteria']),'criteria-required',400)
     require(data.get('paths') and len(data['paths'])<=128,'mandate-paths-required',400)
     for path in data['paths']:safe_path(Path(project.root),path)
+    if 'archive_retirements' in data:
+        from .archive_retirement import validate_mandate
+        validate_mandate(project, data['archive_retirements'])
     if mode=='piloted':
         require(actor.role in ('admin','orchestrator'),'framing-authority-required',403)
         require(data.get('orchestrator_id')==actor.pk,'orchestrator-required',400)

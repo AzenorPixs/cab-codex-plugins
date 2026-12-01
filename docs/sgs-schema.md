@@ -33,6 +33,22 @@ Le global est créé automatiquement après inventaire complet, sans registre JS
 STATISTICS_CONTRIBUTIONS.json ni contrat de prompt externe. La concaténation
 n’additionne pas des compteurs partagés ou des versions historiques d’un change.
 
+## Retrait d’une archive OpenSpec
+
+Le chemin exact de l’archive doit être autorisé dans `archive_retirements`
+pour une demande SCM, SCMP ou de factorisation. Le formulaire CLI
+`cab sgs archive-preview --admin` permet à l’administrateur local d’observer
+le périmètre équivalent. L’empreinte de prévisualisation lie le demandeur,
+le RUN éventuel, le projet, l’arborescence et le remplacement éventuel.
+
+Le reçu CAB conserve l’intention. Une fois le retrait confirmé, l’inventaire
+exclut la source disparue et SGS recalcule le manifeste et le fichier global,
+indépendamment du motif. `COMPLETED` atteste le retrait et la concordance du
+global avec PostgreSQL. `RETIRED` permet la reprise du calcul sur le même
+reçu. `UNKNOWN` conserve la protection du dossier avant réconciliation du
+retrait. Les historiques PostgreSQL et les reçus restent consultables.
+
+
 ## Protection
 Toute publication est une opération CAB sous réservation PG durable. La connexion
 ou le client disparu ne libère pas une écriture inconnue. Les PID/starttimes,

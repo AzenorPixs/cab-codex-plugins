@@ -1,5 +1,10 @@
 # DEVELOPMENT_MAP.md - Codex Approval Bridge
 
+## Retrait d’une archive OpenSpec
+
+[retire-openspec-archive-and-refresh-statistics](openspec/changes/archive/2026-12-01-retire-openspec-archive-and-refresh-statistics/), code non attribué.
+Le retrait autorisé et le recalcul SGS sont qualifiés par sept scénarios PostgreSQL le 1 décembre 2026. La publication et l’activation suivent les reçus CAB.
+
 ## Corbeille de la carte Configuration
 
 [align-project-configuration-trash-icon](openspec/changes/archive/2026-12-01-align-project-configuration-trash-icon/), code non attribué.

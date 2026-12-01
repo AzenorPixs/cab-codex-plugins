@@ -2,6 +2,8 @@
 
 ## Non publié
 
+- Permettre à CAB de retirer une archive OpenSpec autorisée depuis un RUN ou en administration, puis de recalculer le registre SGS global sur le même reçu. SGS suit la version du paquet CAB.
+
 - Harmoniser la corbeille et le stylo dans la carte Configuration. Les deux icônes ont les mêmes dimensions et s’affichent sans cadre.
 
 - Ajouter une corbeille à la configuration des projets. La purge des données

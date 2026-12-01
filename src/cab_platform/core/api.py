@@ -1827,6 +1827,9 @@ def command(request,body:Command):
                 run=commands.run_scope(actor,data['run_id'],data['project_id'])
                 commands.event(run,'native-connector-binding-unavailable',{'peer':peer,'process':process,'worker_agent':cab_process(peer['pid'],'mcp-worker') if peer else None,'parent_agent':cab_process(process['parent_pid'],'mcp') if process else None})
             return {**result,'connector_bound':connector_bound}
+    if name.startswith('statistics.archive.'):
+        from .archive_retirement import command as archive_retirement
+        return archive_retirement(actor, name.removeprefix('statistics.archive.'), data)
     if name in ('statistics.begin','statistics.end','statistics.change'):
         from . import measurements
         if name=='statistics.change':
