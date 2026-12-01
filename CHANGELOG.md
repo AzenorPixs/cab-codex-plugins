@@ -22,6 +22,8 @@
 
 ## Non publié
 
+- Écouter sur toutes les interfaces disponibles au port TCP 8790 par défaut. Régler l’adresse et le port dans Administration → Serveur Web → Réseau, avec application au redémarrage.
+
 - Afficher dans `Te` les tokens d’entrée Codex hors cache, par rôle et dans les cumuls du cycle.
 
 - Afficher les compteurs de mots et de tokens estimés des mandats et prompts, actualisés via Electric. Ajouter l’édition du Markdown intégral à la fiche Actions.

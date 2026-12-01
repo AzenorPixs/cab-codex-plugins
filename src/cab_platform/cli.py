@@ -52,7 +52,7 @@ def main(argv=None):
     sub.add_parser('finalize')
     sub.add_parser('update-worker')
     sub.add_parser('daemon-recovery')
-    serve=sub.add_parser('serve');serve.add_argument('--port',type=int,default=8790)
+    serve=sub.add_parser('serve');serve.add_argument('--port', type=int)
     mcp=sub.add_parser('mcp');mcp.add_argument('--agent',choices=['codex','codex-cli','opencode'],default='codex')
     worker=sub.add_parser('mcp-worker');worker.add_argument('--agent',choices=['codex','codex-cli','opencode'],default='codex')
     sub.add_parser('bootstrap-token')

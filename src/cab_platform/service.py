@@ -2,6 +2,7 @@
 import asyncio
 import concurrent.futures
 import logging
+from ipaddress import ip_address
 import multiprocessing
 import os
 from pathlib import Path
@@ -15,6 +16,7 @@ import time
 import uvicorn
 from uvicorn.protocols.http.h11_impl import H11Protocol
 from .paths import CONFIG,RUNTIME,STATE,runtime_config as config,private_dir,read_json
+from .paths import WEB_LISTEN_DEFAULTS, web_listen_host, web_listen_port
 from .logging import configure,redact
 log=logging.getLogger('cab.service')
 
@@ -30,24 +32,53 @@ class PeerProtocol(H11Protocol):
                 await app(scope,receive,send)
             self.app=bound
 
-def api_process(port):
+def tcp_listener(host: str, port: int) -> socket.socket:
+    if host == '*':
+        dual_stack = socket.has_dualstack_ipv6()
+        host = '::' if dual_stack else '0.0.0.0'
+    else:
+        dual_stack = False
+    family = socket.AF_INET6 if ip_address(host).version == 6 else socket.AF_INET
+    listener = socket.socket(family, socket.SOCK_STREAM)
+    try:
+        listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        if family == socket.AF_INET6:
+            listener.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY, int(not dual_stack))
+        listener.bind((host, port))
+        listener.listen(128)
+        listener.setblocking(False)
+        return listener
+    except OSError:
+        listener.close()
+        raise
+
+
+def api_process(host, port):
     from .asgi import application
     configure()
-    runtime=RUNTIME;path=runtime/'cab.sock'
-    if path.exists():
-        info=path.lstat()
-        if not __import__('stat').S_ISSOCK(info.st_mode) or info.st_uid!=os.getuid():raise RuntimeError('cab-socket-unsafe')
-        path.unlink()
-    unix=socket.socket(socket.AF_UNIX);unix.bind(str(path));os.chmod(path,0o666);unix.listen(128);unix.setblocking(False)
-    tcp=socket.socket(socket.AF_INET);tcp.setsockopt(socket.SOL_SOCKET,socket.SO_REUSEADDR,1);tcp.bind(('127.0.0.1',port));tcp.listen(128);tcp.setblocking(False)
-    cfg=uvicorn.Config(application,http=PeerProtocol,log_config=None,access_log=False,timeout_graceful_shutdown=15,server_header=False)
-    server=uvicorn.Server(cfg)
-    def reload_logging(*_):
-        try:configure()
-        except (OSError,ValueError,RuntimeError) as error:
-            log.error('API configuration reload refused',extra={'code':type(error).__name__})
-    signal.signal(signal.SIGHUP,reload_logging)
-    asyncio.run(server.serve(sockets=[unix,tcp]))
+    path = RUNTIME / 'cab.sock'
+    with tcp_listener(host, port) as tcp, socket.socket(socket.AF_UNIX) as unix:
+        if path.exists():
+            info = path.lstat()
+            if not __import__('stat').S_ISSOCK(info.st_mode) or info.st_uid != os.getuid():
+                raise RuntimeError('cab-socket-unsafe')
+            path.unlink()
+        unix.bind(str(path))
+        os.chmod(path, 0o666)
+        unix.listen(128)
+        unix.setblocking(False)
+        cfg = uvicorn.Config(application, http=PeerProtocol, log_config=None, access_log=False,
+                             timeout_graceful_shutdown=15, server_header=False)
+        server = uvicorn.Server(cfg)
+
+        def reload_logging(*_):
+            try:
+                configure()
+            except (OSError, ValueError, RuntimeError) as error:
+                log.error('API configuration reload refused', extra={'code': type(error).__name__})
+
+        signal.signal(signal.SIGHUP, reload_logging)
+        asyncio.run(server.serve(sockets=[unix, tcp]))
 
 def refresh_database():
     from django.conf import settings
@@ -176,7 +207,7 @@ def background_forge_updates():
     sweep_artifacts()
 
 
-def run(port=8790):
+def run(port=None):
     os.environ.setdefault('DJANGO_SETTINGS_MODULE','cab_platform.settings')
     configure();private_dir(STATE)
     from .postgresql import ensure as ensure_postgresql
@@ -189,6 +220,9 @@ def run(port=8790):
     except FileExistsError:pass
     if created:os.chmod(RUNTIME,0o711)
     import django;django.setup();configure()
+    settings = {**WEB_LISTEN_DEFAULTS, **config()}
+    host = web_listen_host(settings['web_listen_host'])
+    port = web_listen_port(settings['web_listen_port'] if port is None else port)
     from django.db import DatabaseError
     from . import process_registry
     registry_initialized=bool(config().get('initialized'))
@@ -201,7 +235,7 @@ def run(port=8790):
     context=multiprocessing.get_context('spawn')
 
     def spawn_api():
-        child=context.Process(target=api_process,args=(port,))
+        child=context.Process(target=api_process,args=(host,port))
         child.start()
         return child
 

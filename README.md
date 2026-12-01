@@ -68,7 +68,7 @@ et limites dans docs/platform-operations.md et docs/sgs-schema.md.
 
 Plateforme système Debian pour les sessions de codage directes et pilotées.
 Un seul cab.service, PostgreSQL indépendant, API Django/OpenAPI, suivi Web
-TanStack/Electric sur8790. L’agent de codage réalise et coordonne en autonomie ;
+TanStack/Electric sur le port TCP 8790 par défaut. L’agent de codage réalise et coordonne en autonomie ;
 l’orchestrateur traite le cadrage initial, les exceptions et la revue finale.
 
 Le paquet fournit le moteur et les clients `/usr/bin/cab`, les plugins légers
@@ -78,7 +78,9 @@ local sur http://127.0.0.1:8790 et utiliser le code local obtenu par
 Ne pas communiquer le code ou les mots de passe dans une conversation.
 
 L’administration Web propose Agents, Base de données, Interface, Projets et
-Serveur Web. Le catalogue PostgreSQL crée les dossiers sous l’identité POSIX
+Serveur Web. CAB écoute par défaut sur toutes les interfaces disponibles.
+Les paramètres Réseau de Serveur Web permettent de régler l’adresse d’écoute
+et le port TCP. Le catalogue PostgreSQL crée les dossiers sous l’identité POSIX
 configurée. Les réglages privés et origines Web sont propres à chaque hôte.
 Dans chaque projet, **Changes** réunit les changes OpenSpec ouverts et archivés,
 classés par dernière modification. Les données se mettent à jour sans recharger

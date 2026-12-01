@@ -92,6 +92,18 @@ minimaux de livraison.
 
 ## Accès Web distant et CSRF
 
+Dans **Administration → Serveur Web → Réseau**, choisir l’adresse d’écoute
+et le port TCP. Les valeurs sont enregistrées dans `/etc/cab/cab.json` :
+
+- `web_listen_host` vaut `*` par défaut pour toutes les interfaces IPv4 et
+  IPv6 disponibles. Une adresse IP précise limite l’écoute à cette adresse.
+- `web_listen_port` vaut `8790` par défaut. Plage admise : 1 à 65535.
+
+Après l’enregistrement, redémarrer `cab.service` à une frontière sûre pour
+appliquer les valeurs. Le socket Unix utilisé par le CLI et les clients MCP
+reste disponible indépendamment du choix d’écoute TCP. Le navigateur peut
+accéder à l’adresse IP locale réellement jointe sur le port configuré.
+
 Les adresses de publication se configurent par hôte dans /etc/cab/cab.json :
 `web_allowed_hosts` contient les noms DNS ou adresses IP sans schéma ni port ;
 `web_csrf_trusted_origins` contient les origines exactes avec schéma et port

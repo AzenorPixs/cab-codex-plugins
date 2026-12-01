@@ -22,7 +22,11 @@ type Agent={runtime:{running:boolean;mcp_running:boolean;mcp_connected:boolean;m
 type Inventory={agents:Agent[];runtime_notice:string}
 type AgentStatus={id:string;label:string;position:number;installed:boolean|null;running:boolean|null;local_version:string|null;mcp_connected:boolean|null;mcp_versions:string[]}
 type AgentStatuses={agents:AgentStatus[]}
-type Field={key:string;label:string;kind?:'list'|'port'|'secret'|'logging';help?:string}
+type Field={key:string;label:string;kind?:'list'|'port'|'secret'|'logging';help?:string;required?:boolean;min?:number;max?:number}
+const networkFields:Field[]=[
+  {key:'web_listen_host',label:'Adresse d’écoute',required:true,help:'Saisir * pour toutes les interfaces ou une adresse IP locale, par exemple 127.0.0.1.'},
+  {key:'web_listen_port',label:'Port TCP',kind:'port',required:true,min:1,max:65535},
+]
 const fields:Record<Section,Field[]>={
   agents:[],
   'agent-administration':[],
@@ -40,15 +44,19 @@ export function ConfigurationAccess({login,section,selectedAgent,catalog}:{login
   if(section==='agents'||section==='agent-administration')return <Agents selectedAgent={selectedAgent} catalog={catalog} administration={section==='agent-administration'}/>
   return <section className="administration"><h1>{pages.find(([id])=>id===section)?.[1]}</h1>
     {notice&&<p role="status">{notice}</p>}
-    {initial.restart_required&&<p role="status" className="pending-configuration">Redémarrage nécessaire pour appliquer : {initial.pending_fields.join(', ')}. La configuration active est conservée jusque-là.</p>}
-    {section==='interface'?<InterfaceSettings/>:<SettingsForm key={section+initial.revision} initial={initial} fields={fields[section]} onSaved={()=>setNotice('Configuration enregistrée.')}/>}
+    {initial.restart_required&&<p role="status" className="pending-configuration">Redémarrage nécessaire pour appliquer : {initial.pending_fields.map(key=>networkFields.find(field=>field.key===key)?.label??key).join(', ')}. La configuration active est conservée jusque-là.</p>}
+    {section==='interface'?<InterfaceSettings/>:<SettingsForm key={section+initial.revision} initial={initial} fields={fields[section]} network={section==='web-server'} onSaved={()=>setNotice('Configuration enregistrée.')}/>}
   </section>
 }
-function SettingsForm({initial,fields:items,onSaved}:{initial:Configuration;fields:Field[];onSaved:()=>void}){
+function SettingsForm({initial,fields:otherFields,network,onSaved}:{initial:Configuration;fields:Field[];network:boolean;onSaved:()=>void}){
   const client=useQueryClient()
+  const items=network?[...networkFields,...otherFields]:otherFields
   const [values,setValues]=useState<Record<string,string>>(()=>Object.fromEntries(items.map(field=>{const value=initial.configuration[field.key];return [field.key,field.kind==='list'?(Array.isArray(value)?value.join('\n'):''):field.kind==='logging'?String((value as {level?:string})?.level||'INFO'):String(value??'')]})))
   const save=useMutation({mutationFn:()=>{const configuration:Record<string,unknown>={};for(const field of items){const value=values[field.key];if(value===''&&initial.configuration[field.key]===undefined&&field.kind!=='list')continue;configuration[field.key]=field.kind==='list'?value.split('\n').map(item=>item.trim()).filter(Boolean):field.kind==='port'?Number(value):field.kind==='logging'?{level:value}:value}return api<Configuration>('administration/configuration',{revision:initial.revision,configuration})},onSuccess:value=>{client.setQueryData(['service-configuration'],value);client.invalidateQueries({queryKey:['agents-inventory']});client.invalidateQueries({queryKey:['projects-settings']});onSaved()}})
-  return <form className="settings-form" onSubmit={event=>{event.preventDefault();save.mutate()}}>{items.map(field=><label key={field.key}>{field.label}{field.kind==='list'?<textarea name={field.key} rows={4} spellCheck={false} value={values[field.key]} onChange={event=>setValues(previous=>({...previous,[field.key]:event.target.value}))}/>:field.kind==='logging'?<select name={field.key} value={values[field.key]} onChange={event=>setValues(previous=>({...previous,[field.key]:event.target.value}))}>{initial.logging_levels.map(level=><option key={level}>{level}</option>)}</select>:<input name={field.key} type={field.kind==='secret'?'password':field.kind==='port'?'number':'text'} autoComplete="off" value={values[field.key]} onChange={event=>setValues(previous=>({...previous,[field.key]:event.target.value}))}/>}<span className="field-help">{field.help|| (field.kind==='secret'?'La valeur masquée conserve le secret actuel.':'')}</span></label>)}<p className="configuration-help">Les réglages des projets et chemins des agents s’appliquent à chaud. La journalisation est rechargée à l’enregistrement. Les paramètres techniques nécessitent un redémarrage du service.</p>{save.error&&<p role="alert">{save.error.message}</p>}<button disabled={save.isPending} type="submit">{save.isPending?'Enregistrement…':'Enregistrer'}</button></form>
+  const renderField=(field:Field)=><label key={field.key}>{field.label}{field.kind==='list'?<textarea name={field.key} rows={4} spellCheck={false} value={values[field.key]} onChange={event=>setValues(previous=>({...previous,[field.key]:event.target.value}))}/>:field.kind==='logging'?<select name={field.key} value={values[field.key]} onChange={event=>setValues(previous=>({...previous,[field.key]:event.target.value}))}>{initial.logging_levels.map(level=><option key={level}>{level}</option>)}</select>:<input name={field.key} type={field.kind==='secret'?'password':field.kind==='port'?'number':'text'} autoComplete="off" required={field.required} min={field.min} max={field.max} value={values[field.key]} onChange={event=>setValues(previous=>({...previous,[field.key]:event.target.value}))}/>}<span className="field-help">{field.help|| (field.kind==='secret'?'La valeur masquée conserve le secret actuel.':'')}</span></label>
+  return <form className="settings-form" onSubmit={event=>{event.preventDefault();save.mutate()}}>
+    {network&&<fieldset><legend>Réseau</legend>{networkFields.map(renderField)}</fieldset>}
+    {otherFields.map(renderField)}<p className="configuration-help">Les réglages des projets et chemins des agents s’appliquent à chaud. La journalisation est rechargée à l’enregistrement. Les paramètres techniques nécessitent un redémarrage du service.</p>{save.error&&<p role="alert">{save.error.message}</p>}<button disabled={save.isPending} type="submit">{save.isPending?'Enregistrement…':'Enregistrer'}</button></form>
 }
 type ReminderSettings={seconds:number;second_seconds:number;last_seconds:number}
 function AgentReminders(){

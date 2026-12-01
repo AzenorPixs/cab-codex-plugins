@@ -5,12 +5,32 @@ import secrets
 import stat
 import copy
 import shutil
+from ipaddress import ip_address
 from pathlib import Path
 
 STATE = Path(os.environ.get('CAB_STATE_DIR', '/var/lib/cab'))
 RUNTIME = Path(os.environ.get('CAB_RUNTIME_DIR', '/run/cab'))
 CONFIG = Path(os.environ.get('CAB_CONFIG', '/etc/cab/cab.json'))
 _active_config = None
+WEB_LISTEN_DEFAULTS = {'web_listen_host': '*', 'web_listen_port': 8790}
+
+
+def web_listen_host(value: object) -> str:
+    if value == '*':
+        return '*'
+    if isinstance(value, str) and '%' not in value:
+        try:
+            return str(ip_address(value))
+        except ValueError:
+            pass
+    raise ValueError('configuration-web-listen-host-invalid')
+
+
+def web_listen_port(value: object) -> int:
+    if type(value) is not int or not 1 <= value <= 65535:
+        raise ValueError('configuration-port-invalid')
+    return value
+
 
 def private_dir(path):
     path.mkdir(parents=True, exist_ok=True, mode=0o700)

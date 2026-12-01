@@ -1,5 +1,14 @@
 # DEVELOPMENT_MAP.md - Codex Approval Bridge
 
+## Écoute réseau de CAB
+
+[configure-platform-network-listener](openspec/changes/archive/2026-12-01-configure-platform-network-listener/),
+code non attribué, complète le socle système. Les contrôles du 1 décembre
+2026 dans le RUN CAB-NETWORK-LISTENER-20261201 couvrent TCP 8790 en IPv4/IPv6,
+la configuration persistante, le redémarrage, la restriction d’adresse et
+le formulaire dans Chromium et Firefox. La publication et l’activation
+sont suivies sur leurs reçus CICDF et CABU.
+
 ## Compteurs d’entrée du cycle
 
 `fix-codex-uncached-input-display`, code non attribué. Les vues du cycle

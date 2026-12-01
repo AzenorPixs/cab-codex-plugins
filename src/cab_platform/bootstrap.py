@@ -62,8 +62,10 @@ END $$;
 """
 
 def status():
+    from .paths import WEB_LISTEN_DEFAULTS
     cfg=runtime_config()
-    if not cfg.get('initialized'):return {'state':'UNINITIALIZED','initialized':False,'version':__version__,'port':8790}
+    port = cfg.get('web_listen_port', WEB_LISTEN_DEFAULTS['web_listen_port'])
+    if not cfg.get('initialized'):return {'state':'UNINITIALIZED','initialized':False,'version':__version__,'port':port}
     try:
         import psycopg
         with psycopg.connect(dbname=cfg['database'],user=cfg['database_user'],password=cfg['database_password'],host=cfg['database_host'],port=cfg['database_port'],connect_timeout=3) as conn:
@@ -73,8 +75,8 @@ def status():
             response=httpx.get('http://127.0.0.1:'+str(cfg.get('electric_port',8791))+'/v1/health',timeout=1)
             electric=response.status_code==200
         except httpx.HTTPError:electric=False
-        return {'state':'READY' if electric else 'SYNC_UNAVAILABLE','initialized':True,'version':__version__,'migrations':count,'electric':electric,'port':8790}
-    except psycopg.Error:return {'state':'DATABASE_UNAVAILABLE','initialized':True,'version':__version__,'port':8790}
+        return {'state':'READY' if electric else 'SYNC_UNAVAILABLE','initialized':True,'version':__version__,'migrations':count,'electric':electric,'port':port}
+    except psycopg.Error:return {'state':'DATABASE_UNAVAILABLE','initialized':True,'version':__version__,'port':port}
 
 def validate_token(token):
     return isinstance(token,str) and hmac.compare_digest(token,secret('bootstrap-token'))

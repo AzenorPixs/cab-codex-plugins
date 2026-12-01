@@ -7,6 +7,7 @@ import re
 import time
 from urllib.parse import urlsplit
 from .paths import CONFIG,STATE,atomic_json,config,private_dir,runtime_config
+from .paths import WEB_LISTEN_DEFAULTS, web_listen_host, web_listen_port
 from .logging import LEVELS
 from .core.commands import Refused,require
 
@@ -14,7 +15,7 @@ MASK='__SECRET_CONSERVE__'
 PROJECT_SETTINGS={'projects_root','projects_user','projects_group'}
 RELEASE_SETTINGS={'opencode_release_repository','codex_release_repository'}
 AGENT_SETTINGS={'codex_desktop_binary','opencode_binary','codex_binary','opencode_mcp_config','codex_mcp_config'}
-EDITABLE={'mcp_reload','logging','database','database_host','database_port','database_user','database_password','migrator_user','migrator_password','electric_user','electric_password','electric_secret','electric_port','web_allowed_hosts','web_csrf_trusted_origins','web_public_urls'}|PROJECT_SETTINGS|AGENT_SETTINGS|RELEASE_SETTINGS
+EDITABLE={'mcp_reload','logging','database','database_host','database_port','database_user','database_password','migrator_user','migrator_password','electric_user','electric_password','electric_secret','electric_port','web_allowed_hosts','web_csrf_trusted_origins','web_public_urls'}|PROJECT_SETTINGS|AGENT_SETTINGS|RELEASE_SETTINGS|WEB_LISTEN_DEFAULTS.keys()
 SENSITIVE=re.compile('password|secret|token|credential|api[_-]?key',re.I)
 
 def revision(value):
@@ -27,8 +28,10 @@ def masked(value):
 
 def view():
     saved=config();active=runtime_config()
-    pending=sorted(key for key in EDITABLE-{'logging','mcp_reload'}-PROJECT_SETTINGS-AGENT_SETTINGS-RELEASE_SETTINGS if saved.get(key)!=active.get(key))
-    return {'path':str(CONFIG),'revision':revision(saved),'configuration':masked({key:value for key,value in saved.items() if key in EDITABLE}),'read_only':masked({key:value for key,value in saved.items() if key not in EDITABLE}),'restart_required':bool(pending),'pending_fields':pending,'secret_placeholder':MASK,'logging_levels':sorted(LEVELS)}
+    configured = {**WEB_LISTEN_DEFAULTS, **saved}
+    effective = {**WEB_LISTEN_DEFAULTS, **active}
+    pending=sorted(key for key in EDITABLE-{'logging','mcp_reload'}-PROJECT_SETTINGS-AGENT_SETTINGS-RELEASE_SETTINGS if configured.get(key)!=effective.get(key))
+    return {'path':str(CONFIG),'revision':revision(saved),'configuration':masked({key:value for key,value in configured.items() if key in EDITABLE}),'read_only':masked({key:value for key,value in saved.items() if key not in EDITABLE}),'restart_required':bool(pending),'pending_fields':pending,'secret_placeholder':MASK,'logging_levels':sorted(LEVELS)}
 
 def save(expected,changes):
     require(isinstance(changes,dict) and set(changes)<=EDITABLE,'configuration-fields-invalid',400)
@@ -56,6 +59,12 @@ def save(expected,changes):
                 except ValueError as error:raise Refused(str(error),400) from error
             elif key=='logging':
                 require(isinstance(value,dict) and set(value)=={'level'} and isinstance(value['level'],str) and value['level'] in LEVELS,'configuration-log-level-invalid',400)
+            elif key in WEB_LISTEN_DEFAULTS:
+                validator = web_listen_host if key == 'web_listen_host' else web_listen_port
+                try:
+                    value = validator(value)
+                except ValueError as error:
+                    raise Refused(str(error), 400) from error
             elif key.endswith('_port'):
                 require(type(value) is int and 1024<=value<=65535,'configuration-port-invalid',400)
             else:
