@@ -29,12 +29,13 @@ Change : `purge-action-catalog-trash` · état local : `archived`. Les valeurs a
 | coder | codex | N/A | N/A |
 
 
-Provenance : change-periods:4e117453897e80659520952971a64e767130790ece9318a22930083410dde320
+Provenance : change-periods:5250b81028d074fd77eb831030553d2f442a9cda2a0955be2f660f5bcb8ab37d
 
 | RUN | Rôle | Session | Fin native | Travail (s) | Entrants | Sortants | Cache lu | Cache écrit |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | SCM-CAB-ACTION-TRASH-20261201 | coder | 01a23329-5bb6-7e20-a6f4-79ddd259636e | 2026-12-01T20:35:17.975000+00:00 | 2235.872515 | 44779911 | 76069 | 44585344 | 0 |
 | SCM-CAB-CONSOLIDATE-ACTION-TRASH-20261201 | coder | 01a23391-066e-71d2-8dbf-76956c01fa67 | 2026-12-02T08:09:36.859000+00:00 | 1119.115622 | 20379949 | 32892 | 20081280 | 0 |
+| CICDF-CAB-OPENSpec-RETIREMENTS-20261202 | coder | 01a235ff-4267-7dc0-a56b-9a74219257e6 | 2026-12-02T09:14:11.022000+00:00 | 394.474031 | 8466359 | 10956 | 8389376 | 0 |
 
 
 ## 2. Messages et outils
@@ -65,8 +66,8 @@ Provenance : change-periods:4e117453897e80659520952971a64e767130790ece9318a22930
 | Commandes exécutées | N/A | Mesure absente ou périmètre exhaustif non identifiable |
 | Commandes réussies | N/A | Mesure absente ou périmètre exhaustif non identifiable |
 | Commandes en échec | N/A | Mesure absente ou périmètre exhaustif non identifiable |
-| Tests exécutés dans le bilan final | 60 | Reçus de runners unittest terminés, référencés par la revue ; aucune déclaration LLM. |
-| Tests finaux réussis | 60 | Reçus de runners unittest terminés, référencés par la revue ; aucune déclaration LLM. |
+| Tests exécutés dans le bilan final | 140 | Reçus de runners unittest terminés, référencés par la revue ; aucune déclaration LLM. |
+| Tests finaux réussis | 140 | Reçus de runners unittest terminés, référencés par la revue ; aucune déclaration LLM. |
 | Tests finaux échoués | 0 | Reçus de runners unittest terminés, référencés par la revue ; aucune déclaration LLM. |
 | Fichiers ayant passé un contrôle syntaxique | N/A | Mesure absente ou périmètre exhaustif non identifiable |
 | Validations OpenSpec standard réussies | N/A | Mesure absente ou périmètre exhaustif non identifiable |
@@ -98,4 +99,4 @@ Provenance : change-periods:4e117453897e80659520952971a64e767130790ece9318a22930
 
 
 <!-- CAB_STATISTICS_CURRENT_END -->
-<!-- CAB_STATISTICS_DOCUMENT_V1 {"content_sha256": "3099c430a94efbef5a9493c64438e99c1955d29ce75d29f1001e7264109386ca", "generated_at": "2026-12-02T08:09:45.588701+00:00", "revision": "3099c430a94efbef5a9493c64438e99c1955d29ce75d29f1001e7264109386ca", "scope": "change"} -->
+<!-- CAB_STATISTICS_DOCUMENT_V1 {"content_sha256": "134ffbee5151b8805321d78518bdc67a1218a941ff480e1ef894d56099780365", "generated_at": "2026-12-02T09:14:23.241882+00:00", "revision": "134ffbee5151b8805321d78518bdc67a1218a941ff480e1ef894d56099780365", "scope": "change"} -->

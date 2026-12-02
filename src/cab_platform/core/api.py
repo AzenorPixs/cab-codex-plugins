@@ -180,18 +180,31 @@ class ActionSelection(Schema):
     mandates: list[str] = Field(default_factory=list, max_length=32)
 
 
+class ActionExportDestinations(Schema):
+    prompt: str = Field(max_length=1500)
+    mandat: str = Field(max_length=1500)
+
+
 class ActionExportSettings(Schema):
-    destination: str = Field(max_length=1500)
+    destination: str | None = Field(default=None, max_length=1500)
+    destinations: ActionExportDestinations | None = None
 
 
 class ActionExport(Schema):
     type: Literal['prompt', 'mandat', 'both']
     mode: Literal['selection', 'revised', 'all']
-    destination: str = Field(max_length=1500)
+    destination: str | None = Field(default=None, max_length=1500)
+    destinations: dict[Literal['prompt', 'mandat'], str] | None = None
     codes: list[str] = Field(default_factory=list, max_length=200)
     mandate_codes: list[str] = Field(default_factory=list, max_length=200)
     preview: str = Field(default='', max_length=64)
     overwrite: list[str] = Field(default_factory=list, max_length=500)
+
+
+class ActionExportFolder(Schema):
+    type: Literal['prompt', 'mandat']
+    destination: str = Field(max_length=1500)
+    path: str | None = Field(default=None, max_length=3072)
 
 
 class ActionTransition(Schema):
@@ -213,13 +226,22 @@ def action_export_settings(request):
 @api.post('/actions/export/settings')
 def action_save_export_settings(request, body: ActionExportSettings):
     from cab_platform.action_export import settings
-    return settings(principal(request, admin=True), body.destination)
+    destinations = body.destinations.model_dump() if body.destinations else None
+    commands.require(body.destination is not None or destinations is not None,
+                     'action-export-destination-invalid', 400)
+    return settings(principal(request, admin=True), body.destination, destinations)
 
 
 @api.post('/actions/export')
 def action_export(request, body: ActionExport):
     from cab_platform.action_export import export
     return export(principal(request, admin=True), body)
+
+
+@api.post('/actions/export/folder')
+def action_export_folder(request, body: ActionExportFolder):
+    from cab_platform.action_export import explore
+    return explore(principal(request, admin=True), body.type, body.destination, body.path)
 
 
 @api.post('/actions/compose')

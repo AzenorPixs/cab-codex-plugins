@@ -29,6 +29,10 @@ Toutes les évolutions significatives du référentiel seront documentées dans 
 
 ## Unreleased
 
+- SCM et SCMP 0.1.1 rendent obligatoire le rapport OpenSpec préalable.
+  Il motive la reprise, la factorisation ou la création du change et précise
+  le sort de chaque archive, avec retrait autorisé après remplacement vérifié.
+
 - Retirer des prompts le nettoyage des sessions natives Codex/OpenCode et des
   données gérées par CAB. Les rapports BLOCKER(S).md, le rattachement CAB,
   les statistiques et la clôture normale restent couverts par leurs contrats.

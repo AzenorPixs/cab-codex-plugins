@@ -2045,6 +2045,11 @@ Livraison et activation sont vérifiées séparément, sans preuve déduite du c
 
 ## Catalogue Actions CAB
 
+Le change `configure-action-export-destinations` précise les destinations
+distinctes de l’export, leur conservation dans PostgreSQL et l’ouverture de
+chaque dossier dans l’explorateur intégré. La qualification et la mise en
+service suivent les reçus CAB.
+
 [purge-action-catalog-trash](openspec/changes/archive/2026-12-01-purge-action-catalog-trash/)
 réunit le cycle de vie du catalogue, l’export et la corbeille réversible,
 la distribution PROMPT, la purge confirmée et les intégrations des mandats.

@@ -1,4 +1,4 @@
-import {useEffect, useState, type FormEvent} from 'react'
+import {useEffect, useRef, useState, type FormEvent} from 'react'
 import {Link, useNavigate} from '@tanstack/react-router'
 import {Shape, ShapeStream} from '@electric-sql/client'
 import {useMutation, useQuery, useQueryClient} from '@tanstack/react-query'
@@ -32,7 +32,14 @@ type Action = {
 }
 type Markdown = Action & {content: string}
 type ExportMode = 'selection' | 'revised' | 'all'
+type ExportDestinations = Record<Kind, string>
+type ExportFolderTarget = {type: Kind; destination: string}
+type ExportFolder = {destination: string; files: {path: string; size: number}[]}
 type ExportResult = {preview?: string; files: {path: string; state: string; diff?: string}[]}
+const destinationLabels = {
+  mandat: {field: 'Dossier de destination des mandats', open: 'Ouvrir le dossier des mandats'},
+  prompt: {field: 'Dossier de destination des prompts', open: 'Ouvrir le dossier des prompts'},
+}
 const labels = {
   create: 'À créer', update: 'À modifier', conflict: 'Conflit', written: 'Écrit',
   reserved: 'Réservé dans CAB', failed: 'Échec d’écriture',
@@ -105,6 +112,7 @@ const controls: Record<Operation, {label: string; icon: string}> = {
 const actionIcons = {
   metadata: 'M4 4h16v16H4zM8 8h8M8 12h8M8 16h5',
   edit: 'm14 6 4 4M4 20l1-5L16 4l4 4L9 19l-5 1',
+  folder: 'M3 19V5h6l2 3h10v11z',
 }
 
 function ActionIcon({path}: {path: string}) {
@@ -459,6 +467,55 @@ function ActionComposer() {
   </section>
 }
 
+function ExportFolderDialog({target, close}: {target: ExportFolderTarget; close: () => void}) {
+  const dialog = useRef<HTMLDialogElement>(null)
+  const [selected, setSelected] = useState<string>()
+  useEffect(() => {dialog.current?.showModal()}, [])
+  const folder = useQuery({queryKey: ['action-export-folder', target], networkMode: 'always',
+    queryFn: () => api<ExportFolder>('actions/export/folder', target)})
+  const file = useQuery({queryKey: ['action-export-file', target, selected], networkMode: 'always',
+    enabled: selected !== undefined,
+    queryFn: () => api<{path: string; content: string}>('actions/export/folder', {...target, path: selected})})
+  const title = target.type === 'mandat' ? 'Dossier des mandats' : 'Dossier des prompts'
+  function closeDialog() {
+    dialog.current?.close()
+    close()
+  }
+  return <dialog ref={dialog} className="action-export-folder" aria-labelledby="action-export-folder-title"
+    onCancel={event => {event.preventDefault(); closeDialog()}}>
+    <header>
+      <h2 id="action-export-folder-title">{title}</h2>
+      <button type="button" onClick={closeDialog}>Fermer</button>
+    </header>
+    <p><code>{folder.data?.destination ?? target.destination}</code></p>
+    {folder.isPending && <p role="status">Chargement du dossier…</p>}
+    {folder.isError && <p role="alert">{exportError(folder.error, 'Impossible d’ouvrir le dossier.')}</p>}
+    {folder.data?.files.length === 0 && <p role="status">Aucun document de cette famille dans ce dossier.</p>}
+    {!!folder.data?.files.length && <ul>
+      {folder.data.files.map(entry => <li key={entry.path}>
+        <button type="button" aria-pressed={selected === entry.path} onClick={() => setSelected(entry.path)}>{entry.path}</button>
+      </li>)}
+    </ul>}
+    {selected && file.isPending && <p role="status">Chargement du fichier…</p>}
+    {file.isError && <p role="alert">{exportError(file.error, 'Impossible d’ouvrir le fichier.')}</p>}
+    {file.data && <pre aria-label={file.data.path}>{file.data.content}</pre>}
+  </dialog>
+}
+
+function exportError(failure: unknown, fallback: string) {
+  if (failure instanceof ApiError) {
+    switch (failure.code) {
+      case 'action-export-destination-invalid': return 'Indiquez un chemin absolu valide dans les dossiers autorisés.'
+      case 'action-export-destination-conflict': return 'Choisissez des destinations distinctes sans fichier commun aux deux exports.'
+      case 'action-export-project-required': return 'Choisissez un dossier d’export CAB ou un dossier autorisé d’un projet.'
+      case 'action-export-preview-stale': return 'L’export a changé. Prévisualisez à nouveau avant de l’appliquer.'
+      case 'action-export-file-unavailable': return 'Ce fichier n’est plus disponible dans le dossier.'
+      case 'action-export-read-failed': return fallback
+    }
+  }
+  return failure instanceof Error ? failure.message : fallback
+}
+
 function ExportActions() {
   const prompts = useActions('prompt')
   const mandates = useActions('mandat')
@@ -466,17 +523,25 @@ function ExportActions() {
   const [includeMandates, setIncludeMandates] = useState(false)
   const [promptCodes, setPromptCodes] = useState<string[]>([])
   const [mandateCodes, setMandateCodes] = useState<string[]>([])
-  const settings = useQuery({queryKey: ['action-export-settings'], queryFn: () => api<{destination: string}>('actions/export/settings')})
-  const [destination, setDestination] = useState<string>()
+  const cache = useQueryClient()
+  const settings = useQuery({queryKey: ['action-export-settings'], networkMode: 'always',
+    queryFn: () => api<{destinations: ExportDestinations}>('actions/export/settings')})
+  const [draft, setDraft] = useState<Partial<ExportDestinations>>({})
+  const [folder, setFolder] = useState<ExportFolderTarget>()
   const [mode, setMode] = useState<ExportMode>('revised')
   const [preview, setPreview] = useState<ExportResult>()
   const [overwrite, setOverwrite] = useState<string[]>([])
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
-  const target = destination ?? settings.data?.destination ?? ''
+  const destinations = {
+    mandat: draft.mandat ?? settings.data?.destinations.mandat ?? '',
+    prompt: draft.prompt ?? settings.data?.destinations.prompt ?? '',
+  }
   const type = includePrompts && includeMandates ? 'both' : includePrompts ? 'prompt' : 'mandat'
   const hasSelection = (includePrompts || includeMandates) && (mode !== 'selection' ||
     ((!includePrompts || promptCodes.length > 0) && (!includeMandates || mandateCodes.length > 0)))
+  const canExport = hasSelection && (!includePrompts || !!destinations.prompt.trim()) &&
+    (!includeMandates || !!destinations.mandat.trim())
 
   function clearPreview() {
     setPreview(undefined)
@@ -487,14 +552,18 @@ function ExportActions() {
     setError('')
     setBusy(true)
     try {
-      const result = await api<ExportResult>('actions/export', {type, mode, destination: target,
+      const result = await api<ExportResult>('actions/export', {type, mode, destinations,
         codes: mode === 'selection' ? (type === 'mandat' ? mandateCodes : promptCodes) : [],
         mandate_codes: type === 'both' && mode === 'selection' ? mandateCodes : [],
         preview: apply ? preview?.preview : '', overwrite})
       setPreview(result)
       setOverwrite([])
+      if (apply) await Promise.all([
+        cache.invalidateQueries({queryKey: ['action-export-folder']}),
+        cache.invalidateQueries({queryKey: ['action-export-file']}),
+      ])
     } catch (failure) {
-      setError(failure instanceof Error ? failure.message : 'Échec de l’export.')
+      setError(exportError(failure, 'Échec de l’export.'))
     } finally {
       setBusy(false)
     }
@@ -503,18 +572,19 @@ function ExportActions() {
     setError('')
     setBusy(true)
     try {
-      await api('actions/export/settings', {destination: target})
-      await settings.refetch()
+      const saved = await api<{destinations: ExportDestinations}>('actions/export/settings', {destinations})
+      cache.setQueryData(['action-export-settings'], saved)
+      setDraft({})
     } catch (failure) {
-      setError(failure instanceof Error ? failure.message : 'Le dossier n’a pas été enregistré.')
+      setError(exportError(failure, 'Les dossiers n’ont pas été enregistrés.'))
     } finally {
       setBusy(false)
     }
   }
   return <section className="action-panel">
     <h1>Export</h1>
-    <form onSubmit={event => {event.preventDefault(); if (hasSelection) void submit(false)}}>
-      <fieldset className="action-export-choices">
+    <form onSubmit={event => {event.preventDefault(); if (!busy && canExport) void submit(false)}}>
+      <fieldset className="action-export-choices" disabled={busy}>
         <legend>Familles à exporter</legend>
         <label><input type="checkbox" checked={includePrompts} onChange={event => {
           setIncludePrompts(event.target.checked); clearPreview()
@@ -523,11 +593,24 @@ function ExportActions() {
           setIncludeMandates(event.target.checked); clearPreview()
         }} />Mandats</label>
       </fieldset>
-      <label>Dossier de destination<input value={target} onChange={event => {
-        setDestination(event.target.value); clearPreview()
-      }} required /></label>
+      <div className="action-export-destinations">
+        {(['mandat', 'prompt'] as const).map(kind => <div key={kind}>
+          <label htmlFor={`action-export-destination-${kind}`}>{destinationLabels[kind].field}</label>
+          <div className="action-export-destination">
+            <button type="button" className="action-status-button" aria-label={destinationLabels[kind].open}
+              title={destinationLabels[kind].open} disabled={!destinations[kind].trim()}
+              onClick={() => setFolder({type: kind, destination: destinations[kind]})}>
+              <ActionIcon path={actionIcons.folder} />
+            </button>
+            <input id={`action-export-destination-${kind}`} value={destinations[kind]} disabled={busy} onChange={event => {
+              const value = event.currentTarget.value
+              setDraft(previous => ({...previous, [kind]: value})); clearPreview()
+            }} />
+          </div>
+        </div>)}
+      </div>
       <label>Périmètre
-        <select value={mode} onChange={event => {
+        <select value={mode} disabled={busy} onChange={event => {
           const value = event.target.value
           if (value === 'revised' || value === 'all' || value === 'selection') setMode(value)
           clearPreview()
@@ -538,24 +621,27 @@ function ExportActions() {
         </select>
       </label>
       {mode === 'selection' && includePrompts && <label>Prompts
-        <select multiple value={promptCodes} onChange={event => {
+        <select multiple value={promptCodes} disabled={busy} onChange={event => {
           setPromptCodes(Array.from(event.target.selectedOptions, item => item.value)); clearPreview()
         }}>
           {prompts.data?.actions.map(row => <option key={row.code} value={row.code}>{row.code} — {row.label}</option>)}
         </select>
       </label>}
       {mode === 'selection' && includeMandates && <label>Mandats
-        <select multiple value={mandateCodes} onChange={event => {
+        <select multiple value={mandateCodes} disabled={busy} onChange={event => {
           setMandateCodes(Array.from(event.target.selectedOptions, item => item.value)); clearPreview()
         }}>
           {mandates.data?.actions.map(row => <option key={row.code} value={row.code}>{row.code} — {row.label}</option>)}
         </select>
       </label>}
       <div className="action-buttons">
-        <button disabled={busy || !target || !hasSelection}>Prévisualiser</button>
-        <button type="button" disabled={busy || !target} onClick={() => void remember()}>Enregistrer le dossier</button>
+        <button disabled={busy || !canExport}>Prévisualiser</button>
+        <button type="button" disabled={busy || !destinations.prompt.trim() || !destinations.mandat.trim()}
+          onClick={() => void remember()}>Enregistrer les dossiers</button>
       </div>
     </form>
+    {settings.isError && <p role="alert">{exportError(settings.error, 'Impossible de charger les destinations.')}</p>}
+    {folder && <ExportFolderDialog target={folder} close={() => setFolder(undefined)} />}
     {error && <p role="alert">{error}</p>}
     {preview && <>
       {!preview.files.length && <p role="status">Les fichiers de destination sont à jour.</p>}

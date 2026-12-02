@@ -2,6 +2,9 @@
 
 ## Non publié
 
+- Enregistrer des destinations d’export distinctes pour les mandats et les
+  prompts dans PostgreSQL, et ouvrir chacune depuis la page Export.
+
 - Ajouter la purge confirmée de la Corbeille Actions et le cycle
   d’installation des composants dédiés des mandats dans les comptes Codex
   déclarés. Protéger CAB, CABD, CABU, CCAB et le nouveau mandat PROMPT.

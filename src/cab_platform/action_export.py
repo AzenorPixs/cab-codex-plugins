@@ -16,43 +16,65 @@ from .paths import STATE, private_dir
 from .preexisting_git import git_guard
 
 
-def settings(actor, destination=None):
+FAMILY_DIRS = {'prompt': 'prompts', 'mandat': 'mandates'}
+
+
+def settings(actor, destination=None, destinations=None):
     commands.require(actor.role == 'admin', 'administrator-required', 403)
     key = 'action-export-' + str(actor.pk)
+    if destinations is not None:
+        commands.require(destination is None and set(destinations) == set(FAMILY_DIRS),
+                         'action-export-destination-invalid', 400)
+        roots = [_target(actor, path, create=False)[0] for path in destinations.values()]
+        commands.require(len(set(roots)) == len(roots), 'action-export-destination-conflict', 400)
+        Configuration.objects.update_or_create(key=key, defaults={'value': {'destinations': destinations}})
     if destination is not None:
         _target(actor, destination)
         Configuration.objects.update_or_create(key=key, defaults={'value': {'destination': destination}})
     row = Configuration.objects.filter(pk=key).first()
-    return row.value if row else {'destination': str(STATE / 'exports')}
+    saved = row.value if row else {}
+    common = saved.get('destination', str(STATE / 'exports'))
+    return {'destination': common, 'destinations': saved.get('destinations', {
+        kind: str(Path(common) / folder) for kind, folder in FAMILY_DIRS.items()
+    })}
 
 
-def _target(actor, destination):
+def _target(actor, destination, *, create=True):
     commands.require(actor.role == 'admin', 'administrator-required', 403)
-    root = Path(destination)
-    commands.require(len(destination) <= 1500 and root.is_absolute() and root.resolve() == root,
+    commands.require(0 < len(destination) <= 1500 and '\0' not in destination,
                      'action-export-destination-invalid', 400)
+    root = Path(destination)
+    try:
+        canonical = root.is_absolute() and root.resolve() == root
+    except (OSError, RuntimeError):
+        canonical = False
+    commands.require(canonical, 'action-export-destination-invalid', 400)
     exports = STATE / 'exports'
     if root == exports or root.is_relative_to(exports):
-        private_dir(root)
+        commands.require(not root.exists() or root.is_dir(), 'action-export-destination-invalid', 400)
+        if create:
+            private_dir(exports)
+            private_dir(root)
         return root, None
     projects = Project.objects.filter(creation_state='READY').order_by('root')
     selected = max((p for p in projects if root.is_relative_to(p.root)), key=lambda p: len(p.root), default=None)
-    commands.require(selected is not None and selected.owner_uid != 0 and root.is_dir()
+    existing = next((path for path in (root, *root.parents) if path.exists()), root)
+    commands.require(selected is not None and selected.owner_uid != 0 and existing.is_dir()
+                     and (not create or root == existing)
                      and not any(part.startswith('.') for part in root.relative_to(selected.root).parts),
                      'action-export-project-required', 400)
     return root, selected
 
 
-def _as_owner(project, script, packet):
-    user = pwd.getpwuid(project.owner_uid)
-    if os.geteuid() == project.owner_uid:
-        account = {}
-    else:
+def _as_owner(project, script, packet, *, error='action-export-write-failed'):
+    account = {}
+    if project and os.geteuid() != project.owner_uid:
+        user = pwd.getpwuid(project.owner_uid)
         account = {'user': user.pw_uid, 'group': project.owner_gid or user.pw_gid,
                    'extra_groups': os.getgrouplist(user.pw_name, user.pw_gid)}
     outcome = subprocess.run([sys.executable, '-c', script], input=json.dumps(packet),
                              text=True, capture_output=True, timeout=8, cwd='/', **account)
-    commands.require(outcome.returncode == 0, 'action-export-write-failed', 409)
+    commands.require(outcome.returncode == 0, error, 409)
     return outcome.stdout
 
 
@@ -110,6 +132,63 @@ class ExportDocument:
     sha256: str
 
 
+EXPLORE = '''
+import errno, json, os, stat, sys
+from contextlib import ExitStack
+from pathlib import Path
+
+root, paths, read = json.load(sys.stdin)
+directory = os.O_DIRECTORY | os.O_NOFOLLOW
+missing = (errno.ENOENT, errno.ENOTDIR, errno.ELOOP, errno.EACCES)
+result = {}
+for relative in paths:
+    parts = Path(root, relative).parts
+    try:
+        with ExitStack() as stack:
+            parent = None
+            for name in parts[:-1]:
+                parent = os.open(name, directory, dir_fd=parent)
+                stack.callback(os.close, parent)
+            info = os.stat(parts[-1], dir_fd=parent, follow_symlinks=False)
+            if not stat.S_ISREG(info.st_mode):
+                continue
+            if read:
+                fd = os.open(parts[-1], os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=parent)
+                with os.fdopen(fd, 'rb') as stream:
+                    if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
+                        continue
+                    content = stream.read(2097153)
+                if len(content) > 2097152:
+                    sys.exit(2)
+                result[relative] = content.decode('utf-8')
+            else:
+                result[relative] = info.st_size
+    except OSError as error:
+        if error.errno not in missing:
+            raise
+json.dump(result, sys.stdout)
+'''
+
+
+def explore(actor, kind, destination, path=None):
+    root, project = _target(actor, destination, create=False)
+    corpus = ActionMarkdown.objects.filter(type=kind)
+    if path is not None:
+        corpus = corpus.filter(path=path)
+    paths = [name for name in corpus.order_by('path').values_list('path', flat=True)
+             if not Path(name).is_absolute() and Path(name).suffix == '.md'
+             and not any(part.startswith('.') for part in Path(name).parts)]
+    try:
+        result = json.loads(_as_owner(project, EXPLORE, [str(root), paths, path is not None],
+                                      error='action-export-read-failed')) if paths else {}
+    except (OSError, subprocess.TimeoutExpired):
+        raise commands.Refused('action-export-read-failed', 409) from None
+    if path is not None:
+        commands.require(path in result, 'action-export-file-unavailable', 404)
+        return {'path': path, 'content': result[path]}
+    return {'destination': str(root), 'files': [{'path': name, 'size': size} for name, size in result.items()]}
+
+
 def _public_index(content: str, deleted: set[str]) -> str:
     if not deleted:
         return content
@@ -163,31 +242,55 @@ def _plan(root, project, kind, mode, codes):
         existing = catalog.sha256(current.encode('utf-8')) if current is not None else None
         if existing != file.sha256:
             result.append((file, path, existing, existing is not None and existing != baseline, current or ''))
-    return result
+    return result, {path for _, path, _ in files}
 
 
 def export(actor, body):
-    root, project = _target(actor, body.destination)
+    kinds = tuple(FAMILY_DIRS) if body.type == 'both' else (body.type,)
+    legacy = body.destination is not None
+    if legacy:
+        commands.require(body.destinations is None, 'action-export-destination-invalid', 400)
+        root, project = _target(actor, body.destination)
+        targets = {kind: (root / FAMILY_DIRS[kind] if body.type == 'both' else root, project)
+                   for kind in kinds}
+    else:
+        commands.require(body.destinations is not None and set(kinds) <= body.destinations.keys(),
+                         'action-export-destination-invalid', 400)
+        targets = {kind: _target(actor, body.destinations[kind], create=False) for kind in kinds}
+        commands.require(len({root for root, _ in targets.values()}) == len(targets),
+                         'action-export-destination-conflict', 400)
     catalog.synchronize()
     with git_guard():
-        if body.type == 'both':
-            plan = _plan(root / 'prompts', project, 'prompt', body.mode, body.codes)
-            plan += _plan(root / 'mandates', project, 'mandat', body.mode, body.mandate_codes)
-        else:
-            plan = _plan(root, project, body.type, body.mode, body.codes)
-        digest = commands.digest([str(root), *[(path.relative_to(root).as_posix(), f.sha256, expected)
-                                               for f, path, expected, _, _ in plan]])
+        plan = []
+        planned_paths = set()
+        for kind, (root, project) in targets.items():
+            codes = body.mandate_codes if body.type == 'both' and kind == 'mandat' else body.codes
+            changes, paths = _plan(root, project, kind, body.mode, codes)
+            commands.require(planned_paths.isdisjoint(paths), 'action-export-destination-conflict', 400)
+            planned_paths.update(paths)
+            for file, path, expected, conflict, current in changes:
+                relative = path.relative_to(root).as_posix()
+                if body.type == 'both':
+                    relative = f'{FAMILY_DIRS[kind]}/{relative}'
+                plan.append((relative, file, path, project, expected, conflict, current))
+        digest = commands.digest([
+            body.type, body.mode, [(kind, str(root)) for kind, (root, _) in targets.items()],
+            [(relative, str(path), file.sha256, expected) for relative, file, path, _, expected, _, _ in plan],
+        ])
         if not body.preview:
             return {'preview': digest, 'files': [
-                {'path': path.relative_to(root).as_posix(), 'state': 'conflict' if conflict else 'create' if expected is None else 'update',
+                {'path': relative, 'state': 'conflict' if conflict else 'create' if expected is None else 'update',
                  'diff': ''.join(difflib.unified_diff(current.splitlines(keepends=True),
-                    f.content.splitlines(keepends=True), fromfile=str(path), tofile=path.relative_to(root).as_posix()))}
-                for f, path, expected, conflict, current in plan
+                    file.content.splitlines(keepends=True), fromfile=str(path), tofile=relative))}
+                for relative, file, path, _, expected, conflict, current in plan
             ]}
         commands.require(body.preview == digest, 'action-export-preview-stale', 409)
+        if not legacy:
+            for root, project in targets.values():
+                if project is None and not root.is_dir():
+                    _target(actor, str(root))
         results = []
-        for file, path, expected, conflict, _ in plan:
-            relative = path.relative_to(root).as_posix()
+        for relative, file, path, project, expected, conflict, _ in plan:
             if conflict and relative not in body.overwrite:
                 state = 'conflict'
             elif project and GitFileReservation.objects.filter(

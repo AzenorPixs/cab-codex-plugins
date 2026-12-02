@@ -1,6 +1,6 @@
 # coding-session-model
 
-Version : 0.1.0
+Version : 0.1.1
 
 ## CAB obligatoire et coordination autonome
 
@@ -637,56 +637,84 @@ Pendant cette phase :
 Pour tout élément annoncé comme manquant, indique le périmètre de recherche et
 conclus seulement qu'il n'a pas été trouvé dans ce périmètre.
 
-### Barrière de change ciblé
+### Étape obligatoire d’analyse et de décision OpenSpec
 
-L’objectif de SCM/SCMP est déjà défini par la demande du développeur, à
-l’entrée comme à la reprise. Rattacher le change à cet objectif ; son absence
-ou une ambiguïté appelle une clarification ciblée ou une proposition OpenSpec
-conforme aux autorisations, sans sélection d’un autre objectif. Une dépendance
-manquante se traite pour réaliser cet objectif, selon la section dédiée.
+À l’entrée de SCM ou SCMP, traiter cette étape en lecture seule avant de
+proposer un change, de demander la validation du périmètre ou de réaliser
+une écriture métier. Elle s’applique aussi au parcours autonome CAB. L’agent
+direct en SCM et l’orchestrateur en SCMP remettent le rapport au développeur.
+En SCMP, l’orchestrateur intègre la décision validée au mandat du codeur.
 
-À chaque nouvel objectif, inventorier en lecture seule les changes actifs et
-archivés. À la reprise, vérifier les candidats affectés par les changements
-depuis le dernier inventaire. Comparer le périmètre et les exigences des
-candidats avec l’objectif et les spécifications canoniques en vigueur.
-Relever dans la proposition les recouvrements, la cible retenue et les motifs
-qui écartent les autres candidats.
+Inventorier les changes actifs et archivés pour l’objectif. Comparer les
+candidats à la spécification canonique, au niveau des capacités, exigences
+et scénarios, en tenant compte des tâches, dépendances et preuves. Pour
+chaque archive qui couvre une exigence commune ou proche, évaluer son
+remplacement intégral, y compris les exigences étrangères à la demande
+initiale. La présence d’un change actif n’exonère pas de cette évaluation.
+À la reprise, réutiliser le rapport validé et revérifier les sources, preuves
+et candidats affectés. Soumettre une actualisation si le plan ou le sort
+d’une archive change.
 
-1. Reprendre en priorité un unique change actif cohérent. Y regrouper les
-   nouveaux deltas relatifs à l’objectif validé. Référencer les archives
-   utiles dans la proposition.
-2. Si aucune cible active ne convient, évaluer le remplacement intégral des
-   archives qui couvrent des exigences communes ou proches. Proposer un seul
-   change actif de remplacement si les périmètres repris forment un ensemble
-   cohérent. Identifier chaque archive reprise, les tâches et preuves héritées,
-   les nouvelles tâches et les dossiers dont le retrait est demandé.
-3. Si aucun change existant ne convient à une reprise ou à un remplacement
-   intégral, justifier la création d’une seule cible pour l’objectif.
-   Référencer les archives pertinentes, notamment en cas de recouvrement partiel.
+#### Rapport OpenSpec à remettre au développeur
 
-Pour un remplacement, reprendre le périmètre couvert, les tâches et les
-preuves historiques utiles, avec leur provenance. Conserver l’état vérifié
-des tâches héritées et rouvrir la validation des tâches dont les critères
-évoluent. Distinguer ces tâches des nouvelles. Écrire dans le dossier
-`specs/` du change actif les seuls nouveaux deltas, à partir du canon actuel.
-Conserver les anciens deltas comme preuves historiques hors des chemins
-fusionnés par OpenSpec. Si plusieurs archives recouvrent la même exigence,
-la traiter dans un seul bloc de delta et reprendre tous ses scénarios encore
-applicables.
+Inclure une section « Rapport OpenSpec » dans la proposition visible par le
+développeur, même quand aucun recouvrement n’est constaté. Le rapport contient
+au minimum les éléments suivants.
 
-La création et le retrait des dossiers identifiés doivent être couverts par
-le périmètre OpenSpec explicitement validé. Réaliser, valider et archiver
-d’abord le change de remplacement par le parcours CAB applicable. Vérifier
-ensuite les exigences et tâches reprises, les preuves, les statistiques
-historiques et les références dans CAB, la cartographie et le registre.
-Retirer uniquement les dossiers autorisés dont le remplacement intégral est
-vérifié, avec les réservations et le suivi d’effets CAB applicables. Si une
-preuve, une réconciliation ou le retrait sûr manque, conserver les dossiers
-concernés et signaler précisément le blocage.
+1. L’objectif, les sources et le périmètre de l’inventaire. Référencer les
+   spécifications, les changes actifs et les archives concernés par leurs
+   identifiants et chemins. Mentionner les parties non vérifiables.
+2. Pour chaque candidat pertinent, son état, les exigences ou scénarios en
+   commun, la couverture qui lui est propre, les tâches et preuves disponibles,
+   ainsi que les dépendances ou réservations qui influent sur la décision.
+3. Le choix motivé entre la reprise d’un seul change actif cohérent, la
+   factorisation des archives compatibles dans un seul change de remplacement,
+   ou la création d’un seul change ciblé. Privilégier le change actif s’il
+   couvre l’objectif. Sinon, proposer un remplacement unique quand les
+   archives peuvent être reprises intégralement dans un ensemble cohérent.
+   Expliquer pourquoi les autres options sont écartées. Un recouvrement
+   partiel exige une justification
+   portant sur la couverture complète de l’archive avant de proposer un
+   change ciblé. Si la couverture reste incertaine, indiquer ce qui manque.
+4. Le plan proposé. Nommer la cible, les artefacts et deltas OpenSpec à
+   créer ou modifier, les tâches et preuves à reprendre, leur provenance,
+   les critères à revalider et les validations prévues. Donner pour chaque
+   archive pertinente la décision proposée de conservation ou de retrait,
+   son motif et, pour tout retrait, le chemin exact et ses préconditions.
+   Indiquer explicitement quand aucun retrait n’est proposé.
 
+La remise du rapport et la validation explicite du plan OpenSpec par le
+développeur conditionnent les écritures concernées. L’autorisation de retrait
+doit identifier chaque archive à retirer et son remplacement. Inscrire les
+couples de chemins approuvés dans le mandat de retrait du RUN CAB lors du
+cadrage. Une évolution du plan qui affecte le périmètre ou une archive exige
+une nouvelle validation
+avant les écritures correspondantes.
+
+#### Exécution et vérification d’un remplacement
+
+Pour le remplacement, reprendre la totalité du périmètre des archives à
+retirer, y compris les exigences et scénarios encore applicables, et
+préserver les tâches et les preuves historiques utiles avec leur provenance.
+Conserver l’état vérifié des tâches héritées et rouvrir celles dont les
+critères changent. Distinguer les nouvelles tâches. Dédupliquer les exigences
+communes et écrire dans `specs/` les seuls nouveaux deltas à partir du canon.
+Conserver les anciens deltas comme preuves hors des chemins fusionnés.
+
+Réaliser, valider et archiver d’abord le remplacement par le parcours CAB
+applicable. Vérifier la couverture complète, les tâches, les preuves, la
+conservation des statistiques et les références dans CAB, la cartographie et
+le registre. Exécuter ensuite dans la même session les retraits explicitement
+autorisés dont les préconditions sont satisfaites, via le parcours de retrait
+d’archives CAB et ses reçus. Vérifier l’absence des seuls dossiers concernés
+et le résultat de la réconciliation des statistiques. Si une autorisation,
+une preuve ou un retrait sûr manque, conserver l’archive et rapporter le motif
+et l’état constaté. Dans le bilan final, rapprocher pour chaque archive le
+sort approuvé, le résultat effectivement vérifié et son reçu éventuel.
 
 Si la cible est ambiguë, réservée par un autre RUN ou présente des artefacts
-manquants ou incohérents, arrêter et restituer le blocage.
+manquants ou incohérents, remettre le rapport avec les constats disponibles
+et restituer le blocage avant toute écriture.
 
 Des tâches de développement restant ouvertes à cause d'une dépendance
 manquante ne rendent pas, à elles seules, les artefacts OpenSpec incohérents.
@@ -699,8 +727,8 @@ explicite du développeur ; conserver la cible initiale et ses preuves.
 
 ## 3. Proposition de changement
 
-Après l’exploration, présente une proposition avant toute écriture. Elle doit
-contenir :
+Après l’exploration, présente une proposition avant toute écriture. Elle inclut
+le « Rapport OpenSpec » obligatoire et contient aussi les éléments suivants.
 
 1. l'objectif reformulé et les critères d'acceptation ;
 2. le changement OpenSpec concerné, son état et son rôle ;

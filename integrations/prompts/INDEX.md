@@ -408,8 +408,8 @@ seules sollicitent le parent. Les protections et effets incertains sont dans PG.
 
 | Prompt | Mode CAB | Version propre |
 | --- | --- | --- |
-| SCM | direct | 0.0.1 |
-| SCMP | piloté autonome | 0.0.1 |
+| SCM | direct | 0.1.1 |
+| SCMP | piloté autonome | 0.1.1 |
 | CISM | direct | 0.0.1 |
 | CISMP | piloté autonome | 0.0.1 |
 | ISM | direct | 0.0.1 |
