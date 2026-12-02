@@ -10,9 +10,10 @@ from .client import Client
 
 def main(argv=None,legacy=False):
     parser=argparse.ArgumentParser(description='Statistiques CAB : sources locales, projection et génération par le service.')
-    parser.add_argument('mode',choices=['sync','generate','status','change','project','VERSION','CHANGE','DELTA','REBUILD','INSPECT','QUERY','VERIFY','RECOVER','archive-preview','archive-remove','archive-status','archive-resume'])
+    parser.add_argument('mode',choices=['sync','generate','status','change','project','VERSION','CHANGE','DELTA','REBUILD','INSPECT','QUERY','VERIFY','RECOVER','archive-preview','archive-remove','archive-status','archive-resume','archive-reconcile'])
     parser.add_argument('--project-root');parser.add_argument('--project-id');parser.add_argument('--change');parser.add_argument('--request-id')
-    parser.add_argument('--archive');parser.add_argument('--replacement',default='')
+    parser.add_argument('--archive');parser.add_argument('--replacement',action='append',default=[])
+    parser.add_argument('--run-id')
     parser.add_argument('--preview-digest');parser.add_argument('--confirm',action='store_true')
     parser.add_argument('--admin',action='store_true')
     for name in ['contract','state','evidence','report','review','cab-export','file-mode','metric']:parser.add_argument('--'+name)
@@ -30,13 +31,16 @@ def main(argv=None,legacy=False):
     if args.mode.startswith('archive-'):
         action=args.mode.removeprefix('archive-')
         data={'project_id':project}
+        if args.run_id:
+            data['run_id']=args.run_id
         if action in ('preview','remove'):
             if not args.archive:parser.error('--archive requis')
-            data.update(archive=args.archive,replacement=args.replacement)
+            replacement = args.replacement if len(args.replacement) > 1 else next(iter(args.replacement), '')
+            data.update(archive=args.archive,replacement=replacement)
         if action!='preview':
             if not args.request_id:parser.error('--request-id requis')
             data['request_id']=args.request_id
-        if action=='remove':
+        if action in ('remove','reconcile'):
             if not args.confirm or not args.preview_digest:parser.error('--confirm et --preview-digest requis')
             data.update(confirm=True,preview_digest=args.preview_digest)
         result=client.command('statistics.archive.'+action,data)
@@ -47,4 +51,4 @@ def main(argv=None,legacy=False):
         result=client.command('statistics.sync',{'project_id':project,'request_id':args.request_id or 'CLI-'+secrets.token_hex(16),'full':True})
     elif args.mode in ('change','INSPECT','QUERY') and change:result=client.command('statistics.change',{'project_id':project,'change':change})
     else:result=client.command('statistics.project',{'project_id':project})
-    print(json.dumps(result,ensure_ascii=False,default=str));return 1 if args.mode in ('archive-remove','archive-resume') and result.get('state')!='COMPLETED' else 0
+    print(json.dumps(result,ensure_ascii=False,default=str));return 1 if args.mode in ('archive-remove','archive-resume','archive-reconcile') and result.get('state')!='COMPLETED' else 0

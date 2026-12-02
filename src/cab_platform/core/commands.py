@@ -299,6 +299,8 @@ def begin_run(actor,data,*,stage_protocol=False):
         configuration[KEY]={'version':VERSION,'active':{},'mandate_confirmation':True,'automatic_telemetry':True}
         configuration['statistics_at_closure']=True
         configuration['cleanup_at_stage_10']=True
+        if data.get('archive_retirements'):
+            configuration['archive_retirement_cleanup']=True
     if 'action_prompts' in data:
         from cab_platform.action_catalog import selection
         configuration['catalog_actions'] = selection(data['action_prompts'], data.get('mandates') or [])

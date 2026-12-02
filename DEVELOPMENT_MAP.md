@@ -2,6 +2,11 @@
 
 ## Retrait d’une archive OpenSpec
 
+Le change `verify-archive-retirement-at-cleanup` intègre le retrait au
+Nettoyage, relit la couverture des tâches réparties entre remplacements et
+sérialise l’admission SGS avec le retrait. Le reçu historique Export relève
+de la reprise après activation.
+
 [retire-openspec-archive-and-refresh-statistics](openspec/changes/archive/2026-12-01-retire-openspec-archive-and-refresh-statistics/), code non attribué.
 Le retrait autorisé et le recalcul SGS sont qualifiés par sept scénarios PostgreSQL le 1 décembre 2026. La publication et l’activation suivent les reçus CAB.
 

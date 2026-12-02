@@ -1,4 +1,6 @@
 """Restitution des ressources attribuées au RUN avant la Publication."""
+from os.path import lexists
+from pathlib import Path
 from django.utils import timezone
 
 from .core import commands as c
@@ -108,6 +110,22 @@ def execute(run, attempt):
         c.event(run, 'run-cleanup-workshop-removed', {'attempt': attempt})
     elif Event.objects.filter(run=run, kind='run-cleanup-workshop-removed', data__attempt=attempt).exists():
         workspace = 'REMOVED'
+    if run.configuration.get('archive_retirement_cleanup'):
+        from .core.archive_retirement import EVENT
+        receipts = {
+            row['archive']: row for row in Event.objects.filter(run=run, kind=EVENT)
+            .order_by('pk').values_list('data', flat=True)
+        }
+        missing = []
+        for archive, replacements in run.mandate['archive_retirements'].items():
+            receipt = receipts.get(archive, {})
+            if (receipt.get('replacement') != replacements or receipt.get('state') != 'COMPLETED'
+                    or receipt.get('statistics') != 'VERIFIED' or lexists(Path(run.project.root) / archive)):
+                missing.append({'archive': archive, 'replacement': replacements,
+                                'state': receipt.get('state', 'NOT_REQUESTED'),
+                                'request_id': receipt.get('request_id')})
+        if missing:
+            return {**report, 'reason': 'cleanup-archive-retirement-required', 'retirements': missing}
     return {'state': 'COMPLETED', 'workshop': workspace, 'inventory': inventory(run)}
 
 

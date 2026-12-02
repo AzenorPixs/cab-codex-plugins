@@ -77,7 +77,7 @@ CAB MUST accepter le retrait d’une seule archive OpenSpec canonique et vérifi
 #### Scenario: Demande portée par un RUN
 
 - **WHEN** un prompt demande via MCP le retrait d’une archive qui figure exactement au mandat de son RUN
-- **THEN** CAB MUST vérifier l’autorité du RUN et l’identité de l’archive. Si le mandat indique un remplacement, CAB MUST vérifier l’archive de remplacement et ses tâches avant tout retrait.
+- **THEN** CAB MUST vérifier l’autorité du RUN et l’identité de l’archive. Si le mandat indique un remplacement, CAB MUST vérifier tous les remplacements approuvés et leurs preuves avant tout retrait.
 
 #### Scenario: Demande manuelle
 
@@ -118,3 +118,16 @@ CAB MUST accepter le retrait d’une seule archive OpenSpec canonique et vérifi
 
 - **WHEN** CAB distribue la compétence SGS
 - **THEN** elle MUST se référer à la version du paquet CAB sans numéro propre.
+
+#### Scenario: Retrait au Nettoyage avec remplacement intégral
+
+- **WHEN** un RUN à douze étapes porte un retrait approuvé avec au moins un remplacement archivé
+- **THEN** CAB MUST exiger à l’étape 10 un reçu de retrait réussi et un recalcul SGS vérifié avant de permettre la Publication
+- **AND** CAB MUST relire toutes les tâches légitimement validées de la source juste avant l’effet et vérifier que chaque tâche a un correspondant validé et une preuve attestée dans la couverture cumulée approuvée
+- **AND** CAB MUST intégrer le retrait et la provenance dans le périmètre de publication du RUN
+
+#### Scenario: Admission SGS et reprise du retrait
+
+- **WHEN** un recalcul ou un retrait concurrent occupe le projet
+- **THEN** CAB MUST différer le retrait avant tout effet
+- **AND** une réconciliation sur preuve d’absence d’effet MUST conserver l’identité et le reçu initial avant toute continuation autorisée

@@ -266,9 +266,13 @@ def recover_lock(lock):
 
 @contextmanager
 def guarded(project,action,request_id,lock_observed=None):
+    from .archive_retirement import project_lock_key
     lock_started=lock_end=None
     try:
         with transaction.atomic():
+            with connection.cursor() as cursor:
+                cursor.execute('SELECT pg_try_advisory_xact_lock(%s)', [project_lock_key(project)])
+                commands.require(cursor.fetchone()[0], 'archive-retirement-busy')
             if lock_observed:lock_started=timezone.now()
             Project.objects.select_for_update().get(pk=project.pk)
             lock,_=StatisticsLock.objects.get_or_create(project=project)

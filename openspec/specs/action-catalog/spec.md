@@ -189,7 +189,7 @@ Les prompts SCM et SCMP distribués MUST inventorier les changes actifs et archi
 
 - **WHEN** aucune cible active ne convient et une ou plusieurs archives peuvent être intégralement reprises sous un objectif cohérent
 - **THEN** le prompt propose une cible active de remplacement unique, conserve les tâches et preuves historiques et prépare uniquement les nouveaux deltas à partir du canon actuel
-- **AND** il exige l’archivage réussi, la vérification des références et des preuves, y compris les statistiques, et l’autorisation du retrait avant de supprimer les seuls dossiers intégralement remplacés
+- **AND** il exige l’archivage réussi, la vérification des références et des preuves, y compris les statistiques, et l’autorisation du retrait avant de supprimer les seuls dossiers intégralement remplacés. Le retrait est effectué au Nettoyage et sa preuve conditionne la Publication
 
 #### Scenario: Aucune cible réutilisable
 

@@ -18,8 +18,8 @@ from cab_platform.preexisting_git import git_guard
 
 from . import commands as c, statistics_service as sgs
 from .models import (
-    ChangeSource, Event, GitDelivery, GitFileReservation, Lease, Maintenance,
-    Project, ProjectStatistics, Run, StatisticsJob,
+    Actor, ChangeSource, Event, GitDelivery, GitFileReservation, Lease, Maintenance,
+    Operation, Project, ProjectStatistics, Run, StatisticsDocument, StatisticsJob,
 )
 from .monitor import parse_tasks
 
@@ -27,6 +27,7 @@ from .monitor import parse_tasks
 EVENT = 'openspec-archive-retirement'
 RUN_TERMINAL = ('CLOSED', 'BLOCKED', 'CANCELLED_BEFORE_START')
 HISTORY = 'historique/sgs.json'
+COVERAGE = 'historique/reprise.json'
 
 
 def slug(relative):
@@ -74,21 +75,29 @@ def historical_reports(root: Path, replacement: str) -> dict:
 def historical_entries(project, sources, current: list) -> list:
     root = Path(project.root)
     live = {item['path']: item for item in current}
-    origins = set()
+    declared = {source.path: historical_reports(root, source.path) for source in sources if source.archived}
+    origins = {}
     retained = []
-    for source in sources:
-        if not source.archived:
-            continue
-        for archive, report in historical_reports(root, source.path).items():
-            c.require(archive not in origins, 'archive-statistics-history-ambiguous')
-            origins.add(archive)
-            original = live.get(report['origin_path'])
-            if original is not None:
-                c.require(original['status'] == 'ready' and original['sha256'] == report['sha256'],
-                          'archive-statistics-history-divergent')
-            else:
-                c.require(not os.path.lexists(root / archive), 'archive-statistics-origin-unavailable')
-                retained.append(report)
+    for path, reports in declared.items():
+        for archive, report in reports.items():
+            origins.setdefault(archive, {})[path] = report
+    for archive, holders in origins.items():
+        if len(holders) == 1:
+            report, = holders.values()
+        else:
+            # Pendant un transfert, l’hôte précédent reste l’autorité jusqu’au retrait.
+            origin_hosts = [path for path in holders if not (set(declared[path]) & holders.keys())]
+            c.require(len(holders) == 2 and len(origin_hosts) == 1
+                      and len({item['sha256'] for item in holders.values()}) == 1,
+                      'archive-statistics-history-ambiguous')
+            report = holders[origin_hosts[0]]
+        original = live.get(report['origin_path'])
+        if original is not None:
+            c.require(original['status'] == 'ready' and original['sha256'] == report['sha256'],
+                      'archive-statistics-history-divergent')
+        else:
+            c.require(not os.path.lexists(root / archive), 'archive-statistics-origin-unavailable')
+            retained.append(report)
     return retained
 
 
@@ -99,14 +108,28 @@ def validate_mandate(project, entries):
         name = slug(archive)
         target = c.safe_path(root, archive)
         c.require(target.is_dir(), 'archive-path-invalid', 400)
-        if replacement != '':
-            c.require(slug(replacement) != name, 'archive-replacement-invalid', 400)
-            c.safe_path(root, replacement, exists=False)
+        paths = replacement_paths(replacement)
+        for path in paths:
+            c.require(slug(path) != name and path not in entries, 'archive-replacement-invalid', 400)
+            c.safe_path(root, path, exists=False)
+
+
+def replacement_paths(value):
+    if isinstance(value, str):
+        return [value] if value else []
+    c.require(isinstance(value, list) and 0 < len(value) <= 32
+              and all(isinstance(path, str) for path in value) and len(set(value)) == len(value),
+              'archive-replacement-invalid', 400)
+    return value
+
+
+def project_lock_key(project):
+    return int.from_bytes(bytes.fromhex(c.digest(['archive-retirement', project.pk])[:16]), 'big', signed=True)
 
 
 @contextmanager
 def project_guard(project):
-    key = int.from_bytes(bytes.fromhex(c.digest(['archive-retirement', project.pk])[:16]), 'big', signed=True)
+    key = project_lock_key(project)
     with connection.cursor() as cursor:
         cursor.execute('SELECT pg_try_advisory_lock(%s)', [key])
         c.require(cursor.fetchone()[0], 'archive-retirement-busy')
@@ -117,7 +140,7 @@ def project_guard(project):
             cursor.execute('SELECT pg_advisory_unlock(%s)', [key])
 
 
-def actor_scope(actor, data, *, working):
+def actor_scope(actor, data, *, working, recovery=False):
     project = Project.objects.filter(pk=data['project_id']).first()
     c.require(project is not None, 'project-not-found', 404)
     c.scope(actor, project)
@@ -128,9 +151,14 @@ def actor_scope(actor, data, *, working):
         return project, None
     run = c.run_scope(actor, run_id, project.pk, owner=False)
     is_parent = run.mode == 'piloted' and run.mandate.get('orchestrator_id') == actor.pk
-    c.require(actor.pk == run.actor_id or is_parent, 'archive-retirement-run-authority-required', 403)
+    c.require(actor.pk == run.actor_id or is_parent or recovery and actor.role == 'admin',
+              'archive-retirement-run-authority-required', 403)
     if working:
         c.working(run)
+        if run.configuration.get('archive_retirement_cleanup'):
+            current = run.configuration.get('stage_protocol', {}).get('current', {})
+            c.require(current.get('stage') == 10 and not current.get('validated'),
+                      'archive-retirement-cleanup-required')
         c.require(c.no_pending(run), 'archive-retirement-protected')
     return project, run
 
@@ -174,6 +202,73 @@ def verified_archive(project, archive, *, completed=False):
     return directory
 
 
+def completed_tasks(root, archive):
+    raw, _ = documents.read_source(root, root / archive / 'tasks.md', 1024 * 1024)
+    tasks = {}
+    for task in parse_tasks(raw):
+        if not task['completed']:
+            continue
+        match = re.match(r'^([0-9]+(?:\.[0-9]+)*)(?:\.\s+|\s+)', task['label'])
+        c.require(match and match[1] not in tasks, 'archive-task-identity-invalid')
+        tasks[match[1]] = task['label'][match.end():]
+    return raw, tasks
+
+
+def successful_operations(project, change, ids):
+    return set(Operation.objects.filter(
+        pk__in=ids, run__project=project, run__change=change, state='COMPLETED',
+        request__phase__in=('test', 'verify', 'verification'), receipt__exit_code=0,
+    ).values_list('pk', flat=True))
+
+
+def verify_coverage(project, archive, replacements, *, legacy_recovery=False):
+    root = Path(project.root)
+    try:
+        original, tasks = completed_tasks(root, archive)
+        if not tasks:
+            return
+        if legacy_recovery:
+            path, = replacements
+            archived = root / path / 'historique' / Path(archive).name / 'tasks.md'
+            preserved, _ = documents.read_source(root, archived, 1024 * 1024)
+            qualified, targets = completed_tasks(root, path)
+            operations = {int(item) for item in re.findall(rb'\b[0-9]{3,8}\b', qualified)}
+            c.require(original == preserved and all(
+                number in targets and (targets[number] == label or targets[number].startswith(label.rstrip('.') + ' ')
+                                       or targets[number].startswith(label + ' '))
+                for number, label in tasks.items()
+            ) and successful_operations(project, slug(path), operations), 'archive-coverage-incomplete')
+            return
+        seen = set()
+        for path in replacements:
+            _, targets = completed_tasks(root, path)
+            document = root / path / COVERAGE
+            raw, _ = documents.read_source(root, document, 256 * 1024)
+            sources = json.loads(raw)
+            rows = sources.get(archive, []) if isinstance(sources, dict) else None
+            c.require(isinstance(rows, list) and len(rows) <= len(tasks), 'archive-coverage-invalid')
+            for row in rows:
+                c.require(isinstance(row, dict) and set(row) == {'source','target','operation','path','sha256'},
+                          'archive-coverage-invalid')
+                origin, target, operation = row['source'], row['target'], row['operation']
+                c.require(isinstance(origin, str) and origin in tasks and origin not in seen
+                          and isinstance(target, str) and target in targets and type(operation) is int,
+                          'archive-coverage-invalid')
+                c.require(isinstance(row['path'], str), 'archive-coverage-invalid')
+                proof = c.safe_path(root, f'{path}/{row["path"]}')
+                c.require(proof.is_relative_to(root / path) and proof != document, 'archive-coverage-invalid')
+                proof_raw, _ = documents.read_source(root, proof, 1024 * 1024)
+                inherited = targets[target] == tasks[origin]
+                c.require(documents.sha(proof_raw) == row['sha256']
+                          and (successful_operations(project, slug(path), [operation])
+                               or inherited and successful_operations(project, slug(archive), [operation])),
+                          'archive-task-proof-required')
+                seen.add(origin)
+        c.require(seen == set(tasks), 'archive-coverage-incomplete')
+    except (OSError, ValueError, UnicodeError):
+        raise c.Refused('archive-coverage-invalid') from None
+
+
 def require_idle(project, archive, change):
     c.require(not Maintenance.objects.filter(state__in=('PREPARED', 'INSTALLING')).exists(),
               'maintenance-in-progress', 503)
@@ -196,9 +291,9 @@ def require_idle(project, archive, change):
     ), 'archive-retirement-protected')
 
 
-def snapshot(actor, project, run, archive, replacement):
+def snapshot(actor, project, run, archive, replacement, *, legacy_recovery=False):
     change = slug(archive)
-    c.require(isinstance(replacement, str), 'archive-path-invalid', 400)
+    replacements = replacement_paths(replacement)
     if run is not None:
         entries = run.mandate.get('archive_retirements', {})
         c.require(archive in entries and entries[archive] == replacement,
@@ -207,37 +302,59 @@ def snapshot(actor, project, run, archive, replacement):
     require_idle(project, archive, change)
     verified_archive(project, archive)
     root = Path(project.root)
-    c.require(not historical_reports(root, archive), 'archive-statistics-history-host-protected')
     archive_digest = inspect_worker(project, archive)['digest']
-    replacement_digest = None
-    retained = None
-    if replacement:
-        replacement_id = slug(replacement)
+    replacement_digests = {}
+    copies = {}
+    for path in replacements:
+        replacement_id = slug(path)
         c.require(replacement_id != change, 'archive-replacement-invalid', 400)
         c.require(not (root/'openspec/changes'/replacement_id).exists(), 'archive-replacement-not-archived')
         candidates = list((root/'openspec/changes/archive').glob('????-??-??-'+replacement_id))
-        c.require(candidates == [root/replacement], 'archive-replacement-not-archived')
-        verified_archive(project, replacement, completed=True)
-        replacement_digest = inspect_worker(project, replacement)['digest']
-        report = historical_reports(root, replacement).get(archive)
-        if report:
-            state = ProjectStatistics.objects.filter(project=project).first()
-            c.require(state is not None and state.inventory_complete
-                      and state.sha256 == sgs.file_hash(project, root / 'STATISTICS.md')
-                      and sgs.file_hash(project, root / report['origin_path']) == report['sha256']
-                      and sum(row['path'] == report['origin_path'] and row['sha256'] == report['sha256']
-                              and row['status'] == 'ready' for row in state.manifest) == 1,
-                      'archive-statistics-origin-unverified')
-            sources = ChangeSource.objects.filter(change__project=project, present=True, archived=True)
-            c.require(any(source.path == replacement for source in sources),
-                      'archive-statistics-replacement-unverified')
-            historical_entries(project, sources, state.manifest)
-            retained = {key: value for key, value in report.items() if key != 'content'}
+        c.require(candidates == [root/path], 'archive-replacement-not-archived')
+        verified_archive(project, path, completed=True)
+        replacement_digests[path] = inspect_worker(project, path)['digest']
+        for origin, report in historical_reports(root, path).items():
+            c.require(origin not in copies, 'archive-statistics-history-ambiguous')
+            copies[origin] = report
+    verify_coverage(project, archive, replacements, legacy_recovery=legacy_recovery)
+    if run and run.configuration.get('archive_retirement_cleanup') and (root / archive / 'STATISTICS.md').is_file():
+        c.require(archive in copies, 'archive-statistics-preservation-required')
+    hosted = historical_reports(root, archive)
+    c.require(not hosted or archive in copies and all(
+        origin in copies and copies[origin]['sha256'] == report['sha256']
+        and copies[origin]['manifest_path'] == copies[archive]['manifest_path']
+        for origin, report in hosted.items()
+    ), 'archive-statistics-history-host-protected')
+    expected = {origin: report['path'] for origin, report in hosted.items()}
+    if archive in copies:
+        expected[archive] = copies[archive]['origin_path']
+    if expected:
+        state = ProjectStatistics.objects.filter(project=project).first()
+        c.require(state is not None and state.inventory_complete
+                  and state.sha256 == sgs.file_hash(project, root / 'STATISTICS.md'),
+                  'archive-statistics-origin-unverified')
+        sources = list(ChangeSource.objects.filter(change__project=project, present=True, archived=True))
+        c.require(set(replacements) <= {source.path for source in sources},
+                  'archive-statistics-replacement-unverified')
+        historical_entries(project, sources, state.manifest)
+        for origin, path in expected.items():
+            digest = copies[origin]['sha256']
+            c.require(sgs.file_hash(project, root / path) == digest and sum(
+                row['path'] == path and row['sha256'] == digest and row['status'] == 'ready'
+                for row in state.manifest
+            ) == 1, 'archive-statistics-origin-unverified')
+    retained = {origin: {key: value for key, value in copies[origin].items() if key != 'content'}
+                for origin in expected}
     facts = {'project_id': project.pk, 'archive': archive, 'change': change,
              'replacement': replacement, 'run_id': run.run_id if run else '',
-             'archive_digest': archive_digest, 'replacement_digest': replacement_digest}
-    if retained is not None:
-        facts['retained_statistics'] = retained
+             'archive_digest': archive_digest,
+             'replacement_digest': replacement_digests.get(replacements[0]) if len(replacements) == 1 else None}
+    if isinstance(replacement, list):
+        facts['replacement_digests'] = replacement_digests
+    if archive in retained:
+        facts['retained_statistics'] = retained.pop(archive)
+    if retained:
+        facts['retained_contributions'] = list(retained.values())
     binding = {'actor': actor.pk, 'framing': run.mandate.get('framing_digest') if run else None}
     return {**facts, 'preview_digest': c.digest({**facts, **binding})}
 
@@ -277,8 +394,10 @@ def reconcile(event, project):
                   and not ChangeSource.objects.filter(
                       change__project=project, path=relative, present=True,
                   ).exists(), 'archive-retirement-source-still-counted')
-        retained = event.data.get('retained_statistics')
-        if retained:
+        retained_reports = list(event.data.get('retained_contributions', []))
+        if event.data.get('retained_statistics'):
+            retained_reports.append(event.data['retained_statistics'])
+        for retained in retained_reports:
             c.require(sum(row == retained for row in status.manifest) == 1
                       and sum(row.get('origin_path') == retained['origin_path']
                               for row in status.manifest) == 1,
@@ -298,10 +417,11 @@ def command(actor, action, data):
         'remove': {'archive', 'replacement', 'request_id', 'preview_digest', 'confirm'},
         'status': {'request_id'},
         'resume': {'request_id'},
+        'reconcile': {'request_id', 'preview_digest', 'confirm'},
     }
     c.require(action in fields and 'project_id' in data and set(data) <= allowed | fields[action],
               'archive-retirement-fields-invalid', 400)
-    project, run = actor_scope(actor, data, working=action == 'preview')
+    project, run = actor_scope(actor, data, working=action == 'preview', recovery=action == 'reconcile')
     archive = data.get('archive')
     replacement = data.get('replacement', '')
     if action == 'preview':
@@ -311,9 +431,21 @@ def command(actor, action, data):
         return read_receipt(record_for(project, request_id), actor, run)
     with project_guard(project):
         event = record_for(project, request_id)
+        if action == 'reconcile':
+            return recover_legacy(actor, project, run, event, data)
         if action == 'resume':
             saved = read_receipt(event, actor, run)
-            c.require(saved['state'] in ('RETIRED', 'COMPLETED'), 'archive-retirement-uncertain')
+            c.require(saved['state'] in ('PREPARED', 'RETIRED', 'COMPLETED'), 'archive-retirement-uncertain')
+            if saved['state'] == 'PREPARED':
+                with git_guard():
+                    with transaction.atomic():
+                        Project.objects.select_for_update().get(pk=project.pk)
+                        actor_scope(actor, data, working=True)
+                        facts = snapshot(actor, project, run, saved['archive'], saved['replacement'])
+                        c.require(facts['preview_digest'] == saved['preview_digest'], 'archive-preview-stale')
+                    if not dispatch_removal(project, event):
+                        return read_receipt(event, actor, run)
+                reconcile(event, project)
             if saved['state'] == 'RETIRED':
                 reconcile(event, project)
             return read_receipt(event, actor, run)
@@ -330,29 +462,103 @@ def command(actor, action, data):
                 project, run = actor_scope(actor, data, working=True)
                 c.require(not Event.objects.filter(
                     project=project, kind=EVENT, data__archive=archive,
-                    data__state__in=('UNKNOWN', 'RETIRED'),
+                    data__state__in=('PREPARED', 'UNKNOWN', 'RETIRED'),
                 ).exists(), 'archive-retirement-uncertain')
                 facts = snapshot(actor, project, run, archive, replacement)
                 c.require(facts['preview_digest'] == data.get('preview_digest'), 'archive-preview-stale')
                 event = Event.objects.create(project=project, run=run, kind=EVENT, data={
-                    **facts, 'actor': actor.pk, 'request_id': request_id, 'state': 'UNKNOWN',
+                    **facts, 'actor': actor.pk, 'request_id': request_id, 'state': 'PREPARED',
                     'slot': secrets.token_hex(16), 'retired': False, 'statistics': 'PENDING',
                 })
-            try:
-                with transaction.atomic():
-                    Project.objects.select_for_update().get(pk=project.pk)
-                    project, run = actor_scope(actor, data, working=True)
-                    require_idle(project, archive, facts['change'])
-                    c.require(not replacement or inspect_worker(project, replacement)['digest']
-                              == facts['replacement_digest'], 'archive-preview-stale')
-                    result = inspect_worker(project, archive, {
-                        'expected': facts['archive_digest'], 'slot': event.data['slot'],
-                    })
-                    c.require(result.get('removed') is True, 'archive-retirement-uncertain')
-                    write_state(event, 'RETIRED', retired=True)
-            except c.Refused as error:
-                event.refresh_from_db()
-                write_state(event, 'UNKNOWN', error=error.code)
+            if not dispatch_removal(project, event):
                 return read_receipt(event, actor, run)
         reconcile(event, project)
         return read_receipt(event, actor, run)
+
+
+def dispatch_removal(project, event, replacement_digest=None):
+    facts = event.data
+    expected = facts.get('replacement_digests', {})
+    if isinstance(facts['replacement'], str) and facts['replacement']:
+        expected = {facts['replacement']: replacement_digest or facts['replacement_digest']}
+    try:
+        c.require(all(inspect_worker(project, path)['digest'] == digest
+                      for path, digest in expected.items()), 'archive-preview-stale')
+    except c.Refused as error:
+        write_state(event, 'REFUSED_NO_EFFECT', error=error.code)
+        return False
+    write_state(event, 'UNKNOWN', dispatched=True, error=None)
+    try:
+        result = inspect_worker(project, facts['archive'], {
+            'expected': facts['archive_digest'], 'slot': facts['slot'],
+        })
+        c.require(result.get('removed') is True, 'archive-retirement-uncertain')
+    except c.Refused as error:
+        write_state(event, 'UNKNOWN', error=error.code)
+        return False
+    write_state(event, 'RETIRED', retired=True)
+    return True
+
+
+def verified_published_replacement(run, replacement):
+    """Tolère le rapport SGS de clôture ajouté au remplacement déjà diffusé."""
+    from cab_platform.git_commit_remove import context, run as git
+    commit = GitDelivery.objects.filter(run=run, state='COMPLETED').exclude(
+        commit_oid='',
+    ).order_by('-pk').values_list('commit_oid', flat=True).first()
+    c.require(commit and re.fullmatch(r'[0-9a-f]{40,64}', commit), 'archive-preview-stale')
+    options, env = context(run.project)
+    unchanged = git(run.project, options, env, 'diff', '--quiet', '--no-ext-diff', commit, '--', replacement)
+    extra = git(run.project, options, env, 'ls-files', '--others', '-z', '--', replacement)
+    report = replacement + '/STATISTICS.md'
+    c.require(unchanged.returncode == extra.returncode == 0
+              and set(extra.stdout.split(b'\0')) <= {b'', report.encode()}, 'archive-preview-stale')
+    if report.encode() in extra.stdout.split(b'\0'):
+        digest = sgs.file_hash(run.project, Path(run.project.root) / report)
+        c.require(digest and StatisticsDocument.objects.filter(
+            source__change__project=run.project, source__path=replacement,
+            source__present=True, sha256=digest, status='ready',
+        ).exists(), 'archive-preview-stale')
+    return commit
+
+
+def recover_legacy(actor, project, run, event, data):
+    c.require(actor.role == 'admin' and run is not None, 'administrator-required', 403)
+    c.require(event is not None and event.run_id == run.pk, 'archive-retirement-not-found', 404)
+    original_actor = Actor.objects.get(pk=event.data['actor'])
+    c.require(data.get('confirm') is True and data.get('preview_digest') == event.data['preview_digest'],
+              'archive-retirement-confirmation-required', 400)
+    if event.data['state'] == 'COMPLETED':
+        return read_receipt(event, original_actor, run)
+    if event.data['state'] == 'RETIRED':
+        reconcile(event, project)
+        return read_receipt(event, original_actor, run)
+    c.require(event.data['state'] == 'UNKNOWN' and not event.data.get('dispatched')
+              and event.data.get('error') == 'archive-retirement-protected' and not event.data['retired'],
+              'archive-retirement-uncertain')
+    c.require(run.state in RUN_TERMINAL and not run.suspension and c.no_pending(run),
+              'archive-retirement-protected')
+    with git_guard():
+        with transaction.atomic():
+            Project.objects.select_for_update().get(pk=project.pk)
+            archive = event.data['archive']
+            quarantine = Path(project.root) / Path(archive).parent / ('.cab-archive-retirement-' + event.data['slot'])
+            c.require(not os.path.lexists(quarantine), 'archive-retirement-uncertain')
+            facts = snapshot(original_actor, project, run, archive, event.data['replacement'], legacy_recovery=True)
+            unchanged = {key: value for key, value in facts.items()
+                         if key not in ('replacement_digest', 'preview_digest')}
+            c.require(all(event.data.get(key) == value for key, value in unchanged.items()),
+                      'archive-preview-stale')
+            commit = None
+            if facts['replacement_digest'] != event.data['replacement_digest']:
+                commit = verified_published_replacement(run, facts['replacement'])
+            # L’ancien refus est conservé avant la première admission de la mutation disque.
+            Event.objects.create(project=project, run=run, kind='archive-retirement-reconciled-no-effect', data={
+                'request_id': event.data['request_id'], 'receipt': read_receipt(event, original_actor, run),
+                'actor': actor.pk, 'archive_digest': facts['archive_digest'], 'publication_commit': commit,
+                'verified_replacement_digest': facts['replacement_digest'],
+            })
+        if not dispatch_removal(project, event, facts['replacement_digest']):
+            return read_receipt(event, original_actor, run)
+    reconcile(event, project)
+    return read_receipt(event, original_actor, run)

@@ -2,6 +2,9 @@
 
 ## Non publié
 
+- Exiger le retrait vérifié des archives autorisées au Nettoyage avant la
+  publication, avec preuve des tâches reprises et réconciliation SGS.
+
 - Ouvrir les dossiers d’export dans Nautilus sur la Debian de CAB.
 
 - Enregistrer des destinations d’export distinctes pour les mandats et les

@@ -177,6 +177,8 @@ def _begin(actor, data):
         from .session_delivery import version_tuple, delivery_version_selection
         version, scope = data.get('version'), data.get('scope','change')
         c.require(scope in ('change','project'),'stage-delivery-scope-invalid',400)
+        c.require(not run.configuration.get('archive_retirement_cleanup') or scope == 'project',
+                  'archive-retirement-project-delivery-required')
         version_tuple(version)
         prior_delivery=GitDelivery.objects.filter(run=run,version=version).first()
         if prior_delivery is None:
