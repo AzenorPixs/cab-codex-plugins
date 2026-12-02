@@ -1,0 +1,10 @@
+[
+  {
+    "archive": "openspec/changes/archive/2026-11-30-manage-action-catalog-lifecycle",
+    "sha256": "ebb5ade154e553cd308511f3a82030ffe3a3ba1fdde2b86e6aaac5ce6bb9c78e"
+  },
+  {
+    "archive": "openspec/changes/archive/2026-11-30-integrate-prompt-dispatch-cab",
+    "sha256": "3cd9c74a03186cd11b77def18b6fc2e78ce7ba00e27a67181346342a02fce2ae"
+  }
+]

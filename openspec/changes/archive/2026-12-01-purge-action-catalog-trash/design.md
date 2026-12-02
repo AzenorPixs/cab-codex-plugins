@@ -48,3 +48,16 @@ mandats, CAB dérive une identité stable du code et génère le plugin, le
 skill et la commande à partir de la révision Markdown. La source régénérable
 est conservée par le catalogue pendant l’inactivité. Les installations
 générées passent par une marketplace locale isolée du compte.
+
+## Conservation des contributions SGS
+
+Le manifeste `historique/sgs.json` lie chaque chemin canonique d’archive au
+SHA-256 de son rapport. CAB vérifie la copie au même nom sous `historique/`.
+Quand l’original est présent, SGS garde son chemin dans le global et vérifie
+son égalité avec la copie. Après retrait, SGS projette la copie avec le chemin
+d’origine et la même empreinte. Le reçu CAB doit confirmer cette contribution
+exactement une fois dans le manifeste global recalculé.
+
+L’aperçu vérifie le global courant et l’égalité des rapports. Le retrait lie
+ces faits au dossier de remplacement. Une déclaration ambiguë, une copie
+altérée ou une origine non projetée empêche le retrait avec conservation.

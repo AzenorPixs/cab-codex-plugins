@@ -4,6 +4,7 @@ import json
 import os
 from pathlib import Path
 import pwd
+import re
 import secrets
 import subprocess
 import sys
@@ -12,6 +13,7 @@ from django.db import DatabaseError, connection, transaction
 from django.db.models import Q
 
 from cab_platform import archive_retirement_io as io
+from cab_platform import statistics_documents as documents
 from cab_platform.preexisting_git import git_guard
 
 from . import commands as c, statistics_service as sgs
@@ -24,6 +26,7 @@ from .monitor import parse_tasks
 
 EVENT = 'openspec-archive-retirement'
 RUN_TERMINAL = ('CLOSED', 'BLOCKED', 'CANCELLED_BEFORE_START')
+HISTORY = 'historique/sgs.json'
 
 
 def slug(relative):
@@ -31,6 +34,62 @@ def slug(relative):
         return io.archive_slug(relative)
     except ValueError:
         raise c.Refused('archive-path-invalid', 400) from None
+
+
+def historical_reports(root: Path, replacement: str) -> dict:
+    """Lit les copies historiques stables, adressées par leur archive d’origine."""
+    manifest = f'{replacement}/{HISTORY}'
+    try:
+        raw, _ = documents.read_source(root, root / manifest, 64 * 1024)
+    except FileNotFoundError:
+        return {}
+    except (OSError, ValueError):
+        raise c.Refused('archive-statistics-history-invalid') from None
+    declaration = {}
+    try:
+        rows = json.loads(raw)
+        c.require(isinstance(rows, list) and 0 < len(rows) <= 32,
+                  'archive-statistics-history-invalid')
+        for row in rows:
+            c.require(isinstance(row, dict) and set(row) == {'archive', 'sha256'},
+                      'archive-statistics-history-invalid')
+            archive, digest = row['archive'], row['sha256']
+            change = io.archive_slug(archive)
+            c.require(change != io.archive_slug(replacement) and archive not in declaration
+                      and isinstance(digest, str) and re.fullmatch(r'[0-9a-f]{64}', digest),
+                      'archive-statistics-history-invalid')
+            path = f'{replacement}/historique/{Path(archive).name}/STATISTICS.md'
+            report, _ = documents.read_source(root, root / path)
+            c.require(documents.sha(report) == digest, 'archive-statistics-history-divergent')
+            declaration[archive] = {
+                'change': change, 'path': path, 'origin_path': f'{archive}/STATISTICS.md',
+                'sha256': digest, 'manifest_path': manifest, 'manifest_sha256': documents.sha(raw),
+                'status': 'ready', 'content': report.decode(),
+            }
+    except (OSError, ValueError):
+        raise c.Refused('archive-statistics-history-invalid') from None
+    return declaration
+
+
+def historical_entries(project, sources, current: list) -> list:
+    root = Path(project.root)
+    live = {item['path']: item for item in current}
+    origins = set()
+    retained = []
+    for source in sources:
+        if not source.archived:
+            continue
+        for archive, report in historical_reports(root, source.path).items():
+            c.require(archive not in origins, 'archive-statistics-history-ambiguous')
+            origins.add(archive)
+            original = live.get(report['origin_path'])
+            if original is not None:
+                c.require(original['status'] == 'ready' and original['sha256'] == report['sha256'],
+                          'archive-statistics-history-divergent')
+            else:
+                c.require(not os.path.lexists(root / archive), 'archive-statistics-origin-unavailable')
+                retained.append(report)
+    return retained
 
 
 def validate_mandate(project, entries):
@@ -104,10 +163,9 @@ def verified_archive(project, archive, *, completed=False):
     root = Path(project.root)
     directory = c.safe_path(root, archive)
     c.require(directory.is_dir(), 'archive-path-invalid', 400)
-    from cab_platform.statistics_documents import read_source
     try:
-        proposal, _ = read_source(root, directory / 'proposal.md', 1024 * 1024)
-        tasks, _ = read_source(root, directory / 'tasks.md', 1024 * 1024) if completed else (b'', None)
+        proposal, _ = documents.read_source(root, directory / 'proposal.md', 1024 * 1024)
+        tasks, _ = documents.read_source(root, directory / 'tasks.md', 1024 * 1024) if completed else (b'', None)
     except (OSError, ValueError):
         raise c.Refused('archive-retirement-proof-required') from None
     observed = parse_tasks(tasks)
@@ -148,20 +206,38 @@ def snapshot(actor, project, run, archive, replacement):
         c.require(run.change != change, 'archive-retirement-current-change')
     require_idle(project, archive, change)
     verified_archive(project, archive)
+    root = Path(project.root)
+    c.require(not historical_reports(root, archive), 'archive-statistics-history-host-protected')
     archive_digest = inspect_worker(project, archive)['digest']
     replacement_digest = None
+    retained = None
     if replacement:
         replacement_id = slug(replacement)
         c.require(replacement_id != change, 'archive-replacement-invalid', 400)
-        root = Path(project.root)
         c.require(not (root/'openspec/changes'/replacement_id).exists(), 'archive-replacement-not-archived')
         candidates = list((root/'openspec/changes/archive').glob('????-??-??-'+replacement_id))
         c.require(candidates == [root/replacement], 'archive-replacement-not-archived')
         verified_archive(project, replacement, completed=True)
         replacement_digest = inspect_worker(project, replacement)['digest']
+        report = historical_reports(root, replacement).get(archive)
+        if report:
+            state = ProjectStatistics.objects.filter(project=project).first()
+            c.require(state is not None and state.inventory_complete
+                      and state.sha256 == sgs.file_hash(project, root / 'STATISTICS.md')
+                      and sgs.file_hash(project, root / report['origin_path']) == report['sha256']
+                      and sum(row['path'] == report['origin_path'] and row['sha256'] == report['sha256']
+                              and row['status'] == 'ready' for row in state.manifest) == 1,
+                      'archive-statistics-origin-unverified')
+            sources = ChangeSource.objects.filter(change__project=project, present=True, archived=True)
+            c.require(any(source.path == replacement for source in sources),
+                      'archive-statistics-replacement-unverified')
+            historical_entries(project, sources, state.manifest)
+            retained = {key: value for key, value in report.items() if key != 'content'}
     facts = {'project_id': project.pk, 'archive': archive, 'change': change,
              'replacement': replacement, 'run_id': run.run_id if run else '',
              'archive_digest': archive_digest, 'replacement_digest': replacement_digest}
+    if retained is not None:
+        facts['retained_statistics'] = retained
     binding = {'actor': actor.pk, 'framing': run.mandate.get('framing_digest') if run else None}
     return {**facts, 'preview_digest': c.digest({**facts, **binding})}
 
@@ -201,6 +277,12 @@ def reconcile(event, project):
                   and not ChangeSource.objects.filter(
                       change__project=project, path=relative, present=True,
                   ).exists(), 'archive-retirement-source-still-counted')
+        retained = event.data.get('retained_statistics')
+        if retained:
+            c.require(sum(row == retained for row in status.manifest) == 1
+                      and sum(row.get('origin_path') == retained['origin_path']
+                              for row in status.manifest) == 1,
+                      'archive-retirement-retained-statistics-divergent')
     except (c.Refused, OSError, ValueError, DatabaseError) as error:
         write_state(event, 'RETIRED', statistics='PENDING',
                     statistics_error=getattr(error, 'code', type(error).__name__))

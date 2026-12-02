@@ -6,6 +6,9 @@
   d’installation des composants dédiés des mandats dans les comptes Codex
   déclarés. Protéger CAB, CABD, CABU, CCAB et le nouveau mandat PROMPT.
 - Retirer TED du corpus distribué par CAB.
+- Consolider le cycle de vie du catalogue et la distribution PROMPT dans
+  l’archive de la Corbeille Actions. Lors d’un retrait déclaré avec conservation,
+  SGS vérifie la copie historique et conserve sa contribution et sa provenance.
 
 - Permettre à CAB de retirer une archive OpenSpec autorisée depuis un RUN ou en administration, puis de recalculer le registre SGS global sur le même reçu. SGS suit la version du paquet CAB.
 

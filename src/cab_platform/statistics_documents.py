@@ -165,6 +165,8 @@ def global_document(project: str,entries: list):
     chunks=[f'# Statistiques du projet — {project}\n\nConcaténation des sources locales des changes, sans somme de compteurs partagés.\n']
     for item in entries:
         chunks.append(f"\n## Change `{item['change']}` — {item['path']}\n\n")
+        if 'origin_path' in item:
+            chunks.append(f"Archive d’origine `{item['origin_path']}` · SHA-256 `{item['sha256']}`.\n\n")
         chunks.append(item['content'] if item['status']=='ready' else 'Change ouvert sans session de codage enregistrée ; STATISTICS.md non attendu.\n' if item['status']=='not-started' else f"STATISTICS.md {item['status']} ; aucune donnée inventée.\n")
     text='\n'.join(chunks)
     if len(text.encode())>64*1024*1024:raise ValueError('statistics-global-limit')

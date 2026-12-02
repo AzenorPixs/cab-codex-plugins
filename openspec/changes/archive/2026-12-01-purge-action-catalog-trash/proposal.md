@@ -18,6 +18,10 @@ vérifié les éléments concernés. Le corpus livré par CAB doit retirer TED.
 
 ## Références
 
-L’archive `manage-action-catalog-lifecycle` couvre la mise en corbeille
-réversible. L’archive `integrate-prompt-dispatch-cab` couvre la résolution
-et la distribution. Leurs scénarios applicables servent de régression.
+Ce change rassemble aussi le cycle de vie réversible et la distribution
+PROMPT. Les sept tâches reprises et leurs reçus figurent dans les tâches
+et la provenance historique. Leurs documents d’origine sont conservés dans
+l’archive de remplacement. La déclaration SGS conserve les deux rapports
+avec leur empreinte et les compte une seule fois après retrait autorisé.
+
+[Provenance et rapports historiques](historique/PROVENANCE.md)

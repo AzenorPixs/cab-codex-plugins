@@ -2045,10 +2045,12 @@ Livraison et activation sont vérifiées séparément, sans preuve déduite du c
 
 ## Catalogue Actions CAB
 
-Le change `purge-action-catalog-trash` étend le cycle de vie à la purge
-confirmée, aux intégrations propres aux mandats et à la protection des
-mandats système. Il retire TED du corpus CAB. Les tâches du change portent
-les preuves de qualification avant livraison.
+[purge-action-catalog-trash](openspec/changes/archive/2026-12-01-purge-action-catalog-trash/)
+réunit le cycle de vie du catalogue, l’export et la corbeille réversible,
+la distribution PROMPT, la purge confirmée et les intégrations des mandats.
+Il protège les mandats système et retire TED du corpus CAB. La provenance
+relie les sept tâches reprises à leurs RUN, preuves et rapports SGS.
+La livraison, l’activation et les retraits suivent leurs reçus CAB.
 
 Le change `add-action-catalog` relie l’import des référentiels Markdown,
 leur projection en base, la navigation Actions et la conservation des révisions
@@ -2057,10 +2059,6 @@ avec le RUN. Ses tâches précisent les contrôles avant publication et activati
 Le change `refine-action-catalog-navigation` couvre le menu dans le corps, les
 fiches et la création sur des routes dédiées ainsi que la projection des
 versions Markdown dans PostgreSQL et leur synchronisation Electric.
-
-Le change `manage-action-catalog-lifecycle` ajoute les statuts, l’export
-commun, la restauration depuis la corbeille et la remise des versions
-initiales à `0.0.1`.
 
 Le change `edit-action-catalog-markdown` aligne les tableaux Actions sur les
 Sessions et ajoute l’édition des métadonnées et du Markdown par section.

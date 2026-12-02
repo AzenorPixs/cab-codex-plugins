@@ -59,6 +59,12 @@ aléatoire12–24h. Rapports individuels/globaux générés par le service, sans
 verrou fichier. Contrat et champs : docs/sgs-schema.md. Les descriptions2.x des
 moteurs SGS autonomes ci-dessous sont historiques et ne sont plus applicables.
 
+Une archive OpenSpec de remplacement peut porter les rapports de ses archives
+prédécesseures dans `historique/`, avec leurs chemins d’origine et SHA-256
+déclarés dans `historique/sgs.json`. CAB vérifie les copies et compte chaque
+rapport une fois. Le reçu de retrait confirme la contribution historique dans
+le global recalculé.
+
 
 Les statistiques du change utilisent des périodes début/fin par RUN/SID : un
 contexte actif par SID, bascule autonome, agrégation multi-RUN/multi-sessions

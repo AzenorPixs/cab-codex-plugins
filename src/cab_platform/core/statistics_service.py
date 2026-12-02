@@ -448,9 +448,12 @@ def generate_change(job,change):
 
 def generate_global(job):
     project=job.project;entries=[]
-    for source in ChangeSource.objects.filter(change__project=project,present=True).select_related('change','statistics').order_by('change__identifier','path'):
+    sources=list(ChangeSource.objects.filter(change__project=project,present=True).select_related('change','statistics').order_by('change__identifier','path'))
+    for source in sources:
         document=import_document(source)
         entries.append({'change':source.change.identifier,'path':source.path+'/STATISTICS.md','content':document.content,'sha256':document.sha256,'status':document.status})
+    from .archive_retirement import historical_entries
+    entries.extend(historical_entries(project,sources,entries))
     from cab_platform.canonical_statistics import entries as canonical_entries
     entries.extend(canonical_entries(project))
     state=ProjectStatistics.objects.get(project=project)
@@ -462,7 +465,7 @@ def generate_global(job):
     if current_marker and current_marker['valid'] and current_marker['content_sha256']==new_marker['content_sha256']:text=state.content
     else:text=stamped
     digest=write(job,Path(project.root)/'STATISTICS.md',text)
-    state.content=text;state.sha256=digest;state.manifest=[{key:item[key] for key in ['change','path','sha256','status']} for item in entries];state.coverage_complete=all(item['status'] in ('ready','not-started') for item in entries);state.save()
+    state.content=text;state.sha256=digest;state.manifest=[{key:value for key,value in item.items() if key!='content'} for item in entries];state.coverage_complete=all(item['status'] in ('ready','not-started') for item in entries);state.save()
     return state
 
 def retire_file_lock(project):
@@ -572,13 +575,19 @@ def read_change(actor,data):
 
 def project_status(actor,data):
     project=Project.objects.get(pk=data['project_id']);commands.scope(actor,project);state=ProjectStatistics.objects.filter(project=project).first()
+    root=Path(project.root)
     try:
         raw,_=documents.read_source(Path(project.root),Path(project.root)/'STATISTICS.md',64*1024*1024);actual=documents.sha(raw);actual_marker=documents.marker(raw.decode(),'project')
     except (OSError,ValueError,UnicodeError):actual=None;actual_marker=None
     inputs_current=bool(state)
     if state:
         for entry in state.manifest:
-            try:current=file_hash(project,Path(project.root)/entry['path'])
-            except (OSError,ValueError,UnicodeError):current=None
+            try:
+                current=file_hash(project,root/entry['path'])
+                if 'origin_path' in entry and (os.path.lexists((root/entry['origin_path']).parent)
+                        or file_hash(project,root/entry['manifest_path'])!=entry['manifest_sha256']):
+                    inputs_current=False;break
+            except (OSError,ValueError):current=None
             if (current or '')!=(entry['sha256'] or ''):inputs_current=False;break
-    return {'project_id':project.pk,'source_of_truth':'changes/STATISTICS.md','inventory_complete':state.inventory_complete if state else False,'coverage_complete':state.coverage_complete if state else False,'global_sha256':state.sha256 if state else None,'actual_global_sha256':actual,'global_in_sync':bool(state and actual and actual==state.sha256),'global_sources_current':inputs_current,'actual_global_marker':actual_marker,'global_marker':documents.marker(state.content,'project') if state else None,'last_full_sync':state.last_full_sync if state else None,'next_full_sync':state.next_full_sync if state else None,'changes':Change.objects.filter(project=project).count(),'reports':StatisticsDocument.objects.filter(source__change__project=project,source__present=True,status='ready').count(),'not_started':StatisticsDocument.objects.filter(source__change__project=project,source__present=True,status='not-started').count(),'jobs':list(StatisticsJob.objects.filter(project=project).order_by('-created').values('id','state','action','result')[:10])}
+    historical=[entry for entry in state.manifest if 'origin_path' in entry] if state else []
+    return {'project_id':project.pk,'source_of_truth':'changes/STATISTICS.md','inventory_complete':state.inventory_complete if state else False,'coverage_complete':state.coverage_complete if state else False,'global_sha256':state.sha256 if state else None,'actual_global_sha256':actual,'global_in_sync':bool(state and actual and actual==state.sha256),'global_sources_current':inputs_current,'historical_contributions':historical,'actual_global_marker':actual_marker,'global_marker':documents.marker(state.content,'project') if state else None,'last_full_sync':state.last_full_sync if state else None,'next_full_sync':state.next_full_sync if state else None,'changes':Change.objects.filter(project=project).count(),'reports':StatisticsDocument.objects.filter(source__change__project=project,source__present=True,status='ready').count(),'not_started':StatisticsDocument.objects.filter(source__change__project=project,source__present=True,status='not-started').count(),'jobs':list(StatisticsJob.objects.filter(project=project).order_by('-created').values('id','state','action','result')[:10])}

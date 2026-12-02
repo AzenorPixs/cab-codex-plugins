@@ -29,9 +29,12 @@ L’outil `statistics_archive_retirement` utilise le même projet et RUN pour
 `request_id` stable. En cas de retour perdu, lire `status` sur ce même reçu.
 `RETIRED` autorise `resume` pour reprendre le recalcul seul. `UNKNOWN` exige
 une réconciliation avant tout nouvel effet. `COMPLETED` confirme le retrait
-et le global vérifié. Toute archive retirée sort du registre global, quel que
-soit le motif du retrait. CAB calcule le nouveau global à partir du catalogue
-vivant et conserve les reçus historiques.
+et le global vérifié. Le chemin de l’archive retirée sort du registre global.
+Si le remplacement déclare la conservation dans `historique/sgs.json`, vérifier
+`retained_statistics` dans l’aperçu, puis dans le reçu terminal. L’original est
+compté seul pendant la coexistence. Après retrait, CAB vérifie et compte sa
+copie sous le remplacement, avec le chemin d’origine et le SHA-256. Consulter
+`historical_contributions` dans `statistics_project` après recalcul.
 
 Un administrateur local peut aussi utiliser `cab sgs archive-preview --admin`,
 puis `archive-remove --admin` avec `--archive`, `--project-id`, `--request-id`,
