@@ -1,6 +1,6 @@
 ---
 description: Entrée CAB système CAB
-version: 3.72.0
+version: 3.72.1
 ---
 
 Répondre en français. Charger le skill CAB distribué avec le plugin du même nom.

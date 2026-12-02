@@ -131,3 +131,9 @@ CAB MUST accepter le retrait d’une seule archive OpenSpec canonique et vérifi
 - **WHEN** un recalcul ou un retrait concurrent occupe le projet
 - **THEN** CAB MUST différer le retrait avant tout effet
 - **AND** une réconciliation sur preuve d’absence d’effet MUST conserver l’identité et le reçu initial avant toute continuation autorisée
+
+#### Scenario: Rapport de clôture versionné avant une réconciliation
+
+- **WHEN** la seule différence du remplacement par rapport au commit livré est son rapport de clôture `STATISTICS.md`
+- **THEN** CAB MUST vérifier l’empreinte du rapport courant dans SGS, y compris si Git le suit déjà
+- **AND** CAB MUST refuser toute autre différence et conserver les preuves du reçu d’origine

@@ -2,6 +2,9 @@
 
 ## Non publié
 
+- Accepter le rapport SGS de clôture attesté lors d’une réconciliation
+  d’archive, même après son inscription dans Git.
+
 - Exiger le retrait vérifié des archives autorisées au Nettoyage avant la
   publication, avec preuve des tâches reprises et réconciliation SGS.
 

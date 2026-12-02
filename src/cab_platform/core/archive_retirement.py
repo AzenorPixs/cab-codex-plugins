@@ -508,12 +508,14 @@ def verified_published_replacement(run, replacement):
     ).order_by('-pk').values_list('commit_oid', flat=True).first()
     c.require(commit and re.fullmatch(r'[0-9a-f]{40,64}', commit), 'archive-preview-stale')
     options, env = context(run.project)
-    unchanged = git(run.project, options, env, 'diff', '--quiet', '--no-ext-diff', commit, '--', replacement)
+    changed = git(run.project, options, env, 'diff', '--name-only', '-z', '--no-ext-diff',
+                  '--no-renames', commit, '--', replacement)
     extra = git(run.project, options, env, 'ls-files', '--others', '-z', '--', replacement)
     report = replacement + '/STATISTICS.md'
-    c.require(unchanged.returncode == extra.returncode == 0
-              and set(extra.stdout.split(b'\0')) <= {b'', report.encode()}, 'archive-preview-stale')
-    if report.encode() in extra.stdout.split(b'\0'):
+    paths = set(changed.stdout.split(b'\0')) | set(extra.stdout.split(b'\0'))
+    c.require(changed.returncode == extra.returncode == 0
+              and paths <= {b'', report.encode()}, 'archive-preview-stale')
+    if report.encode() in paths:
         digest = sgs.file_hash(run.project, Path(run.project.root) / report)
         c.require(digest and StatisticsDocument.objects.filter(
             source__change__project=run.project, source__path=replacement,
