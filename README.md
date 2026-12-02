@@ -340,8 +340,10 @@ l’export des prompts et des mandats, puis la corbeille.
 La page Export conserve deux destinations par administrateur dans PostgreSQL.
 Les chemins par défaut sont `/var/lib/cab/exports/mandates` et
 `/var/lib/cab/exports/prompts`. Si un dossier commun était enregistré,
-CAB propose les deux sous-dossiers correspondants sous ce dossier. Chaque
-icône ouvre les fichiers de la famille dans l’explorateur intégré.
+CAB propose les deux sous-dossiers correspondants sous ce dossier. Sur la
+Debian qui héberge CAB, chaque icône ouvre sa destination dans Nautilus.
+Le navigateur peut demander d’autoriser l’ouverture. GNOME peut demander une
+authentification pour accéder aux dossiers d’état protégés.
 
 Les deux tableaux affichent les onglets Actifs et Inactifs et la version
 numérique à trois composantes déclarée dans le Markdown, ainsi que les nombres

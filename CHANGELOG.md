@@ -2,6 +2,8 @@
 
 ## Non publié
 
+- Ouvrir les dossiers d’export dans Nautilus sur la Debian de CAB.
+
 - Enregistrer des destinations d’export distinctes pour les mandats et les
   prompts dans PostgreSQL, et ouvrir chacune depuis la page Export.
 

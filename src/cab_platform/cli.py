@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import pwd
+import re
 import subprocess
 import sys
 from . import __version__
@@ -45,10 +46,28 @@ def codex_desktop(step, username):
     ).returncode
 
 
+def open_export_folder(uri):
+    """Ouvre le dossier autorisé dans la session graphique du compte courant."""
+    match = re.fullmatch(r'cab-export-folder://open/([0-9a-f]{64})', uri)
+    if not match or os.geteuid() == 0:
+        raise ClientError('action-export-local-desktop-required')
+    nautilus = Path('/usr/bin/nautilus')
+    if not nautilus.is_file():
+        raise ClientError('nautilus-unavailable')
+    ticket = Client().call('actions/export/folder/redeem', {'token': match[1]})
+    destination = Path(ticket['destination'])
+    location = destination.as_uri()
+    if ticket['private'] and not os.access(destination, os.R_OK | os.X_OK):
+        location = 'admin' + location[4:]
+    return subprocess.run([str(nautilus), '--new-window', location]).returncode
+
+
 def main(argv=None):
     parser=argparse.ArgumentParser(prog='cab');parser.add_argument('--version',action='version',version=__version__)
     sub=parser.add_subparsers(dest='action',required=True)
     sub.add_parser('status')
+    open_folder=sub.add_parser('open-export-folder')
+    open_folder.add_argument('uri')
     sub.add_parser('finalize')
     sub.add_parser('update-worker')
     sub.add_parser('daemon-recovery')
@@ -80,6 +99,7 @@ def main(argv=None):
     args=parser.parse_args(argv)
     try:
         if args.action=='status':result=Client().get('health')
+        elif args.action=='open-export-folder':return open_export_folder(args.uri)
         elif args.action=='serve':
             from .service import run
             run(args.port);return 0

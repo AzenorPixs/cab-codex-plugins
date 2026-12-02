@@ -604,13 +604,6 @@ header .brand {
 .action-export-destinations {display: grid; gap: .75rem; width: min(100%, 38rem)}
 .action-export-destination {display: flex; align-items: center; gap: .4rem}
 .action-export-destination input {flex: 1; min-width: 0}
-.action-export-folder {width: min(44rem, calc(100% - 2rem)); max-height: 85dvh; overflow: auto}
-.action-export-folder header {display: flex; align-items: center; justify-content: space-between; gap: 1rem}
-.action-export-folder header h2 {margin: 0}
-.action-export-folder code, .action-export-folder li button {overflow-wrap: anywhere}
-.action-export-folder ul {padding-inline-start: 1.4rem}
-.action-export-folder li {margin-block: .3rem}
-.action-export-folder pre {white-space: pre-wrap}
 
 .action-icon-link {border: 1px solid var(--border); border-radius: .35rem}
 .action-markdown {

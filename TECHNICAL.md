@@ -2553,9 +2553,12 @@ utilisent l’intégration commune du paquet. Pour les autres mandats, une
 déclaration associe les composants du paquet ou une marketplace privée au
 compte reçoit le trio dérivé du Markdown.
 
-L’export d’une seule famille conserve ses chemins relatifs. L’export commun
-distingue les fichiers dans `prompts/` et `mandates/` sous la destination.
-La prévisualisation lie les écritures aux empreintes des fichiers observés.
+L’export conserve les chemins relatifs dans la destination PostgreSQL de
+chaque famille. La prévisualisation lie les écritures aux destinations et aux
+empreintes des fichiers. Les icônes produisent un lien temporaire à usage
+unique. Le lanceur Debian le valide auprès de CAB par le socket Unix,
+puis ouvre Nautilus dans la session utilisateur. GNOME contrôle l’accès
+aux dossiers d’état protégés via GVfs.
 
 Pour une sélection préparée dans Actions, l’appel MCP `run_begin` reçoit
 `action_prompts` et les `mandates` autorisés. Il renvoie `catalog_actions`, les

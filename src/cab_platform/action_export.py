@@ -4,10 +4,16 @@ import difflib
 import json
 import os
 import pwd
+import re
+import secrets
 import subprocess
 import sys
 from dataclasses import dataclass
+from datetime import timedelta
 from pathlib import Path
+
+from django.db import transaction
+from django.utils import timezone
 
 from . import action_catalog as catalog
 from .core import commands
@@ -17,6 +23,8 @@ from .preexisting_git import git_guard
 
 
 FAMILY_DIRS = {'prompt': 'prompts', 'mandat': 'mandates'}
+FOLDER_TICKET_PREFIX = 'action-export-folder-'
+FOLDER_TICKET_AGE = timedelta(seconds=90)
 
 
 def settings(actor, destination=None, destinations=None):
@@ -187,6 +195,35 @@ def explore(actor, kind, destination, path=None):
         commands.require(path in result, 'action-export-file-unavailable', 404)
         return {'path': path, 'content': result[path]}
     return {'destination': str(root), 'files': [{'path': name, 'size': size} for name, size in result.items()]}
+
+
+def issue_folder_ticket(actor, kind, destination):
+    root, project = _target(actor, destination, create=False)
+    if root == STATE / 'exports' / FAMILY_DIRS[kind] and not root.is_dir():
+        root, project = _target(actor, str(root))
+    commands.require(root.is_dir(), 'action-export-folder-missing', 404)
+    token = secrets.token_hex(32)
+    Configuration.objects.filter(key__startswith=FOLDER_TICKET_PREFIX,
+                                 updated__lt=timezone.now() - FOLDER_TICKET_AGE).delete()
+    Configuration.objects.create(key=FOLDER_TICKET_PREFIX + catalog.sha256(token.encode()),
+                                 value={'destination': str(root), 'private': project is None})
+    return {'uri': f'cab-export-folder://open/{token}'}
+
+
+def redeem_folder_ticket(peer, token):
+    commands.require(peer and peer.get('uid', 0) > 0, 'action-export-local-desktop-required', 403)
+    commands.require(re.fullmatch(r'[0-9a-f]{64}', token), 'action-export-folder-ticket-invalid', 400)
+    key = FOLDER_TICKET_PREFIX + catalog.sha256(token.encode())
+    with transaction.atomic():
+        ticket = Configuration.objects.select_for_update().filter(
+            pk=key, updated__gte=timezone.now() - FOLDER_TICKET_AGE,
+        ).first()
+        commands.require(ticket is not None, 'action-export-folder-ticket-unavailable', 404)
+        value = ticket.value
+        ticket.delete()
+    path = Path(value['destination'])
+    commands.require(path.is_dir() and path.resolve() == path, 'action-export-folder-missing', 404)
+    return value
 
 
 def _public_index(content: str, deleted: set[str]) -> str:

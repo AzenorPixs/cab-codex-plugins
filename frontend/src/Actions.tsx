@@ -1,4 +1,4 @@
-import {useEffect, useRef, useState, type FormEvent} from 'react'
+import {useEffect, useState, type FormEvent} from 'react'
 import {Link, useNavigate} from '@tanstack/react-router'
 import {Shape, ShapeStream} from '@electric-sql/client'
 import {useMutation, useQuery, useQueryClient} from '@tanstack/react-query'
@@ -33,8 +33,6 @@ type Action = {
 type Markdown = Action & {content: string}
 type ExportMode = 'selection' | 'revised' | 'all'
 type ExportDestinations = Record<Kind, string>
-type ExportFolderTarget = {type: Kind; destination: string}
-type ExportFolder = {destination: string; files: {path: string; size: number}[]}
 type ExportResult = {preview?: string; files: {path: string; state: string; diff?: string}[]}
 const destinationLabels = {
   mandat: {field: 'Dossier de destination des mandats', open: 'Ouvrir le dossier des mandats'},
@@ -467,41 +465,6 @@ function ActionComposer() {
   </section>
 }
 
-function ExportFolderDialog({target, close}: {target: ExportFolderTarget; close: () => void}) {
-  const dialog = useRef<HTMLDialogElement>(null)
-  const [selected, setSelected] = useState<string>()
-  useEffect(() => {dialog.current?.showModal()}, [])
-  const folder = useQuery({queryKey: ['action-export-folder', target], networkMode: 'always',
-    queryFn: () => api<ExportFolder>('actions/export/folder', target)})
-  const file = useQuery({queryKey: ['action-export-file', target, selected], networkMode: 'always',
-    enabled: selected !== undefined,
-    queryFn: () => api<{path: string; content: string}>('actions/export/folder', {...target, path: selected})})
-  const title = target.type === 'mandat' ? 'Dossier des mandats' : 'Dossier des prompts'
-  function closeDialog() {
-    dialog.current?.close()
-    close()
-  }
-  return <dialog ref={dialog} className="action-export-folder" aria-labelledby="action-export-folder-title"
-    onCancel={event => {event.preventDefault(); closeDialog()}}>
-    <header>
-      <h2 id="action-export-folder-title">{title}</h2>
-      <button type="button" onClick={closeDialog}>Fermer</button>
-    </header>
-    <p><code>{folder.data?.destination ?? target.destination}</code></p>
-    {folder.isPending && <p role="status">Chargement du dossier…</p>}
-    {folder.isError && <p role="alert">{exportError(folder.error, 'Impossible d’ouvrir le dossier.')}</p>}
-    {folder.data?.files.length === 0 && <p role="status">Aucun document de cette famille dans ce dossier.</p>}
-    {!!folder.data?.files.length && <ul>
-      {folder.data.files.map(entry => <li key={entry.path}>
-        <button type="button" aria-pressed={selected === entry.path} onClick={() => setSelected(entry.path)}>{entry.path}</button>
-      </li>)}
-    </ul>}
-    {selected && file.isPending && <p role="status">Chargement du fichier…</p>}
-    {file.isError && <p role="alert">{exportError(file.error, 'Impossible d’ouvrir le fichier.')}</p>}
-    {file.data && <pre aria-label={file.data.path}>{file.data.content}</pre>}
-  </dialog>
-}
-
 function exportError(failure: unknown, fallback: string) {
   if (failure instanceof ApiError) {
     switch (failure.code) {
@@ -509,8 +472,7 @@ function exportError(failure: unknown, fallback: string) {
       case 'action-export-destination-conflict': return 'Choisissez des destinations distinctes sans fichier commun aux deux exports.'
       case 'action-export-project-required': return 'Choisissez un dossier d’export CAB ou un dossier autorisé d’un projet.'
       case 'action-export-preview-stale': return 'L’export a changé. Prévisualisez à nouveau avant de l’appliquer.'
-      case 'action-export-file-unavailable': return 'Ce fichier n’est plus disponible dans le dossier.'
-      case 'action-export-read-failed': return fallback
+      case 'action-export-folder-missing': return 'Ce dossier de destination n’existe pas.'
     }
   }
   return failure instanceof Error ? failure.message : fallback
@@ -527,7 +489,7 @@ function ExportActions() {
   const settings = useQuery({queryKey: ['action-export-settings'], networkMode: 'always',
     queryFn: () => api<{destinations: ExportDestinations}>('actions/export/settings')})
   const [draft, setDraft] = useState<Partial<ExportDestinations>>({})
-  const [folder, setFolder] = useState<ExportFolderTarget>()
+  const [nativeLink, setNativeLink] = useState<string>()
   const [mode, setMode] = useState<ExportMode>('revised')
   const [preview, setPreview] = useState<ExportResult>()
   const [overwrite, setOverwrite] = useState<string[]>([])
@@ -558,16 +520,32 @@ function ExportActions() {
         preview: apply ? preview?.preview : '', overwrite})
       setPreview(result)
       setOverwrite([])
-      if (apply) await Promise.all([
-        cache.invalidateQueries({queryKey: ['action-export-folder']}),
-        cache.invalidateQueries({queryKey: ['action-export-file']}),
-      ])
     } catch (failure) {
       setError(exportError(failure, 'Échec de l’export.'))
     } finally {
       setBusy(false)
     }
   }
+  async function openFolder(kind: Kind) {
+    setError('')
+    setNativeLink(undefined)
+    setBusy(true)
+    try {
+      const {uri} = await api<{uri: string}>('actions/export/folder/open', {type: kind, destination: destinations[kind]})
+      if (!/^cab-export-folder:\/\/open\/[0-9a-f]{64}$/.test(uri)) {
+        throw new Error('CAB a renvoyé un lien d’ouverture invalide.')
+      }
+      setNativeLink(uri)
+      const link = document.createElement('a')
+      link.href = uri
+      link.click()
+    } catch (failure) {
+      setError(exportError(failure, 'Impossible de demander l’ouverture dans Nautilus.'))
+    } finally {
+      setBusy(false)
+    }
+  }
+
   async function remember() {
     setError('')
     setBusy(true)
@@ -598,13 +576,13 @@ function ExportActions() {
           <label htmlFor={`action-export-destination-${kind}`}>{destinationLabels[kind].field}</label>
           <div className="action-export-destination">
             <button type="button" className="action-status-button" aria-label={destinationLabels[kind].open}
-              title={destinationLabels[kind].open} disabled={!destinations[kind].trim()}
-              onClick={() => setFolder({type: kind, destination: destinations[kind]})}>
+              title={destinationLabels[kind].open + ' dans Nautilus'} disabled={busy || !destinations[kind].trim()}
+              onClick={() => void openFolder(kind)}>
               <ActionIcon path={actionIcons.folder} />
             </button>
             <input id={`action-export-destination-${kind}`} value={destinations[kind]} disabled={busy} onChange={event => {
               const value = event.currentTarget.value
-              setDraft(previous => ({...previous, [kind]: value})); clearPreview()
+              setDraft(previous => ({...previous, [kind]: value})); setNativeLink(undefined); clearPreview()
             }} />
           </div>
         </div>)}
@@ -641,7 +619,7 @@ function ExportActions() {
       </div>
     </form>
     {settings.isError && <p role="alert">{exportError(settings.error, 'Impossible de charger les destinations.')}</p>}
-    {folder && <ExportFolderDialog target={folder} close={() => setFolder(undefined)} />}
+    {nativeLink && <p><a href={nativeLink}>Ouvrir dans Nautilus</a></p>}
     {error && <p role="alert">{error}</p>}
     {preview && <>
       {!preview.files.length && <p role="status">Les fichiers de destination sont à jour.</p>}

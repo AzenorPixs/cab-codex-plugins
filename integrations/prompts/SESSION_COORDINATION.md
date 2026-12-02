@@ -3,7 +3,7 @@
 Version : 1.6
 
 Cette référence n'est pas un prompt exécutable. La résoudre depuis le dossier
-et l'index des prompts définis par DEVOPS.md. Sa lecture n'importe ni SCM,
+et l'index des prompts définis par CAB. Sa lecture n'importe ni SCM,
 ni sa CI/CD, ni une autorisation de pilotage, d'installation ou de message.
 
 ## CAB obligatoire pour les sept prompts de codage

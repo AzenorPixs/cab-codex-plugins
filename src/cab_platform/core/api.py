@@ -207,6 +207,15 @@ class ActionExportFolder(Schema):
     path: str | None = Field(default=None, max_length=3072)
 
 
+class ActionExportFolderOpen(Schema):
+    type: Literal['prompt', 'mandat']
+    destination: str = Field(max_length=1500)
+
+
+class ActionExportFolderTicket(Schema):
+    token: str = Field(pattern=r'^[0-9a-f]{64}$')
+
+
 class ActionTransition(Schema):
     operation: Literal['enable', 'disable', 'delete', 'restore']
     confirmed: bool = False
@@ -242,6 +251,18 @@ def action_export(request, body: ActionExport):
 def action_export_folder(request, body: ActionExportFolder):
     from cab_platform.action_export import explore
     return explore(principal(request, admin=True), body.type, body.destination, body.path)
+
+
+@api.post('/actions/export/folder/open')
+def action_open_export_folder(request, body: ActionExportFolderOpen):
+    from cab_platform.action_export import issue_folder_ticket
+    return issue_folder_ticket(principal(request, admin=True), body.type, body.destination)
+
+
+@api.post('/actions/export/folder/redeem', auth=None)
+def action_redeem_export_folder(request, body: ActionExportFolderTicket):
+    from cab_platform.action_export import redeem_folder_ticket
+    return redeem_folder_ticket(getattr(request, 'cab_peer', None), body.token)
 
 
 @api.post('/actions/compose')

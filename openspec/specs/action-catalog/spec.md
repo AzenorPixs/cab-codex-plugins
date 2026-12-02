@@ -99,9 +99,15 @@ Le menu latéral MUST présenter Export puis Corbeille. L’export MUST être ac
 
 #### Scenario: Ouvrir la destination d’une famille
 
-- **WHEN** l’administrateur active l’icône qui précède un champ de destination
-- **THEN** CAB ouvre l’explorateur intégré de cette destination avec un nom accessible pour la commande
-- **AND** la vue en lecture seule est limitée aux fichiers de cette famille et respecte les contrôles d’accès aux chemins d’export
+- **WHEN** l’administrateur active l’icône qui précède un champ de destination depuis la Debian du serveur CAB
+- **THEN** CAB demande l’ouverture de cette destination dans Nautilus avec un nom accessible pour la commande
+- **AND** CAB crée le dossier par défaut s’il manque en appliquant les permissions existantes
+
+#### Scenario: Lancement local et contrôle des accès
+
+- **WHEN** le lanceur Debian reçoit le lien d’ouverture
+- **THEN** il fait valider l’autorisation à usage unique par CAB via le socket local et ouvre le chemin validé dans la session graphique
+- **AND** l’autorisation respecte les permissions du poste et l’accès administrateur GNOME pour le dossier d’état protégé
 
 ### Requirement: Édition depuis les tableaux Actions
 
