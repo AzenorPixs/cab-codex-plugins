@@ -1,7 +1,7 @@
 # Index des prompts
 
 Cet index recense tous les fichiers du dossier de prompts servit par CAB.
-Les chemins de la colonne « Fichier » sont relatifs au dossier des prompts de CAB.
+Les chemins de la colonne « Fichier » sont relatifs a CAB.
 Chaque sigle est unique et peut être utilisé pour désigner rapidement le fichier correspondant.
 
 ## Prompts disponibles

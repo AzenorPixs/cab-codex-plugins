@@ -143,6 +143,14 @@ class InterfacePreferencesProjection(models.Model):
     preferences=models.JSONField(default=dict)
     class Meta:db_table='interface_preferences_projection'
 
+class Administration(models.Model):
+    key=models.CharField(primary_key=True,max_length=64)
+    settings=models.JSONField()
+    revision=models.CharField(max_length=64)
+
+    class Meta:
+        db_table='administration'
+
 class Project(models.Model):
     identifier=models.CharField(max_length=100,unique=True,null=True,blank=True)
     id=models.CharField(primary_key=True,max_length=64)

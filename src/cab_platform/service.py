@@ -265,8 +265,11 @@ def run(port=None):
     forge_version_future=None;next_forge_version=0
     git_monitor_thread=None;next_git_monitor=0
     cab_version_signature=None;next_cab_version=0;next_cab_version_refresh=0;next_process_inventory=0
+    project_settings_signature=None;next_project_settings_refresh=0
     from .core.models import Operation,Maintenance
     from .core import commands
+    from .administration import sync_project_settings
+    from django.db import DatabaseError
     from .execution import execute_operation,recover_receipts
     pool=concurrent.futures.ThreadPoolExecutor(max_workers=4,thread_name_prefix='cab-worker')
     metadata_pool=concurrent.futures.ThreadPoolExecutor(max_workers=1,thread_name_prefix='cab-metadata')
@@ -359,7 +362,15 @@ def run(port=None):
                 if time.monotonic()>=next_cab_version:
                     next_cab_version=time.monotonic()+1
                     try:
-                        info=CONFIG.stat();signature=(info.st_dev,info.st_ino,info.st_mtime_ns,info.st_size)
+                        info=CONFIG.stat();signature=(info.st_dev,info.st_ino,info.st_mtime_ns,info.st_ctime_ns,info.st_size)
+                        if signature!=project_settings_signature or time.monotonic()>=next_project_settings_refresh:
+                            try:
+                                sync_project_settings()
+                            except (OSError,ValueError,RuntimeError,commands.Refused,DatabaseError) as error:
+                                log.warning('project settings observation unavailable',extra={'code':type(error).__name__})
+                            else:
+                                project_settings_signature=signature
+                                next_project_settings_refresh=time.monotonic()+60
                         if signature!=cab_version_signature or time.monotonic()>=next_cab_version_refresh:
                             from .cab_version import sync
                             if sync():cab_version_signature=signature;next_cab_version_refresh=time.monotonic()+60

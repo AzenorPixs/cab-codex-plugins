@@ -16,22 +16,44 @@ from .core.models import Project
 
 FOLDER=re.compile(r'^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$')
 
-def project_settings(cfg=None):
-    cfg=config() if cfg is None else cfg
-    require(all(isinstance(cfg.get(key),str) and cfg[key].strip() for key in ['projects_root','projects_user','projects_group']),'projects-settings-required',400)
-    root=Path(cfg['projects_root'])
-    require(root.is_absolute() and root!=Path('/') and root.resolve()==root and root.is_dir(),'projects-root-invalid',400)
-    try:user=pwd.getpwnam(cfg['projects_user'])
+PROJECT_DEFAULTS={
+    'development_tools_root': '/root',
+    'projects_root': '/root/projects',
+    'projects_user': 'root',
+    'projects_group': 'root',
+}
+
+def project_values(cfg: dict) -> dict[str, str]:
+    values={key:cfg.get(key,default) for key,default in PROJECT_DEFAULTS.items()}
+    require(all(isinstance(value,str) and value.strip() and len(value)<=4096
+                and not any(character in value for character in '\0\n\r') for value in values.values()),
+            'projects-settings-required',400)
+    require(Path(values['development_tools_root']).is_absolute(),'development-tools-root-invalid',400)
+    root=Path(values['projects_root'])
+    require(root.is_absolute() and root!=Path('/'),'projects-root-invalid',400)
+    return values
+
+def project_accounts(values):
+    try:user=pwd.getpwnam(values['projects_user'])
     except KeyError:raise Refused('projects-user-not-found',400) from None
-    try:group=grp.getgrnam(cfg['projects_group'])
+    try:group=grp.getgrnam(values['projects_group'])
     except KeyError:raise Refused('projects-group-not-found',400) from None
+    return user,group
+
+def project_settings(cfg=None, *, allow_missing_default=False):
+    values=project_values(config() if cfg is None else cfg)
+    root=Path(values['projects_root'])
+    user,group=project_accounts(values)
+    if allow_missing_default and root==Path(PROJECT_DEFAULTS['projects_root']) and not root.exists():
+        return root,user,group
+    require(root.resolve()==root and root.is_dir(),'projects-root-invalid',400)
     from .os_access import accessible
     require(accessible(root,user.pw_uid,os.X_OK),'projects-root-not-accessible',400)
     return root,user,group
 
 def settings_view():
     cfg=config();keys=['projects_root','projects_user','projects_group']
-    values={key:cfg.get(key,'') for key in keys}
+    values={key:cfg.get(key,PROJECT_DEFAULTS[key]) for key in keys}
     try:project_settings(cfg);configured=True;error=None
     except Refused as refused:configured=False;error=refused.code
     return {**values,'configured':configured,'error':error}

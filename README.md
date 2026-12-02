@@ -88,6 +88,7 @@ Serveur Web. CAB écoute par défaut sur toutes les interfaces disponibles.
 Les paramètres Réseau de Serveur Web permettent de régler l’adresse d’écoute
 et le port TCP. Le catalogue PostgreSQL crée les dossiers sous l’identité POSIX
 configurée. Les réglages privés et origines Web sont propres à chaque hôte.
+Administration → Projets reprend les réglages du JSON système et diffuse leurs modifications aux administrateurs via PostgreSQL et Electric.
 Dans chaque projet, **Changes** réunit les changes OpenSpec ouverts et archivés,
 classés par dernière modification. Les données se mettent à jour sans recharger
 la page. Chaque ligne propose une icône d’actualisation et son identifiant

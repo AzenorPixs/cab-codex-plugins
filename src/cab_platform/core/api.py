@@ -791,6 +791,18 @@ def save_administration_configuration(request,body:ServiceConfiguration):
         os.kill(os.getppid(),signal.SIGHUP)
     return result
 
+@api.get('/administration/project-settings')
+def administration_project_settings(request):
+    principal(request,admin=True)
+    from cab_platform.administration import project_projection
+    return project_projection()
+
+@api.post('/administration/project-settings')
+def save_administration_project_settings(request,body:ServiceConfiguration):
+    principal(request,admin=True)
+    from cab_platform.administration import save
+    return save(body.revision,body.configuration,projects_only=True)
+
 @api.post('/bootstrap',auth=None)
 def initialize(request,body:Bootstrap):
     csrf_check(request)

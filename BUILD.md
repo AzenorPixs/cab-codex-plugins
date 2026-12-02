@@ -50,6 +50,8 @@ La gestion des tokens de forge dépend du paquet Debian `systemd` (au moins 250)
 
 La migration additive 0025 crée la projection Electric de la version CAB. L'entrée `cab` de la table `configuration` est synchronisée depuis le fichier système ; une sauvegarde est requise avant migration.
 
+La migration additive 0076 crée la table `administration`. L’amorçage et la mise à niveau inscrivent cette table dans la publication Electric. Le service alimente la ligne des projets depuis `/etc/cab/cab.json`. Le retour de migration retire la table et sa participation à la publication. Le fichier reste disponible pour la version antérieure.
+
 La migration additive 0018 crée le catalogue `agents` et initialise les trois agents existants. Sauvegarder la base avant migration ; le retour de migration supprime cette table et ses entrées.
 
 La migration additive0017 ajoute les contrôles natifs durables et l'incertitude

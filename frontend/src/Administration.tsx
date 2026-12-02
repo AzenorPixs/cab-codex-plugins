@@ -8,7 +8,7 @@ import {useEffect,useState,type ReactNode} from 'react'
 import {Shape,ShapeStream} from '@electric-sql/client'
 import {Link,useRouterState} from '@tanstack/react-router'
 import {useMutation,useQuery,useQueryClient} from '@tanstack/react-query'
-import {api} from './api'
+import {api,ApiError} from './api'
 import {InterfaceSettings} from './InterfaceSettings'
 
 type Section='agents'|'agent-administration'|'database'|'interface'|'projects'|'web-server'
@@ -32,10 +32,14 @@ const fields:Record<Section,Field[]>={
   'agent-administration':[],
   database:[{key:'database_host',label:'Hôte PostgreSQL'},{key:'database_port',label:'Port PostgreSQL',kind:'port'},{key:'database',label:'Nom de la base'},{key:'database_user',label:'Compte applicatif'},{key:'database_password',label:'Mot de passe applicatif',kind:'secret'},{key:'migrator_user',label:'Compte de migration'},{key:'migrator_password',label:'Mot de passe de migration',kind:'secret'},{key:'electric_user',label:'Compte de réplication Electric'},{key:'electric_password',label:'Mot de passe Electric',kind:'secret'}],
   interface:[],
-  projects:[{key:'projects_root',label:'Chemin absolu des projets',help:'Dossier existant utilisé pour les nouvelles créations.'},{key:'projects_user',label:'Compte POSIX'},{key:'projects_group',label:'Groupe POSIX'}],
+  projects:[{key:'development_tools_root',label:'Chemin absolu des outils de développements'},{key:'projects_root',label:'Chemin absolu des projets',help:'Dossier existant utilisé pour les nouvelles créations.'},{key:'projects_user',label:'Compte POSIX'},{key:'projects_group',label:'Groupe POSIX'}],
   'web-server':[{key:'web_public_urls',label:'URLs des virtual hosts déclarés',kind:'list',help:'Une origine complète par ligne, par exemple https://cab.example.org. Aucun proxy ni certificat n’est créé.'},{key:'web_allowed_hosts',label:'Noms d’hôtes supplémentaires autorisés',kind:'list',help:'Un nom DNS ou une adresse IP par ligne. Les noms des URLs déclarées sont également autorisés.'},{key:'web_csrf_trusted_origins',label:'Origines CSRF de confiance',kind:'list',help:'Une origine http:// ou https:// par ligne, avec le port si nécessaire. La protection CSRF reste active.'},{key:'electric_port',label:'Port interne Electric',kind:'port'},{key:'electric_secret',label:'Secret interne Electric',kind:'secret'},{key:'logging',label:'Niveau de journalisation',kind:'logging'}],
 }
 export function ConfigurationAccess({login,section,selectedAgent,catalog}:{login:ReactNode;section:Section;selectedAgent?:string;catalog?:CatalogPage}){
+  if(section==='projects')return <ProjectSettings login={login}/>
+  return <ServiceConfigurationAccess login={login} section={section} selectedAgent={selectedAgent} catalog={catalog}/>
+}
+function ServiceConfigurationAccess({login,section,selectedAgent,catalog}:{login:ReactNode;section:Section;selectedAgent?:string;catalog?:CatalogPage}){
   const [notice,setNotice]=useState('')
   const query=useQuery({queryKey:['service-configuration'],queryFn:()=>api<Configuration>('administration/configuration')})
   if(query.isPending)return <p role="status">Chargement de la configuration…</p>
@@ -48,6 +52,73 @@ export function ConfigurationAccess({login,section,selectedAgent,catalog}:{login
     {section==='interface'?<InterfaceSettings/>:<SettingsForm key={section+initial.revision} initial={initial} fields={fields[section]} network={section==='web-server'} onSaved={()=>setNotice('Configuration enregistrée.')}/>}
   </section>
 }
+
+type ProjectConfiguration={revision:string;configuration:Record<string,string>}
+const projectSettingsPath='administration/project-settings'
+const projectSettingsKey=[projectSettingsPath]
+
+function ProjectSettings({login}:{login:ReactNode}){
+  const client=useQueryClient()
+  const [draft,setDraft]=useState<ProjectConfiguration>()
+  const [notice,setNotice]=useState('')
+  const query=useQuery({queryKey:projectSettingsKey,queryFn:()=>api<ProjectConfiguration>(projectSettingsPath),networkMode:'always'})
+  const ready=Boolean(query.data)
+  useEffect(()=>{
+    if(!ready)return
+    const controller=new AbortController()
+    const stream=new ShapeStream({url:new URL('/api/v1/sync/administration/projects',location.origin).href,signal:controller.signal,onError:()=>({})})
+    const shape=new Shape(stream)
+    const unsubscribe=shape.subscribe(({rows})=>{
+      const row=rows.find(value=>value.key==='projects')
+      if(!row||typeof row.revision!=='string'||!row.settings||typeof row.settings!=='object')return
+      const settings=row.settings as Record<string,unknown>
+      const configuration:Record<string,string>={}
+      for(const {key} of fields.projects){
+        const value=settings[key]
+        if(typeof value!=='string')return
+        configuration[key]=value
+      }
+      client.setQueryData<ProjectConfiguration>(projectSettingsKey,{revision:row.revision,configuration})
+    })
+    return ()=>{unsubscribe();controller.abort()}
+  },[client,ready])
+  const save=useMutation({
+    networkMode:'always',
+    mutationFn:(value:ProjectConfiguration)=>api<ProjectConfiguration>(projectSettingsPath,value),
+    onSuccess:value=>{
+      client.setQueryData(projectSettingsKey,value)
+      client.invalidateQueries({queryKey:['projects-settings']})
+      setDraft(undefined)
+      setNotice('Configuration enregistrée.')
+    },
+    onError:()=>client.invalidateQueries({queryKey:projectSettingsKey}),
+  })
+  if(query.error instanceof ApiError&&['authentication-required','administrator-required'].includes(query.error.code))return login
+  const live=query.data
+  const current=draft??live
+  const stale=Boolean(draft&&live&&draft.revision!==live.revision)
+  const saveError=save.error instanceof ApiError&&save.error.code==='project-settings-projection-pending'
+    ? 'Le fichier a été enregistré. La synchronisation de la base est en attente.'
+    : save.error?.message
+  return <section className="administration">
+    <h1>Projets</h1>
+    {!current&&<p role={query.isError?'alert':'status'}>{query.isError?'Réglages des projets indisponibles.':'Chargement de la configuration…'}</p>}
+    {notice&&<p role="status">{notice}</p>}
+    {current&&<form className="settings-form" onSubmit={event=>{event.preventDefault();if(!stale)save.mutate(current)}}>
+      {fields.projects.map(({key,label,help})=><label key={key}>{label}
+        <input name={key} type="text" autoComplete="off" required disabled={save.isPending} value={current.configuration[key]} onChange={event=>{
+          setNotice('')
+          setDraft({...current,configuration:{...current.configuration,[key]:event.target.value}})
+        }}/>
+        {help&&<span className="field-help">{help}</span>}
+      </label>)}
+      {stale&&<p role="alert">Les réglages ont changé pendant la saisie. <button type="button" onClick={()=>{setDraft(undefined);save.reset()}}>Afficher les valeurs actuelles</button></p>}
+      {saveError&&!stale&&<p role="alert">{saveError}</p>}
+      <button disabled={save.isPending||stale} type="submit">{save.isPending?'Enregistrement…':'Enregistrer'}</button>
+    </form>}
+  </section>
+}
+
 function SettingsForm({initial,fields:otherFields,network,onSaved}:{initial:Configuration;fields:Field[];network:boolean;onSaved:()=>void}){
   const client=useQueryClient()
   const items=network?[...networkFields,...otherFields]:otherFields

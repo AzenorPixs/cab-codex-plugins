@@ -47,6 +47,8 @@ def sync_agent_users(request):return sync_projection(request,'agent_users')
 
 def sync_cab_version(request):return sync_projection(request,'cab_version_projection')
 
+def sync_administration_projects(request):return sync_projection(request,'administration')
+
 def sync_notifications(request):return sync_projection(request,'cab_notifications')
 
 def sync_binary_counts(request):return sync_projection(request,'cab_binary_counts')
@@ -108,7 +110,7 @@ def sync_projection(request,table,*,all_projects=False,archived=False):
             if table not in ('cab_core_sessionprojection', 'resource_reservations'):raise Refused('session-projection-invalid',403)
             project=None
         elif table in ('cab_version_projection','interface_preferences_projection','actions'):project=None
-        elif table in ('agents','agent_users','agent_catalog_projection','cab_notifications','cab_binary_counts','cab_observed_binaries'):
+        elif table in ('administration','agents','agent_users','agent_catalog_projection','cab_notifications','cab_binary_counts','cab_observed_binaries'):
             if actor.role!='admin':raise Refused('administrator-required',403)
             if table=='agent_users' and request.GET.get('agent') not in ('codex_desktop','codex','opencode'):raise Refused('agent-not-found',404)
             project=None
@@ -121,6 +123,7 @@ def sync_projection(request,table,*,all_projects=False,archived=False):
     if table=='resource_reservations':where=all_sessions_where(actor,predicate='true')
     elif all_projects:where=all_sessions_where(actor,archived=archived)
     elif table in ('cab_version_projection','interface_preferences_projection','cab_binary_counts'):where='id = 1'
+    elif table=='administration':where="key = 'projects'"
     elif table in ('agents','agent_catalog_projection','cab_notifications','cab_observed_binaries','actions'):where='true'
     elif table=='agent_users':where="agent_id = '"+request.GET['agent']+"'"
     elif table=='mcp_connector_projection':where='true' if actor.role=='admin' else 'uid = '+str(actor.uid)
@@ -142,6 +145,7 @@ def sync_projection(request,table,*,all_projects=False,archived=False):
     if table=='agent_users':params['columns']='id,agent_id,username,home,config_present,config_path,mcp_declared,config_error,reconcile_state'
     if table=='cab_version_projection':params['columns']='id,version,git_version'
     if table=='interface_preferences_projection':params['columns']='id,preferences'
+    if table=='administration':params['columns']='key,settings,revision'
     import httpx
     try:response=httpx.get('http://127.0.0.1:'+str(cfg.get('electric_port',8791))+'/v1/shape',params=params,timeout=65)
     except httpx.HTTPError:return JsonResponse({'error':'sync-unavailable'},status=503)
