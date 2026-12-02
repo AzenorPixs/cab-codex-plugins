@@ -26,13 +26,15 @@ Change : `purge-action-catalog-trash` · état local : `archived`. Les valeurs a
 
 | Rôle | Agent | Modèle | Raisonnement |
 | --- | --- | --- | --- |
+| coder | codex | N/A | N/A |
 
 
-Provenance : change-periods:4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945
+Provenance : change-periods:4e117453897e80659520952971a64e767130790ece9318a22930083410dde320
 
 | RUN | Rôle | Session | Fin native | Travail (s) | Entrants | Sortants | Cache lu | Cache écrit |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | SCM-CAB-ACTION-TRASH-20261201 | coder | 01a23329-5bb6-7e20-a6f4-79ddd259636e | 2026-12-01T20:35:17.975000+00:00 | 2235.872515 | 44779911 | 76069 | 44585344 | 0 |
+| SCM-CAB-CONSOLIDATE-ACTION-TRASH-20261201 | coder | 01a23391-066e-71d2-8dbf-76956c01fa67 | 2026-12-02T08:09:36.859000+00:00 | 1119.115622 | 20379949 | 32892 | 20081280 | 0 |
 
 
 ## 2. Messages et outils
@@ -63,15 +65,15 @@ Provenance : change-periods:4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f
 | Commandes exécutées | N/A | Mesure absente ou périmètre exhaustif non identifiable |
 | Commandes réussies | N/A | Mesure absente ou périmètre exhaustif non identifiable |
 | Commandes en échec | N/A | Mesure absente ou périmètre exhaustif non identifiable |
-| Tests exécutés dans le bilan final | 45 | Reçus de runners unittest terminés, référencés par la revue ; aucune déclaration LLM. |
-| Tests finaux réussis | 45 | Reçus de runners unittest terminés, référencés par la revue ; aucune déclaration LLM. |
+| Tests exécutés dans le bilan final | 60 | Reçus de runners unittest terminés, référencés par la revue ; aucune déclaration LLM. |
+| Tests finaux réussis | 60 | Reçus de runners unittest terminés, référencés par la revue ; aucune déclaration LLM. |
 | Tests finaux échoués | 0 | Reçus de runners unittest terminés, référencés par la revue ; aucune déclaration LLM. |
 | Fichiers ayant passé un contrôle syntaxique | N/A | Mesure absente ou périmètre exhaustif non identifiable |
 | Validations OpenSpec standard réussies | N/A | Mesure absente ou périmètre exhaustif non identifiable |
 | Validations OpenSpec standard échouées | N/A | Mesure absente ou périmètre exhaustif non identifiable |
 | Validations OpenSpec strictes réussies | N/A | Mesure absente ou périmètre exhaustif non identifiable |
 | Validations OpenSpec strictes échouées | N/A | Mesure absente ou périmètre exhaustif non identifiable |
-| Tâches OpenSpec prouvées et terminées | 6 | Cases locales de tasks.md ; ne valent pas validation du RUN. |
+| Tâches OpenSpec prouvées et terminées | 13 | Cases locales de tasks.md ; ne valent pas validation du RUN. |
 
 
 ## 5. Accès web
@@ -96,4 +98,4 @@ Provenance : change-periods:4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f
 
 
 <!-- CAB_STATISTICS_CURRENT_END -->
-<!-- CAB_STATISTICS_DOCUMENT_V1 {"content_sha256": "edd10bc43f4383df5d8bceb60d929792e707231e6a1ac04703b7f15ce95cb9a9", "generated_at": "2026-12-01T20:35:27.291698+00:00", "revision": "edd10bc43f4383df5d8bceb60d929792e707231e6a1ac04703b7f15ce95cb9a9", "scope": "change"} -->
+<!-- CAB_STATISTICS_DOCUMENT_V1 {"content_sha256": "3099c430a94efbef5a9493c64438e99c1955d29ce75d29f1001e7264109386ca", "generated_at": "2026-12-02T08:09:45.588701+00:00", "revision": "3099c430a94efbef5a9493c64438e99c1955d29ce75d29f1001e7264109386ca", "scope": "change"} -->
