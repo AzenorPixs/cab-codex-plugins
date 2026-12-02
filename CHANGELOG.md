@@ -2,6 +2,10 @@
 
 ## Non publié
 
+- Reprendre les vérifications d’archivage lorsque des chemins actifs absents reviennent dans le cadrage après un rattachement attesté.
+
+- Ajouter le chemin des outils de développement et les valeurs par défaut dans Administration → Projets. Synchroniser les réglages depuis le JSON système vers PostgreSQL et Electric.
+
 - Accepter le rapport SGS de clôture attesté lors d’une réconciliation
   d’archive, même après son inscription dans Git.
 

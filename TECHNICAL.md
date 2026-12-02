@@ -55,7 +55,7 @@ d’ignorer les lignes déjà purgées pendant que le flux Electric se met à jo
 
 ## Architecture CAB 3.2.8
 
-La version déclarée dans la configuration CAB est projetée dans PostgreSQL et diffusée seule par Electric pour l'affichage web ; les autres valeurs du fichier restent privées.
+La version déclarée dans la configuration CAB est projetée dans PostgreSQL et diffusée par Electric pour le bandeau Web. Les quatre réglages d’Administration → Projets sont projetés dans la ligne `projects` de la table `administration`. Leur flux Electric est réservé aux administrateurs et utilise une révision calculée sur ces quatre valeurs. Le service surveille le JSON canonique et reprend la projection après un échec.
 
 Une autorisation administrative locale `finalization.host_check` permet de vérifier sur l'hôte une commande déjà cadrée dans un RUN direct. L'identité du propriétaire, l'empreinte de politique, les protections et un reçu explicite sont conservés ; l'exécution ordinaire reste isolée.
 
@@ -2386,6 +2386,9 @@ Le propriétaire d’un RUN direct WORKING utilise la commande publique
 `run.reconcile_archive` pour substituer le chemin actif disparu par son archive
 datée. Digest optimiste, frontière sans effet protégé et audit sont obligatoires.
 SID, RUN, génération, gel natif et reçus restent conservés ; aucun test n’est rejoué.
+À la reprise d’Archivage, des chemins actifs absents peuvent subsister dans le
+cadrage pour la correction de l’index. CAB exige leur correspondance exacte avec
+les destinations archivées cadrées et qualifie la révision courante.
 La procédure détaillée est dans docs/platform-operations.md.
 
 ## Finalisation et suivi3.0.3

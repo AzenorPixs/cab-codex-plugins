@@ -138,15 +138,34 @@ Le catalogue MUST conserver les projets dans PostgreSQL et préserver leurs iden
 - **THEN** /projects/<ID> affiche uniquement le projet demandé et son lien reste sélectionné après rechargement
 
 ### Requirement: Réglages POSIX des projets en JSON
-L’administration MUST proposer projects_root, projects_user et projects_group,
-stockés littéralement dans /etc/cab/cab.json. La racine MUST être absolue,
-existante et utilisable par le compte POSIX ; compte et groupe MUST exister.
-Ces paramètres MUST s’appliquer aux nouvelles créations sans redémarrage et
-MUST NOT modifier les droits ou emplacements des projets existants.
+
+Les réglages POSIX de création MUST provenir de `/etc/cab/cab.json`, utiliser des chemins absolus, des identités POSIX existantes et s’appliquer aux nouvelles créations sans redémarrage. Pour créer un projet, la racine des projets MUST exister et être utilisable par le compte POSIX. CAB MUST conserver les droits et emplacements des projets existants.
+
+#### Scenario: Champs et valeurs par défaut
+
+- **WHEN** un administrateur ouvre Administration → Projets
+- **THEN** CAB affiche dans l’ordre « Chemin absolu des outils de développements », « Chemin absolu des projets », « Compte POSIX » et « Groupe POSIX ».
+- **AND** CAB utilise les valeurs explicites des clés `development_tools_root`, `projects_root`, `projects_user` et `projects_group`, avec respectivement `/root`, `/root/projects`, `root` et `root` pour chaque clé absente.
+
+#### Scenario: Projection et changement local du fichier
+
+- **WHEN** CAB démarre ou détecte une modification valide du fichier
+- **THEN** CAB projette les réglages effectifs dans la table PostgreSQL `administration` et le navigateur administrateur reçoit les changements via Electric sans rechargement.
 
 #### Scenario: Réglage enregistré
-- **WHEN** les trois réglages valides sont enregistrés dans Administration
-- **THEN** le JSON est sauvegardé et la prochaine création utilise ces valeurs
+
+- **WHEN** un administrateur enregistre des réglages valides à partir d’une révision courante
+- **THEN** CAB sauvegarde le JSON, actualise PostgreSQL et diffuse les valeurs modifiées aux autres pages d’administration ouvertes.
+
+#### Scenario: Fichier invalide ou projection temporairement indisponible
+
+- **WHEN** une lecture du JSON échoue ou la projection PostgreSQL ne peut pas être actualisée
+- **THEN** la dernière projection valide est conservée et CAB reprend la synchronisation depuis le JSON à la prochaine lecture valide et disponible.
+
+#### Scenario: Accès au flux de réglages
+
+- **WHEN** un utilisateur anonyme ou non administrateur demande le flux Electric des réglages
+- **THEN** CAB refuse la demande.
 
 ### Requirement: Origines Web configurables sans couplage machine
 CAB MUST lire web_allowed_hosts et web_csrf_trusted_origins dans la configuration
@@ -244,6 +263,12 @@ opération non terminale ou un bail détenu. Aucun autre champ métier n’est a
 #### Scenario: Protection des effets et identités
 - **WHEN** une réconciliation est demandée alors qu’un effet est en cours ou inconnu
 - **THEN** CAB refuse et conserve les protections ; les SID, RUN, génération, gel natif, métriques et reçus restent inchangés
+
+#### Scenario: Anciens chemins absents réinscrits après rattachement
+
+- **WHEN** l’étape Archivage est reprise après un rattachement attesté et les anciens chemins absents ont été réinscrits pour corriger l’index
+- **THEN** CAB admet les contrôles si chacun de ces chemins correspond à son emplacement archivé toujours cadré.
+- **AND** CAB utilise les seules preuves de la révision courante.
 
 ### Requirement: Diagnostics MCP corrélés
 Les appels MCP d’exécution et de lecture MUST conserver les codes d’erreur publics

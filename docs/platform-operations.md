@@ -28,6 +28,8 @@ la machine. PostgreSQL reste indépendant. L’installation neuve expose uniquem
 le parcours Web d’initialisation sur le port 8790 ; le démarrage du service ne
 crée pas la base CAB. La configuration est `/etc/cab/cab.json`, protégée par les accès de la machine. Les configurations existantes doivent être conservées.
 
+Administration → Projets affiche `development_tools_root`, `projects_root`, `projects_user` et `projects_group`. Les valeurs par défaut des clés absentes sont respectivement `/root`, `/root/projects`, `root` et `root`. Le dossier de projets doit exister avant une création. Le service projette les réglages du JSON dans PostgreSQL et les diffuse aux pages administrateur ouvertes via Electric. Le bouton Enregistrer écrit le JSON avant la mise à jour de la projection.
+
 ## Journal système
 
 Les composants API, superviseur, workers et Electric émettent dans journald.
@@ -158,6 +160,11 @@ recréation du change actif ou utilisation de run.adopt n’est nécessaire.
 Le retour RECONCILED (ou ALREADY_RECONCILED pour le même appel) inclut les
 empreintes et chemins, avec un événement durable. Le gel natif et les anciens
 reçus ne changent pas. Un nouveau test reste une requête distincte du propriétaire.
+
+Si un nettoyage de l’index a fait revenir les anciens chemins absents dans le
+cadrage, reprendre l’étape Archivage. CAB vérifie le rattachement de chaque
+chemin à sa destination archivée avant d’admettre les contrôles de la révision
+courante.
 
 ADMISSION_UNCONFIRMED signale une erreur client sans prouver l’absence d’effet.
 Lire le même reçu ; NOT_FOUND signifie seulement son absence au moment de la

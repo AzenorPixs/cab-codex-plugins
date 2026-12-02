@@ -538,12 +538,18 @@ def _archive_checks(run):
     if not current or current['stage']!=9 or current['cab'].get('state')!='ARCHIVE_WAITING':
         return
     try:
-        archive_state(run)
+        archive, _ = archive_state(run)
     except c.Refused:
         return
     old='openspec/changes/'+run.change
-    if any(path==old or path.startswith(old+'/') for path in run.mandate['paths']):
-        return  # Le RUN attend son rattachement d’archive, au périmètre exact.
+    paths = set(run.mandate['paths'])
+    old_paths = {path for path in paths if path == old or path.startswith(old+'/')}
+    if old_paths:
+        relocated = next((record['paths'] for record in run.mandate.get('archive_reconciliations', [])
+                          if record['archive_path'] == archive), {})
+        if any(relocated.get(path) != archive+path[len(old):] or relocated[path] not in paths
+               for path in old_paths):
+            return
     revision=c.revision(run)
     ids=[]
     for rule in _plan(run)['checks']:
