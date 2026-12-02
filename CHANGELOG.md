@@ -2,6 +2,8 @@
 
 ## Non publié
 
+- Ajouter le menu DevOps au bandeau, ses cinq rubriques et les sous-pages Go, Java, Node, Python et Rust.
+
 - Reprendre les vérifications d’archivage lorsque des chemins actifs absents reviennent dans le cadrage après un rattachement attesté.
 
 - Ajouter le chemin des outils de développement et les valeurs par défaut dans Administration → Projets. Synchroniser les réglages depuis le JSON système vers PostgreSQL et Electric.

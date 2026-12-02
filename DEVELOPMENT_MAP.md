@@ -1,5 +1,10 @@
 # DEVELOPMENT_MAP.md - Codex Approval Bridge
 
+## Navigation DevOps
+
+[add-devops-navigation](openspec/changes/archive/2026-12-02-add-devops-navigation/), code non attribué.
+La qualification du 2 décembre 2026 couvre la barre principale, la disposition Projets, les rubriques et les sous-pages Langages dans Chromium et Firefox. La publication et l’activation suivent les reçus CAB.
+
 ## Retrait d’une archive OpenSpec
 
 Le change `verify-archive-retirement-at-cleanup` intègre le retrait au

@@ -1,4 +1,5 @@
 import {ActionsPage} from './Actions'
+import {DevOpsLayout,DevOpsLanguages,DevOpsSection,devOpsSections,devOpsLanguages} from './DevOps'
 import {filterTableRows,TableFiller,TableNavigation,tablePage,useTableSearch} from './TableNavigation'
 import {agentCatalogPages} from './AgentCatalog'
 import {useEffect,useRef,useState,type FormEvent} from 'react'
@@ -37,7 +38,7 @@ function Layout(){
   const cabVersion=useCabVersion()
   const pathname=useRouterState({select:state=>state.location.pathname})
   useEffect(()=>{const node=header.current;if(!node)return;const resize=new ResizeObserver(()=>document.documentElement.style.setProperty('--app-header-height',node.getBoundingClientRect().height+'px'));resize.observe(node);return ()=>resize.disconnect()},[])
-  return <><PageAppearance path={pathname}/><header ref={header}><div className="brand-group"><Link to="/" reloadDocument activeOptions={{exact:true}} className="brand">CAB <span>{cabVersion||''}</span></Link><UpdateBadge/><nav className="primary-links" aria-label="Navigation principale"><Link to="/" reloadDocument activeOptions={{exact:true}} className="header-control home-link" aria-label="Revenir à l’accueil" title="Accueil"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="m3 11 9-8 9 8M5 9v12h5v-7h4v7h5V9"/></svg></Link><Link to="/actions">Actions</Link><Link to="/administration">Administration</Link><Link to="/agents">Agents</Link><Link to="/projects">Projets</Link></nav></div><nav className="header-navigation" aria-label="Outils"><McpVersions header/><DeveloperToolbar/><a href="/api/v1/docs" className="api-link">API</a><Notifications/><ThemeToggle/></nav></header><main className={pathname.startsWith('/actions')||pathname.startsWith('/administration')||pathname.startsWith('/projects')||pathname==='/agents'||pathname.startsWith('/agents/')?'workspace-main':undefined}><Outlet/></main></>
+  return <><PageAppearance path={pathname}/><header ref={header}><div className="brand-group"><Link to="/" reloadDocument activeOptions={{exact:true}} className="brand">CAB <span>{cabVersion||''}</span></Link><UpdateBadge/><nav className="primary-links" aria-label="Navigation principale"><Link to="/" reloadDocument activeOptions={{exact:true}} className="header-control home-link" aria-label="Revenir à l’accueil" title="Accueil"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="m3 11 9-8 9 8M5 9v12h5v-7h4v7h5V9"/></svg></Link><Link to="/actions">Actions</Link><Link to="/administration">Administration</Link><Link to="/agents">Agents</Link><Link to="/devops">DevOps</Link><Link to="/projects">Projets</Link></nav></div><nav className="header-navigation" aria-label="Outils"><McpVersions header/><DeveloperToolbar/><a href="/api/v1/docs" className="api-link">API</a><Notifications/><ThemeToggle/></nav></header><main className={pathname.startsWith('/actions')||pathname.startsWith('/administration')||pathname.startsWith('/projects')||pathname==='/devops'||pathname.startsWith('/devops/')||pathname==='/agents'||pathname.startsWith('/agents/')?'workspace-main':undefined}><Outlet/></main></>
 }
 
 function Gate({children}:{children:React.ReactNode}){
@@ -164,6 +165,21 @@ function ProjectNavigation({projectId}:{projectId:string}){return <nav className
 const sessionSearch=(search:Record<string,unknown>):{status?:SessionStatus}=>search.status==='open'||search.status==='archived'?{status:search.status}:{}
 const projectSearch=(search:Record<string,unknown>):{project?:string}=>typeof search.project==='string'?{project:search.project}:{}
 const indexRoute=createRoute({getParentRoute:()=>rootRoute,path:'/',component:HomeVersionCheck})
+const devOpsRoute=createRoute({getParentRoute:()=>rootRoute,path:'/devops',component:()=> <Gate><DevOpsLayout/></Gate>})
+const devOpsHomeRoute=createRoute({getParentRoute:()=>devOpsRoute,path:'/',component:DevOpsSection})
+const devOpsSectionRoutes=devOpsSections.map(([path,label])=>createRoute({
+  getParentRoute:()=>devOpsRoute,path,component:()=> <DevOpsSection title={label}/>,
+}))
+const devOpsLanguagesRoute=createRoute({getParentRoute:()=>devOpsRoute,path:'languages',component:DevOpsLanguages})
+const devOpsLanguagesHomeRoute=createRoute({getParentRoute:()=>devOpsLanguagesRoute,path:'/',component:()=> <h1>Langages</h1>})
+const devOpsLanguageRoutes=devOpsLanguages.map(([path,label])=>createRoute({
+  getParentRoute:()=>devOpsLanguagesRoute,path,component:()=> <h1>{label}</h1>,
+}))
+const devOpsTree=devOpsRoute.addChildren([
+  devOpsHomeRoute,
+  ...devOpsSectionRoutes,
+  devOpsLanguagesRoute.addChildren([devOpsLanguagesHomeRoute,...devOpsLanguageRoutes]),
+])
 const projectRoute=createRoute({getParentRoute:()=>rootRoute,path:'/projects',validateSearch:projectSearch,component:()=> <Gate><Projects>{projects=><ProjectScreen projects={projects}/>}</Projects></Gate>})
 const projectDetailRoute=createRoute({getParentRoute:()=>rootRoute,path:'/projects/$projectId',component:()=> <Gate><Projects>{projects=><ProjectScreen projects={projects}/>}</Projects></Gate>})
 const projectFactoryRoute=createRoute({getParentRoute:()=>rootRoute,path:'/projects/$projectId/factory',component:()=> <Gate><Projects>{projects=><ProjectScreen projects={projects} factory/>}</Projects></Gate>})
@@ -245,6 +261,6 @@ const promptsRoute=createRoute({getParentRoute:()=>rootRoute,path:'/actions/prom
 const mandateActionRoute=createRoute({getParentRoute:()=>rootRoute,path:'/actions/mandates/$code',component:()=> <Gate><ActionsPage page="detail" kind="mandat" code={mandateActionRoute.useParams().code}/></Gate>})
 const promptActionRoute=createRoute({getParentRoute:()=>rootRoute,path:'/actions/prompts/$code',component:()=> <Gate><ActionsPage page="detail" kind="prompt" code={promptActionRoute.useParams().code}/></Gate>})
 const legacyMandatesRoute=createRoute({getParentRoute:()=>rootRoute,path:'/actions/mandats',beforeLoad:()=>{throw redirect({to:'/actions/mandates',replace:true})}})
-const router=createRouter({routeTree:rootRoute.addChildren([indexRoute,actionsRoute,addActionRoute,exportActionsRoute,trashActionsRoute,mandatesRoute,promptsRoute,mandateActionRoute,promptActionRoute,legacyMandatesRoute,projectRoute,allProjectSessionsRoute,projectReservationsRoute,projectDetailRoute,projectFactoryRoute,projectForgesRoute,projectSessionsRoute,projectChangesRoute,projectChangeDetailRoute,projectRunRoute,projectIncidentRoute,newProjectRoute,administrationRoute,administrationBinariesRoute,agentsRoute,...agentPages,...agentCatalogueRoutes,administrationAgentsRoute,administrationGitRoute,administrationUpdateRoute,...administrationPages,incidentRoute])})
+const router=createRouter({routeTree:rootRoute.addChildren([indexRoute,devOpsTree,actionsRoute,addActionRoute,exportActionsRoute,trashActionsRoute,mandatesRoute,promptsRoute,mandateActionRoute,promptActionRoute,legacyMandatesRoute,projectRoute,allProjectSessionsRoute,projectReservationsRoute,projectDetailRoute,projectFactoryRoute,projectForgesRoute,projectSessionsRoute,projectChangesRoute,projectChangeDetailRoute,projectRunRoute,projectIncidentRoute,newProjectRoute,administrationRoute,administrationBinariesRoute,agentsRoute,...agentPages,...agentCatalogueRoutes,administrationAgentsRoute,administrationGitRoute,administrationUpdateRoute,...administrationPages,incidentRoute])})
 declare module '@tanstack/react-router'{interface Register{router:typeof router}}
 createRoot(document.getElementById('root')!).render(<QueryClientProvider client={client}><AppearanceProvider><CabVersionProvider><McpConnectionsProvider><RouterProvider router={router}/></McpConnectionsProvider></CabVersionProvider></AppearanceProvider></QueryClientProvider>)

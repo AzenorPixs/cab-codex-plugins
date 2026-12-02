@@ -1935,6 +1935,12 @@ Les ressources Docker/LXC et navigateurs externes restent protégées jusqu'à f
 La portée reste celle d'un même registre CAB, avec identités canoniques et preuves examinées par l'orchestrateur. Les anciennes clés ambiguës et retours à des lecteurs incompatibles exigent une réconciliation avant activation. Les mesures absentes restent N/A. La matrice documentaire, les limites et preuves détaillées figurent dans QUALIFICATION.md et PREUVES-SCM.json. Cette clôture concerne la préparation source du seul change archivé ; elle ne prouve aucune activation des services ou fournisseurs réels.
 
 
+## Change `add-devops-navigation` — openspec/changes/archive/2026-12-02-add-devops-navigation/STATISTICS.md
+
+
+STATISTICS.md missing ; aucune donnée inventée.
+
+
 ## Change `add-interactive-notification-center` — openspec/changes/archive/2026-11-18-add-interactive-notification-center/STATISTICS.md
 
 
@@ -83925,14 +83931,14 @@ Change : `sync-administration-project-settings` · état local : `archived`. Les
 
 | Mesure | Valeur | Preuve ou limite |
 | --- | --- | --- |
-| Durée globale | 2244.036041 | Bornes serveur et union des périodes fermées. |
-| Durée hors pauses et attentes | 2244.036041 | Bornes serveur et union des périodes fermées. |
-| Tokens d’entrée | 20405650 | Périodes CAB : bornes et empreintes de l’export. |
-| Tokens de sortie | 36118 | Périodes CAB : bornes et empreintes de l’export. |
-| Tokens de raisonnement | 9313 | Périodes CAB : bornes et empreintes de l’export. |
-| Tokens de cache lus | 20259328 | Périodes CAB : bornes et empreintes de l’export. |
+| Durée globale | 2482.887182 | Bornes serveur et union des périodes fermées. |
+| Durée hors pauses et attentes | 2482.887182 | Bornes serveur et union des périodes fermées. |
+| Tokens d’entrée | 28859034 | Périodes CAB : bornes et empreintes de l’export. |
+| Tokens de sortie | 40675 | Périodes CAB : bornes et empreintes de l’export. |
+| Tokens de raisonnement | 10150 | Périodes CAB : bornes et empreintes de l’export. |
+| Tokens de cache lus | 28699264 | Périodes CAB : bornes et empreintes de l’export. |
 | Tokens de cache écrits | 0 | Périodes CAB : bornes et empreintes de l’export. |
-| Total natif des tokens | 20441768 | Périodes CAB : bornes et empreintes de l’export. |
+| Total natif des tokens | 28899709 | Périodes CAB : bornes et empreintes de l’export. |
 | Compactions achevées | N/A | Mesure absente ou périmètre exhaustif non identifiable |
 | Demandes d’autorisation distinctes | N/A | Mesure absente ou périmètre exhaustif non identifiable |
 | Demandes approuvées | N/A | Mesure absente ou périmètre exhaustif non identifiable |
@@ -83946,7 +83952,12 @@ Change : `sync-administration-project-settings` · état local : `archived`. Les
 | coder | codex | N/A | N/A |
 
 
-Provenance : change-periods:a1282985bf968b74a4910443f73827a4dd7a882003aa2e39892e64da0cee9e64
+Provenance : change-periods:9715dad30602129a0cb38de2c5e55b8c6dd2b6280be62cda7177c89b6d9a87fb
+
+| RUN | Rôle | Session | Fin native | Travail (s) | Entrants | Sortants | Cache lu | Cache écrit |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| CAB-SCM-ADMIN-PROJECT-SETTINGS-20261202 | coder | 01a236cd-7c21-7eb0-a6fb-222f8f127aeb | 2026-12-02T14:09:58.287000+00:00 | 3427.1893650000006 | 64323240 | 66643 | 64062336 | 0 |
+
 
 ## 2. Messages et outils
 
@@ -83976,8 +83987,8 @@ Provenance : change-periods:a1282985bf968b74a4910443f73827a4dd7a882003aa2e39892e
 | Commandes exécutées | N/A | Mesure absente ou périmètre exhaustif non identifiable |
 | Commandes réussies | N/A | Mesure absente ou périmètre exhaustif non identifiable |
 | Commandes en échec | N/A | Mesure absente ou périmètre exhaustif non identifiable |
-| Tests exécutés dans le bilan final | 5 | Reçus de runners unittest terminés, référencés par la revue ; aucune déclaration LLM. |
-| Tests finaux réussis | 5 | Reçus de runners unittest terminés, référencés par la revue ; aucune déclaration LLM. |
+| Tests exécutés dans le bilan final | 6 | Reçus de runners unittest terminés, référencés par la revue ; aucune déclaration LLM. |
+| Tests finaux réussis | 6 | Reçus de runners unittest terminés, référencés par la revue ; aucune déclaration LLM. |
 | Tests finaux échoués | 0 | Reçus de runners unittest terminés, référencés par la revue ; aucune déclaration LLM. |
 | Fichiers ayant passé un contrôle syntaxique | N/A | Mesure absente ou périmètre exhaustif non identifiable |
 | Validations OpenSpec standard réussies | N/A | Mesure absente ou périmètre exhaustif non identifiable |
@@ -84009,7 +84020,7 @@ Provenance : change-periods:a1282985bf968b74a4910443f73827a4dd7a882003aa2e39892e
 
 
 <!-- CAB_STATISTICS_CURRENT_END -->
-<!-- CAB_STATISTICS_DOCUMENT_V1 {"content_sha256": "ea37d48462bc515fce8da2d71fecb08c341c9f19f4df0cf4c025b25c1ab954fb", "generated_at": "2026-12-02T13:42:02.404052+00:00", "revision": "ea37d48462bc515fce8da2d71fecb08c341c9f19f4df0cf4c025b25c1ab954fb", "scope": "change"} -->
+<!-- CAB_STATISTICS_DOCUMENT_V1 {"content_sha256": "a44844d06a02add924311edcc1fe0eec7536470574bdba4d2409ef2a97cc848a", "generated_at": "2026-12-02T14:10:08.387192+00:00", "revision": "a44844d06a02add924311edcc1fe0eec7536470574bdba4d2409ef2a97cc848a", "scope": "change"} -->
 
 
 ## Change `synchronize-agent-catalogs-live` — openspec/changes/archive/2026-11-23-synchronize-agent-catalogs-live/STATISTICS.md
@@ -87749,4 +87760,4 @@ Provenance : change-periods:4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f
 
 <!-- CAB_STATISTICS_CURRENT_END -->
 <!-- CAB_STATISTICS_DOCUMENT_V1 {"content_sha256": "42db8e334da2e7bd92d5e9da0f9b295a674cc6b73d2ec188479ebfeaaf94de15", "generated_at": "2026-11-30T20:26:33.690754+00:00", "revision": "42db8e334da2e7bd92d5e9da0f9b295a674cc6b73d2ec188479ebfeaaf94de15", "scope": "change"} -->
-<!-- CAB_STATISTICS_DOCUMENT_V1 {"content_sha256": "330ede707302f5019b3fd256eb6b1f603fe955ecc7c8ece15d9af0b4d0a6b674", "generated_at": "2026-12-02T13:58:55.749907+00:00", "revision": "330ede707302f5019b3fd256eb6b1f603fe955ecc7c8ece15d9af0b4d0a6b674", "scope": "project"} -->
+<!-- CAB_STATISTICS_DOCUMENT_V1 {"content_sha256": "29e5685f20bdfae23211040cd9cb4da2ff550e76b36a0130d0c900941ea54f3e", "generated_at": "2026-12-02T15:32:51.451504+00:00", "revision": "29e5685f20bdfae23211040cd9cb4da2ff550e76b36a0130d0c900941ea54f3e", "scope": "project"} -->

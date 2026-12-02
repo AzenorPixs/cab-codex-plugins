@@ -89,6 +89,7 @@ Les paramètres Réseau de Serveur Web permettent de régler l’adresse d’éc
 et le port TCP. Le catalogue PostgreSQL crée les dossiers sous l’identité POSIX
 configurée. Les réglages privés et origines Web sont propres à chaque hôte.
 Administration → Projets reprend les réglages du JSON système et diffuse leurs modifications aux administrateurs via PostgreSQL et Electric.
+Le menu DevOps donne accès à Base de Données, Docker, Frameworks, Langages et Tests. La rubrique Langages propose les pages Go, Java, Node, Python et Rust.
 Dans chaque projet, **Changes** réunit les changes OpenSpec ouverts et archivés,
 classés par dernière modification. Les données se mettent à jour sans recharger
 la page. Chaque ligne propose une icône d’actualisation et son identifiant
