@@ -121,12 +121,12 @@ CAB MUST lire ses quatre modèles embarqués sur une liste fixe de fichiers. Les
 #### Scenario: Rubriques Markdown
 - **WHEN** l’utilisateur ouvre `/templates/agents.md`, `/templates/coding_rules.md` ou `/templates/devops.md`
 - **THEN** les titres et sous-titres génèrent les groupes d’onglets avec la même hiérarchie que les prompts
-- **AND** sélectionner un onglet affiche le texte de sa section
+- **AND** le panneau en lecture seule commence par la ligne de titre Markdown source, suivie du texte propre à la section sélectionnée, à chaque profondeur
 
 #### Scenario: Rubriques de gitignore
 - **WHEN** l’utilisateur ouvre `/templates/.gitignore`
 - **THEN** les titres des blocs de commentaires génèrent les onglets
-- **AND** sélectionner une section affiche les motifs d’exclusion correspondants
+- **AND** le panneau en lecture seule affiche le bloc de commentaires du titre source, suivi des motifs d’exclusion correspondants
 
 ### Requirement: Espace DevOps
 L’espace DevOps MUST reprendre la disposition de Projets, avec une colonne gauche sans bouton d’ajout et un menu horizontal. Sa colonne gauche MUST proposer Base de Données, Docker, Frameworks, Langages et Tests, dans cet ordre et avec un lien par rubrique. Le menu horizontal MUST commencer par une icône Maison accessible qui ouvre /devops. Sur /devops, la Maison MUST être l’unique entrée horizontale.

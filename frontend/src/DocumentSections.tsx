@@ -1,11 +1,11 @@
 import {useMemo, useState, type ReactNode} from 'react'
 
-type Section = {title: string; level: number; start: number; end: number; children: Section[]}
+type Section = {title: string; level: number; headingStart: number; start: number; end: number; children: Section[]}
 
 function markdownSections(content: string) {
   const roots: Section[] = []
   const stack: Section[] = []
-  let previous: Section = {title: 'Introduction', level: 0, start: 0, end: 0, children: []}
+  let previous: Section = {title: 'Introduction', level: 0, headingStart: 0, start: 0, end: 0, children: []}
   let offset = 0
   let fence: string | undefined
   let frontMatter = false
@@ -26,7 +26,7 @@ function markdownSections(content: string) {
           previous.end = offset
           if (previous.level === 0 && content.slice(0, offset).trim()) roots.push(previous)
           const section: Section = {title: heading[2].replace(/[ \t]+#+$/, '').trim() || 'Sans titre',
-            level: heading[1].length, start: offset + line.length, end: content.length, children: []}
+            level: heading[1].length, headingStart: offset, start: offset + line.length, end: content.length, children: []}
           while (stack.length && stack[stack.length - 1].level >= section.level) stack.pop()
           const parent = stack[stack.length - 1]
           const siblings = parent?.children ?? roots
@@ -44,12 +44,12 @@ function markdownSections(content: string) {
 }
 
 function gitignoreSections(content: string): Section[] {
-  const sections: Section[] = [{title: 'Introduction', level: 0, start: 0, end: content.length, children: []}]
+  const sections: Section[] = [{title: 'Introduction', level: 0, headingStart: 0, start: 0, end: content.length, children: []}]
   const headings = /^# -+[ \t]*\r?\n# ([^\r\n]+)\r?\n# -+[ \t]*\r?(?:\n|$)|^# ([^\r\n]+)\r?\n(?=[^#\s])/gm
   for (const match of content.matchAll(headings)) {
     sections[sections.length - 1].end = match.index
     sections.push({title: (match[1] ?? match[2]).trim(), level: 1,
-      start: match.index + match[0].length, end: content.length, children: []})
+      headingStart: match.index, start: match.index + match[0].length, end: content.length, children: []})
   }
   return sections.length > 1 && !content.slice(0, sections[0].end).trim() ? sections.slice(1) : sections
 }

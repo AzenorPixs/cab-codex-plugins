@@ -2,6 +2,8 @@
 
 ## Non publié
 
+- Afficher le titre source au début du texte de chaque section des modèles distribués.
+
 - Ajouter le menu Modèles et la consultation par section des quatre modèles embarqués par CAB.
 
 - Distribuer les quatre modèles du projet `template` dans

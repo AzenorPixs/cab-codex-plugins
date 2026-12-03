@@ -47,7 +47,7 @@ function TemplateReader({label, content, format}: {label: string; content: strin
   return <section className="action-markdown">
     <DocumentSectionTabs groups={groups} select={select} leading={<TemplatesHomeLink />} />
     <div className="action-markdown-header"><h1>{label}</h1></div>
-    <textarea aria-label={selected.title} readOnly spellCheck={false} value={content.slice(selected.start, selected.end)} />
+    <textarea aria-label={selected.title} readOnly spellCheck={false} value={content.slice(selected.headingStart, selected.end)} />
   </section>
 }
 

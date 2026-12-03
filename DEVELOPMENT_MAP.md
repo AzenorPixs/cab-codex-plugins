@@ -2,6 +2,8 @@
 
 ## Navigation Modèles
 
+[show-template-section-headings](openspec/changes/archive/2026-12-03-show-template-section-headings/), code non attribué. Change archivé le 3 décembre 2026 après qualification des titres source dans le lecteur des quatre modèles, sur Chromium et Firefox. La publication et l’activation suivent les reçus CAB.
+
 [add-template-navigation](openspec/changes/archive/2026-12-03-add-template-navigation/), code non attribué. Les vérifications du 3 décembre 2026 couvrent les huit fiches, le lecteur des quatre modèles embarqués, Chromium, Firefox et les routes Django. La publication et l’activation suivent les reçus CAB.
 
 ## Navigation DevOps
