@@ -765,6 +765,8 @@ Livraison et activation sont vérifiées séparément, sans preuve déduite du c
 
 ## Catalogue Actions CAB — code non attribué
 
+[show-action-section-headings](changes/archive/2026-12-03-show-action-section-headings/), code non attribué. Change archivé. Attribution ultérieure par ACL.
+
 [complete-action-catalog-counts-and-full-editor](changes/archive/2026-11-30-complete-action-catalog-counts-and-full-editor/)
 est archivé et suivi dans le RUN `SCM-ACTION-CATALOG-20261130`. Attribution ultérieure par ACL.
 

@@ -2,6 +2,8 @@
 
 ## Non publié
 
+- Afficher et éditer le titre source au début du corps des sections de prompts et de mandats.
+
 - Afficher le titre source au début du texte de chaque section des modèles distribués.
 
 - Ajouter le menu Modèles et la consultation par section des quatre modèles embarqués par CAB.

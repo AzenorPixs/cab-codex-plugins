@@ -56,8 +56,9 @@ export function ActionMarkdown({code, label, version, sha256, content, readOnly,
   }, source)
   const words = markdown.match(/[\p{L}\p{N}]+(?:[’'-][\p{L}\p{N}]+)*/gu)?.length ?? 0
   const tokens = Math.ceil(new TextEncoder().encode(markdown).length / 4)
-  const body = source.slice(selected.start, selected.end)
-  const value = changes[selected.start]?.text ?? body
+  const start = selected.headingStart
+  const body = source.slice(start, selected.end)
+  const value = changes[start]?.text ?? body
 
   useLayoutEffect(() => {
     const element = editor.current
@@ -81,8 +82,8 @@ export function ActionMarkdown({code, label, version, sha256, content, readOnly,
     setBase(base ?? {content, sha256, version})
     setChanges(previous => {
       const next = {...previous}
-      if (text === body) delete next[selected.start]
-      else next[selected.start] = {end: selected.end, text}
+      if (text === body) delete next[start]
+      else next[start] = {end: selected.end, text}
       return next
     })
   }
@@ -104,7 +105,7 @@ export function ActionMarkdown({code, label, version, sha256, content, readOnly,
     </div>
     <DocumentSectionTabs groups={groups} select={select} />
     {readOnly && <p>Dans la corbeille · Lecture seule</p>}
-    {value.trim() || changes[selected.start] ? <textarea aria-label={`Markdown · ${selected.title}`}
+    {value.trim() || changes[start] ? <textarea aria-label={`Markdown · ${selected.title}`}
       value={value} readOnly={readOnly} onChange={event => edit(event.target.value)} spellCheck={false} /> : null}
     {!readOnly && <footer className="action-buttons">
       <button type="button" disabled={!updates.length || busy} onClick={() => setConfirm(true)}>Enregistrer le Markdown</button>

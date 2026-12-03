@@ -2061,6 +2061,8 @@ Livraison et activation sont vérifiées séparément, sans preuve déduite du c
 
 ## Catalogue Actions CAB
 
+[show-action-section-headings](openspec/changes/archive/2026-12-03-show-action-section-headings/), code non attribué. Change archivé le 3 décembre 2026 après qualification des titres, de l’annulation et de la sauvegarde dans Chromium et Firefox. La publication et l’activation suivent les reçus CAB.
+
 Le change `open-action-export-in-nautilus` reprend les destinations
 distinctes de l’export et leur conservation dans PostgreSQL. Il porte
 l’ouverture de chaque dossier dans Nautilus. La provenance du change
