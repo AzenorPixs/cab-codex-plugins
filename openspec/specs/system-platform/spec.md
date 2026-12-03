@@ -103,7 +103,6 @@ Le bandeau MUST proposer Accueil vers / avec contenu vide, puis les liens textue
 - **WHEN** l’utilisateur active DevOps depuis le bandeau
 - **THEN** la page /devops s’ouvre et le lien DevOps indique la zone active
 
-
 ### Requirement: Espace DevOps
 L’espace DevOps MUST reprendre la disposition de Projets, avec une colonne gauche sans bouton d’ajout et un menu horizontal. Sa colonne gauche MUST proposer Base de Données, Docker, Frameworks, Langages et Tests, dans cet ordre et avec un lien par rubrique. Le menu horizontal MUST commencer par une icône Maison accessible qui ouvre /devops. Sur /devops, la Maison MUST être l’unique entrée horizontale.
 
@@ -3893,3 +3892,13 @@ La carte Configuration MUST proposer aux administrateurs une corbeille à gauche
 
 - **WHEN** une activité CAB reste en cours, un effet est indéterminé, des relations étrangères sont menacées, l’état confirmé a changé ou la racine demandée est dangereuse ou hors du dossier de projets configuré
 - **THEN** CAB MUST refuser l’effet concerné et indiquer son motif
+
+### Requirement: Distribution Debian des modèles de projet
+
+Le paquet Debian CAB MUST fournir les quatre modèles du projet `template` à partir de leurs copies versionnées dans `integrations/templates/`. Il MUST les installer dans `/usr/share/cab/templates/` sous leurs noms d'origine et avec leur contenu intact.
+
+#### Scenario: Installation du paquet CAB
+
+- **WHEN** le paquet Debian CAB est installé ou mis à jour
+- **THEN** `AGENTS.md`, `CODING_RULES.md`, `DEVOPS.md` et `.gitignore` sont lisibles dans `/usr/share/cab/templates/`
+- **AND** les répertoires `/usr/share/cab/prompts/` et `/usr/share/cab/mandats/` conservent leurs emplacements.

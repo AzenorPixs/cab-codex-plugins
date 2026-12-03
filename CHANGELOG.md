@@ -2,6 +2,9 @@
 
 ## Non publié
 
+- Distribuer les quatre modèles du projet `template` dans
+  `/usr/share/cab/templates/` avec le paquet Debian.
+
 - Ajouter le menu DevOps au bandeau, ses cinq rubriques et les sous-pages Go, Java, Node, Python et Rust.
 
 - Reprendre les vérifications d’archivage lorsque des chemins actifs absents reviennent dans le cadrage après un rattachement attesté.

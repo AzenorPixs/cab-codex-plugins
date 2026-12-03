@@ -771,3 +771,5 @@ est archivé et suivi dans le RUN `SCM-ACTION-CATALOG-20261130`. Attribution ult
 ## Navigation DevOps — code non attribué
 
 [add-devops-navigation](changes/archive/2026-12-02-add-devops-navigation/) est archivé et suivi dans le RUN `CAB-DEVOPS-NAVIGATION-20261202`. Attribution ultérieure par ACL.
+
+[distribute-project-templates](changes/archive/2026-12-03-distribute-project-templates/), code non attribué. Attribution ultérieure par ACL.

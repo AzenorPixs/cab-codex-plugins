@@ -1666,7 +1666,12 @@ CAB fige les statistiques et le BLOCKERS.md éventuel, puis publie le commit
 terminal et déplace son tag de version sans v. La clôture attend les reçus.
 Pour 3.2.17, les releases DIU restent différées sur choix explicite du développeur.
 
-## Référentiels Actions du paquet Debian
+## Référentiels et modèles du paquet Debian
+
+Le manifeste installe aussi `integrations/templates/` dans
+`/usr/share/cab/templates/`. Ce répertoire contient les copies des fichiers
+`AGENTS.md`, `CODING_RULES.md`, `DEVOPS.md` et `.gitignore` du projet
+`template`. Ils sont disponibles dès l’installation du paquet.
 
 Le manifeste Debian installe `integrations/prompts/` et `integrations/mandats/`
 sous `/usr/share/cab/`. Le service amorce les répertoires actifs sous

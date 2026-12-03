@@ -2085,3 +2085,7 @@ code non attribué. Le change archivé ajoute les compteurs PostgreSQL actualis�
 via Electric et l’éditeur du Markdown intégral. La qualification du 30 novembre
 2026 couvre PostgreSQL, Electric, Chromium et Firefox. Le RUN
 `SCM-ACTION-CATALOG-20261130` porte les reçus de publication et d’activation.
+
+## Distribution des modèles de projet
+
+[distribute-project-templates](openspec/changes/archive/2026-12-03-distribute-project-templates/), code non attribué. Change archivé le 3 décembre 2026 après validation de la recette Debian et de l’identité des quatre modèles du projet `template` dans `/usr/share/cab/templates/`.
