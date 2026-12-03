@@ -2,6 +2,8 @@
 
 ## Non publié
 
+- Ajouter le menu Modèles et la consultation par section des quatre modèles embarqués par CAB.
+
 - Distribuer les quatre modèles du projet `template` dans
   `/usr/share/cab/templates/` avec le paquet Debian.
 

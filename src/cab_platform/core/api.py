@@ -325,6 +325,19 @@ def resolve_prompt(request, code: str, project_root: str):
     return {**result, 'project_id': project.pk}
 
 
+@api.get('/templates/{name}')
+def project_template(request, name: str):
+    from cab_platform.project_templates import read_template
+
+    principal(request)
+    try:
+        return {'content': read_template(name)}
+    except KeyError:
+        raise commands.Refused('template-not-found', 404) from None
+    except (OSError, UnicodeError) as error:
+        raise commands.Refused('template-unavailable', 503) from error
+
+
 @api.get('/actions/{kind}')
 def action_list(request, kind: str):
     from cab_platform.action_catalog import rows

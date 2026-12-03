@@ -1,48 +1,8 @@
-import {useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type ReactNode} from 'react'
+import {useEffect, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode} from 'react'
 
-type Section = {title: string; level: number; start: number; end: number; children: Section[]}
+import {DocumentSectionTabs, useDocumentSections} from './DocumentSections'
+
 const metadata = /\n<!-- cab-action-metadata \{[^\r\n]*\} -->\n?$/
-
-function markdownSections(content: string) {
-  const roots: Section[] = []
-  const stack: Section[] = []
-  let previous: Section = {title: 'Introduction', level: 0, start: 0, end: 0, children: []}
-  let offset = 0
-  let fence: string | undefined
-  let frontMatter = false
-  for (const line of content.match(/[^\n]*\n|[^\n]+$/g) ?? []) {
-    const trimmed = line.trim()
-    if (offset === 0 && trimmed === '---') frontMatter = true
-    else if (frontMatter && (trimmed === '---' || trimmed === '...')) frontMatter = false
-    else if (!frontMatter) {
-      const delimiter = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line.trimEnd())
-      if (fence) {
-        if (delimiter && delimiter[1][0] === fence[0] && delimiter[1].length >= fence.length &&
-          !delimiter[2].trim()) fence = undefined
-      } else if (delimiter && (delimiter[1][0] === '~' || !delimiter[2].includes('`'))) {
-        fence = delimiter[1]
-      } else {
-        const heading = /^ {0,3}(#{1,4})[ \t]+(.+)$/.exec(line.trimEnd())
-        if (heading) {
-          previous.end = offset
-          if (previous.level === 0 && content.slice(0, offset).trim()) roots.push(previous)
-          const section: Section = {title: heading[2].replace(/[ \t]+#+$/, '').trim() || 'Sans titre',
-            level: heading[1].length, start: offset + line.length, end: content.length, children: []}
-          while (stack.length && stack[stack.length - 1].level >= section.level) stack.pop()
-          const parent = stack[stack.length - 1]
-          const siblings = parent?.children ?? roots
-          siblings.push(section)
-          stack.push(section)
-          previous = section
-        }
-      }
-    }
-    offset += line.length
-  }
-  previous.end = content.length
-  if (!roots.length) roots.push(previous)
-  return roots
-}
 
 export function ActionOverview({title, children, busy, error, onConfirm, onCancel,
   fullScreen = false, submitLabel = 'Valider'}: {
@@ -83,13 +43,12 @@ export function ActionMarkdown({code, label, version, sha256, content, readOnly,
   onSave: (draft: MarkdownDraft) => void; onReload: () => void
 }) {
   const [base, setBase] = useState<{content: string; sha256: string; version: string}>()
-  const [selection, setSelection] = useState<number[]>([])
   const [changes, setChanges] = useState<Record<number, {end: number; text: string}>>({})
   const [confirm, setConfirm] = useState(false)
   const [fullDraft, setFullDraft] = useState<MarkdownDraft>()
   const editor = useRef<HTMLElement>(null)
   const source = (base?.content ?? content).replace(metadata, '')
-  const roots = useMemo(() => markdownSections(source), [source])
+  const {groups, selected, select} = useDocumentSections(source)
   const updates = Object.entries(changes).sort(([left], [right]) => Number(right) - Number(left))
   const markdown = updates.reduce((result, [start, {end, text}]) => {
     const separator = text && end < source.length && !text.endsWith('\n') ? '\n' : ''
@@ -97,16 +56,6 @@ export function ActionMarkdown({code, label, version, sha256, content, readOnly,
   }, source)
   const words = markdown.match(/[\p{L}\p{N}]+(?:[’'-][\p{L}\p{N}]+)*/gu)?.length ?? 0
   const tokens = Math.ceil(new TextEncoder().encode(markdown).length / 4)
-  const groups: {sections: Section[]; selected: Section}[] = []
-  let sections = roots
-  let selected = roots[0]
-  for (let depth = 0; sections.length; depth++) {
-    const active = sections[selection[depth] ?? -1] ?? (depth === 0 ? sections[0] : undefined)
-    groups.push({sections, selected: active ?? selected})
-    if (!active) break
-    selected = active
-    sections = active.children
-  }
   const body = source.slice(selected.start, selected.end)
   const value = changes[selected.start]?.text ?? body
 
@@ -153,17 +102,7 @@ export function ActionMarkdown({code, label, version, sha256, content, readOnly,
         Ouvrir {code}
       </button>
     </div>
-    {groups.map(({sections: siblings, selected: active}, depth) =>
-      <nav className="table-tabs action-markdown-tabs" key={depth} aria-label={`Sections Markdown, niveau ${siblings[0].level || 1}`}>
-        {siblings.map((section, index) => {
-          const letters = Array.from(section.title)
-          return <button key={section.start} type="button" title={section.title} aria-label={section.title}
-            aria-current={active === section ? 'page' : undefined}
-            onClick={() => setSelection([...Array.from({length: depth}, (_, level) => selection[level] ?? 0), index])}>
-            {letters.length > 12 ? letters.slice(0, 12).join('') + '…' : section.title}
-          </button>
-        })}
-      </nav>)}
+    <DocumentSectionTabs groups={groups} select={select} />
     {readOnly && <p>Dans la corbeille · Lecture seule</p>}
     {value.trim() || changes[selected.start] ? <textarea aria-label={`Markdown · ${selected.title}`}
       value={value} readOnly={readOnly} onChange={event => edit(event.target.value)} spellCheck={false} /> : null}

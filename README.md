@@ -90,6 +90,7 @@ et le port TCP. Le catalogue PostgreSQL crée les dossiers sous l’identité PO
 configurée. Les réglages privés et origines Web sont propres à chaque hôte.
 Administration → Projets reprend les réglages du JSON système et diffuse leurs modifications aux administrateurs via PostgreSQL et Electric.
 Le menu DevOps donne accès à Base de Données, Docker, Frameworks, Langages et Tests. La rubrique Langages propose les pages Go, Java, Node, Python et Rust.
+Le menu Modèles permet de parcourir par section les modèles AGENTS.md, CODING_RULES.md, DEVOPS.md et `.gitignore` fournis par CAB.
 Dans chaque projet, **Changes** réunit les changes OpenSpec ouverts et archivés,
 classés par dernière modification. Les données se mettent à jour sans recharger
 la page. Chaque ligne propose une icône d’actualisation et son identifiant
