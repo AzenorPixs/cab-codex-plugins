@@ -422,6 +422,8 @@ def start_operation(actor,data,*,host_authorized=False):
         prior_hashes = sent.request.get('catalog_action_hashes', []) if sent else []
         text, hashes = native_cadrage(data['text'], r.configuration['catalog_actions'], prior_hashes)
         data = {**data, 'text': text, 'catalog_action_hashes': hashes}
+    from cab_platform.ted_host import route_operation
+    data = route_operation(r, data)
     op=Operation.objects.create(run=r,request_id=request_id,input_digest=input_hash,request=data,source_revision=revision(r),dispatch_nonce=secrets.token_hex(32),state='WAITING')
     event(r,'operation-queued',{'request_id':request_id});return op,True
 

@@ -540,6 +540,13 @@ restent distinctes ; aucun autre change ni RUN n’est clôturé par cette évol
 
 [reconcile-cancelled-validation-after-refusals](openspec/changes/archive/2026-11-11-reconcile-cancelled-validation-after-refusals/) : correctif archivé pour une validation annulée avec suffixe sans effet ; livraison et activation à vérifier ; code non attribué.
 
+## Travail En Direct
+
+Le change `add-ted-host-work-mandate` ajoute un prévol pour les
+déploiements locaux, des preuves d’essai sur l’hôte et un report contrôlé.
+La qualification, la publication et l’installation se vérifient sur les
+reçus du RUN CAB.
+
 ## Atelier et permissions de groupe — SCM
 
 [support-group-atelier-jobs](openspec/changes/archive/2026-11-10-support-group-atelier-jobs/) : compatibilité des reçus d’atelier avec la normalisation DIU ; archivage effectué, livraison et activation à vérifier. Code non attribué.

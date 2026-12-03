@@ -11,3 +11,4 @@
 | `CCAB` | Correction d’un incident CAB | `CCAB.md` | Correctif, livraison et activation nécessaires | run |
 | `CICD` | Livraison du change | `CICD.md` | Change préparé dans l’index CAB | run |
 | `CICDF` | Livraison du projet | `CICDF.md` | Fichiers admissibles modifiés ou indexés du projet | run |
+| `TED` | Travail En Direct | `TED.md` | Intervention sur le déploiement local du projet | run |

@@ -307,8 +307,14 @@ async def execute(kind,project_id,run_id,session_id,generation,request_id,argv,t
     return result
 
 @public_tool()
+def ted_host(project_id:str,run_id:str,action:str,args:dict|None=None)->dict:
+    """Prévol, édition hôte, revue, restauration et report sous mandat TED."""
+    return client().command('ted.host',{'project_id':project_id,'run_id':run_id,
+                                       'action':action,'args':args or {}})
+
+@public_tool()
 async def atelier_execute(project_id:str,run_id:str,session_id:str,generation:int,request_id:str,argv:list[str],timeout_ms:int=120000,resources:list[str]|None=None,write_paths:list[str]|None=None)->dict:
-    """Lit le projet depuis /tmp sans bail. Une écriture ne couvre que write_paths."""
+    """Exécute le test du RUN dans l’atelier ou sur le déploiement TED qualifié."""
     return await execute('local',project_id,run_id,session_id,generation,request_id,argv,timeout_ms,resources,
                          phase='write' if write_paths else 'test',write_paths=write_paths)
 @public_tool()

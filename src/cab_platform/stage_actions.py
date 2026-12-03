@@ -89,6 +89,11 @@ def add_mandates(actor, data):
     before=mandates_for(run)
     names=[name.casefold() for name in requested]
     c.require('cabu' not in names,'host-update-outside-change-cycle',400)
+    if 'ted' in names:
+        from .ted_host import work_started
+        c.require('TED' in requested and run.stage == 1 and not work_started(run)
+                  and not (_current(run) or {}).get('validated')
+                  and not run.configuration.get('ted'),'ted-initialization-required',409)
     c.require(len(before)+len(requested)<=32 and len(set(names))==len(names)
               and not set(names)&{name.casefold() for name in before},'stage-mandates-divergent',409)
     current=_current(run)

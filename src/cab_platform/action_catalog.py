@@ -121,29 +121,31 @@ def _seed(kind: str) -> Path:
             publish(root / 'LICENSE', (source / 'LICENSE').read_bytes(), None)
         (root / '.installed').touch()
     if kind == 'mandat':
-        _seed_prompt_mandate(source, root)
+        for code in ('PROMPT', 'TED'):
+            _seed_mandate(source, root, code)
     _reset_versions(kind, root)
     return root
 
 
-def _seed_prompt_mandate(source: Path, root: Path):
-    bundled = source / 'PROMPT.md'
+def _seed_mandate(source: Path, root: Path, code: str):
+    filename = code + '.md'
+    bundled = source / filename
     index = root / 'INDEX.md'
     if (not bundled.is_file() or not index.is_file()
-            or CatalogAction.objects.filter(type='mandat', code='PROMPT', status=DELETED).exists()):
+            or CatalogAction.objects.filter(type='mandat', code=code, status=DELETED).exists()):
         return
     original = read_file(index)
     content = original.decode('utf-8')
-    if any(code == 'PROMPT' for code, *_ in index_rows('mandat', content)):
+    if any(entry == code for entry, *_ in index_rows('mandat', content)):
         return
     bundled_entry = next((line for _, _, line in _index_entries(
-        read_file(source / 'INDEX.md').decode('utf-8'), 'PROMPT')), None)
+        read_file(source / 'INDEX.md').decode('utf-8'), code)), None)
     if bundled_entry is None:
         return
     lines = content.splitlines(keepends=True)
     for position, _, _ in _index_entries(content, 'CAB'):
-        if not (root / 'PROMPT.md').exists():
-            publish(root / 'PROMPT.md', read_file(bundled), None)
+        if not (root / filename).exists():
+            publish(root / filename, read_file(bundled), None)
         lines[position] = lines[position].rstrip('\n') + '\n'
         lines.insert(position + 1, bundled_entry.rstrip('\n') + '\n')
         publish(index, ''.join(lines).encode(), sha256(original))

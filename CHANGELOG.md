@@ -2,6 +2,8 @@
 
 ## Non publié
 
+- Ajouter le mandat TED pour réaliser et tester sur le déploiement local après prévol, puis reporter le diff testé et revu vers les sources.
+
 - Afficher et éditer le titre source au début du corps des sections de prompts et de mandats.
 
 - Afficher le titre source au début du texte de chaque section des modèles distribués.

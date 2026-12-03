@@ -105,6 +105,9 @@ def _begin(actor, data):
     keys = keys_for(run)
     c.require(type(stage) is int and 1 <= stage <= len(keys),'run-stage-invalid',400)
     name = keys[stage-1]
+    if name in ('archival','statistics','cleanup','publication','closure'):
+        from .ted_host import require_report
+        require_report(run)
     c.require(name=='publication' or not ({'version','scope'} & set(data)),'stage-delivery-fields-invalid',400)
     protocol = run.configuration[KEY]
     previous = protocol.get('current')
@@ -325,6 +328,12 @@ def _validate(actor, data):
         if not mandates_validated(run,current['attempt']):
             return {'validated':False,'stage':1,'attempt':current['attempt'],
                     'missing':['stage:1:mandate-confirmation-required'],'reports':reports(run)}
+    if name=='initialization':
+        from .ted_host import require_preflight
+        require_preflight(run)
+    if name=='review':
+        from .ted_host import require_report
+        require_report(run)
     if name=='version-skill':
         from .version_skill import require_acknowledged
         require_acknowledged(run)

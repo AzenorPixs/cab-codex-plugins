@@ -1930,7 +1930,20 @@ def command(request,body:Command):
         project=Project.objects.get(pk=data['project_id']);commands.scope(actor,project)
         request_id=commands.identifier(data['request_id'])
         return statistics_service.sync(project,request_id,generate=data.get('change'),full=data.get('full') is True)
+    if name=='ted.host':
+        from cab_platform.ted_host import command as ted_command, verify_caller
+        commands.require(set(data)=={'project_id','run_id','action','args'}
+                         and isinstance(data['args'],dict),'ted-fields-invalid',400)
+        run = commands.run_scope(actor,data['run_id'],data['project_id'],owner=False)
+        verify_caller(actor,run,getattr(request,'cab_peer',None),native_thread,
+                      read_only=data['action']=='status')
+        return ted_command(actor,run,data['action'],data['args'])
     if name=='operation.start':
+        run = commands.run_scope(actor,data['run_id'],data['project_id'],owner=False)
+        from cab_platform.ted_host import selected as ted_selected, state as ted_state, verify_caller
+        if (ted_selected(run) and data.get('kind') != 'native'
+                and ted_state(run).get('state') not in ('FALLBACK', 'RESTORED')):
+            verify_caller(actor,run,getattr(request,'cab_peer',None),native_thread)
         op,created=commands.start_operation(actor,data);return {**operation_data(op),'created':created}
     if name=='finalization.host_check':
         principal(request,admin=True)

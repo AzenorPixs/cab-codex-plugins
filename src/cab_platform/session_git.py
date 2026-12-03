@@ -483,6 +483,8 @@ def _stage_files_locked(actor, data, connector_id=None):
                 'session-git-finished-write-changed',409)
         for path in paths:
             safe_path(__import__('pathlib').Path(current.project.root), path, exists=False)
+        from .ted_host import require_reported_sources
+        require_reported_sources(current, paths)
         current_revision = revision(current)
         validations = Operation.objects.filter(run=current, state='COMPLETED', source_revision=current_revision).order_by('-updated')[:50]
         require(any(op.receipt.get('exit_code') == 0 and (op.request.get('phase') in ('test', 'verify', 'verification') or isinstance(op.request.get('host_authorization'), dict)) for op in validations), 'session-git-validation-required', 409)

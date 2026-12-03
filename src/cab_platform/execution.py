@@ -50,12 +50,12 @@ def _local_prepare(op):
     result=child({'action':'sandbox','args':args,'grant':grant},r.actor.uid)
     return result['argv'],p
 
-def _bounded_process(argv,uid,timeout_ms,on_start=None):
+def _bounded_process(argv,uid,timeout_ms,on_start=None,cwd=None):
     user=pwd.getpwuid(uid);options={}
     if os.getuid()==0:options={'user':uid,'group':user.pw_gid,'extra_groups':os.getgrouplist(user.pw_name,user.pw_gid)}
     env={'PATH':'/usr/bin:/bin','HOME':user.pw_dir,'LANG':'C.UTF-8','PYTHONDONTWRITEBYTECODE':'1'}
     try:
-        process=subprocess.Popen(argv,stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,env=env,start_new_session=True,**options)
+        process=subprocess.Popen(argv,stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,env=env,start_new_session=True,cwd=cwd,**options)
     except FileNotFoundError:
         return 'FAILED_TO_START', None, 'Exécutable introuvable ; aucun processus de contrôle démarré.'
     data=bytearray();deadline=time.monotonic()+timeout_ms/1000;state='COMPLETED';selector=selectors.DefaultSelector();selector.register(process.stdout,selectors.EVENT_READ)
@@ -112,10 +112,17 @@ def execute_operation(operation_id):
     op=Operation.objects.select_related('run__project','run__actor').get(pk=op.pk)
     receipt={'request_id':op.request_id,'input_digest':op.input_digest,'source_revision':op.source_revision,'state':'FAILED_TO_START','exit_code':None,'output':'','started':timezone.now().isoformat(),'dispatched':False}
     issued=False
+    ted_environment = op.request.get('ted_environment')
+    cwd = None
     try:
         if op.request['kind']=='local':
             authorization=op.request.get('host_authorization')
-            if authorization:
+            if ted_environment:
+                from .ted_host import execution_target
+                cwd = execution_target(op.run, ted_environment)
+                prepared = op.request['argv']
+                receipt['execution_environment'] = 'ted-host'
+            elif authorization:
                 from .core.models import Event,FinalizationPlan
                 plan=FinalizationPlan.objects.get(run=op.run)
                 check=next((item for item in plan.policy.get('checks',[]) if item['id']==authorization.get('check_id')),None)
@@ -143,7 +150,11 @@ def execute_operation(operation_id):
                     log.warning('local execution start tracking failed', extra={
                         'request_id':op.request_id, 'run_id':op.run.run_id, 'code':receipt['start_tracking_error'],
                     })
-            state,exit_code,output=_bounded_process(prepared,op.run.actor.uid,op.request.get('timeout_ms',120000),on_start=process_started);receipt.update(state=state,exit_code=exit_code,output=output)
+            state,exit_code,output=_bounded_process(prepared,op.run.actor.uid,op.request.get('timeout_ms',120000),on_start=process_started,cwd=cwd)
+            receipt.update(state=state,exit_code=exit_code,output=output)
+            if ted_environment:
+                execution_target(op.run, ted_environment)
+                receipt['ted_environment'] = ted_environment
         elif op.request['kind']=='native':
             from .opencode import control
             result=control(op.run,op.request);receipt.update(state='COMPLETED',exit_code=0,native=result)

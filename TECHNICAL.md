@@ -160,6 +160,12 @@ La présence source et la qualification ne prouvent pas l’activation.
 
 ## Mandat autonome CAB
 
+Le mandat TED réserve un déploiement local qualifié et conserve un point
+de restauration privé. Le worker exécute les essais dans le répertoire
+déployé sous l’UID du codeur avec un reçu corrélé à l’empreinte des fichiers.
+La revue et le report vérifient la même empreinte. Les chemins source
+reportés utilisent les réservations Git du RUN.
+
 Les nouvelles missions pilotées suivent un cadrage initial et une revue finale.
 Développeur et orchestrateur tranchent les choix nécessaires avant le codage.
 Dans le mandat, le codeur réalise et teste sans validation intermédiaire.

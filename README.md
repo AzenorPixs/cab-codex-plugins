@@ -213,6 +213,12 @@ Après Archivage, les nouveaux RUN nettoient leur atelier temporaire et rendent 
 
 ## Autonomie et atelier de test
 
+Avec le mandat **TED — Travail En Direct**, CAB qualifie le déploiement
+local avant l’intervention. Les essais utilisent le déploiement réservé
+et le diff revu est reporté aux sources après réussite. Si le prévol refuse
+le déploiement, CAB indique le motif et le parcours d’atelier s’applique.
+Les conditions et les commandes figurent dans le [mandat TED](integrations/mandats/TED.md).
+
 Dans le change validé, l’orchestrateur décide, contrôle et valide ; l’agent de
 codage réalise le travail avec les libertés accordées. Les lectures et
 l’exploration sont autonomes dans ce périmètre. Toute écriture projet hors

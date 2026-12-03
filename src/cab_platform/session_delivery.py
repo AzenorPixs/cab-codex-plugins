@@ -1136,6 +1136,9 @@ def start_delivery(actor, run, version, connector_id, *, complete=False, stage_a
     if existing is not None:
         require((existing.plan.get('scope')=='project')==complete,'session-delivery-scope-conflict',409)
         return delivery_status(actor,run,version,connector_id)
+    from .ted_host import require_report, require_reported_sources, state as ted_state
+    require_report(run)
+    require_reported_sources(run, ted_state(run).get('files', ()))
     from .package_versions import require_aligned
     require_aligned(run.project.root,version)
     selection=delivery_version_selection(actor,run,version)

@@ -159,6 +159,7 @@ def stopped_archival_check_after_boot(op):
 
 
 def stopped_facts(op, *, allow_previous_boot=False):
+    c.require(not op.request.get('ted_environment'),'operation-recovery-ted-host-protected')
     c.require(op.state=='UNKNOWN' and op.receipt.get('state')=='UNKNOWN','operation-recovery-not-applicable')
     c.require(op.dispatched and op.receipt.get('dispatched') is True and op.receipt.get('finished'),'operation-recovery-receipt-incomplete')
     c.require(not (STATE/'receipts'/(str(op.pk)+'.json')).exists(),'operation-recovery-spool-pending')
