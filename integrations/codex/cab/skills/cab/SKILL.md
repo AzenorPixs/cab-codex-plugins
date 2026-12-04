@@ -129,16 +129,11 @@ Un changement explicite de critères avant toute opération ou preuve passe par
 aucune modification de commandes, producteurs ou revue. Ce parcours ne remplace
 pas la contestation d'une preuve existante.
 
-Pour une CI/CD autorisée, charger le skill CICD. En direct, le codeur choisit
-avec discernement une version cohérente avec le projet sans la redemander au
-développeur ; une version explicitement imposée reste prioritaire. En piloté,
-l'orchestrateur choisit et déclare la version par `session_delivery_select_version`
-puis la transmet au codeur. CAB contrôle cette autorité dans son service.
-Transmettre cette version à `session_delivery_start`, puis consulter `session_delivery_status`
-sur cette même version. CAB met à jour PROJECT_VERSION, réalise commit, tag et
-envois, puis les builds DIU activés sur le projet courant. Une décision de
-report des releases appartient au RUN et à sa version, sans devenir un défaut
-pour les autres projets. Les reçus distinguent livraison Git, build et release.
+CAB applique le versionnage du RUN selon le skill Version. Le numéro explicite
+du développeur prime. Sous NV, le moteur conserve la version courante et les
+commits autorisés restent sans tag. CICD ou CICDF neutralise NV pour le RUN.
+Pour publier, appliquer le skill du mandat autorisé et suivre le même reçu.
+Les reçus distinguent livraison Git, build et release.
 L'absence d'un outil sur un ancien connecteur n'autorise ni Git direct ni un
 CI/CD DIU de substitution. Une capture initiale absente d'un RUN antérieur à
 cette capacité reste signalée ; ne pas inventer un instantané historique.

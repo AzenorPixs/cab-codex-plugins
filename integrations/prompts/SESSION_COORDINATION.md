@@ -33,14 +33,8 @@ fichiers modifiés par cette session à `session_git_stage`, dans son index
 isolé. Une réservation étrangère ou un fichier préexistant non autorisé
 impose de conserver les travaux et de résoudre la protection signalée par CAB.
 
-Pour une livraison autorisée, l’agent direct choisit une version strictement
-supérieure selon les conventions du projet. En pilotage, cette décision et la
-demande de livraison appartiennent à l’orchestrateur. Transmettre cette version
-à `session_delivery_start`, puis suivre le même reçu avec
-`session_delivery_status`. CAB prépare le commit, le tag numérique sans
-préfixe v, la version de `project.env` et les envois configurés. CAB orchestre
-les builds et releases DIU applicables. Le LLM ne lance aucune opération Git
-directe ni un cycle CI/CD DIU parallèle.
+Le protocole CAB prend en charge le versionnage et la publication autorisée.
+Appliquer le mandat de livraison et suivre le reçu de CAB.
 
 Sans livraison autorisée, vérifier les modifications locales et rendre les
 réservations via le parcours CAB sans livraison. Ne créer ni commit, ni tag,

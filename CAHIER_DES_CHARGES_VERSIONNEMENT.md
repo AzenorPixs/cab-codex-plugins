@@ -25,7 +25,7 @@ Chaque composante est un entier décimal non négatif. Les composantes sont sép
 | 6 | Version majeure du projet → version mineure du projet → ajout d’une fonctionnalité → modification majeure d’une fonctionnalité → modification mineure d’une fonctionnalité → correctif ou patch. |
 | 7 | Version majeure du projet → version mineure du projet → ajout d’une fonctionnalité → modification majeure d’une fonctionnalité → modification mineure d’une fonctionnalité → correctif ou patch majeur → correctif ou patch mineur. |
 
-CAB calcule une version candidate en ajoutant 1 à la composante choisie et en mettant à zéro la composante immédiatement à sa droite, si elle existe. Les autres composantes conservent leur valeur. En politique 4, incrémenter la deuxième composante de `2.9.4.7` donne `2.10.0.7`. Incrémenter la dernière donne `2.9.4.8`. Le calcul utilise `PROJECT_VERSION` comme point de départ et ne réserve aucun numéro.
+CAB calcule une version candidate en ajoutant 1 à la composante choisie et en mettant à zéro toutes les composantes à sa droite. Les composantes à gauche conservent leur valeur. En politique 4, incrémenter la deuxième composante de `2.9.4.7` donne `2.10.0.0`. Incrémenter la dernière donne `2.9.4.8`. Le calcul utilise `PROJECT_VERSION` comme point de départ et ne réserve aucun numéro.
 
 ## Étape obligatoire de lecture du skill Version
 
@@ -37,11 +37,18 @@ CAB demande la lecture à l’agent de codage en session directe et à l’orche
 
 Le cycle, les interfaces de progression et les contrats de clôture adoptent le total de 12 étapes. Les reçus terminaux historiques conservent leur numérotation d’origine.
 
+## Priorité du développeur et mandat NV
+
+Le mandat CAB porte le versionnage par défaut. Le numéro explicite valide du
+développeur prime. NV conserve le numéro courant, y compris son absence, et
+impose un commit sans tag lorsqu'un commit est autorisé. L'étape Versionning
+enregistre la conservation. CICD et CICDF neutralisent NV dans le même RUN.
+
 ## Choix par l’agent de codage
 
 L’agent de codage lit la politique du projet, examine la spécification prise en charge, choisit la composante à incrémenter et motive son choix. CAB calcule le numéro correspondant. L’agent peut examiner plusieurs candidats puis retient celui qu’il propose pour la livraison. Une version imposée par le développeur prime sous réserve des contrôles d’admission.
 
-En direct, le codeur déclare son choix. En piloté, l’orchestrateur transmet au codeur le cadrage de version établi après sa lecture du skill. Le codeur choisit le numéro et le transmet à l’orchestrateur, qui le déclare dans CAB. Le contrat OpenSpec actuel confie à l’orchestrateur le choix et la déclaration en mode piloté. La nouvelle répartition doit donc y être inscrite. Le reçu permet de retrouver la version initiale, la politique, la composante choisie, le numéro retenu et les acteurs concernés.
+En direct, le codeur déclare son choix. En piloté, l’orchestrateur transmet au codeur le cadrage de version établi après sa lecture du skill. Le codeur choisit le numéro et le transmet à l’orchestrateur, qui le déclare dans CAB. Le reçu permet de retrouver la version initiale, la politique, la composante choisie, le numéro retenu et les acteurs concernés.
 
 ## Changement de politique dans Overview
 
@@ -94,7 +101,7 @@ Sources : [contrat OpenSpec](openspec/specs/system-platform/spec.md), [livraison
 | Session avec une spécification existante | CAB exige la lecture après rattachement de la spécification applicable au RUN. |
 | Accusé de réception absent ou émis par un autre acteur | L’étape reste en attente et CAB refuse la proposition. L’accusé du codeur en direct ou de l’orchestrateur en piloté valide l’étape. |
 | Progression du nouveau cycle | CAB affiche 12 étapes et la clôture du nouveau cycle correspond à la douzième. Les reçus historiques sont conservés. |
-| Calcul dans les sept politiques | La composante choisie augmente de 1, la suivante passe à 0 si elle existe, les autres conservent leur valeur. Le calcul ne modifie ni les fichiers ni Git. |
+| Calcul dans les sept politiques | La composante choisie augmente de 1 et toutes les composantes à sa droite passent à 0. Le calcul ne modifie ni les fichiers ni Git. |
 | Augmentation ou réduction dans Overview | L’utilisateur choisit le sens, vérifie les conversions puis confirme. La version courante et les tags locaux concernés adoptent la nouvelle politique. Les objets Git et les tags hors format sont préservés. |
 | Deux tags convergent lors d’une réduction | Overview identifie les tags concernés et CAB refuse la migration avant tout changement. |
 | État modifié depuis l’aperçu | CAB demande un nouvel aperçu avant de permettre la validation. |

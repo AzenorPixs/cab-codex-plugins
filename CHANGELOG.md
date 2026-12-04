@@ -2,6 +2,10 @@
 
 ## Non publié
 
+- Appliquer le versionnage du RUN dans le protocole CAB, remettre à zéro
+  toutes les composantes qui suivent l’incrément et distribuer le mandat NV.
+  CICD et CICDF neutralisent NV, avec priorité au numéro fixé par le développeur.
+
 - Ajouter le mandat TED pour réaliser et tester sur le déploiement local après prévol, puis reporter le diff testé et revu vers les sources.
 
 - Afficher et éditer le titre source au début du corps des sections de prompts et de mandats.

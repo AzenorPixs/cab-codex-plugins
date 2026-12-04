@@ -4,31 +4,68 @@ from django.db import transaction
 
 from .change_stage_metrics import number_for
 from .core import commands as c
-from .core.models import Event
+from .core.models import Event, FinalizationPlan
 from .core.monitor import task_source
-from .versioning import VersionError, candidate, policy_parts
+from .versioning import VersionError, candidate, policy_parts, version_mode
 
 
-REVISION = '1.0.0'
+REVISION = '1.1.0'
 
 
 def _authority(run):
     return run.mandate.get('orchestrator_id') if run.mode == 'piloted' else run.actor_id
 
 
+def rule(run, *, policy=None):
+    from .stage_actions import mandates_for
+    if policy is None:
+        plan = FinalizationPlan.objects.filter(run=run).first()
+        policy = plan.policy if plan else {}
+    target = policy.get('target_version') if policy.get('nature') == 'delivery' else None
+    return {'mode': version_mode(mandates_for(run), target), 'target_version': target}
+
+
+def require_versioned(run, version=None, *, policy=None):
+    active = rule(run, policy=policy)
+    c.require(active['mode'] != 'preserve', 'session-version-preserved', 409)
+    if active['target_version'] and version is not None:
+        c.require(version == active['target_version'], 'session-version-developer-target-required', 409)
+    return active
+
+
+def preserve(run):
+    from .session_delivery import version_policy
+    data = {'current_version': version_policy(run)['current_version'] or None,
+            'generation': run.generation}
+    c.event(run, 'version-retained', data)
+    return data['current_version']
+
+
+def preserved_version(run):
+    from .session_delivery import version_policy
+    version = version_policy(run)['current_version'] or None
+    c.require(Event.objects.filter(run=run, kind='version-retained',
+                                   data={'current_version': version, 'generation': run.generation}).exists(),
+              'session-version-preservation-stale', 409)
+    return version
+
+
 def status(run) -> dict:
-    required = run.cycle_steps == 12
+    active = rule(run)
+    required = run.cycle_steps == 12 and active['mode'] != 'preserve'
     acknowledged = required and Event.objects.filter(
-        run=run, kind='version-skill-acknowledged', data__revision=REVISION,
+        run=run, kind='version-skill-acknowledged', data__revision__in=('1.0.0', REVISION),
         data__actor=_authority(run), data__change=run.change, data__generation=run.generation,
     ).exists()
     return {'skill': 'Version', 'revision': REVISION, 'required': required,
-            'acknowledged': acknowledged, 'authority': _authority(run)}
+            'acknowledged': acknowledged, 'authority': _authority(run), **active}
 
 
 def require_acknowledged(run) -> None:
     gate = status(run)
     c.require(not gate['required'] or gate['acknowledged'], 'version-skill-ack-required', 409)
+    if gate['mode'] == 'preserve':
+        preserved_version(run)
 
 
 @transaction.atomic
@@ -36,6 +73,7 @@ def acknowledge(actor, data) -> dict:
     run = c.run_scope(actor, data['run_id'], data['project_id'], lock=True, owner=False)
     c.require(run.cycle_steps == 12 and actor.pk == _authority(run),
               'version-skill-reader-required', 403)
+    require_versioned(run)
     c.require(data.get('confirmed') is True and data.get('revision') == REVISION,
               'version-skill-confirmation-required', 400)
     if status(run)['acknowledged']:
@@ -64,6 +102,7 @@ def propose(actor, data) -> dict:
     run = c.run_scope(actor, data['run_id'], data['project_id'], lock=True)
     c.require(run.cycle_steps == 12, 'version-skill-cycle-required', 409)
     c.working(run)
+    active = require_versioned(run, data.get('explicit_version'))
     require_acknowledged(run)
     from .session_delivery import version_policy
     policy = version_policy(run)
@@ -71,7 +110,7 @@ def propose(actor, data) -> dict:
     reason = data['reason']
     c.require(isinstance(reason, str) and 0 < len(reason.strip()) <= 2000,
               'version-choice-reason-required', 400)
-    explicit = data.get('explicit_version')
+    explicit = active['target_version'] or data.get('explicit_version')
     try:
         if explicit:
             policy_parts(explicit, policy['numeric_components'])

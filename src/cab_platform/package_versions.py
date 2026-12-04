@@ -91,6 +91,8 @@ def _prepare_locked(actor,data):
         if prior:
             c.require(prior.data['fingerprint']==fingerprint,'package-version-request-conflict');return prior.data['receipt']
         c.working(run)
+        from .version_skill import require_versioned
+        require_versioned(run, data['version'])
         c.require(not Event.objects.filter(run=run,kind='package-version-preparing',data__request_id=key).exists(),'package-version-outcome-unknown')
         c.require(c.no_pending(run),'package-version-effect-protected')
         plan=inspect(run.project.root,data['version']);changes={}

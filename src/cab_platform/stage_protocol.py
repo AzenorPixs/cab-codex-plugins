@@ -164,7 +164,11 @@ def _begin(actor, data):
     _save(run,updated)
     c.event(run,'run-progress',{'stage':stage,'phase':run.phase})
     phase_row = None
-    if name == 'verification':
+    if name == 'version-skill':
+        from .version_skill import preserve, rule
+        if rule(run)['mode'] == 'preserve':
+            entry['cab'] = {'state': 'COMPLETED', 'retained_version': preserve(run)}
+    elif name == 'verification':
         ids = _start_checks(run,attempt)
         if ids:
             entry['cab']={'state':'ADMITTED','operations':ids}
@@ -178,7 +182,9 @@ def _begin(actor, data):
         entry['cab']={'state':'ADMITTED','statistics_job':marker['statistics_job']}
     elif name == 'publication' and _requires_delivery(run):
         from .session_delivery import version_tuple, delivery_version_selection
+        from .version_skill import require_versioned
         version, scope = data.get('version'), data.get('scope','change')
+        require_versioned(run, version)
         c.require(scope in ('change','project'),'stage-delivery-scope-invalid',400)
         c.require(not run.configuration.get('archive_retirement_cleanup') or scope == 'project',
                   'archive-retirement-project-delivery-required')
@@ -257,6 +263,8 @@ def reports(run):
             if state=='COMPLETED' and not observed.get('verified'):
                 state='FAILED'
             details={'statistics_job':cab['statistics_job'],'receipt_digest':observed.get('receipt_digest')}
+        elif 'retained_version' in cab:
+            details = {'retained_version': cab['retained_version']}
         elif 'version' in cab:
             row=GitDelivery.objects.filter(run=run,version=cab['version']).first()
             if row and (row.plan.get('source_revision') != cab['source_revision'] or row.plan.get('scope')!=cab['scope']):

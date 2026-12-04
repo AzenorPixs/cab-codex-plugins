@@ -2104,3 +2104,13 @@ via Electric et l’éditeur du Markdown intégral. La qualification du 30 novem
 ## Distribution des modèles de projet
 
 [distribute-project-templates](openspec/changes/archive/2026-12-03-distribute-project-templates/), code non attribué. Change archivé le 3 décembre 2026 après validation de la recette Debian et de l’identité des quatre modèles du projet `template` dans `/usr/share/cab/templates/`.
+
+## Versionnage du RUN et mandat NV
+
+[Politique de version du RUN et mandat NV](openspec/changes/archive/2026-12-04-apply-cab-session-versioning-and-nv/),
+code non attribué. Ce change traite la priorité du développeur, la conservation
+de la version sous NV et la remise à zéro des composantes après l’incrément.
+Le catalogue de prompts renvoie au protocole CAB.
+La qualification locale couvre les sept politiques, l'ordre des mandats,
+la conservation du numéro à l'étape 5 et un commit Git réel sans tag.
+Les reçus CAB établissent la livraison et l'activation.

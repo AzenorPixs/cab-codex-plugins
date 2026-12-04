@@ -50,6 +50,7 @@ def select_delivery_version(actor,data):
     from django.db import transaction
     from .core import commands as c
     from .core.models import Event,GitDelivery
+    from .version_skill import require_versioned
     require(set(data)=={'project_id','run_id','version'},'session-delivery-fields-invalid',400)
     version_tuple(data['version'])
     with transaction.atomic():
@@ -58,6 +59,7 @@ def select_delivery_version(actor,data):
         previous=Event.objects.filter(run=run,kind='delivery-version-selected').order_by('-pk').first()
         if run.cycle_steps==11 and previous and previous.data['version']==data['version']:return previous.data
         c.working(run)
+        require_versioned(run, data['version'])
         require(c.no_pending(run) and not GitDelivery.objects.filter(run=run).exists(),'session-delivery-version-selection-protected',409)
         policy=version_policy(run)
         proposal=None
@@ -417,9 +419,10 @@ def prepare_commit(project, index, version, reservations, *, full=None,tag_mode=
     from pathlib import Path
     from .git_commit_remove import context
     from .session_git import _index_path,git_snapshot
-    version_tuple(version)
     from .package_versions import require_aligned
-    require_aligned(project.root,version)
+    if version is not None or tag_mode != 'none':
+        version_tuple(version)
+        require_aligned(project.root,version)
     require(index.state in ('OPEN','COMMITTING') and index.base_head, 'session-delivery-index-invalid',409)
     options,env=context(project)
     expected=_index_path(project,index,options,env)
@@ -435,12 +438,17 @@ def prepare_commit(project, index, version, reservations, *, full=None,tag_mode=
         require(not (dirty & set(reservations)),'session-delivery-unstaged-session-files',409)
     gitdir=_gitdir(project,options,env)
     _hooks_supported(project,options,env,gitdir)
-    tagref='refs/tags/'+version
-    tag=_git(project,options,env,'show-ref','--verify','--quiet',tagref)
-    require(tag.returncode in (0,1),'session-delivery-tag-invalid',409)
     require(tag_mode in ('create','move','none'),'session-delivery-tag-mode-invalid')
-    if tag_mode=='create':require(tag.returncode==1,'session-delivery-tag-exists',409)
-    elif tag_mode=='move':require(tag.returncode==0 and _git(project,options,env,'rev-parse',tagref).stdout.decode().strip()==expected_tag,'session-delivery-tag-changed')
+    tagref = ''
+    if tag_mode != 'none':
+        tagref = 'refs/tags/' + version
+        tag = _git(project, options, env, 'show-ref', '--verify', '--quiet', tagref)
+        require(tag.returncode in (0, 1), 'session-delivery-tag-invalid', 409)
+        if tag_mode == 'create':
+            require(tag.returncode == 1, 'session-delivery-tag-exists', 409)
+        else:
+            require(tag.returncode == 0 and _git(project, options, env, 'rev-parse', tagref).stdout.decode().strip() == expected_tag,
+                    'session-delivery-tag-changed', 409)
     branch,head=_head(project,options,env)
     source_env={**env,'GIT_INDEX_FILE':expected}
     if full is not None:
@@ -520,13 +528,15 @@ def prepare_commit(project, index, version, reservations, *, full=None,tag_mode=
         require(commit.returncode==0,'session-delivery-commit-unavailable',409)
         commit_id=commit.stdout.decode('ascii','strict').strip()
         require(OID.fullmatch(commit_id),'session-delivery-commit-unavailable',409)
-        ident=_git(project,options,identity,'var','GIT_COMMITTER_IDENT')
-        require(ident.returncode==0 and b'\n' not in ident.stdout.strip(),'session-delivery-tag-invalid',409)
-        tag_body=b'object '+commit_id.encode('ascii')+b'\ntype commit\ntag '+version.encode('ascii')+b'\ntagger '+ident.stdout.strip()+b'\n\n'+version.encode('ascii')+b'\n'
-        tag_obj=_git(project,options,identity,'mktag',data=tag_body)
-        require(tag_obj.returncode==0,'session-delivery-tag-invalid',409)
-        tag_id=tag_obj.stdout.decode('ascii','strict').strip()
-        require(OID.fullmatch(tag_id),'session-delivery-tag-invalid',409)
+        tag_id = None
+        if tag_mode != 'none':
+            ident=_git(project,options,identity,'var','GIT_COMMITTER_IDENT')
+            require(ident.returncode==0 and b'\n' not in ident.stdout.strip(),'session-delivery-tag-invalid',409)
+            tag_body=b'object '+commit_id.encode('ascii')+b'\ntype commit\ntag '+version.encode('ascii')+b'\ntagger '+ident.stdout.strip()+b'\n\n'+version.encode('ascii')+b'\n'
+            tag_obj=_git(project,options,identity,'mktag',data=tag_body)
+            require(tag_obj.returncode==0,'session-delivery-tag-invalid',409)
+            tag_id=tag_obj.stdout.decode('ascii','strict').strip()
+            require(OID.fullmatch(tag_id),'session-delivery-tag-invalid',409)
         require(_index_digest(expected,project.owner_uid)==index_digest,'session-delivery-index-changed',409)
         return {'branch':branch,'head':head,'commit':commit_id,'tag':tag_id,'tagref':tagref,'paths':names,'gitdir':str(gitdir),'index_digest':index_digest,'temporary':temporary,'adoption':full['adoption'] if full is not None else index.origin.get('adoption'),'global_statistics':global_statistics,'system_reports':system_reports}
     except Exception:
@@ -697,7 +707,9 @@ def commit_session(actor, data, *, full=None,tag_mode='create',expected_tag='',m
     from .project_git import _refresh_status
     require(not connection.in_atomic_block,'session-delivery-transaction-invalid',409)
     require({'project_id','run_id','request_id','version'}<=set(data)<= {'project_id','run_id','request_id','version','expected_index_digest'},'session-git-fields-invalid',400)
-    request_id=identifier(data['request_id']);version=data['version'];version_tuple(version)
+    request_id=identifier(data['request_id']);version=data['version']
+    if version is not None or tag_mode != 'none':
+        version_tuple(version)
     expected_digest=data.get('expected_index_digest','')
     require(isinstance(expected_digest,str) and (not expected_digest or re.fullmatch(r'[a-f0-9]{64}',expected_digest)),'session-delivery-index-invalid',400)
     fingerprint=digest({'operation':'commit','version':version,'expected_index_digest':expected_digest,**({'full':full} if full is not None else {}),**({'tag_mode':tag_mode,'expected_tag':expected_tag,'message':message} if tag_mode!='create' else {}),**({'publication_reports':publication_reports} if publication_reports is not None else {})})
@@ -712,6 +724,12 @@ def commit_session(actor, data, *, full=None,tag_mode='create',expected_tag='',m
                 require(prior.request_digest==fingerprint,'session-git-request-conflict',409)
                 require(prior.state=='COMPLETED','session-git-effect-unresolved',409)
                 return prior.receipt
+            from .version_skill import preserved_version, rule
+            if rule(current)['mode'] == 'preserve':
+                require(tag_mode == 'none' and version == preserved_version(current),
+                        'session-version-preserved', 409)
+            else:
+                require(version is not None, 'session-delivery-version-invalid', 400)
             index=GitSessionIndex.objects.select_for_update().filter(change_id=current.change_record_id,session_id=current.coding_session_id).first()
             require(index is not None and index.state=='OPEN','session-delivery-index-invalid',409)
             if expected_digest:require(_index_digest(index.index_path,current.project.owner_uid)==expected_digest,'session-delivery-index-changed',409)
@@ -730,7 +748,7 @@ def commit_session(actor, data, *, full=None,tag_mode='create',expected_tag='',m
         with transaction.atomic():
             effect=GitSessionEffect.objects.select_for_update().get(pk=effect.pk)
             require(effect.state=='RUNNING','session-git-effect-unresolved',409)
-            effect.receipt={'branch':plan['branch'],'previous':plan['head'],'commit':plan['commit'],'tag':version,'tag_oid':plan['tag'],'index_lock':shared['lock'],'index_path':shared['shared'],'shared_digest':shared['shared_digest'],'shared_identity':shared['shared_identity'],'lock_identity':shared['lock_identity'],'lock_digest':shared['lock_digest'],'session_index_digest':plan['index_digest']}
+            effect.receipt={'branch':plan['branch'],'previous':plan['head'],'commit':plan['commit'],'tag':version if tag_mode!='none' else None,'tag_oid':plan['tag'],'index_lock':shared['lock'],'index_path':shared['shared'],'shared_digest':shared['shared_digest'],'shared_identity':shared['shared_identity'],'lock_identity':shared['lock_identity'],'lock_digest':shared['lock_digest'],'session_index_digest':plan['index_digest']}
             effect.save(update_fields=['receipt','updated'])
         tag_command=('create '+plan['tagref']+' '+plan['tag']+'\n' if tag_mode=='create' else 'update '+plan['tagref']+' '+plan['tag']+' '+expected_tag+'\n' if tag_mode=='move' else '')
         commands=('start\nupdate '+plan['branch']+' '+plan['commit']+' '+plan['head']+'\n'+tag_command+'prepare\ncommit\n').encode('utf-8')
@@ -751,7 +769,7 @@ def commit_session(actor, data, *, full=None,tag_mode='create',expected_tag='',m
             from django.utils import timezone
             GitFileReservation.objects.filter(git_index=index,active=True).update(active=False,released=timezone.now())
             effect.state='COMPLETED';effect.receipt={'request_id':request_id,'state':'COMPLETED','commit':plan['commit'],'tag':version if tag_mode!='none' else None,'tag_oid':plan['tag'] if tag_mode!='none' else None,'branch':plan['branch'],'session_index_digest':plan['index_digest'],'system_paths':([report['path'] for report in plan.get('system_reports',[])]+(['STATISTICS.md'] if plan.get('global_statistics') else []))};effect.save(update_fields=['state','receipt','updated'])
-            event(current,'git-session-commit-completed',{'request_id':request_id,'commit':plan['commit'],'tag':version})
+            event(current,'git-session-commit-completed',{'request_id':request_id,'commit':plan['commit'],'tag':effect.receipt['tag']})
             return effect.receipt
     except (OSError,UnicodeError,Refused,DatabaseError) as error:
         if effect is not None:
@@ -1128,6 +1146,7 @@ def start_delivery(actor, run, version, connector_id, *, complete=False, stage_a
     from .core.models import FinalizationPlan,GitDelivery,GitDeliveryStep,GitFileReservation,GitSessionIndex,Operation,Project
     from .project_metadata import synchronize
     from .preexisting_git import git_guard
+    from .version_skill import require_versioned
 
     version_tuple(version)
     from .stage_protocol import enabled
@@ -1153,6 +1172,7 @@ def start_delivery(actor, run, version, connector_id, *, complete=False, stage_a
     require(no_pending(run),'session-git-effect-unresolved',409)
     contract=FinalizationPlan.objects.filter(run=run).first()
     require(contract is not None and contract.policy.get('nature')=='delivery','session-delivery-not-authorized',403)
+    require_versioned(run, version, policy=contract.policy)
     index=GitSessionIndex.objects.filter(change_id=run.change_record_id,session_id=run.coding_session_id).first()
     require(index is not None and index.state=='OPEN','session-delivery-index-invalid',409)
     from .session_git import delivery_files

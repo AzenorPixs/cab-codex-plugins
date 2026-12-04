@@ -26,6 +26,16 @@ MAX_FILE_BYTES = 2 * 1024 * 1024
 ACTIVE, INACTIVE, DELETED = 'active', 'inactive', 'Delete'
 METADATA = re.compile(r'\n<!-- cab-action-metadata (\{[^\r\n]*\}) -->\n?\Z')
 WORD = re.compile(r"[^\W_]+(?:[’'-][^\W_]+)*")
+VERSIONING_PREVIOUS_DOCUMENTS = {
+    'prompt': {
+        'SCM.md': '7d38e8bdd36f30611ceb4b78f3bc956d1502c1c21b655224c3c06776128f9244',
+        'SCMP.md': '7afb1df991f8ba43693ae0f5fba7d2987c2b6075876046303f60d2ba4f665a58',
+        'SESSION_COORDINATION.md': '3cbe116aa3a271a87f86b85f943caa6cf8485a69ee6e93f37246ac24b14e9fa1',
+    },
+    'mandat': {
+        'CAB.md': 'aedfa1810cc6a042fb0a382f8c90748f3566a608a97ebc40d9c9aa48243a534f',
+    },
+}
 
 
 def sha256(raw: bytes) -> str:
@@ -121,9 +131,15 @@ def _seed(kind: str) -> Path:
             publish(root / 'LICENSE', (source / 'LICENSE').read_bytes(), None)
         (root / '.installed').touch()
     if kind == 'mandat':
-        for code in ('PROMPT', 'TED'):
+        for code in ('PROMPT', 'TED', 'NV'):
             _seed_mandate(source, root, code)
     _reset_versions(kind, root)
+    for name, previous in VERSIONING_PREVIOUS_DOCUMENTS[kind].items():
+        target, bundled = root / name, source / name
+        if target.is_file() and bundled.is_file() and sha256(read_file(target)) == previous:
+            current = read_file(bundled)
+            if sha256(current) != previous:
+                publish(target, current, previous)
     return root
 
 

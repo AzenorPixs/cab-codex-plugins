@@ -235,7 +235,17 @@ def observe(run,data):
     result={'identity':identity(run),'kind':data['kind'],'mode':data['mode'],'source_revision':c.revision(run),'framing_digest':run.mandate.get('framing_digest'),'head':head,'branch':branch,'delivery':snapshot(row) if row else None,'project_source':project_source(run)}
     from .package_versions import require_aligned
     version=row.version if row else data.get('version')
-    delivery.version_tuple(version);result['version']=version
+    from .version_skill import preserved_version, rule
+    preserve = rule(run)['mode'] == 'preserve'
+    if preserve:
+        c.require(row is None and data['mode'] == 'requested' and not data['kind'].startswith('publish:'),
+                  'session-version-preserved', 409)
+        current = preserved_version(run)
+        c.require(version is None or version == current, 'session-version-preserved', 409)
+        version = current
+    if version is not None or data['kind'] != 'commit' or not preserve:
+        delivery.version_tuple(version)
+    result['version']=version
     if data['kind'] in ('commit','resume'):
         c.require(index is not None and index.state=='OPEN','session-effect-index-protected')
         from .session_git import delivery_files

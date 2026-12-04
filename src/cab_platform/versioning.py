@@ -72,9 +72,18 @@ def candidate(version: str, policy: int, position: int) -> str:
     if type(position) is not int or not 1 <= position <= policy:
         raise VersionError('version-position-invalid')
     parts[position - 1] += 1
-    if position < policy:
-        parts[position] = 0
+    parts[position:] = [0] * (policy - position)
     return render_parts(parts)
+
+
+def version_mode(mandates, target=None):
+    """Applique la priorité du développeur, puis celle des mandats de livraison."""
+    if target:
+        return 'explicit'
+    codes = {code.upper() for code in mandates}
+    if 'NV' in codes and not codes.intersection(('CICD', 'CICDF')):
+        return 'preserve'
+    return 'increment'
 
 
 def convert_version(version: str, old_policy: int, new_policy: int, side: str) -> str:

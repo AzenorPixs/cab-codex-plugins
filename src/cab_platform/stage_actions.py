@@ -47,6 +47,7 @@ CAB_EVENTS = {
 AGENT_EVENTS = {
     'version-skill-acknowledged': ('lecture-version', 'Lecture du skill Version confirmée', 'version-skill'),
     'version-proposed': ('version-proposee', 'Version proposée', 'version-skill'),
+    'version-retained': ('version-conservee', 'Version courante conservée', 'version-skill'),
     'delivery-version-selected': ('version-retenue', 'Version de livraison retenue', None),
     'review-decided': ('decision-revue', 'Décision de revue enregistrée', None),
     'exception-decided': ('decision-exception', 'Décision sur une exception enregistrée', None),
@@ -94,6 +95,16 @@ def add_mandates(actor, data):
         c.require('TED' in requested and run.stage == 1 and not work_started(run)
                   and not (_current(run) or {}).get('validated')
                   and not run.configuration.get('ted'),'ted-initialization-required',409)
+    if 'nv' in names:
+        from .change_stage_metrics import PROFILE, number_for
+        from .versioning import version_mode
+        if version_mode([*before, *requested]) == 'preserve':
+            from .version_skill import rule
+            c.require(rule(run)['mode'] == 'explicit' or (
+                run.configuration.get('cycle_profile') == PROFILE and run.stage < number_for(run, 'version-skill')
+                and not Event.objects.filter(run=run, kind__in=(
+                    'version-proposed', 'delivery-version-selected', 'package-version-preparing')).exists()),
+                'session-nv-framing-required', 409)
     c.require(len(before)+len(requested)<=32 and len(set(names))==len(names)
               and not set(names)&{name.casefold() for name in before},'stage-mandates-divergent',409)
     current=_current(run)

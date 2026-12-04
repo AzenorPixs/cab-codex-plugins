@@ -3,14 +3,19 @@ name: version
 description: Évaluer le périmètre d’une spécification et proposer une version selon la politique du projet dans CAB.
 ---
 
-# Version 1.0.0
+# Version 1.1.0
 
-Dans un RUN à douze étapes, lire ce skill après la création ou le
+CAB applique le versionnage par défaut. Sous NV, CAB enregistre à l’étape 5
+la version courante et les commits autorisés restent sans tag. CICD et CICDF
+neutralisent NV. Le numéro explicite valide du développeur prime, y compris
+lorsqu’il est saisi comme cible de livraison dans le cadrage.
+
+Pour un RUN versionné à douze étapes, lire ce skill après la création ou le
 rattachement de la spécification et avant la proposition de version.
 Consulter `session_git_context` pour vérifier le RUN, la politique et
 l’autorité de lecture. En direct, le codeur confirme la lecture. En piloté,
 l’orchestrateur la confirme et donne le cadrage de version au codeur.
-Appeler `version_skill_acknowledge` avec le RUN, la révision `1.0.0` et
+Appeler `version_skill_acknowledge` avec le RUN, la révision `1.1.0` et
 `confirmed=true` une fois le contenu lu et compris.
 
 L’agent de codage choisit la composante qui représente la portée de la
@@ -27,8 +32,8 @@ spécification et des travaux. Utiliser la politique effective du projet.
 | 7 | Majeure, mineure, ajout de fonctionnalité, modification majeure de fonctionnalité, modification mineure de fonctionnalité, correctif majeur, correctif mineur |
 
 Le codeur appelle `version_propose` avec la position (1 à gauche) et le
-motif du choix. CAB ajoute 1 à la composante choisie puis remet à zéro sa
-voisine immédiate de droite si elle existe. Une version imposée par le
+motif du choix. CAB ajoute 1 à la composante choisie puis remet à zéro
+toutes les composantes à droite de cette position. Une version imposée par le
 développeur se transmet par `explicit_version`, avec son motif et une
 position neutre. En piloté, transmettre le choix à l’orchestrateur, qui
 déclare le même numéro par `session_delivery_select_version`. En direct,

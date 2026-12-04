@@ -10,7 +10,8 @@ service. Les données publiques du paquet restent lisibles ; CABU contrôle le.d
 avant installation. Un échec de prévol ne doit jamais être présenté comme une
 activation réussie ou contourné par une réinstallation.
 
-Utiliser ce skill pour une demande de livraison CI/CD par CAB. En session directe,
+Utiliser ce skill pour une demande de livraison CI/CD par CAB. CICD neutralise
+NV. Sur un RUN à douze étapes, appliquer le skill Version. En session directe,
 le LLM de codage choisit et transmet la nouvelle version avec discernement : lire
 PROJECT_VERSION et les conventions du projet, puis adapter l'incrément au
 périmètre validé. Ne pas demander systématiquement un numéro au développeur.
