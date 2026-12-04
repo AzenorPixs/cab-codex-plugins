@@ -1839,6 +1839,10 @@ def command(request,body:Command):
             return delivery_status(current.actor,current,data['version'],None,administrator=actor)
         current,connector_id=administrative_run(actor,data)
         return start_delivery(current.actor,current,data['version'],connector_id,complete=name=='session.delivery.full_start_adopted')
+    if name == 'run.recover_delivery_contract':
+        principal(request, admin=True)
+        from cab_platform.host_completion import recover_delivery_contract
+        return recover_delivery_contract(actor, data)
     if name in ('run.reframe_prequalification','finalization.host_completion','session.git.cancel_unpublished_stage'):
         principal(request,admin=True)
         from cab_platform.host_completion import reframe_prequalification,declare_host_completion,cancel_unpublished_stage

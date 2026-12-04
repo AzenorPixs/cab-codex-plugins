@@ -12,8 +12,11 @@ def validate_policy(run,policy):
 
 def require_change_policy(run,value):
     from cab_platform.finalization_contract import require_change_policy as check
+    from cab_platform.session_delivery import git_only_scope
     try:check(value,run.mode)
     except ContractError as error:raise c.Refused(str(error),400) from error
+    if git_only_scope(run):
+        c.require(value.get('nature') == 'delivery', 'session-delivery-contract-required', 400)
 
 def initialize(run,policy=None):
     value=validate_policy(run,policy) if policy is not None else {}

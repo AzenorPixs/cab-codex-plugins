@@ -29,7 +29,12 @@ Change : `allow-project-deletion-with-closed-imports` · état local : `archived
 | coder | codex | N/A | N/A |
 
 
-Provenance : change-periods:7ac07bcdf64c5b17ca40db2c83ed7c0e5a9d352b64f6acc57c600a9575f0e30a
+Provenance : change-periods:c8bc31b29e8900401acea9d06cab7c18ce0180ba4613cd0d82f4d11456b2a397
+
+| RUN | Rôle | Session | Fin native | Travail (s) | Entrants | Sortants | Cache lu | Cache écrit |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| CAB-PROJECT-DELETION-LEGACY-20261204 | coder | 01a241c4-fb2f-7040-b6d2-06ff4a2825f6 | 2026-12-04T16:14:28.481000+00:00 | 883.3839130000001 | 15495675 | 34102 | 15351296 | 0 |
+
 
 ## 2. Messages et outils
 
@@ -59,8 +64,8 @@ Provenance : change-periods:7ac07bcdf64c5b17ca40db2c83ed7c0e5a9d352b64f6acc57c60
 | Commandes exécutées | N/A | Mesure absente ou périmètre exhaustif non identifiable |
 | Commandes réussies | N/A | Mesure absente ou périmètre exhaustif non identifiable |
 | Commandes en échec | N/A | Mesure absente ou périmètre exhaustif non identifiable |
-| Tests exécutés dans le bilan final | 3 | Reçus de runners unittest terminés, référencés par la revue ; aucune déclaration LLM. |
-| Tests finaux réussis | 3 | Reçus de runners unittest terminés, référencés par la revue ; aucune déclaration LLM. |
+| Tests exécutés dans le bilan final | 4 | Reçus de runners unittest terminés, référencés par la revue ; aucune déclaration LLM. |
+| Tests finaux réussis | 4 | Reçus de runners unittest terminés, référencés par la revue ; aucune déclaration LLM. |
 | Tests finaux échoués | 0 | Reçus de runners unittest terminés, référencés par la revue ; aucune déclaration LLM. |
 | Fichiers ayant passé un contrôle syntaxique | N/A | Mesure absente ou périmètre exhaustif non identifiable |
 | Validations OpenSpec standard réussies | N/A | Mesure absente ou périmètre exhaustif non identifiable |
@@ -92,4 +97,4 @@ Provenance : change-periods:7ac07bcdf64c5b17ca40db2c83ed7c0e5a9d352b64f6acc57c60
 
 
 <!-- CAB_STATISTICS_CURRENT_END -->
-<!-- CAB_STATISTICS_DOCUMENT_V1 {"content_sha256": "a8850360bbbaca81deadf1e1b2b6f49f271e6db49ffb5527e77f90329374a5a0", "generated_at": "2026-12-04T16:04:12.832601+00:00", "revision": "a8850360bbbaca81deadf1e1b2b6f49f271e6db49ffb5527e77f90329374a5a0", "scope": "change"} -->
+<!-- CAB_STATISTICS_DOCUMENT_V1 {"content_sha256": "49e3ef4182922c4d846bb80df636171c52f3ff5acac34f63e67c2fc6d6dd7906", "generated_at": "2026-12-04T16:14:48.168933+00:00", "revision": "49e3ef4182922c4d846bb80df636171c52f3ff5acac34f63e67c2fc6d6dd7906", "scope": "change"} -->

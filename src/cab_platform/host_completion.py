@@ -66,6 +66,96 @@ def reframe_prequalification(actor,data):
     return receipt
 
 
+def recover_delivery_contract(actor, data):
+    """Corrige le contrat après un refus certain, sans relancer la livraison."""
+    from .core.run_lifecycle import archive_state, guard
+    from .preexisting_git import git_guard
+    from .publication_boundary import KEY as BOUNDARY, frozen
+    from .session_delivery import git_only_scope, _index_digest
+    from .session_git import _index_path, context, run as git
+    from .stage_protocol import KEY as STAGES
+
+    kind = 'finalization-delivery-contract-recovered'
+    c.require(actor.pk == 'system-admin' and actor.uid == 0,
+              'root-administration-required', 403)
+    with git_guard(), transaction.atomic():
+        run, plan, key, fingerprint, previous = admission(actor, data, kind, {'attempt'})
+        if previous:
+            return previous
+        guard(run, allow_measurement=True)
+        step = run.configuration.get(STAGES, {}).get('current') or {}
+        cab = step.get('cab', {})
+        scope = git_only_scope(run)
+        c.require(run.mode == 'direct' and scope == cab.get('scope') and cab.get('git_only') is True
+                  and scope and plan.policy.get('nature') == 'development'
+                  and type(data['attempt']) is int and step.get('attempt') == data['attempt']
+                  and step.get('stage') == 11 and not step.get('validated')
+                  and cab.get('state') == 'FAILED' and cab.get('execution_finished') is True
+                  and cab.get('error') == 'session-delivery-not-authorized',
+                  'delivery-contract-recovery-not-applicable')
+        events = Event.objects.filter(run=run, data__attempt=step['attempt'],
+                                     data__reference=cab['reference'])
+        dispatch = events.filter(kind='stage-cab-publication-dispatching').last()
+        refusal = events.filter(kind='stage-cab-publication-failed',
+                                data__error=cab['error'], data__execution_finished=True).last()
+        c.require(dispatch is not None and refusal is not None and dispatch.pk < refusal.pk,
+                  'delivery-contract-recovery-receipt-missing')
+        revision = c.revision(run)
+        archive, _ = archive_state(run)
+        c.require(frozen(run) and revision == cab.get('source_revision')
+                  == run.configuration[BOUNDARY].get('source_revision'),
+                  'delivery-contract-recovery-source-changed')
+
+        index = GitSessionIndex.objects.select_for_update().filter(
+            change_id=run.change_record_id, session_id=run.coding_session_id, state='OPEN',
+        ).first()
+        c.require(index is not None and index.keep_ref and index.keep_oid
+                  and not GitDelivery.objects.filter(run=run).exists()
+                  and not GitDelivery.objects.filter(git_index=index).exists()
+                  and not TerminalGitCommit.objects.filter(run=run).exists()
+                  and not index.effects.filter(state__in=('INTENT', 'RUNNING', 'UNKNOWN')).exists(),
+                  'delivery-contract-recovery-effects-protected')
+        project = run.project
+        options, env = context(project)
+        c.require(index.index_path == _index_path(project, index, options, env),
+                  'session-git-index-unavailable')
+        index_digest = _index_digest(index.index_path, project.owner_uid)
+        kept = git(project, options, env, 'rev-parse', '--verify', index.keep_ref)
+        matching = git(project, options, {**env, 'GIT_INDEX_FILE': index.index_path},
+                       'diff', '--cached', '--quiet', '--no-ext-diff', index.keep_oid, '--')
+        c.require(kept.returncode == 0 and kept.stdout.decode('ascii').strip() == index.keep_oid
+                  and matching.returncode == 0
+                  and index_digest == _index_digest(index.index_path, project.owner_uid),
+                  'delivery-contract-recovery-index-changed')
+        try:
+            policy = validate({**plan.policy, 'nature': 'delivery'}, run.mandate['criteria'], run.mode)
+        except ContractError as error:
+            raise c.Refused(str(error), 400) from None
+        from .session_delivery import delivery_behavior
+        delivery_behavior(run, scope, policy)
+
+        old_policy = plan.policy
+        plan.policy = policy
+        plan.digest = c.digest(policy)
+        run.mandate = {**run.mandate, 'finalization': policy}
+        run.mandate['framing_digest'] = c.digest({
+            name: value for name, value in run.mandate.items()
+            if name not in ('framing_digest', 'native_source', 'native_frozen_at',
+                            'native_source_home', 'native_source_history')
+        })
+        plan.save(update_fields=['policy', 'digest', 'updated'])
+        run.save(update_fields=['mandate', 'updated'])
+        receipt = {'reframed': True, 'policy_digest': plan.digest,
+                   'framing_digest': run.mandate['framing_digest'], 'attempt': step['attempt'],
+                   'refusal_event_id': refusal.pk, 'source_revision': revision,
+                   'archive_path': archive, 'index_sha256': index_digest, 'publication_started': False}
+        c.event(run, kind, {'request_id': key, 'fingerprint': fingerprint, 'authority': actor.pk,
+                            'authorization': data['authorization'], 'previous_policy': old_policy,
+                            'previous_framing_digest': data['expected_framing_digest'],
+                            'dispatch_event_id': dispatch.pk, 'receipt': receipt})
+        return receipt
+
+
 @transaction.atomic
 def declare_host_completion(actor,data):
     if 'prepare_local_release' in data:
