@@ -3934,6 +3934,8 @@ CAB MUST versionner par défaut toute session de codage. NV MUST conserver le
 numéro courant à l’étape Versionning, bloquer les changements de version et de
 tag et permettre un commit local explicitement autorisé. CICD et CICDF MUST
 neutraliser NV dans le même RUN. Le choix valide du développeur MUST primer.
+GIT et GITF MUST respecter NV. Sous NV, CAB MUST publier la branche sans créer
+ni déplacer de tag et attester le commit vérifié sur les forges.
 
 #### Scenario: RUN NV avec commit autorisé
 - **WHEN** la version courante est 2.9.4.7 et que NV est le seul mandat qui traite du versionnage
@@ -3947,6 +3949,14 @@ neutraliser NV dans le même RUN. Le choix valide du développeur MUST primer.
 - **WHEN** la session porte NV et que le projet ne possède aucun numéro
 - **THEN** CAB conserve cet état et permet un commit local explicitement autorisé sans tag.
 
+#### Scenario: GIT avec NV
+- **WHEN** un change porte GIT et NV et possède un numéro courant
+- **THEN** CAB publie le commit du change et conserve le numéro et les tags locaux et distants.
+
+#### Scenario: GITF avec NV sans premier numéro
+- **WHEN** un projet configuré sans version porte GITF et NV
+- **THEN** CAB publie la branche sans initialiser de numéro et conserve le reçu de livraison.
+
 ### Requirement: Publication Git du change ou du projet
 
 Les mandats GIT et GITF MUST utiliser les contrôles, reçus et étapes Git de
@@ -3957,17 +3967,3 @@ incompatible avant effet Git.
 #### Scenario: GITF sur un projet avec construction activée
 - **WHEN** GITF est invoqué sur un projet configuré pour Debian ou Docker
 - **THEN** CAB publie les fichiers admissibles du projet avec les contrôles Git et ne lance aucun effet d'artefact.
-
-### Requirement: Publication Git avec version conservée
-
-GIT et GITF MUST respecter NV. Lorsque NV s'applique, CAB MUST conserver
-la version courante, publier la branche sans créer ni déplacer de tag,
-et attester la publication par le commit vérifié sur les forges.
-
-#### Scenario: GIT avec NV
-- **WHEN** un change porte GIT et NV et possède un numéro courant
-- **THEN** CAB publie le commit du change et conserve le numéro et les tags locaux et distants.
-
-#### Scenario: GITF avec NV sans premier numéro
-- **WHEN** un projet configuré sans version porte GITF et NV
-- **THEN** CAB publie la branche sans initialiser de numéro et conserve le reçu de livraison.

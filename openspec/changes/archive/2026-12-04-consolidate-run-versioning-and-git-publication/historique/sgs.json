@@ -1,0 +1,10 @@
+[
+  {
+    "archive": "openspec/changes/archive/2026-12-04-apply-cab-session-versioning-and-nv",
+    "sha256": "2ee000c5a14424563577b245559b9f16e11cc2105b376524bf3c0bdf86dea588"
+  },
+  {
+    "archive": "openspec/changes/archive/2026-12-04-add-git-only-delivery-mandates",
+    "sha256": "00c3900f9b066ab7b540ef58ba5da724e9a880b0091a30edea12a591c7032255"
+  }
+]

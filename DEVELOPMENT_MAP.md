@@ -2105,21 +2105,11 @@ via Electric et l’éditeur du Markdown intégral. La qualification du 30 novem
 
 [distribute-project-templates](openspec/changes/archive/2026-12-03-distribute-project-templates/), code non attribué. Change archivé le 3 décembre 2026 après validation de la recette Debian et de l’identité des quatre modèles du projet `template` dans `/usr/share/cab/templates/`.
 
-## Versionnage du RUN et mandat NV
+## Versionnage et publication Git des RUN
 
-[Politique de version du RUN et mandat NV](openspec/changes/archive/2026-12-04-apply-cab-session-versioning-and-nv/),
-code non attribué. Ce change traite la priorité du développeur, la conservation
-de la version sous NV et la remise à zéro des composantes après l’incrément.
-Le catalogue de prompts renvoie au protocole CAB.
-La qualification locale couvre les sept politiques, l'ordre des mandats,
-la conservation du numéro à l'étape 5 et un commit Git réel sans tag.
-Les reçus CAB établissent la livraison et l'activation.
-
-## Publication Git du change et du projet
-
-[Mandats GIT et GITF](openspec/changes/archive/2026-12-04-add-git-only-delivery-mandates/),
-code non attribué. Ce change réutilise la livraison CAB pour la publication
-Git du change ou du projet, avec conservation du numéro et des tags sous NV.
-La recette locale couvre les deux périmètres, la publication de la branche
-sans toucher à un tag annoté et la conservation d'un projet sans version.
-Consulter les reçus CAB pour la livraison et l'activation.
+[Change de remplacement](openspec/changes/archive/2026-12-04-consolidate-run-versioning-and-git-publication/),
+code non attribué. Il reprend le versionnage du RUN, le mandat NV et la
+publication Git par GIT et GITF. Les deux archives du 4 décembre, leurs huit
+tâches et leurs preuves historiques sont référencées dans la
+[provenance](openspec/changes/archive/2026-12-04-consolidate-run-versioning-and-git-publication/historique/PROVENANCE.md).
+Les reçus CAB établissent les retraits, la livraison et l'activation.
