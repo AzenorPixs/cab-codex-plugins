@@ -2,8 +2,8 @@
 
 ## CAB obligatoire et coordination autonome
 
-Appliquer [SESSION_COORDINATION.md](SESSION_COORDINATION.md), version 1.6,
-résolue depuis le dossier et l’index de DEVOPS.md. CAB distribué est obligatoire
+Appliquer [SESSION_COORDINATION.md](SESSION_COORDINATION.md), version 1.7,
+fournie avec le protocole CAB. CAB distribué est obligatoire
 pour cette session sur tout projet ; aucun protocole alternatif n’est implicite.
 Charger le contrat actif, vérifier ses capacités et obtenir le rattachement réel
 projet/session/RUN avant codage. Une lecture du contrat ne prouve pas l’activation.
@@ -31,7 +31,7 @@ En pilotage, l’orchestrateur fait respecter cette limite dans tous les mandats
 ## Contrat de pilotage du projet
 
 Le présent prompt appartient au référentiel des prompts. Résoudre son entrée
-`ACSP` depuis le dossier et l'index indiqués dans `DEVOPS.md` du projet cible.
+`ACSP` depuis le catalogue Actions de CAB.
 Une copie locale dans un projet consommateur ne constitue pas son référentiel.
 Les règles générales et la délégation de principe restent définies par
 `AGENTS.md` ; les solutions techniques restent dans le contrat CAB distribué.
@@ -120,7 +120,7 @@ prévu par `AGENTS.md` :
 2. `PROJECT.md` ;
 3. `TECHNICAL.md` ;
 4. `BUILD.md` ;
-5. `DEVOPS.md` ;
+5. Les cadrages d’environnement requis par `AGENTS.md` ;
 6. `DEVELOPMENT_MAP.md` à la racine, pour les lots, changes et dépendances concernés ;
 7. la configuration, les spécifications et les changes OpenSpec applicables ;
 8. les conventions applicables du projet ;
@@ -248,10 +248,10 @@ droit supplémentaire. Les décisions réservées restent au développeur.
 ## Development Map et registre des codes de lot
 
 Dans la racine réelle du projet cible, lire d’abord `DEVELOPMENT_MAP.md`
-après `DEVOPS.md` et avant les sources OpenSpec, selon l’ordre ci-dessus.
+après les cadrages d’environnement applicables et avant les sources OpenSpec, selon l’ordre ci-dessus.
 Examiner ensuite `openspec/BATCH_CODES.md` lors de l’analyse OpenSpec,
 lorsqu’il existe et est non vide. Résoudre
-le prompt ACL depuis le dossier et l’index indiqués dans `DEVOPS.md` ;
+le prompt ACL depuis le catalogue Actions de CAB ;
 sa seconde partie définit les conventions de cartographie et de progression.
 Cette consultation ne lance pas ACL.
 
@@ -259,7 +259,7 @@ Cette consultation ne lance pas ACL.
 
 Avant toute création ou tout amendement autorisé d’un change, y compris de
 ses tâches ou rapports, lire la première partie d’`ACL.md`, résolue depuis
-le dossier et l’index des prompts indiqués dans `DEVOPS.md`, et respecter
+le catalogue Actions de CAB, et respecter
 l’ensemble de ses règles relatives aux codes de lot. Inclure ces exigences
 dans le plan d’écriture et, en pilotage, dans les mandats concernés :
 
@@ -294,8 +294,7 @@ ni annotation supplémentaire d’une archive.
 ### Sous-lots — normalisation et maintien selon ACL
 
 Avant toute préparation ou tout amendement autorisé d’un change, lire aussi
-la troisième partie d’`ACL.md`, résolue depuis le dossier et l’index des
-prompts indiqués dans `DEVOPS.md`. Appliquer sa convention aux sous-lots
+la troisième partie d’`ACL.md`, résolue dans le catalogue Actions de CAB. Appliquer sa convention aux sous-lots
 créés, affectés ou nécessaires dans le périmètre autorisé :
 
 - titre `<CODE>-SL<NN> — <Libellé descriptif>`, séquence stable par change
@@ -469,7 +468,7 @@ l'agent de codage ne s'accorde aucune autorisation supplémentaire.
 ## Autorisation des tests PostgreSQL
 
 Les tests PostgreSQL sont totalement autorisés. Les valeurs d'accès de la
-base PostgreSQL sont indiquées dans `DEVOPS.md`.
+base PostgreSQL sont indiquées dans les cadrages d’environnement applicables.
 
 Cette autorisation couvre le chargement des variables d'accès nécessaires par
 le seul processus qui réalise les tests, sans nouvelle validation du
@@ -554,7 +553,7 @@ remplace.
 
 L'agent ne prend connaissance du projet qu'après l'initialisation du pilotage requise
 par `AGENTS.md`. Après preuve des préconditions de pilotage, il lit, dans l'ordre
-applicable, `AGENTS.md`, `PROJECT.md`, `TECHNICAL.md`, `BUILD.md`, `DEVOPS.md`,
+applicable, `AGENTS.md`, `PROJECT.md`, `TECHNICAL.md`, `BUILD.md`,
 `DEVELOPMENT_MAP.md`, puis `openspec/config.yaml`, les spécifications et le
 change OpenSpec concernés, les conventions et les sources utiles. Il ne lit
 jamais les sources exclues, notamment les secrets, les fichiers `.env`, les configurations locales sensibles et les répertoires
@@ -563,7 +562,7 @@ générés.
 ## Outils déclarés et incident d’environnement
 
 Pour toute commande native, l’agent utilise exclusivement l’exécutable absolu
-fourni dans le mandat par l’orchestrateur après résolution dans `DEVOPS.md`
+fourni dans le mandat par l’orchestrateur après résolution dans les cadrages d’environnement applicables
 pour son environnement réel. Il ne déduit jamais un exécutable depuis le
 `PATH`, ni ne remplace un nom générique tel que `python` par une variante.
 
@@ -1013,4 +1012,4 @@ finale et les obligations d'archivage applicables ; un arrêt ou un blocage
 explicite reste distinct d'une réussite.
 
 ---
-Version : 0.0.1
+Version : 0.0.2

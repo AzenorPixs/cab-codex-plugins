@@ -26,15 +26,100 @@ MAX_FILE_BYTES = 2 * 1024 * 1024
 ACTIVE, INACTIVE, DELETED = 'active', 'inactive', 'Delete'
 METADATA = re.compile(r'\n<!-- cab-action-metadata (\{[^\r\n]*\}) -->\n?\Z')
 WORD = re.compile(r"[^\W_]+(?:[’'-][^\W_]+)*")
-VERSIONING_PREVIOUS_DOCUMENTS = {
+DISTRIBUTED_PREVIOUS_DOCUMENTS = {
     'prompt': {
-        'SCM.md': '7d38e8bdd36f30611ceb4b78f3bc956d1502c1c21b655224c3c06776128f9244',
-        'SCMP.md': '7afb1df991f8ba43693ae0f5fba7d2987c2b6075876046303f60d2ba4f665a58',
-        'SESSION_COORDINATION.md': '3cbe116aa3a271a87f86b85f943caa6cf8485a69ee6e93f37246ac24b14e9fa1',
+        'ACL.md': (
+            '743675af7f9d31abca29640bbcd6807a417458bc97d3c7287336e2b699973b3d',
+        ),
+        'ACSM.md': (
+            '5cd252a9fa139858e619c5a35b2ffb0eb9fc13f540e3b7e9eef1529a595a22aa',
+        ),
+        'ACSMP.md': (
+            'af5acd977036258b5df33056d718e55b3064b1a0d38cbda8f9641610f38ea27d',
+        ),
+        'ACSP.md': (
+            'd2ca2bba594100962c6a94f5ff3b208b1278385a177b8eabdd4181190eca6d08',
+        ),
+        'CGP.md': (
+            'ea498af0970d2ae90c96c7cdd9bb8beb5cbcf7ed438cb0573512285768ab2471',
+        ),
+        'CISM.md': (
+            '730516e722121ed5126502513a0868a82ade3a0d66ba86d454ef77b111263d16',
+        ),
+        'CISMP.md': (
+            '8bed164135905d7d8292a1a5f66c994a9fbbb1891a9c82bfd37635c71a2e4066',
+        ),
+        'DOP.md': (
+            'd66fc54ed3871430b0bb26c36f531063f6ada75b2e887b0e1e7110dae058ce64',
+        ),
+        'DOPP.md': (
+            '25a138a37b5c773e239a1a87a7b81a298e0fcfc2430d2836df757742480f04d6',
+        ),
+        'EDP.md': (
+            '2de2835fb5918f4aac55bf6a7b5b448dbf08ceb610604bae73883723ad6cc2db',
+        ),
+        'GSCM.md': (
+            '73f6cb3fe4fffbc017b8c42b1b52bd076089c62d5c39bad280302a3f2589d0cf',
+        ),
+        'GSCMP.md': (
+            'b33bb459cd48ec82cb374bb580971e8832f2230e635ff94d76cfc2fc7ac92923',
+        ),
+        'INDEX.md': (
+            '4767ce49405a795c4aa57a1b1b5432fb302061c77d42a6f8056a1aad4c51064d',
+        ),
+        'ISM.md': (
+            '1be47064cc8c13e221e4cd9987b9390d770cb4bfb37317bc3c031225c7c01864',
+        ),
+        'ISMP.md': (
+            'cb14e2ae9712cf6629d453c0e243a53d28850c3d0e2b998f670248802d399fe0',
+        ),
+        'PPSC.md': (
+            'a356d2acd2fd411aef8edef2c367129a3ee7f74d9abec6dc957f57fe2bdbeef6',
+        ),
+        'PPSCP.md': (
+            'f8e383eaef659412655640c5eb42bbb7eb5657df2e657836ed7c99235e5665f3',
+        ),
+        'RCAM.md': (
+            '542fd889f9b67201b88480ec77ec5c9e1f552fd44cc4e03f2688f47e64f9977c',
+        ),
+        'RCAMP.md': (
+            '184361d7002d29c76733836484c1c878c9e5f41bd1052e2a20854cc0dca3a897',
+        ),
+        'RDB.md': (
+            'd2541d083154e365d088c82c0f6a73ce050e60a3b7393cf22f5a4d05843204c5',
+        ),
+        'RSM.md': (
+            '61bdc0dff4da661702c4224f20fb3d6e33dca62341030781fa4c023aa7e16691',
+        ),
+        'RSMP.md': (
+            '2b10babdf89fddc62d56bf163adf86ae193df6ff434f3997011d2180386b7000',
+        ),
+        'SCM.md': (
+            '7d38e8bdd36f30611ceb4b78f3bc956d1502c1c21b655224c3c06776128f9244',
+            'd694cd257b6524833992cb2dc91da550bd74bac18571d933ca7e739b8639f38b',
+        ),
+        'SCMP.md': (
+            '7afb1df991f8ba43693ae0f5fba7d2987c2b6075876046303f60d2ba4f665a58',
+            '463186d3d80cf808bb4a943aca6bed3b59bed2d72582cba59f594a49c7ad3ae8',
+        ),
+        'SESSION_COORDINATION.md': (
+            '3cbe116aa3a271a87f86b85f943caa6cf8485a69ee6e93f37246ac24b14e9fa1',
+            '7120a43fe3139a2fbac70bd656f7827429cae178457c2d004501747bdbb37fc0',
+        ),
+        'SPCM.md': (
+            '6dfc6dffbf8665b06dea172716c5b75d3c51f2ed1dc7a8164171033e17ccbb69',
+        ),
+        'SPCMP.md': (
+            '6bf062bead868884dd558da02f9a3667df3e51c720f51e9a8d19a7a43e7e05e4',
+        ),
     },
     'mandat': {
-        'CAB.md': 'aedfa1810cc6a042fb0a382f8c90748f3566a608a97ebc40d9c9aa48243a534f',
-        'NV.md': '47faefb59bb377f670f12b14e16d3c7fb19da219dc31ebfce8a168480fab2370',
+        'CAB.md': (
+            'aedfa1810cc6a042fb0a382f8c90748f3566a608a97ebc40d9c9aa48243a534f',
+        ),
+        'NV.md': (
+            '47faefb59bb377f670f12b14e16d3c7fb19da219dc31ebfce8a168480fab2370',
+        ),
     },
 }
 
@@ -135,9 +220,12 @@ def _seed(kind: str) -> Path:
         for code in ('PROMPT', 'TED', 'NV', 'GIT', 'GITF'):
             _seed_mandate(source, root, code)
     _reset_versions(kind, root)
-    for name, previous in VERSIONING_PREVIOUS_DOCUMENTS[kind].items():
+    for name, known in DISTRIBUTED_PREVIOUS_DOCUMENTS[kind].items():
         target, bundled = root / name, source / name
-        if target.is_file() and bundled.is_file() and sha256(read_file(target)) == previous:
+        if not target.is_file() or not bundled.is_file():
+            continue
+        previous = sha256(read_file(target))
+        if previous in known:
             current = read_file(bundled)
             if sha256(current) != previous:
                 publish(target, current, previous)

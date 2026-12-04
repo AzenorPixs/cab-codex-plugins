@@ -13,7 +13,7 @@ Ne créer automatiquement ni tag ni publication Git. Une demande de commit
 n’autorise pas à elle seule un tag, un push ou un déploiement.
 En pilotage, l’orchestrateur fait respecter cette limite dans tous les mandats.
 
-Version : 0.0.1
+Version : 0.0.2
 
 ## Ordre de lecture et place de la Development Map
 
@@ -24,7 +24,7 @@ prévu par `AGENTS.md` :
 2. `PROJECT.md` ;
 3. `TECHNICAL.md` ;
 4. `BUILD.md` ;
-5. `DEVOPS.md` ;
+5. Les cadrages d’environnement requis par `AGENTS.md` ;
 6. `DEVELOPMENT_MAP.md` à la racine, pour les lots, changes et dépendances concernés ;
 7. la configuration, les spécifications et les changes OpenSpec applicables ;
 8. les conventions applicables du projet ;
@@ -52,8 +52,7 @@ Un fichier illisible reste `NON VÉRIFIABLE` ; ne pas l’assimiler à une absen
 
 ## Lecture intégrale et mode direct
 
-Résoudre le dossier des prompts et son index depuis `DEVOPS.md` du projet
-cible. Lire intégralement cet index, puis `ACL.md`, avant toute action.
+Résoudre `ACL` dans le catalogue Actions de CAB pour le projet cible, puis lire intégralement la révision active avant toute action.
 Une lecture, une recommandation DOP ou la modification de ce modèle ne
 lance pas son processus.
 

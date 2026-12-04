@@ -1,11 +1,11 @@
 # coding-session-model
 
-Version : 0.1.2
+Version : 0.1.3
 
 ## CAB obligatoire et coordination autonome
 
-Appliquer [SESSION_COORDINATION.md](SESSION_COORDINATION.md), version 1.6,
-résolue depuis le dossier et l’index de DEVOPS.md. CAB distribué est obligatoire
+Appliquer [SESSION_COORDINATION.md](SESSION_COORDINATION.md), version 1.7,
+fournie avec le protocole CAB. CAB distribué est obligatoire
 pour cette session sur tout projet ; aucun protocole alternatif n’est implicite.
 Charger le contrat actif, vérifier ses capacités et obtenir le rattachement réel
 projet/session/RUN avant codage. Une lecture du contrat ne prouve pas l’activation.
@@ -70,7 +70,7 @@ prévu par `AGENTS.md` :
 2. `PROJECT.md` ;
 3. `TECHNICAL.md` ;
 4. `BUILD.md` ;
-5. `DEVOPS.md` ;
+5. Les cadrages d’environnement requis par `AGENTS.md` ;
 6. `DEVELOPMENT_MAP.md` à la racine, pour les lots, changes et dépendances concernés ;
 7. la configuration, les spécifications et les changes OpenSpec applicables ;
 8. les conventions applicables du projet ;
@@ -96,8 +96,8 @@ supprime aucune lecture initiale, validation, permission ou garde CAB requise.
 
 - Charger une fois les sources nécessaires dans l’ordre applicable, conserver
   leurs références et réutiliser leur contenu tant qu’il reste vérifié. Relire
-  les seuls éléments nouveaux, modifiés, périmés ou douteux. Une régénération de
-  DEVOPS.md impose toujours la relecture de ses éléments utiles. Ne pas lancer
+  les seuls éléments nouveaux, modifiés, périmés ou douteux. Une mise à jour des
+  cadrages d’environnement impose de relire les éléments affectés. Ne pas lancer
   une nouvelle exploration globale à chaque étape, reprise ou question de statut.
 - Établir avant les essais un plan unique reliant critères et contrôles. Utiliser
   les supports et reçus déjà prévus, sans créer un second registre : entrées
@@ -220,10 +220,10 @@ conditions de sélection, de pause, d'arrêt et de clôture restent celles du pa
 ## Development Map et registre des codes de lot
 
 Dans la racine réelle du projet cible, lire d’abord `DEVELOPMENT_MAP.md`
-après `DEVOPS.md` et avant les sources OpenSpec, selon l’ordre ci-dessus.
+après les cadrages d’environnement applicables et avant les sources OpenSpec, selon l’ordre ci-dessus.
 Examiner ensuite `openspec/BATCH_CODES.md` lors de l’analyse OpenSpec,
 lorsqu’il existe et est non vide. Résoudre
-le prompt ACL depuis le dossier et l’index indiqués dans `DEVOPS.md` ;
+le prompt ACL depuis le catalogue Actions de CAB ;
 sa seconde partie définit les conventions de cartographie et de progression.
 Cette consultation ne lance pas ACL.
 
@@ -231,7 +231,7 @@ Cette consultation ne lance pas ACL.
 
 Avant toute création ou tout amendement autorisé d’un change, y compris de
 ses tâches ou rapports, lire la première partie d’`ACL.md`, résolue depuis
-le dossier et l’index des prompts indiqués dans `DEVOPS.md`, et respecter
+le catalogue Actions de CAB, et respecter
 l’ensemble de ses règles relatives aux codes de lot. Inclure ces exigences
 dans le plan d’écriture et, en pilotage, dans les mandats concernés :
 
@@ -266,8 +266,7 @@ ni annotation supplémentaire d’une archive.
 ### Sous-lots — normalisation et maintien selon ACL
 
 Avant toute préparation ou tout amendement autorisé d’un change, lire aussi
-la troisième partie d’`ACL.md`, résolue depuis le dossier et l’index des
-prompts indiqués dans `DEVOPS.md`. Appliquer sa convention aux sous-lots
+la troisième partie d’`ACL.md`, résolue dans le catalogue Actions de CAB. Appliquer sa convention aux sous-lots
 créés, affectés ou nécessaires dans le périmètre autorisé :
 
 - titre `<CODE>-SL<NN> — <Libellé descriptif>`, séquence stable par change
@@ -510,7 +509,7 @@ reconstruire à partir de `PROJECT_ID`.
 Le projet <PROJECT NAME> se trouve à la racine du répertoire de travail
 réel vérifié, conformément à la section `VARIABLES`.
 
-Avant toute invocation d’OpenSpec, lire `DEVOPS.md` et utiliser le chemin
+Avant toute invocation d’OpenSpec, lire les cadrages d’environnement applicables et utiliser le chemin
 explicite correspondant à l’environnement réel d’exécution, conteneurisé ou
 non conteneurisé.
 
@@ -584,7 +583,7 @@ Pour tout change OpenSpec créé ou repris dans le périmètre validé, l’agen
 De l'exploration initiale jusqu'à l'archivage de `<CHANGEMENT OPENSPEC>`, la
 cohérence entre l'implémentation, les spécifications OpenSpec validées et les
 fichiers de cadrage applicables (`AGENTS.md`, `PROJECT.md`, `TECHNICAL.md`,
-`BUILD.md`, `DEVOPS.md`, `DEVELOPMENT_MAP.md`), la documentation publique (`README.md`) et
+`BUILD.md`, `DEVELOPMENT_MAP.md`), la documentation publique (`README.md`) et
 l'historique des évolutions (`CHANGELOG.md`) est un invariant de la session.
 
 Chaque modification doit préserver cette cohérence ou la rétablir dans le
@@ -609,7 +608,7 @@ OpenSpec validé.
 Avant toute proposition ou écriture :
 
 1. Lis les documents nécessaires dans l'ordre défini par `AGENTS.md` :
-   `AGENTS.md`, `PROJECT.md`, `TECHNICAL.md`, `BUILD.md`, `DEVOPS.md`,
+   `AGENTS.md`, `PROJECT.md`, `TECHNICAL.md`, `BUILD.md`,
    `DEVELOPMENT_MAP.md`, puis les sources OpenSpec applicables.
 2. Consulte `openspec/config.yaml`, les spécifications pertinentes dans
    `openspec/specs/` et les changes OpenSpec actifs et archivés (voir la barrière de change ciblé),
@@ -1159,7 +1158,7 @@ transversale limitée au périmètre concerné :
 | `PROJECT.md` | Cadrage général, fonctionnel et architectural |
 | `TECHNICAL.md` | Cadrage technique |
 | `BUILD.md` | Construction, packaging et déploiement |
-| `DEVOPS.md` | Environnement de développement |
+| Cadrages d’environnement applicables | Outils et environnement de développement |
 | `DEVELOPMENT_MAP.md` | Cartographie des lots, changes, dépendances et avancements ; synthèse subordonnée aux sources de vérité |
 | `README.md` | Présentation synthétique et publique |
 | `CHANGELOG.md` | Historique des corrections et évolutions livrées |

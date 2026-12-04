@@ -2,6 +2,9 @@
 
 ## Non publié
 
+- Résoudre les renvois des prompts dans le catalogue CAB et recentrer leur
+  index sur le tableau des procédures disponibles.
+
 - Ajouter GIT et GITF pour publier le change ou le projet sur les forges sans
   artefact. Sous NV, conserver la version courante et publier la branche seule.
 

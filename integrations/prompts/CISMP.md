@@ -1,11 +1,11 @@
 # orchestrated-iterative-specifications-cycle-model
 
-Version : 0.0.1
+Version : 0.0.2
 
 ## CAB obligatoire et coordination autonome
 
-Appliquer [SESSION_COORDINATION.md](SESSION_COORDINATION.md), version 1.6,
-résolue depuis le dossier et l’index de DEVOPS.md. CAB distribué est obligatoire
+Appliquer [SESSION_COORDINATION.md](SESSION_COORDINATION.md), version 1.7,
+fournie avec le protocole CAB. CAB distribué est obligatoire
 pour cette session sur tout projet ; aucun protocole alternatif n’est implicite.
 Charger le contrat actif, vérifier ses capacités et obtenir le rattachement réel
 projet/session/RUN avant codage. Une lecture du contrat ne prouve pas l’activation.
@@ -32,7 +32,7 @@ En pilotage, l’orchestrateur fait respecter cette limite dans tous les mandats
 
 ## Contrat métier commun du couple CISM/CISMP
 
-Résoudre `CISM.md` depuis le dossier et l’index indiqués dans `DEVOPS.md`,
+Résoudre `CISM` dans le catalogue Actions de CAB,
 puis le lire intégralement avant le premier mandat métier. CISM est la source
 du contrat métier commun, y compris ses conditions d’entrée, autorisations,
 paramètres métier, livrables, validations, maintenance documentaire
@@ -105,7 +105,7 @@ prévu par `AGENTS.md` :
 2. `PROJECT.md` ;
 3. `TECHNICAL.md` ;
 4. `BUILD.md` ;
-5. `DEVOPS.md` ;
+5. Les cadrages d’environnement requis par `AGENTS.md` ;
 6. `DEVELOPMENT_MAP.md` à la racine, pour les lots, changes et dépendances concernés ;
 7. la configuration, les spécifications et les changes OpenSpec applicables ;
 8. les conventions applicables du projet ;
@@ -232,10 +232,10 @@ de CISM dans les sous-jobs autorisés sans l'étendre aux prompts autonomes.
 ## Development Map et registre des codes de lot
 
 Dans la racine réelle du projet cible, lire d’abord `DEVELOPMENT_MAP.md`
-après `DEVOPS.md` et avant les sources OpenSpec, selon l’ordre ci-dessus.
+après les cadrages d’environnement applicables et avant les sources OpenSpec, selon l’ordre ci-dessus.
 Examiner ensuite `openspec/BATCH_CODES.md` lors de l’analyse OpenSpec,
 lorsqu’il existe et est non vide. Résoudre
-le prompt ACL depuis le dossier et l’index indiqués dans `DEVOPS.md` ;
+le prompt ACL depuis le catalogue Actions de CAB ;
 sa seconde partie définit les conventions de cartographie et de progression.
 Cette consultation ne lance pas ACL.
 
@@ -243,7 +243,7 @@ Cette consultation ne lance pas ACL.
 
 Avant toute création ou tout amendement autorisé d’un change, y compris de
 ses tâches ou rapports, lire la première partie d’`ACL.md`, résolue depuis
-le dossier et l’index des prompts indiqués dans `DEVOPS.md`, et respecter
+le catalogue Actions de CAB, et respecter
 l’ensemble de ses règles relatives aux codes de lot. Inclure ces exigences
 dans le plan d’écriture et, en pilotage, dans les mandats concernés :
 
@@ -278,8 +278,7 @@ ni annotation supplémentaire d’une archive.
 ### Sous-lots — normalisation et maintien selon ACL
 
 Avant toute préparation ou tout amendement autorisé d’un change, lire aussi
-la troisième partie d’`ACL.md`, résolue depuis le dossier et l’index des
-prompts indiqués dans `DEVOPS.md`. Appliquer sa convention aux sous-lots
+la troisième partie d’`ACL.md`, résolue dans le catalogue Actions de CAB. Appliquer sa convention aux sous-lots
 créés, affectés ou nécessaires dans le périmètre autorisé :
 
 - titre `<CODE>-SL<NN> — <Libellé descriptif>`, séquence stable par change
@@ -462,7 +461,7 @@ requises ; ce feu vert n'étend pas le périmètre fonctionnel autorisé.
 ## Autorisation des tests PostgreSQL
 
 Les tests PostgreSQL sont totalement autorisés. Les valeurs d'accès de la
-base PostgreSQL sont indiquées dans `DEVOPS.md`.
+base PostgreSQL sont indiquées dans les cadrages d’environnement applicables.
 
 Cette autorisation couvre le chargement des variables d'accès nécessaires par
 le seul processus qui réalise les tests, sans nouvelle validation du
@@ -593,7 +592,7 @@ Les confirmations spécifiques imposées par la plateforme restent applicables.
 
 Résoudre le projet et sa racine à partir de l’environnement réellement observé
 et des cadrages autorisés, puis employer les chemins déclarés dans
-`DEVOPS.md`. Les valeurs du modèle ne constituent pas une preuve de
+les cadrages d’environnement applicables. Les valeurs du modèle ne constituent pas une preuve de
 l’existence d’un conteneur. Toute instruction d’arrêt de conteneur ci-dessous
 s’applique seulement à un conteneur effectivement utilisé pour ce RUN et dont
 l’arrêt est explicitement autorisé ; sinon, la déclarer non applicable sans
@@ -607,14 +606,14 @@ secrète.
 
 ## Outils déclarés et remédiation d’environnement
 
-Résoudre les exécutables et l'environnement réel depuis `DEVOPS.md` et
+Résoudre les exécutables et l'environnement réel depuis les cadrages d’environnement applicables et
 employer les chemins déclarés. Une indisponibilité doit être diagnostiquée
 sur preuves ; réconcilier tout effet avant un nouveau mandat. Les procédures
 de récupération et les permissions restent celles de `PROTOCOLE_PILOTAGE`.
 
 Les inspections Git autorisées passent exclusivement par CAB.
 
-Toujours s’exprimer en français. Respecter `AGENTS.md`, les cadrages et les sources OpenSpec applicables. Avant toute invocation d’OpenSpec, lire `DEVOPS.md` et employer le chemin explicite prévu pour l’environnement réel de l’agent de codage. Les sources exclues par `AGENTS.md`, notamment secrets, fichiers `.env`, configurations locales et répertoires générés, ne sont jamais lus ou exposés.
+Toujours s’exprimer en français. Respecter `AGENTS.md`, les cadrages et les sources OpenSpec applicables. Avant toute invocation d’OpenSpec, lire les cadrages d’environnement applicables et employer le chemin explicite prévu pour l’environnement réel de l’agent de codage. Les sources exclues par `AGENTS.md`, notamment secrets, fichiers `.env`, configurations locales et répertoires générés, ne sont jamais lus ou exposés.
 
 Les commandes Bash, système, Docker et OpenSpec sont exécutées une par une, avec un appel distinct, sans `&&`, `;`, `||` ni regroupement de commandes. Chaque résultat est examiné avant la commande suivante.
 
@@ -624,19 +623,17 @@ Avant tout premier mandat métier d'une session codeur, l'orchestrateur doit
 réaliser et vérifier le cadrage suivant, après les préconditions applicables
 à cet amorçage dans `PROTOCOLE_PILOTAGE` :
 
-1. Résoudre le dossier et l'index des prompts depuis `DEVOPS.md` du projet
-   réel ; identifier `ACSP` dans cet index et lire intégralement la source
-   courante. Relever chemin résolu, version déclarée, SHA-256 et longueur
-   source. Ne pas supposer une fourniture préalable par le développeur, ni
-   imposer un chemin de repli ou une copie embarquée. Après régénération de
-   `DEVOPS.md`, relire les informations nécessaires à cette résolution.
+1. Résoudre `ACSP` dans le catalogue Actions de CAB pour le projet réel,
+   via `cab prompt ACSP --project-root RACINE`, et lire sa révision active
+   intégralement. Relever son code, sa version, son SHA-256 et la longueur
+   du texte. Appliquer le cadrage commun défini dans `SESSION_COORDINATION.md`.
 2. Transmettre le contenu intégral d'ACSP à la session codeur exacte par le
    mécanisme autorisé du protocole. Un résumé, un lien ou un chemin seul ne
    remplace pas cette transmission. Si plusieurs parties sont nécessaires,
    vérifier ordre et complétude de l'ensemble sans troncature silencieuse.
 3. Vérifier les traces natives accessibles de transmission complète et de
    lecture/chargement, corrélées au projet, change, RUN et session lorsqu'ils
-   existent, ainsi qu'au chemin, à la version, à l'empreinte et à la longueur
+   existent, ainsi qu'au code, à la version, à l'empreinte et à la longueur
    source. Obtenir l'accusé du codeur identifiant le cadrage reçu et les
    obligations applicables. Une affirmation textuelle, un accusé seul ou une
    empreinte recopiée ne prouve pas le chargement ; l'empreinte identifie la
@@ -1206,7 +1203,7 @@ arrêter les ressources partagées d'autres sessions ni inventer un état termin
 
 ## 7. Matrice de cohérence
 
-Pendant chaque itération et avant la clôture, l’orchestrateur vérifie dans le seul périmètre concerné la cohérence entre le projet réel, `AGENTS.md`, `PROJECT.md`, `TECHNICAL.md`, `BUILD.md`, `DEVOPS.md`, `DEVELOPMENT_MAP.md`, `README.md` et `openspec/specs/`. Toute divergence hors périmètre est signalée sans correction silencieuse.
+Pendant chaque itération et avant la clôture, l’orchestrateur vérifie dans le seul périmètre concerné la cohérence entre le projet réel, `AGENTS.md`, `PROJECT.md`, `TECHNICAL.md`, `BUILD.md`, `DEVELOPMENT_MAP.md`, `README.md` et `openspec/specs/`. Toute divergence hors périmètre est signalée sans correction silencieuse.
 
 ---
 Version : <VERSION>

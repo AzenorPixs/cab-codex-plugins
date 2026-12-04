@@ -1,6 +1,6 @@
 # Réévaluation des dépendances bloquantes
 
-Version : 0.0.1
+Version : 0.0.2
 
 ## Objectif et mode d’exécution
 
@@ -10,8 +10,8 @@ sur la base des preuves actuelles. Produire une synthèse argumentée en frança
 
 RDB est un diagnostic direct, exécuté dans la conversation courante, sans
 variante pilotée dédiée. Lire ou recommander RDB ne l’exécute pas.
-Résoudre le dossier des prompts et son index depuis `DEVOPS.md` du projet
-cible ; lire intégralement l’index puis ce prompt avant son exécution.
+Résoudre le dossier des prompts et son index depuis les cadrages d’environnement applicables du projet
+cible ; lire intégralement la révision active avant son exécution.
 
 ## Paramètres et sources
 
@@ -21,7 +21,7 @@ cible ; lire intégralement l’index puis ce prompt avant son exécution.
 - Restriction explicite éventuelle : l’appliquer et annoncer une couverture partielle.
 
 Lire uniquement les sources nécessaires dans cet ordre : `AGENTS.md`,
-`PROJECT.md`, `TECHNICAL.md`, `BUILD.md`, `DEVOPS.md`,
+`PROJECT.md`, `TECHNICAL.md`, `BUILD.md`,
 `DEVELOPMENT_MAP.md` pour les lots et dépendances concernés, puis
 `openspec/config.yaml`, spécifications et changes applicables, conventions,
 code et documentation pertinents. Consulter `openspec/BATCH_CODES.md`

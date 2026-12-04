@@ -1,6 +1,6 @@
 # orchestrated-specifications-and-changes-generation-model
 
-Version : 0.0.1
+Version : 0.0.2
 
 ## Commits sur demande explicite uniquement
 
@@ -17,7 +17,7 @@ En pilotage, l’orchestrateur fait respecter cette limite dans tous les mandats
 
 ## Contrat métier commun du couple GSCM/GSCMP
 
-Résoudre `GSCM.md` depuis le dossier et l’index indiqués dans `DEVOPS.md`,
+Résoudre `GSCM` dans le catalogue Actions de CAB,
 puis le lire intégralement avant le premier mandat métier. GSCM est la source
 du contrat métier commun, y compris ses conditions d’entrée, autorisations,
 paramètres métier, livrables, validations, maintenance documentaire
@@ -63,7 +63,7 @@ prévu par `AGENTS.md` :
 2. `PROJECT.md` ;
 3. `TECHNICAL.md` ;
 4. `BUILD.md` ;
-5. `DEVOPS.md` ;
+5. Les cadrages d’environnement requis par `AGENTS.md` ;
 6. `DEVELOPMENT_MAP.md` à la racine, pour les lots, changes et dépendances concernés ;
 7. la configuration, les spécifications et les changes OpenSpec applicables ;
 8. les conventions applicables du projet ;
@@ -85,10 +85,10 @@ par le présent processus.
 ## Development Map et registre des codes de lot
 
 Dans la racine réelle du projet cible, lire d’abord `DEVELOPMENT_MAP.md`
-après `DEVOPS.md` et avant les sources OpenSpec, selon l’ordre ci-dessus.
+après les cadrages d’environnement applicables et avant les sources OpenSpec, selon l’ordre ci-dessus.
 Examiner ensuite `openspec/BATCH_CODES.md` lors de l’analyse OpenSpec,
 lorsqu’il existe et est non vide. Résoudre
-le prompt ACL depuis le dossier et l’index indiqués dans `DEVOPS.md` ;
+le prompt ACL depuis le catalogue Actions de CAB ;
 sa seconde partie définit les conventions de cartographie et de progression.
 Cette consultation ne lance pas ACL.
 
@@ -96,7 +96,7 @@ Cette consultation ne lance pas ACL.
 
 Avant toute création ou tout amendement autorisé d’un change, y compris de
 ses tâches ou rapports, lire la première partie d’`ACL.md`, résolue depuis
-le dossier et l’index des prompts indiqués dans `DEVOPS.md`, et respecter
+le catalogue Actions de CAB, et respecter
 l’ensemble de ses règles relatives aux codes de lot. Inclure ces exigences
 dans le plan d’écriture et, en pilotage, dans les mandats concernés :
 
@@ -131,8 +131,7 @@ ni annotation supplémentaire d’une archive.
 ### Sous-lots — normalisation et maintien selon ACL
 
 Avant toute préparation ou tout amendement autorisé d’un change, lire aussi
-la troisième partie d’`ACL.md`, résolue depuis le dossier et l’index des
-prompts indiqués dans `DEVOPS.md`. Appliquer sa convention aux sous-lots
+la troisième partie d’`ACL.md`, résolue dans le catalogue Actions de CAB. Appliquer sa convention aux sous-lots
 créés, affectés ou nécessaires dans le périmètre autorisé :
 
 - titre `<CODE>-SL<NN> — <Libellé descriptif>`, séquence stable par change
@@ -433,7 +432,7 @@ une décision réservée au développeur.
 
 Appliquer les mandats et permissions définis par `PROTOCOLE_PILOTAGE`,
 avec les seules cibles et ressources autorisées. Une réservation ne vaut
-pas approbation. Employer les exécutables déclarés dans `DEVOPS.md`.
+pas approbation. Employer les exécutables déclarés dans les cadrages d’environnement applicables.
 
 Après chaque lot, relire les fichiers et les résultats de validation,
 mettre à jour le plan et la couverture, puis poursuivre le lot indépendant

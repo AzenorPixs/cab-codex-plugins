@@ -1,6 +1,6 @@
 # project-consistency-model
 
-Version : 0.0.1
+Version : 0.0.2
 
 ## Commits sur demande explicite uniquement
 
@@ -42,7 +42,7 @@ prévu par `AGENTS.md` :
 2. `PROJECT.md` ;
 3. `TECHNICAL.md` ;
 4. `BUILD.md` ;
-5. `DEVOPS.md` ;
+5. Les cadrages d’environnement requis par `AGENTS.md` ;
 6. `DEVELOPMENT_MAP.md` à la racine, pour les lots, changes et dépendances concernés ;
 7. la configuration, les spécifications et les changes OpenSpec applicables ;
 8. les conventions applicables du projet ;
@@ -64,10 +64,10 @@ par le présent processus.
 ## Development Map et registre des codes de lot
 
 Dans la racine réelle du projet cible, lire d’abord `DEVELOPMENT_MAP.md`
-après `DEVOPS.md` et avant les sources OpenSpec, selon l’ordre ci-dessus.
+après les cadrages d’environnement applicables et avant les sources OpenSpec, selon l’ordre ci-dessus.
 Examiner ensuite `openspec/BATCH_CODES.md` lors de l’analyse OpenSpec,
 lorsqu’il existe et est non vide. Résoudre
-le prompt ACL depuis le dossier et l’index indiqués dans `DEVOPS.md` ;
+le prompt ACL depuis le catalogue Actions de CAB ;
 sa seconde partie définit les conventions de cartographie et de progression.
 Cette consultation ne lance pas ACL.
 
@@ -75,7 +75,7 @@ Cette consultation ne lance pas ACL.
 
 Avant toute création ou tout amendement autorisé d’un change, y compris de
 ses tâches ou rapports, lire la première partie d’`ACL.md`, résolue depuis
-le dossier et l’index des prompts indiqués dans `DEVOPS.md`, et respecter
+le catalogue Actions de CAB, et respecter
 l’ensemble de ses règles relatives aux codes de lot. Inclure ces exigences
 dans le plan d’écriture et, en pilotage, dans les mandats concernés :
 
@@ -110,8 +110,7 @@ ni annotation supplémentaire d’une archive.
 ### Sous-lots — normalisation et maintien selon ACL
 
 Avant toute préparation ou tout amendement autorisé d’un change, lire aussi
-la troisième partie d’`ACL.md`, résolue depuis le dossier et l’index des
-prompts indiqués dans `DEVOPS.md`. Appliquer sa convention aux sous-lots
+la troisième partie d’`ACL.md`, résolue dans le catalogue Actions de CAB. Appliquer sa convention aux sous-lots
 créés, affectés ou nécessaires dans le périmètre autorisé :
 
 - titre `<CODE>-SL<NN> — <Libellé descriptif>`, séquence stable par change
@@ -321,7 +320,7 @@ reconstruire à partir de `PROJECT_ID`.
 
 Toujours s’exprimer en français. Respecter `AGENTS.md`, puis les cadrages et
 les sources OpenSpec applicables. Avant toute invocation d’OpenSpec, lire
-`DEVOPS.md` et utiliser le chemin explicite correspondant à l’environnement
+les cadrages d’environnement applicables et utiliser le chemin explicite correspondant à l’environnement
 réel d’exécution, conteneurisé ou non conteneurisé.
 
 Les sources exclues par `AGENTS.md`, notamment les secrets, fichiers `.env`,
@@ -376,8 +375,7 @@ Cette phase autorise l’exploration globale et systématique des seules sources
 autorisées. Lire dans l’ordre requis par `AGENTS.md`, puis examiner lorsque
 présents :
 
-* `AGENTS.md`, `PROJECT.md`, `TECHNICAL.md`, `BUILD.md`,
-  `DEVOPS.md` et `DEVELOPMENT_MAP.md` ;
+* `AGENTS.md`, `PROJECT.md`, `TECHNICAL.md`, `BUILD.md` et `DEVELOPMENT_MAP.md` ;
 * `openspec/config.yaml`, `openspec/specs/` et les changes pertinents ;
 * les conventions, puis les sources, interfaces, tests, scripts, manifestes
   et documents nécessaires pour comprendre les capacités effectivement
@@ -397,7 +395,7 @@ autorisé pendant cette phase.
 Comparer, dans le périmètre réellement exploré :
 
 * les responsabilités respectives de `AGENTS.md`, `PROJECT.md`,
-  `TECHNICAL.md`, `BUILD.md`, `DEVOPS.md`, `DEVELOPMENT_MAP.md` et `README.md` ;
+  `TECHNICAL.md`, `BUILD.md`, `DEVELOPMENT_MAP.md` et `README.md` ;
 * les capacités annoncées, les spécifications OpenSpec, les changes et le
   comportement observable du projet ;
 * les exigences, scénarios, tâches, critères d’acceptation, dépendances et

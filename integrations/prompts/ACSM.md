@@ -1,6 +1,6 @@
 # specification-consistency-analysis-model
 
-Version : 0.0.1
+Version : 0.0.2
 
 ## Commits sur demande explicite uniquement
 
@@ -32,7 +32,7 @@ prévu par `AGENTS.md` :
 2. `PROJECT.md` ;
 3. `TECHNICAL.md` ;
 4. `BUILD.md` ;
-5. `DEVOPS.md` ;
+5. Les cadrages d’environnement requis par `AGENTS.md` ;
 6. `DEVELOPMENT_MAP.md` à la racine, pour les lots, changes et dépendances concernés ;
 7. la configuration, les spécifications et les changes OpenSpec applicables ;
 8. les conventions applicables du projet ;
@@ -133,10 +133,10 @@ reconstruire à partir de `PROJECT_ID`.
 L’état Git NE DOIT PAS être inspecté, notamment par `git status`, `git diff`, `git log` ou la lecture de `.git/`, sauf demande explicite du développeur.
 
 Toujours s’exprimer en français. Lis et respecte, dans l’ordre défini ci-dessus,
-`AGENTS.md`, `PROJECT.md`, `TECHNICAL.md`, `BUILD.md`, `DEVOPS.md` et
+`AGENTS.md`, `PROJECT.md`, `TECHNICAL.md`, `BUILD.md` et
 `DEVELOPMENT_MAP.md` avant les sources OpenSpec :
 `openspec/config.yaml`, `openspec/specs/` et `openspec/changes/`.
-Avant toute invocation d’OpenSpec, lire `DEVOPS.md` et utiliser le chemin
+Avant toute invocation d’OpenSpec, lire les cadrages d’environnement applicables et utiliser le chemin
 explicite correspondant à l’environnement réel d’exécution, conteneurisé ou
 non conteneurisé.
 

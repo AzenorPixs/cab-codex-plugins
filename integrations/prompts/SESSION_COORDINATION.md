@@ -1,9 +1,9 @@
 # Contrat commun de coordination des sessions
 
-Version : 1.6
+Version : 1.7
 
-Cette référence n'est pas un prompt exécutable. La résoudre depuis le dossier
-et l'index des prompts définis par CAB. Sa lecture n'importe ni SCM,
+Cette référence est distribuée avec le protocole CAB. Elle accompagne les
+prompts de codage. Sa lecture n'importe ni SCM,
 ni sa CI/CD, ni une autorisation de pilotage, d'installation ou de message.
 
 ## CAB obligatoire pour les sept prompts de codage
@@ -23,6 +23,16 @@ commandes, transports et récupérations restent dans CAB, sans copie locale ici
 AGENTS.md conserve les règles du projet ; une indication de protocole alternatif
 ne remplace pas CAB pour ces sept processus explicitement demandés. Signaler la
 divergence sans modifier les fichiers du projet consommateur par déduction.
+
+## Chargement du cadrage codeur
+
+Résoudre `ACSP` dans le catalogue Actions de CAB pour le projet cible et
+identifier son code, sa version, son SHA-256 et la longueur de sa source.
+Transmettre la révision intégrale à la session codeur exacte avant le premier
+mandat métier. Vérifier les traces natives de transmission et de chargement
+corrélées au RUN et à la session. Un accusé textuel seul ne suffit pas.
+Si la preuve manque, suspendre les mandats métier de cette session et
+poursuivre les opérations indépendantes autorisées.
 
 ## Git et CI/CD de la session
 

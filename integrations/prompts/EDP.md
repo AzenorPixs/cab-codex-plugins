@@ -1,6 +1,6 @@
 # project-explore
 
-Version : 0.0.1
+Version : 0.0.2
 
 ## Commits sur demande explicite uniquement
 
@@ -24,7 +24,7 @@ prévu par `AGENTS.md` :
 2. `PROJECT.md` ;
 3. `TECHNICAL.md` ;
 4. `BUILD.md` ;
-5. `DEVOPS.md` ;
+5. Les cadrages d’environnement requis par `AGENTS.md` ;
 6. `DEVELOPMENT_MAP.md` à la racine, pour les lots, changes et dépendances concernés ;
 7. la configuration, les spécifications et les changes OpenSpec applicables ;
 8. les conventions applicables du projet ;
@@ -96,7 +96,7 @@ reconstruire à partir de `PROJECT_ID`.
 Le projet <PROJECT NAME> se trouve à la racine du répertoire de travail
 réel vérifié, conformément à la section `VARIABLES`.
 
-Le chemin du binaire OpenSpec est à résoudre depuis `DEVOPS.md` du projet
+Le chemin du binaire OpenSpec est à résoudre depuis les cadrages d’environnement applicables du projet
 cible pour l'environnement réel ; ne pas imposer un chemin propre à un hôte.
 
 Respecte les permissions, le bac à sable et les règles applicables à ton
@@ -145,7 +145,7 @@ Consulte les documents nécessaires dans l’ordre défini par AGENTS.md. Pour
 * PROJECT.md
 * TECHNICAL.md
 * BUILD.md
-* DEVOPS.md, lorsqu’il existe
+* Les cadrages d’environnement applicables, lorsqu’ils existent
 * DEVELOPMENT_MAP.md à la racine, pour les lots, changes et dépendances concernés
 * la configuration OpenSpec, les spécifications et les changes pertinents
 * les conventions applicables
@@ -336,7 +336,7 @@ de cette divergence peut recevoir son propre lot EDP si elle est étayée.
 
 Éviter les duplications entre documents : donner à chaque information son
 emplacement de référence et proposer des renvois lorsque cela suffit.
-Ne pas modifier `DEVOPS.md`, OpenSpec ou le code pour faire disparaître
+Ne pas modifier les cadrages d’environnement, OpenSpec ou le code pour faire disparaître
 une contradiction rencontrée pendant l’exploration.
 
 ### Lots de propositions et barrière de validation

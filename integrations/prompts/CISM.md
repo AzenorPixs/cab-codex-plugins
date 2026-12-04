@@ -1,11 +1,11 @@
 # iterative-specifications-cycle-model
 
-Version : 0.0.1
+Version : 0.0.2
 
 ## CAB obligatoire et coordination autonome
 
-Appliquer [SESSION_COORDINATION.md](SESSION_COORDINATION.md), version 1.6,
-résolue depuis le dossier et l’index de DEVOPS.md. CAB distribué est obligatoire
+Appliquer [SESSION_COORDINATION.md](SESSION_COORDINATION.md), version 1.7,
+fournie avec le protocole CAB. CAB distribué est obligatoire
 pour cette session sur tout projet ; aucun protocole alternatif n’est implicite.
 Charger le contrat actif, vérifier ses capacités et obtenir le rattachement réel
 projet/session/RUN avant codage. Une lecture du contrat ne prouve pas l’activation.
@@ -76,7 +76,7 @@ prévu par `AGENTS.md` :
 2. `PROJECT.md` ;
 3. `TECHNICAL.md` ;
 4. `BUILD.md` ;
-5. `DEVOPS.md` ;
+5. Les cadrages d’environnement requis par `AGENTS.md` ;
 6. `DEVELOPMENT_MAP.md` à la racine, pour les lots, changes et dépendances concernés ;
 7. la configuration, les spécifications et les changes OpenSpec applicables ;
 8. les conventions applicables du projet ;
@@ -196,10 +196,10 @@ autre session ni modifier le contrat d'un prompt autonome.
 ## Development Map et registre des codes de lot
 
 Dans la racine réelle du projet cible, lire d’abord `DEVELOPMENT_MAP.md`
-après `DEVOPS.md` et avant les sources OpenSpec, selon l’ordre ci-dessus.
+après les cadrages d’environnement applicables et avant les sources OpenSpec, selon l’ordre ci-dessus.
 Examiner ensuite `openspec/BATCH_CODES.md` lors de l’analyse OpenSpec,
 lorsqu’il existe et est non vide. Résoudre
-le prompt ACL depuis le dossier et l’index indiqués dans `DEVOPS.md` ;
+le prompt ACL depuis le catalogue Actions de CAB ;
 sa seconde partie définit les conventions de cartographie et de progression.
 Cette consultation ne lance pas ACL.
 
@@ -207,7 +207,7 @@ Cette consultation ne lance pas ACL.
 
 Avant toute création ou tout amendement autorisé d’un change, y compris de
 ses tâches ou rapports, lire la première partie d’`ACL.md`, résolue depuis
-le dossier et l’index des prompts indiqués dans `DEVOPS.md`, et respecter
+le catalogue Actions de CAB, et respecter
 l’ensemble de ses règles relatives aux codes de lot. Inclure ces exigences
 dans le plan d’écriture et, en pilotage, dans les mandats concernés :
 
@@ -242,8 +242,7 @@ ni annotation supplémentaire d’une archive.
 ### Sous-lots — normalisation et maintien selon ACL
 
 Avant toute préparation ou tout amendement autorisé d’un change, lire aussi
-la troisième partie d’`ACL.md`, résolue depuis le dossier et l’index des
-prompts indiqués dans `DEVOPS.md`. Appliquer sa convention aux sous-lots
+la troisième partie d’`ACL.md`, résolue dans le catalogue Actions de CAB. Appliquer sa convention aux sous-lots
 créés, affectés ou nécessaires dans le périmètre autorisé :
 
 - titre `<CODE>-SL<NN> — <Libellé descriptif>`, séquence stable par change
@@ -407,7 +406,7 @@ ne pas annoncer une maintenance réussie sans preuve.
 ## Autorisation des tests PostgreSQL
 
 Les tests PostgreSQL sont totalement autorisés. Les valeurs d'accès de la
-base PostgreSQL sont indiquées dans `DEVOPS.md`.
+base PostgreSQL sont indiquées dans les cadrages d’environnement applicables.
 
 Cette autorisation couvre le chargement des variables d'accès nécessaires par
 le seul processus qui réalise les tests, sans nouvelle validation du
@@ -475,7 +474,7 @@ reconstruire à partir de `PROJECT_ID`.
 
 Les inspections Git autorisées passent exclusivement par CAB.
 
-Toujours s’exprimer en français. Lire et respecter `AGENTS.md`, puis les cadrages disponibles et les sources OpenSpec applicables. Avant toute invocation d’OpenSpec, lire `DEVOPS.md` et employer le chemin explicite prévu pour l’environnement réel d’exécution : conteneurisé ou non conteneurisé.
+Toujours s’exprimer en français. Lire et respecter `AGENTS.md`, puis les cadrages disponibles et les sources OpenSpec applicables. Avant toute invocation d’OpenSpec, lire les cadrages d’environnement applicables et employer le chemin explicite prévu pour l’environnement réel d’exécution : conteneurisé ou non conteneurisé.
 
 Les sources exclues par `AGENTS.md`, notamment les secrets, fichiers `.env`, configurations locales et répertoires générés, ne sont jamais lues ou exposées. Les commandes Bash, système et OpenSpec sont exécutées une par une avec un appel distinct, sans `&&`, `;`, `||` ni regroupement de commandes. Chaque résultat est examiné avant la commande suivante.
 
@@ -697,7 +696,7 @@ seule décision nécessaire sans inventer le contrat ni implémenter un fourniss
 hors mandat. Conserver les tâches globales non prouvées ouvertes.
 
 Avant d’invoquer une impossibilité d’environnement, utiliser les bancs de
-développement et de test déjà autorisés dans DEVOPS.md, y compris préparation,
+développement et de test déjà autorisés dans les cadrages d’environnement applicables, y compris préparation,
 installation, exécution et nettoyage dans les limites de cette autorisation.
 L’échec du banc local impose d’examiner les autres bancs pertinents disponibles.
 Une preuve Docker/LXC peut être utile sans qualifier le profil de production.
@@ -1144,7 +1143,7 @@ ne réaliser aucune écriture supplémentaire et restituer : l’état courant, 
 
 ## 7. Matrice de cohérence
 
-Pendant chaque itération et avant la terminaison, vérifier dans le seul périmètre concerné la cohérence entre le projet réel, `AGENTS.md`, `PROJECT.md`, `TECHNICAL.md`, `BUILD.md`, `DEVOPS.md`, `DEVELOPMENT_MAP.md`, `README.md` et `openspec/specs/`. Signaler toute divergence hors périmètre sans la corriger.
+Pendant chaque itération et avant la terminaison, vérifier dans le seul périmètre concerné la cohérence entre le projet réel, `AGENTS.md`, `PROJECT.md`, `TECHNICAL.md`, `BUILD.md`, `DEVELOPMENT_MAP.md`, `README.md` et `openspec/specs/`. Signaler toute divergence hors périmètre sans la corriger.
 
 ---
 Version : <VERSION>

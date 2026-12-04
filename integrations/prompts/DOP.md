@@ -1,6 +1,6 @@
 # project-diagnostic-orientation-model
 
-Version : 0.0.1
+Version : 0.0.2
 
 ## Commits sur demande explicite uniquement
 
@@ -105,7 +105,7 @@ Lire les éléments nécessaires dans l’ordre défini par `AGENTS.md` :
 2. `PROJECT.md` ;
 3. `TECHNICAL.md` ;
 4. `BUILD.md` ;
-5. `DEVOPS.md` ;
+5. Les cadrages d’environnement requis par `AGENTS.md` ;
 6. `DEVELOPMENT_MAP.md` à la racine, pour les lots, changes et dépendances concernés ;
 7. `openspec/config.yaml`, les spécifications et les changes OpenSpec applicables,
    lorsqu’OpenSpec est présent ;
@@ -115,7 +115,7 @@ Lire les éléments nécessaires dans l’ordre défini par `AGENTS.md` :
 ### Lecture préalable de la Development Map et orientation ACL
 
 Consulter en lecture seule `DEVELOPMENT_MAP.md` à la racine réelle du projet,
-après `DEVOPS.md` et avant les spécifications ou changes OpenSpec.
+après les cadrages d’environnement applicables et avant les spécifications ou changes OpenSpec.
 Restituer son chemin, son état et les éléments qui justifient cet état.
 
 La cartographie fait partie des cadrages : c’est une synthèse de navigation

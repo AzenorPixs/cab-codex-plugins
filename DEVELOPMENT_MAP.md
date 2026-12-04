@@ -2113,3 +2113,12 @@ publication Git par GIT et GITF. Les deux archives du 4 décembre, leurs huit
 tâches et leurs preuves historiques sont référencées dans la
 [provenance](openspec/changes/archive/2026-12-04-consolidate-run-versioning-and-git-publication/historique/PROVENANCE.md).
 Les reçus CAB établissent les retraits, la livraison et l'activation.
+
+## Résolution des prompts CAB
+
+[Corpus des prompts CAB](openspec/changes/archive/2026-12-04-remove-devops-references-from-cab-prompts/),
+code non attribué. Les références entre procédures passent par le catalogue
+Actions. La référence distribuée de coordination porte le chargement du
+cadrage codeur. L’index énumère uniquement les prompts disponibles.
+Contrôles du corpus et mise à niveau du catalogue validés localement. La
+publication Git et l’activation du catalogue sur l’hôte suivent leurs preuves.

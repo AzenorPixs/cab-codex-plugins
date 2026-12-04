@@ -1,6 +1,6 @@
 # orchestrated-specification-consistency-analysis-model
 
-Version : 0.0.1
+Version : 0.0.2
 
 ## Commits sur demande explicite uniquement
 
@@ -17,7 +17,7 @@ En pilotage, l’orchestrateur fait respecter cette limite dans tous les mandats
 
 ## Contrat métier commun du couple ACSM/ACSMP
 
-Résoudre `ACSM.md` depuis le dossier et l’index indiqués dans `DEVOPS.md`,
+Résoudre `ACSM` dans le catalogue Actions de CAB,
 puis le lire intégralement avant le premier mandat métier. ACSM est la source
 du contrat métier commun, y compris ses conditions d’entrée, autorisations,
 paramètres métier, livrables, validations, maintenance documentaire
@@ -71,7 +71,7 @@ prévu par `AGENTS.md` :
 2. `PROJECT.md` ;
 3. `TECHNICAL.md` ;
 4. `BUILD.md` ;
-5. `DEVOPS.md` ;
+5. Les cadrages d’environnement requis par `AGENTS.md` ;
 6. `DEVELOPMENT_MAP.md` à la racine, pour les lots, changes et dépendances concernés ;
 7. la configuration, les spécifications et les changes OpenSpec applicables ;
 8. les conventions applicables du projet ;
@@ -215,7 +215,7 @@ Aucun navigateur ou processus de test applicatif n’est démarré pour le méti
 
 Résoudre le projet et sa racine à partir de l’environnement réellement observé
 et des cadrages autorisés, puis employer les chemins déclarés dans
-`DEVOPS.md`. Les valeurs du modèle ne constituent pas une preuve de
+les cadrages d’environnement applicables. Les valeurs du modèle ne constituent pas une preuve de
 l’existence d’un conteneur. Toute instruction d’arrêt de conteneur ci-dessous
 s’applique seulement à un conteneur effectivement utilisé pour ce RUN et dont
 l’arrêt est explicitement autorisé ; sinon, la déclarer non applicable sans
@@ -228,7 +228,7 @@ l’identité non secrète déjà prévue et ne reçoit aucune valeur secrète.
 
 ## Outils déclarés et remédiation d’environnement
 
-Résoudre les exécutables et l'environnement réel depuis `DEVOPS.md` et
+Résoudre les exécutables et l'environnement réel depuis les cadrages d’environnement applicables et
 employer les chemins déclarés. Une indisponibilité doit être diagnostiquée
 sur preuves ; réconcilier tout effet avant un nouveau mandat. Les procédures
 de récupération et les permissions restent celles de `PROTOCOLE_PILOTAGE`.
