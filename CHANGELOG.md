@@ -2,6 +2,9 @@
 
 ## Non publié
 
+- Ajouter GIT et GITF pour publier le change ou le projet sur les forges sans
+  artefact. Sous NV, conserver la version courante et publier la branche seule.
+
 - Appliquer le versionnage du RUN dans le protocole CAB, remettre à zéro
   toutes les composantes qui suivent l’incrément et distribuer le mandat NV.
   CICD et CICDF neutralisent NV, avec priorité au numéro fixé par le développeur.

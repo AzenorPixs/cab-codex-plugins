@@ -2114,3 +2114,12 @@ Le catalogue de prompts renvoie au protocole CAB.
 La qualification locale couvre les sept politiques, l'ordre des mandats,
 la conservation du numéro à l'étape 5 et un commit Git réel sans tag.
 Les reçus CAB établissent la livraison et l'activation.
+
+## Publication Git du change et du projet
+
+[Mandats GIT et GITF](openspec/changes/archive/2026-12-04-add-git-only-delivery-mandates/),
+code non attribué. Ce change réutilise la livraison CAB pour la publication
+Git du change ou du projet, avec conservation du numéro et des tags sous NV.
+La recette locale couvre les deux périmètres, la publication de la branche
+sans toucher à un tag annoté et la conservation d'un projet sans version.
+Consulter les reçus CAB pour la livraison et l'activation.

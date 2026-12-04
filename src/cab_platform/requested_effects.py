@@ -75,7 +75,7 @@ def identity(run):
 
 def diagnosis(run,row):
     from .package_versions import inspect as versions
-    inspected=versions(run.project.root,row.version)
+    inspected=versions(run.project.root,row.version) if row.version else {'mismatches': []}
     failures=list(row.steps.filter(state='FAILED').values('key','receipt'))
     issues=[]
     if inspected['mismatches']:issues.append({'code':'package-source-version-not-aligned','paths':inspected['mismatches'],'remediation':'prepare-reserved-package-versions'})
@@ -105,8 +105,14 @@ def remediate(actor,data):
         inspected=diagnosis(run,row)
         c.event(run,'session-remediation-started',{'request_id':key,'delivery_id':row.pk,'diagnosis':inspected,'authority':actor.pk,'source_before':c.revision(run)})
         from .package_versions import prepare,require_aligned
-        prepared=prepare(run.actor,{'project_id':run.project_id,'run_id':run.run_id,'request_id':'REMEDIATE-'+c.digest([row.pk,key]),'version':row.version})
-        require_aligned(run.project.root,row.version)
+        if row.plan.get('preserve_version'):
+            from .version_skill import preserved_version
+            c.require((preserved_version(run) or '') == row.version, 'session-version-preservation-stale', 409)
+            prepared = {'updated_paths': []}
+        else:
+            prepared=prepare(run.actor,{'project_id':run.project_id,'run_id':run.run_id,'request_id':'REMEDIATE-'+c.digest([row.pk,key]),'version':row.version})
+        if row.version:
+            require_aligned(run.project.root,row.version)
         receipt={'state':'SOURCE_QUALIFICATION_REQUIRED','delivery_id':row.pk,'version':row.version,'prepared':prepared,'new_qualification_required':True}
         c.event(run,'session-remediation-prepared',{'request_id':key,'delivery_id':row.pk,'receipt':receipt,'source_after':c.revision(Run.objects.get(pk=run.pk))})
         return receipt
@@ -148,7 +154,8 @@ def refresh_full_statistics(run,row,git,intent_id):
     index=GitSessionIndex.objects.get(pk=row.git_index_id)
     from .session_git import delivery_files
     reservations=delivery_files(index)
-    fresh=delivery.preflight_commit(run.project,index,row.version,reservations,complete=True,existing_tag=row.tag_oid)
+    fresh=delivery.preflight_commit(run.project,index,row.version,reservations,complete=True,existing_tag=row.tag_oid,
+                                    without_tag=row.plan.get('preserve_version',False))
     changed=delivery._git(run.project,options,env,'diff','--name-only','-z',git['full']['tree'],fresh['full']['tree'])
     c.require(changed.returncode==0,'session-effect-statistics-comparison-failed')
     paths=[p.decode('utf-8') for p in changed.stdout.split(b'\0') if p]
@@ -178,11 +185,14 @@ def open_recovery(actor,data):
         base_guard(run)
         row=GitDelivery.objects.select_for_update().get(pk=data['delivery_id'],run=run)
         c.require(inactive_partial(row),'session-effect-postcommit-not-recoverable')
+        if row.plan.get('git_only'):
+            c.require(data['scope'] == row.plan['scope'], 'session-effect-scope-invalid', 409)
         c.require(not GitDelivery.objects.filter(project=run.project,state__in=['PENDING','RUNNING','UNKNOWN','PARTIAL']).exclude(pk=row.pk).exists(),'session-delivery-active')
         options,env=context(run.project)
         head=delivery._head(run.project,options,env)[1]
         c.require(head==row.commit_oid or row.plan.get('separate_reports') and delivery.reports_only_between(run.project,options,env,row.commit_oid,head),'session-delivery-head-changed')
-        c.require(delivery._git(run.project,options,env,'rev-parse','refs/tags/'+row.version).stdout.decode().strip()==row.tag_oid,'session-delivery-tag-changed')
+        if not row.plan.get('preserve_version'):
+            c.require(delivery._git(run.project,options,env,'rev-parse','refs/tags/'+row.version).stdout.decode().strip()==row.tag_oid,'session-delivery-tag-changed')
         index=GitSessionIndex.objects.select_for_update().get(pk=row.git_index_id)
         c.require(index.state=='COMMITTED','session-effect-index-protected')
         receipt={'editing':True,'delivery_id':row.pk,'version':row.version,'scope':data['scope'],'index_preserved':True,'new_attempt_required':True}
@@ -213,6 +223,9 @@ def authorize(actor,data):
 def validate_mode(run,data,row):
     kind=data['kind'];mode=data['mode']
     c.require(kind in KINDS and mode in ('recovery','requested'),'session-effect-kind-invalid',400)
+    if kind.startswith(('build:', 'publish:')):
+        c.require(not delivery.git_only_scope(run) and not (row and row.plan.get('git_only')),
+                  'session-delivery-git-only-artifacts-forbidden', 409)
     if mode=='requested':
         approved=Event.objects.filter(run=run,kind='session-effect-authorized',data__request_id=data.get('approval_id'),data__receipt__kind=kind).first()
         c.require(approved is not None and approved.data['receipt']['identity']==identity(run),'session-effect-approval-required',403)
@@ -238,12 +251,13 @@ def observe(run,data):
     from .version_skill import preserved_version, rule
     preserve = rule(run)['mode'] == 'preserve'
     if preserve:
-        c.require(row is None and data['mode'] == 'requested' and not data['kind'].startswith('publish:'),
+        c.require((row is None and data['mode'] == 'requested' and not data['kind'].startswith('publish:'))
+                  or (row is not None and row.plan.get('preserve_version') and data['mode'] == 'recovery'),
                   'session-version-preserved', 409)
         current = preserved_version(run)
-        c.require(version is None or version == current, 'session-version-preserved', 409)
+        c.require(version in (None, '', current), 'session-version-preserved', 409)
         version = current
-    if version is not None or data['kind'] != 'commit' or not preserve:
+    if version is not None or not preserve or data['kind'] not in ('commit', 'resume'):
         delivery.version_tuple(version)
     result['version']=version
     if data['kind'] in ('commit','resume'):
@@ -254,17 +268,32 @@ def observe(run,data):
         if data['kind']=='resume':
             c.require(row is not None and editable_delivery(run)==row.pk,'session-effect-edit-admission-required')
             c.require(Event.objects.filter(run=run,kind='session-remediation-prepared',data__delivery_id=row.pk).exists(),'session-remediation-required')
-            require_aligned(run.project.root,version)
+            if version:
+                require_aligned(run.project.root,version)
             separate=row.plan.get('separate_reports',False)
             c.require(head==row.commit_oid or separate and delivery.reports_only_between(run.project,options,env,row.commit_oid,head),'session-delivery-head-changed')
             marker=run.configuration['delivery_recovery'];complete=marker['scope']=='project'
-            try:result['git']=delivery.preflight_commit(run.project,index,version,reservations,complete=complete,existing_tag=row.tag_oid,separate_reports=separate,include_reports=deferred)
+            try:result['git']=delivery.preflight_commit(run.project,index,version,reservations,complete=complete,existing_tag=row.tag_oid,separate_reports=separate,include_reports=deferred,without_tag=preserve)
             except c.Refused as error:
                 if not complete or error.code!='session-delivery-full-empty':raise
                 result['git']={'head':head,'branch':branch,'index_digest':delivery._index_digest(index.index_path,run.project.owner_uid),'reuse_commit':True,'paths':[]}
+            if row.plan.get('git_only') and not complete and result['source_revision'] == row.plan['source_revision']:
+                committed = row.steps.get(key='commit').receipt
+                if committed.get('session_index_digest') == result['git']['index_digest']:
+                    result['git']['reuse_commit'] = True
             from .closure_git import remote_plan
-            result['remotes']=remote_plan(run.project,head,version)
-            c.require(all(t['previous_tag']==row.tag_oid for t in result['remotes']),'session-delivery-remote-changed')
+            if row.plan.get('git_only'):
+                frozen = {}
+                for target in row.plan['forges']:
+                    name = target['name']
+                    sent = row.steps.filter(key='forge:'+name, state='COMPLETED').exists()
+                    frozen[name] = {**target, 'remote': row.commit_oid if sent else target['remote']}
+                    if not preserve:
+                        frozen[name]['previous_tag'] = row.tag_oid if sent else target.get('previous_tag','')
+                result['remotes'] = remote_plan(run.project, head, None if preserve else version, expected=frozen)
+            else:
+                result['remotes']=remote_plan(run.project,head,version)
+                c.require(all(t['previous_tag']==row.tag_oid for t in result['remotes']),'session-delivery-remote-changed')
         else:
             c.require(row is None or not row.commit_oid,'session-effect-use-resume-after-commit')
             active=GitDelivery.objects.filter(project=run.project,state__in=['PENDING','RUNNING','UNKNOWN','PARTIAL'])
@@ -272,7 +301,7 @@ def observe(run,data):
                 c.require(not row.steps.filter(state__in=['RUNNING','UNKNOWN']).exists(),'session-effect-failed-step-required')
                 c.require(head==row.plan['git']['head'],'session-delivery-head-changed')
                 result['commit_recovery']=True
-                result['git']=delivery.preflight_commit(run.project,index,version,reservations,complete=row.plan.get('scope')=='project',include_reports=deferred)
+                result['git']=delivery.preflight_commit(run.project,index,version,reservations,complete=row.plan.get('scope')=='project',include_reports=deferred,without_tag=preserve)
                 active=active.exclude(pk=row.pk)
             c.require(not active.exists(),'session-delivery-active')
             result['index_digest']=delivery._index_digest(index.index_path,run.project.owner_uid)
@@ -406,14 +435,14 @@ def execute(intent_id):
                 reuse=observed['git'].get('reuse_commit')
                 if reuse:
                     receipt=copy.deepcopy(row.steps.get(key='commit').receipt)
-                    c.require(receipt.get('commit')==row.commit_oid and receipt.get('tag_oid')==row.tag_oid and receipt.get('session_index_digest')==observed['git']['index_digest'],'session-effect-commit-receipt-invalid')
+                    c.require(receipt.get('commit')==row.commit_oid and (receipt.get('tag_oid') or '')==row.tag_oid and receipt.get('session_index_digest')==observed['git']['index_digest'],'session-effect-commit-receipt-invalid')
                     GitSessionIndex.objects.filter(pk=row.git_index_id,state='OPEN').update(state='COMMITTED')
                 else:
                     report_options={k:execution_git[k] for k in ('publication_reports',) if k in execution_git}
-                    receipt=delivery.commit_session(run.actor,{'project_id':run.project_id,'run_id':run.run_id,'request_id':'EFFECT-'+str(intent.pk),'version':row.version,'expected_index_digest':execution_git['index_digest']},full=execution_git.get('full'),tag_mode='move',expected_tag=observed['delivery']['tag_oid'],message=intent.data['message'],separate_reports=separate,**report_options)
+                    receipt=delivery.commit_session(run.actor,{'project_id':run.project_id,'run_id':run.run_id,'request_id':'EFFECT-'+str(intent.pk),'version':row.version or None,'expected_index_digest':execution_git['index_digest']},full=execution_git.get('full'),tag_mode='none' if row.plan.get('preserve_version') else 'move',expected_tag=observed['delivery']['tag_oid'],message=intent.data['message'],separate_reports=separate,**report_options)
                 with transaction.atomic():
                     row=GitDelivery.objects.select_for_update().get(pk=row.pk)
-                    row.commit_oid=receipt['commit'];row.tag_oid=receipt['tag_oid']
+                    row.commit_oid=receipt['commit'];row.tag_oid=receipt['tag_oid'] or ''
                     plan=copy.deepcopy(row.plan)
                     if boundary:
                         plan.update(publication_ref=boundary['publication_ref'],statistics_job=boundary['statistics_job'],recovery_intent=intent.pk)
@@ -421,11 +450,15 @@ def execute(intent_id):
                     plan['source_revision']=observed['source_revision']
                     for target in ([] if reuse else plan['forges']):
                         before=next(t for t in observed['remotes'] if t['forge']==target['name'])
-                        target['remote']=before['previous'];target['previous_tag']=before['previous_tag']
+                        target['remote']=before['previous']
+                        if plan.get('preserve_version'):
+                            target['tag_snapshot']=before['tag_snapshot']
+                        else:
+                            target['previous_tag']=before['previous_tag']
                     row.plan=plan;row.save(update_fields=['commit_oid','tag_oid','plan','updated'])
                     for step in row.steps.all():
-                        if reuse and step.state in ('COMPLETED','SKIPPED'):continue
-                        step.state='COMPLETED' if step.key=='commit' or step.key in ('version','version-projection') else 'PENDING'
+                        if step.key in ('version','version-projection') or reuse and step.state in ('COMPLETED','SKIPPED'):continue
+                        step.state='COMPLETED' if step.key=='commit' else 'PENDING'
                         if step.key=='commit':step.receipt={**receipt,'intent_id':intent.pk}
                         elif step.key not in ('version','version-projection'):step.receipt={'intent_id':intent.pk,'original_receipt_preserved':True}
                         step.save()
@@ -449,9 +482,10 @@ def execute(intent_id):
                 dispatched=True
                 git_plan=observed.get('git',{})
                 report_options={k:git_plan[k] for k in ('publication_reports',) if k in git_plan}
-                receipt=delivery.commit_session(run.actor,{'project_id':run.project_id,'run_id':run.run_id,'request_id':'EFFECT-'+str(intent.pk),'version':observed['version'],'expected_index_digest':observed['index_digest']},full=git_plan.get('full'),tag_mode='create' if recovering else 'none',message=intent.data['message'],separate_reports=modern and not deferred,**report_options)
+                tagged = recovering and not row.plan.get('preserve_version')
+                receipt=delivery.commit_session(run.actor,{'project_id':run.project_id,'run_id':run.run_id,'request_id':'EFFECT-'+str(intent.pk),'version':observed['version'],'expected_index_digest':observed['index_digest']},full=git_plan.get('full'),tag_mode='create' if tagged else 'none',message=intent.data['message'],separate_reports=modern and not deferred,**report_options)
                 if recovering:
-                    row.commit_oid=receipt['commit'];row.tag_oid=receipt['tag_oid'];row.plan={**row.plan,'git':observed['git'],'source_revision':observed['source_revision']};row.save(update_fields=['commit_oid','tag_oid','plan','updated'])
+                    row.commit_oid=receipt['commit'];row.tag_oid=receipt['tag_oid'] or '';row.plan={**row.plan,'git':observed['git'],'source_revision':observed['source_revision']};row.save(update_fields=['commit_oid','tag_oid','plan','updated'])
                     delivery._set_step(row.pk,'commit','COMPLETED',{**receipt,'intent_id':intent.pk});continuation=True
             else:
                 from .package_versions import require_aligned

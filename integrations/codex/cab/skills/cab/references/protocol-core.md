@@ -72,3 +72,6 @@ numéro en piloté par `session_delivery_select_version`.
 Avec NV, l’étape Versionning consigne la version courante. Les commits
 explicitement autorisés restent sans tag. CICD et CICDF neutralisent NV dans
 le même RUN et appliquent le parcours de livraison versionnée.
+GIT et GITF publient les références Git du change ou du projet. Ils préservent
+NV et excluent les artefacts. Sous NV, la preuve de publication identifie le
+commit envoyé sur les forges.

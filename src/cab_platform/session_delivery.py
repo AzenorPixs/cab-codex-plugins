@@ -3,12 +3,47 @@ import base64
 from contextlib import nullcontext
 import hashlib
 import re
-from .core.commands import Refused, require
+from .core.commands import Refused, digest, require
 from .forge_settings import file_operation
 from .versioning import NUMERIC_VERSION, VersionError, inferred_policy, numeric_parts, parse_policy, timestamp_tag, version_order_key
 
 ASSIGNMENT = re.compile(r'''^([ \t]*PROJECT_VERSION[ \t]*=[ \t]*)(?:("[vV]?[0-9]+(?:\.[0-9]+){0,6}")|('[vV]?[0-9]+(?:\.[0-9]+){0,6}')|([vV]?[0-9]+(?:\.[0-9]+){0,6}))([ \t]*(?:[ \t]\#[^\r\n]*)?)(\r?\n)?$''')
 KEY = re.compile(r'^[ \t]*(?:export[ \t]+)?PROJECT_VERSION[ \t]*=')
+
+
+def git_only_scope(run):
+    from .stage_actions import mandates_for
+    mandates = {code.upper() for code in mandates_for(run)}
+    if 'GITF' in mandates:
+        return 'project'
+    if 'GIT' in mandates:
+        return 'change'
+    return None
+
+
+def delivery_behavior(run, scope, policy):
+    from .version_skill import rule
+    git_scope = git_only_scope(run)
+    if git_scope:
+        require(scope == git_scope, 'session-delivery-scope-conflict', 409)
+        require(not policy.get('post_close_cabu')
+                and all(item.get('kind') not in ('installation', 'availability')
+                        and item.get('artifact_group') in (None, '', 'git')
+                        for item in policy.get('requirements', [])),
+                'session-delivery-git-only-artifacts-forbidden', 409)
+    preserve = rule(run, policy=policy)['mode'] == 'preserve'
+    require(not preserve or git_scope, 'session-version-preserved', 409)
+    return {'git_only': bool(git_scope), 'preserve_version': preserve}
+
+
+def publication_version(run, version, preserve_version):
+    if preserve_version:
+        from .version_skill import preserved_version
+        current = preserved_version(run) or ''
+        require(version in (None, '', current), 'session-version-preserved', 409)
+        return current
+    version_tuple(version)
+    return version
 
 
 def version_tuple(value):
@@ -336,13 +371,14 @@ def include_change_statistics(project,index,options,env,own_env):
     return reports
 
 
-def preflight_commit(project,index,version,reservations,*,complete=False,existing_tag=None,separate_reports=False,include_reports=False):
+def preflight_commit(project,index,version,reservations,*,complete=False,existing_tag=None,separate_reports=False,include_reports=False,without_tag=False):
     """Vérifications Git en lecture seule avant toute mutation de version."""
     import os,stat
     from pathlib import Path
     from .git_commit_remove import context
     from .session_git import git_snapshot,test_file
-    version_tuple(version)
+    if not without_tag:
+        version_tuple(version)
     require(index.state=='OPEN' and index.base_head,'session-delivery-index-invalid',409)
     options,env=context(project);gitdir=_gitdir(project,options,env);_hooks_supported(project,options,env,gitdir)
     token=hashlib.sha256((str(index.change_id)+':'+str(index.session_id)).encode()).hexdigest()
@@ -350,6 +386,13 @@ def preflight_commit(project,index,version,reservations,*,complete=False,existin
     require(index.index_path==expected,'session-delivery-index-invalid',409)
     index_digest=_index_digest(expected,project.owner_uid)
     branch,head=_head(project,options,env)
+    if not without_tag:
+        tag_ref = 'refs/tags/' + version
+        tag = _git(project, options, env, 'show-ref', '--verify', '--quiet', tag_ref)
+        require(tag.returncode in (0, 1), 'session-delivery-tag-invalid', 409)
+        require(tag.returncode == 1 if existing_tag is None else
+                _git(project, options, env, 'rev-parse', tag_ref).stdout.decode().strip() == existing_tag,
+                'session-delivery-tag-exists', 409)
     reports={}
     if include_reports:
         from .delivery_scope import capture_full, publication_report
@@ -357,8 +400,6 @@ def preflight_commit(project,index,version,reservations,*,complete=False,existin
     if complete:
         from .delivery_scope import capture_full
         selected=capture_full(project,index,options,env,head,gitdir,exclude_reports=separate_reports)
-        tag=_git(project,options,env,'show-ref','--verify','--quiet','refs/tags/'+version)
-        require(tag.returncode==1 if existing_tag is None else _git(project,options,env,'rev-parse','refs/tags/'+version).stdout.decode().strip()==existing_tag,'session-delivery-tag-exists',409)
         return {'head':head,'branch':branch,'index_digest':index_digest,'paths':selected['paths'],'full':selected,**reports}
     snap=git_snapshot(project,expected)
     dirty=unstaged_code_paths(snap)
@@ -377,9 +418,6 @@ def preflight_commit(project,index,version,reservations,*,complete=False,existin
     require(shared_index_allowed(project,options,env,[path for path in names if not managed_statistics_path(path) and path not in system_paths],staged,index.origin.get('adoption')),'session-delivery-shared-index-conflict',409)
     unmerged=_git(project,options,env,'ls-files','--unmerged','-z')
     require(unmerged.returncode==0 and not unmerged.stdout,'session-delivery-shared-index-conflict',409)
-    tag=_git(project,options,env,'show-ref','--verify','--quiet','refs/tags/'+version)
-    require(tag.returncode in (0,1),'session-delivery-tag-invalid',409)
-    require(tag.returncode==1 if existing_tag is None else _git(project,options,env,'rev-parse','refs/tags/'+version).stdout.decode().strip()==existing_tag,'session-delivery-tag-exists',409)
     require(_index_digest(expected,project.owner_uid)==index_digest,'session-delivery-index-changed',409)
     return {'head':head,'branch':branch,'index_digest':index_digest,'paths':names,**reports}
 
@@ -817,34 +855,46 @@ def reports_only_between(project,options,env,older,newer):
     return diff.returncode==0 and all(report_path(p.decode()) for p in diff.stdout.split(b'\0') if p)
 
 
-def push_version(project, forge, version, expected_commit, expected_tag, before_push, expected_remote, expected_signature, expected_branch,*,allow_reports=False):
-    """Envoie atomiquement la branche et son tag de version, avec leases explicites."""
+def push_version(project, forge, version, expected_commit, expected_tag, before_push, expected_remote, expected_signature, expected_branch,*,allow_reports=False,tag_snapshot=None):
+    """Envoie la branche et, en mode versionné, son tag, avec leases explicites."""
     from .forge_push import context,local_git,remote_git
     from .forge_sync import refs
     from .forge_repository import identity
     from .project_metadata import read_metadata
     from .git_commit_remove import OID
-    version_tuple(version)
-    require(isinstance(expected_commit,str) and OID.fullmatch(expected_commit) and isinstance(expected_tag,str) and OID.fullmatch(expected_tag),'session-delivery-head-invalid',400)
+    tagged = tag_snapshot is None
+    require(isinstance(expected_commit, str) and OID.fullmatch(expected_commit), 'session-delivery-head-invalid', 400)
+    if tagged:
+        version_tuple(version)
+        require(isinstance(expected_tag, str) and OID.fullmatch(expected_tag), 'session-delivery-head-invalid', 400)
     values,owner,branch,url,group,options,env=context(project,forge)
     metadata=read_metadata(project.root,project=project)
     require(metadata['state']=='ready' and branch==expected_branch and identity(project,metadata['values'],forge)==expected_signature and identity(project,values,forge)==expected_signature,'session-delivery-config-changed',409)
     local_git(project,options,env,'check-ref-format','--branch',branch)
     head=local_git(project,options,env,'rev-parse','--verify','HEAD^{commit}').decode('ascii','strict').strip()
-    tag_ref='refs/tags/'+version
-    tag=local_git(project,options,env,'rev-parse','--verify',tag_ref).decode('ascii','strict').strip()
-    require((head==expected_commit or allow_reports and reports_only_between(project,options,env,expected_commit,head)) and tag==expected_tag,'session-delivery-head-changed',409)
+    require(head==expected_commit or allow_reports and reports_only_between(project,options,env,expected_commit,head),'session-delivery-head-changed',409)
     remote,tags,_=refs(project,forge,owner,group,options,env,url,branch)
     require(remote==expected_remote,'session-delivery-remote-changed',409)
-    validate_remote_tags(version,tags)
-    require(tag_ref not in tags,'session-delivery-remote-tag-not-older',409)
     branch_ref='refs/heads/'+branch
-    before_push({'branch':branch,'previous':remote or None,'commit':expected_commit,'tag':version,'tag_oid':expected_tag})
-    result=remote_git(project,forge,owner,group,options,env,'push','--atomic','--porcelain','--no-follow-tags','--force-with-lease='+branch_ref+':'+remote,'--force-with-lease='+tag_ref+':',url,expected_commit+':'+branch_ref,expected_tag+':'+tag_ref,timeout=120)
+    leases = ['--force-with-lease='+branch_ref+':'+remote]
+    refspecs = [expected_commit+':'+branch_ref]
+    if tagged:
+        tag_ref = 'refs/tags/' + version
+        tag = local_git(project,options,env,'rev-parse','--verify',tag_ref).decode('ascii','strict').strip()
+        require(tag == expected_tag, 'session-delivery-head-changed', 409)
+        validate_remote_tags(version,tags)
+        require(tag_ref not in tags,'session-delivery-remote-tag-not-older',409)
+        leases.append('--force-with-lease='+tag_ref+':')
+        refspecs.append(expected_tag+':'+tag_ref)
+    else:
+        require(digest(tags) == tag_snapshot, 'session-delivery-remote-changed', 409)
+    before_push({'branch':branch,'previous':remote or None,'commit':expected_commit,'tag':version if tagged else None,'tag_oid':expected_tag})
+    result=remote_git(project,forge,owner,group,options,env,'push','--atomic','--porcelain','--no-follow-tags',*leases,url,*refspecs,timeout=120)
     require(result.returncode==0,'session-delivery-result-unknown',409)
     final_head,final_tags,_=refs(project,forge,owner,group,options,env,url,branch)
-    require(final_head==expected_commit and final_tags.get(tag_ref)==expected_tag,'session-delivery-result-unknown',409)
-    return {'branch':branch,'commit':expected_commit,'tag':version,'verified':True}
+    require(final_head == expected_commit and (final_tags.get(tag_ref) == expected_tag if tagged else digest(final_tags) == tag_snapshot),
+            'session-delivery-result-unknown', 409)
+    return {'branch':branch,'commit':expected_commit,'tag':version if tagged else None,'verified':True}
 
 
 def execute_native_build(project,kind,version,before_execute,*,reference=None):
@@ -922,26 +972,31 @@ def execute_native_publication(project,target,version,plan,before_execute):
     return {**receipt,'exit_code':0,'executed':issued,'progress':progress.snapshot()}
 
 
-def delivery_preflight(project, version, *, defer_releases=False):
+def delivery_preflight(project, version, *, defer_releases=False, git_only=False, preserve_version=False):
     """Vérifie identité, version, forges et capacités sans publier ni écrire."""
     from pathlib import Path
     from .forge_push import FORGES,context
     from .forge_repository import identity
     from .forge_sync import refs
     from .project_metadata import read_metadata
-    version_tuple(version)
+    require(not preserve_version or git_only, 'session-version-preserved', 409)
+    if not preserve_version:
+        version_tuple(version)
     metadata=read_metadata(project.root,project=project)
     require(metadata['state']=='ready','session-delivery-config-invalid',409)
     values=metadata['values'];project_id=values.get('PROJECT_ID','')
     require(project_id and project_id==project.identifier and Path(project.root).name==project_id,'session-delivery-project-mismatch',409)
-    flags={}
-    for key in ('PROJECT_DEBIAN_PACKAGE','PROJECT_DOCKERED'):
-        value=values.get(key,'').lower()
-        require(value in ('yes','no','1','0'),'session-delivery-config-invalid',409)
-        flags[key]=value in ('yes','1')
+    flags = {'PROJECT_DEBIAN_PACKAGE': False, 'PROJECT_DOCKERED': False}
+    if not git_only:
+        for key in flags:
+            value=values.get(key,'').lower()
+            require(value in ('yes','no','1','0'),'session-delivery-config-invalid',409)
+            flags[key]=value in ('yes','1')
     original=file_operation(project,{'op':'env-read'})
-    raw=base64.b64decode(original['content'],validate=True)
-    replace_version(raw,version)
+    if preserve_version:
+        require(values.get('PROJECT_VERSION', '') == version, 'session-version-preservation-stale', 409)
+    else:
+        replace_version(base64.b64decode(original['content'],validate=True), version)
     forges=[]
     for forge in FORGES:
         prefix='REMOTE_'+forge+'_'
@@ -952,14 +1007,17 @@ def delivery_preflight(project, version, *, defer_releases=False):
             require(signature==identity(project,(project.public_metadata or {}).get('values',{}),forge),'session-delivery-config-changed',409)
             _,owner,branch,url,group,options,env=context(project,forge)
             remote,tags,_=refs(project,forge,owner,group,options,env,url,branch)
-            validate_remote_tags(version,tags)
+            if not preserve_version:
+                validate_remote_tags(version,tags)
             forges.append({'name':forge,'branch':branch,'remote':remote,'signature':signature,
+                           **({'tag_snapshot':digest(tags)} if preserve_version else {}),
                            **({'registry':values.get('REMOTE_GITLAB_REGISTRY','')} if forge=='GITLAB' else {})})
     from .versioning import release_metadata
-    return {'project_id':project_id,'forges':forges,'release_metadata':release_metadata(version),'debian':flags['PROJECT_DEBIAN_PACKAGE'],'docker':flags['PROJECT_DOCKERED'],'version':version,'env_sha256':original['digest'],'source_mode':'working-tree','builder':'cab','publisher':'cab','defer_releases':defer_releases}
+    return {'project_id':project_id,'forges':forges,'release_metadata':{} if git_only else release_metadata(version),'debian':flags['PROJECT_DEBIAN_PACKAGE'],'docker':flags['PROJECT_DOCKERED'],'version':version,'env_sha256':original['digest'],'source_mode':'working-tree','builder':'cab','publisher':'cab','defer_releases':defer_releases,
+            **({'git_only':True,'preserve_version':preserve_version} if git_only else {})}
 
 
-def verify_version(project, forge, version, commit, tag_oid, expected_signature, expected_branch):
+def verify_version(project, forge, version, commit, tag_oid, expected_signature, expected_branch, *, tag_snapshot=None):
     """Relit la branche et le tag sans reproduire l'envoi."""
     from .forge_push import context
     from .forge_repository import identity
@@ -969,8 +1027,10 @@ def verify_version(project, forge, version, commit, tag_oid, expected_signature,
     metadata=read_metadata(project.root,project=project)
     require(metadata['state']=='ready' and branch==expected_branch and identity(project,metadata['values'],forge)==expected_signature and identity(project,values,forge)==expected_signature,'session-delivery-config-changed',409)
     remote,tags,_=refs(project,forge,owner,group,options,env,url,branch)
-    require(remote==commit and tags.get('refs/tags/'+version)==tag_oid,'session-delivery-remote-changed',409)
-    return {'branch':branch,'commit':commit,'tag':version,'verified':True}
+    tagged = tag_snapshot is None
+    require(remote == commit and (tags.get('refs/tags/'+version) == tag_oid if tagged else digest(tags) == tag_snapshot),
+            'session-delivery-remote-changed', 409)
+    return {'branch':branch,'commit':commit,'tag':version if tagged else None,'verified':True}
 
 
 def ensure_delivery_producer(project):
@@ -1008,8 +1068,12 @@ def attest_delivery(delivery_id):
     rules=[rule for rule in plan.policy.get('requirements',[]) if rule.get('producer')==producer.pk and rule.get('kind')=='publication']
     require(rules,'session-delivery-producer-rule-missing',409)
     options,env=context(delivery.project)
-    blob=_git(delivery.project,options,env,'cat-file','tag',delivery.tag_oid)
-    require(blob.returncode==0 and blob.stdout.startswith(('object '+delivery.commit_oid+'\n').encode()),'session-delivery-tag-changed',409)
+    if delivery.plan.get('preserve_version'):
+        blob = _git(delivery.project, options, env, 'cat-file', 'commit', delivery.commit_oid)
+        require(blob.returncode == 0, 'session-delivery-head-changed', 409)
+    else:
+        blob=_git(delivery.project,options,env,'cat-file','tag',delivery.tag_oid)
+        require(blob.returncode==0 and blob.stdout.startswith(('object '+delivery.commit_oid+'\n').encode()),'session-delivery-tag-changed',409)
     artifact=hashlib.sha256(blob.stdout).hexdigest()
     package_step=delivery.steps.filter(key='verify:package',state='COMPLETED').first()
     if package_step:artifact=package_step.receipt['package_sha256']
@@ -1065,7 +1129,9 @@ def _delivery_keys(plan):
 
 def _delivery_view(delivery):
     public={'error','commit','branch','tag','version','exit_code','verified','reason','source_mode','executed','kind','builder','publisher','progress','details'}
-    return {'version':delivery.version,'state':delivery.state,'scope':delivery.plan.get('scope','change'),'commit':delivery.commit_oid or None,'steps':[{'key':step.key,'state':step.state,'receipt':{key:value for key,value in step.receipt.items() if key in public}} for step in delivery.steps.order_by('pk')]}
+    return {'version':delivery.version or None,'state':delivery.state,'scope':delivery.plan.get('scope','change'),'commit':delivery.commit_oid or None,
+            'git_only':delivery.plan.get('git_only',False),'preserve_version':delivery.plan.get('preserve_version',False),
+            'steps':[{'key':step.key,'state':step.state,'receipt':{key:value for key,value in step.receipt.items() if key in public}} for step in delivery.steps.order_by('pk')]}
 
 
 def _publish_delivery(delivery_id):
@@ -1148,20 +1214,32 @@ def start_delivery(actor, run, version, connector_id, *, complete=False, stage_a
     from .preexisting_git import git_guard
     from .version_skill import require_versioned
 
-    version_tuple(version)
     from .stage_protocol import enabled
     require(not enabled(run) or stage_authorized,'stage-use-publication-begin')
+    scope = 'project' if complete else 'change'
+    contract = FinalizationPlan.objects.filter(run=run).first()
+    require(contract is not None and contract.policy.get('nature') == 'delivery', 'session-delivery-not-authorized', 403)
+    behavior = delivery_behavior(run, scope, contract.policy)
+    preserve = behavior['preserve_version']
+    version = publication_version(run, version, preserve)
     existing=GitDelivery.objects.filter(run=run,version=version).first()
     if existing is not None:
         require((existing.plan.get('scope')=='project')==complete,'session-delivery-scope-conflict',409)
+        require(all(existing.plan.get(key, False) == flag for key, flag in behavior.items()),
+                'session-delivery-mandates-changed', 409)
         return delivery_status(actor,run,version,connector_id)
     from .ted_host import require_report, require_reported_sources, state as ted_state
     require_report(run)
     require_reported_sources(run, ted_state(run).get('files', ()))
     from .package_versions import require_aligned
-    require_aligned(run.project.root,version)
-    selection=delivery_version_selection(actor,run,version)
-    if run.cycle_steps == 12:
+    if version:
+        require_aligned(run.project.root, version)
+    if preserve:
+        selection = {'version': version or None, 'selected_by': 'NV'}
+    else:
+        require_versioned(run, version, policy=contract.policy)
+        selection = delivery_version_selection(actor,run,version)
+    if run.cycle_steps == 12 and not preserve:
         from .version_skill import require_acknowledged
         require_acknowledged(run)
         active_policy=version_policy(run)
@@ -1170,9 +1248,6 @@ def start_delivery(actor, run, version, connector_id, *, complete=False, stage_a
                 'session-delivery-version-selection-stale',409)
     working(run)
     require(no_pending(run),'session-git-effect-unresolved',409)
-    contract=FinalizationPlan.objects.filter(run=run).first()
-    require(contract is not None and contract.policy.get('nature')=='delivery','session-delivery-not-authorized',403)
-    require_versioned(run, version, policy=contract.policy)
     index=GitSessionIndex.objects.filter(change_id=run.change_record_id,session_id=run.coding_session_id).first()
     require(index is not None and index.state=='OPEN','session-delivery-index-invalid',409)
     from .session_git import delivery_files
@@ -1183,7 +1258,7 @@ def start_delivery(actor, run, version, connector_id, *, complete=False, stage_a
     deferred=statistics_at_closure(run)
     with (git_guard() if complete or deferred else nullcontext()):
         git_plan=preflight_commit(run.project,index,version,reservations,complete=complete,
-                                  separate_reports=modern and not deferred,include_reports=deferred)
+                                  separate_reports=modern and not deferred,include_reports=deferred,without_tag=preserve)
     current_revision=revision(run)
     validations=Operation.objects.filter(run=run,state='COMPLETED',source_revision=current_revision).order_by('-updated')[:50]
     require(any(op.receipt.get('exit_code')==0 and (op.request.get('phase') in ('test','verify','verification') or isinstance(op.request.get('host_authorization'),dict)) for op in validations),'session-git-validation-required',409)
@@ -1191,7 +1266,9 @@ def start_delivery(actor, run, version, connector_id, *, complete=False, stage_a
     project=Project.objects.get(pk=run.project_id)
     from .core.models import Event
     policy=Event.objects.filter(run=run,kind='session-delivery-policy',data__version=version).order_by('-pk').first()
-    plan=delivery_preflight(project,version,defer_releases=bool(policy and policy.data.get('defer_releases') is True))
+    plan=delivery_preflight(project,version,defer_releases=bool(policy and policy.data.get('defer_releases') is True),**behavior)
+    if behavior['git_only']:
+        require(plan['forges'], 'session-delivery-publication-missing', 409)
     plan['evidence_producer']=(policy.data.get('evidence_producer') if policy else None) or ensure_delivery_producer(project)
     plan['package_identity']=package_proof_required(plan,contract.policy['requirements'])
     from .core.models import EvidenceProducer
@@ -1202,7 +1279,7 @@ def start_delivery(actor, run, version, connector_id, *, complete=False, stage_a
     plan['version_selection']=selection
     plan['source_revision']=current_revision
     plan['git']=git_plan
-    plan['scope']='project' if complete else 'change'
+    plan['scope']=scope
     executor=process_identity(os.getpid())
     require(executor is not None,'session-delivery-worker-unavailable',409)
     try:
@@ -1212,6 +1289,8 @@ def start_delivery(actor, run, version, connector_id, *, complete=False, stage_a
             if plan['debian'] or plan['docker']:
                 require_available(project)
             current=run_scope(actor,run.run_id,run.project_id,lock=True);working(current)
+            require(delivery_behavior(current, scope, contract.policy) == behavior,
+                    'session-delivery-mandates-changed', 409)
             from .core.connectors import lock_worker_binding
             lock_worker_binding(actor,connector_id,current)
             locked_index=GitSessionIndex.objects.select_for_update().get(pk=index.pk)
@@ -1261,7 +1340,9 @@ def _retire_index_locked(delivery_id):
     with transaction.atomic():
         delivery=GitDelivery.objects.select_for_update(of=('self',)).select_related('run__actor','project').get(pk=delivery_id)
         require(delivery.state=='RUNNING' and delivery.run_id is not None,'session-delivery-step-state-invalid',409)
-        version_tuple(delivery.version)
+        preserve = delivery.plan.get('preserve_version', False)
+        if not preserve:
+            version_tuple(delivery.version)
         require(set(delivery.steps.values_list('key',flat=True))==set(_delivery_keys(delivery.plan)),'session-delivery-plan-invalid',409)
         require(not delivery.steps.exclude(key='retire').exclude(state__in=['COMPLETED','SKIPPED']).exists(),'session-delivery-not-finished',409)
         index=GitSessionIndex.objects.select_for_update().get(pk=delivery.git_index_id)
@@ -1283,9 +1364,16 @@ def _retire_index_locked(delivery_id):
         options,env=context(delivery.project)
         from .session_git import _reference_hook_safe
         _reference_hook_safe(delivery.project,options,env)
-        tag=_git(delivery.project,options,env,'rev-parse','--verify','refs/tags/'+delivery.version)
-        target=_git(delivery.project,options,env,'rev-parse','--verify','refs/tags/'+delivery.version+'^{commit}')
-        require(tag.returncode==0 and target.returncode==0 and tag.stdout.decode('ascii','strict').strip()==delivery.tag_oid and target.stdout.decode('ascii','strict').strip()==delivery.commit_oid,'session-delivery-tag-changed',409)
+        if preserve:
+            ref, oid = _head(delivery.project, options, env)
+            require(oid == delivery.commit_oid or delivery.plan.get('separate_reports') and
+                    reports_only_between(delivery.project, options, env, delivery.commit_oid, oid),
+                    'session-delivery-head-changed', 409)
+        else:
+            ref, oid = 'refs/tags/'+delivery.version, delivery.tag_oid
+            tag = _git(delivery.project,options,env,'rev-parse','--verify',ref)
+            target = _git(delivery.project,options,env,'rev-parse','--verify',ref+'^{commit}')
+            require(tag.returncode==0 and target.returncode==0 and tag.stdout.decode('ascii','strict').strip()==oid and target.stdout.decode('ascii','strict').strip()==delivery.commit_oid,'session-delivery-tag-changed',409)
         path=_index_path(delivery.project,index,options,env)
         require(path==index.index_path and _index_digest(path,delivery.project.owner_uid)==expected,'session-delivery-index-changed',409)
         parent=Path(path).parent;name=Path(path).name
@@ -1299,7 +1387,7 @@ def _retire_index_locked(delivery_id):
             mutated=True
             os.link(name,backup_name,src_dir_fd=dirfd,dst_dir_fd=dirfd,follow_symlinks=False)
             backup_identity=(info.st_dev,info.st_ino);os.fsync(dirfd)
-            commands=['start',f'verify refs/tags/{delivery.version} {delivery.tag_oid}',f'delete {index.keep_ref} {index.keep_oid}']
+            commands=['start',f'verify {ref} {oid}',f'delete {index.keep_ref} {index.keep_oid}']
             if index.base_head:commands.append(f'delete refs/cab/session-base/{Path(index.index_path).stem} {index.base_head}')
             commands.extend(['prepare','commit'])
             deleted=subprocess.run(['/usr/bin/git','-C',delivery.project.root,'update-ref','--stdin'],input=('\n'.join(commands)+'\n').encode('ascii'),cwd='/',env=env,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,timeout=120,**options)
@@ -1352,7 +1440,16 @@ def _delivery_worker(delivery_id):
             delivery.state='RUNNING';delivery.save(update_fields=['state','updated'])
         _publish_delivery(delivery_id)
         plan=delivery.plan;version=delivery.version;project=delivery.project;run=delivery.run
-        if not plan.get('prepublication'):
+        preserve = plan.get('preserve_version', False)
+        if preserve:
+            observed = file_operation(project, {'op':'env-read'})['digest']
+            if observed != plan['env_sha256']:
+                _set_step(delivery_id,'version','FAILED',{'error':'session-version-preservation-stale'})
+                _set_delivery_state(delivery_id,'FAILED')
+                return
+            _set_step(delivery_id,'version','SKIPPED',{'reason':'NV','after_sha256':observed})
+            _set_step(delivery_id,'version-projection','SKIPPED',{'reason':'NV'})
+        elif not plan.get('prepublication'):
             _set_step(delivery_id,'version','RUNNING')
             try:
                 receipt=update_version(project,version,plan['env_sha256'])
@@ -1371,8 +1468,10 @@ def _delivery_worker(delivery_id):
             _set_step(delivery_id,'version-projection','COMPLETED',{'verified':True})
         _set_step(delivery_id,'commit','RUNNING')
         try:
-            commit_request={'project_id':project.pk,'run_id':run.run_id,'request_id':'delivery-'+str(delivery_id)+'-commit','version':version,'expected_index_digest':plan['git']['index_digest']}
+            commit_request={'project_id':project.pk,'run_id':run.run_id,'request_id':'delivery-'+str(delivery_id)+'-commit','version':version or None,'expected_index_digest':plan['git']['index_digest']}
             report_options={key:plan['git'][key] for key in ('publication_reports',) if key in plan['git']}
+            if preserve:
+                report_options['tag_mode'] = 'none'
             if plan.get('scope')=='project':
                 receipt=commit_session(run.actor,commit_request,full=plan['git']['full'],separate_reports=plan.get('separate_reports',False),**report_options)
             else:
@@ -1384,7 +1483,7 @@ def _delivery_worker(delivery_id):
             return
         with transaction.atomic():
             row=GitDelivery.objects.select_for_update().get(pk=delivery_id)
-            row.commit_oid=receipt['commit'];row.tag_oid=receipt['tag_oid'];row.save(update_fields=['commit_oid','tag_oid','updated'])
+            row.commit_oid=receipt['commit'];row.tag_oid=receipt['tag_oid'] or '';row.save(update_fields=['commit_oid','tag_oid','updated'])
         _set_step(delivery_id,'commit','COMPLETED',receipt)
         _continue_after_commit(delivery_id,receipt)
     except Exception as error:
@@ -1402,7 +1501,8 @@ def delivery_status(actor, run, version, connector_id, *, administrator=None):
     from .core.commands import run_scope
     from .core.connectors import lock_worker_binding
     from .core.models import GitDelivery,GitDeliveryStep
-    version_tuple(version)
+    if version != '':
+        version_tuple(version)
     changed=False
     with transaction.atomic():
         with connection.cursor() as cursor:cursor.execute('SELECT id FROM projects WHERE id=%s FOR KEY SHARE',[run.project_id])
@@ -1414,6 +1514,7 @@ def delivery_status(actor, run, version, connector_id, *, administrator=None):
             current=run_scope(administrator,run.run_id,run.project_id,lock=True,owner=False)
         delivery=GitDelivery.objects.select_for_update().filter(run=current,version=version).first()
         require(delivery is not None,'session-delivery-not-found',404)
+        require(version or delivery.plan.get('preserve_version'), 'session-delivery-version-invalid', 400)
         if administrator is not None:require(bool(delivery.git_index.origin.get('adoption')),'session-git-adoption-required',403)
         if delivery.state in ('PENDING','RUNNING') and not alive(delivery.executor):
             delivery.state='UNKNOWN';delivery.save(update_fields=['state','updated'])
@@ -1444,6 +1545,8 @@ def _continue_after_commit(delivery_id,receipt):
                 sent=send(current,{'forge':target['name'],'branch':target['branch'],'signature':target['signature'],'previous':target['remote'],'tag':version,'previous_tag':target['previous_tag']},receipt['commit'],receipt['tag_oid'])
             else:
                 push_options={'allow_reports':True} if plan.get('separate_reports') else {}
+                if plan.get('preserve_version'):
+                    push_options['tag_snapshot'] = target['tag_snapshot']
                 sent=push_version(current,target['name'],version,receipt['commit'],receipt['tag_oid'],before_push,target['remote'],target['signature'],target['branch'],**push_options)
         except Refused as error:
             state='UNKNOWN' if prepared else 'FAILED'
@@ -1494,7 +1597,8 @@ def _continue_after_commit(delivery_id,receipt):
         _set_step(delivery_id,key,'RUNNING')
         try:
             current=Project.objects.get(pk=project.pk)
-            verified=verify_version(current,target['name'],version,receipt['commit'],receipt['tag_oid'],target['signature'],target['branch'])
+            verify_options = {'tag_snapshot': target['tag_snapshot']} if plan.get('preserve_version') else {}
+            verified=verify_version(current,target['name'],version,receipt['commit'],receipt['tag_oid'],target['signature'],target['branch'],**verify_options)
         except Refused as error:
             state='FAILED' if error.code in ('session-delivery-remote-changed','session-delivery-config-changed') else 'UNKNOWN'
             _set_step(delivery_id,key,state,{'error':error.code});failures.append(state)

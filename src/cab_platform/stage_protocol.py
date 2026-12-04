@@ -181,18 +181,18 @@ def _begin(actor, data):
         marker=prepare(run,commit_reports=_requires_delivery(run),publication=None)
         entry['cab']={'state':'ADMITTED','statistics_job':marker['statistics_job']}
     elif name == 'publication' and _requires_delivery(run):
-        from .session_delivery import version_tuple, delivery_version_selection
-        from .version_skill import require_versioned
-        version, scope = data.get('version'), data.get('scope','change')
-        require_versioned(run, version)
+        from .session_delivery import delivery_behavior, delivery_version_selection, git_only_scope, publication_version
+        scope = data.get('scope', git_only_scope(run) or 'change')
         c.require(scope in ('change','project'),'stage-delivery-scope-invalid',400)
         c.require(not run.configuration.get('archive_retirement_cleanup') or scope == 'project',
                   'archive-retirement-project-delivery-required')
-        version_tuple(version)
+        policy = _plan(run)
+        behavior = delivery_behavior(run, scope, policy)
+        version = publication_version(run, data.get('version'), behavior['preserve_version'])
         prior_delivery=GitDelivery.objects.filter(run=run,version=version).first()
-        if prior_delivery is None:
+        if prior_delivery is None and not behavior['preserve_version']:
             delivery_version_selection(run.actor,run,version)
-        target = _plan(run).get('target_version')
+        target = policy.get('target_version')
         c.require(not target or target==version,'stage-delivery-version-divergent')
         from .publication_boundary import KEY as BOUNDARY, frozen, prepare
         from .stage_substeps import phase
@@ -203,15 +203,17 @@ def _begin(actor, data):
         run.configuration={**run.configuration,BOUNDARY:{**run.configuration[BOUNDARY],'publication_ref':reference}}
         run.save(update_fields=['configuration','updated'])
         revision=c.revision(run)
-        entry['cab']={'state':'QUEUED','version':version,'scope':scope,'source_revision':revision,'reference':reference}
+        entry['cab']={'state':'QUEUED','version':version,'scope':scope,'source_revision':revision,'reference':reference,**behavior}
         phase_row = phase(run,'publication',reference,'RUNNING')
         if prior_delivery and prior_delivery.state=='COMPLETED':
-            same=prior_delivery.plan.get('source_revision')==revision and prior_delivery.plan.get('scope')==scope
+            same = _compatible_delivery(prior_delivery, entry['cab'])
             state='COMPLETED' if same else 'FAILED'
             phase(run,'publication',reference,state,{'delivery_id':prior_delivery.pk,'reused':same})
             entry['cab']['state']='ADMITTED' if same else 'FAILED'
             if not same:entry['cab']['error']='stage-publication-previous-receipt-stale'
     elif name == 'publication':
+        from .session_delivery import git_only_scope
+        c.require(not git_only_scope(run), 'session-delivery-not-authorized', 403)
         from .stage_substeps import phase
         phase(run,'publication','stage-skipped-'+str(attempt),'SKIPPED')
     from .stage_telemetry import confirmation_roles, open_tracking
@@ -267,7 +269,7 @@ def reports(run):
             details = {'retained_version': cab['retained_version']}
         elif 'version' in cab:
             row=GitDelivery.objects.filter(run=run,version=cab['version']).first()
-            if row and (row.plan.get('source_revision') != cab['source_revision'] or row.plan.get('scope')!=cab['scope']):
+            if row and not _compatible_delivery(row, cab):
                 state='UNKNOWN' if admission=='UNKNOWN' else 'FAILED'
                 details={'error':'stage-publication-source-changed','version':row.version}
             elif row:
@@ -451,15 +453,17 @@ def _publication_snapshot(run, cab):
     reservations=delivery_files(index)
     c.require(reservations,'session-git-reservation-required')
     git=preflight_commit(run.project,index,cab['version'],reservations,
-                         complete=cab['scope']=='project',include_reports=True)
-    plan=delivery_preflight(run.project,cab['version'])
+                         complete=cab['scope']=='project',include_reports=True,without_tag=cab.get('preserve_version',False))
+    plan=delivery_preflight(run.project,cab['version'],git_only=cab.get('git_only',False),
+                            preserve_version=cab.get('preserve_version',False))
     return {'revision':revision,'head':git['head'],'index':index.pk,'index_sha256':git['index_digest'],
             'git_sha256':c.digest(git),'reservations_sha256':c.digest(reservations),
             'delivery_sha256':c.digest(plan),'remote_heads':{forge['name']:forge['remote'] for forge in plan['forges']}}
 
 
 def _compatible_delivery(row, cab):
-    return row.plan.get('source_revision')==cab['source_revision'] and row.plan.get('scope')==cab['scope']
+    return (row.plan.get('source_revision') == cab['source_revision'] and row.plan.get('scope') == cab['scope']
+            and all(row.plan.get(key, False) == cab.get(key, False) for key in ('git_only', 'preserve_version')))
 
 
 def _publication_effects_absent(run, cab, dispatch):
@@ -467,17 +471,19 @@ def _publication_effects_absent(run, cab, dispatch):
 
     project=run.project_id
     active=('PENDING','RUNNING','UNKNOWN','PARTIAL')
+    version = Q() if cab.get('preserve_version') else Q(version=cab['version'])
+    release_version = Q() if cab.get('preserve_version') else Q(plan__version=cab['version'])|Q(receipt__version=cab['version'])
     return (c.no_pending(run)
             and not Lease.objects.filter(run__project_id=project,state='HELD').exists()
             and not GitDelivery.objects.filter(project_id=project).filter(
-                Q(run=run)|Q(version=cab['version'])|Q(state__in=active)|Q(created__gte=dispatch.created)).exists()
+                Q(run=run)|version|Q(state__in=active)|Q(created__gte=dispatch.created)).exists()
             and not GitSessionEffect.objects.filter(run__project_id=project).filter(
                 Q(state__in=('INTENT','RUNNING','UNKNOWN'))|Q(created__gte=dispatch.created)).exists()
             and not TerminalGitCommit.objects.filter(run=run).exists()
             and not ProjectArtifactBuild.objects.filter(project_id=project).filter(
-                Q(version=cab['version'])|Q(state__in=active)|Q(created__gte=dispatch.created)).exists()
+                version|Q(state__in=active)|Q(created__gte=dispatch.created)).exists()
             and not ProjectForgeArtifactPublication.objects.filter(project_id=project).filter(
-                Q(plan__version=cab['version'])|Q(receipt__version=cab['version'])|Q(state__in=active)|Q(created__gte=dispatch.created)).exists())
+                release_version|Q(state__in=active)|Q(created__gte=dispatch.created)).exists())
 
 
 def _recover_publication(run_id):

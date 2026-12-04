@@ -132,7 +132,11 @@ pas la contestation d'une preuve existante.
 CAB applique le versionnage du RUN selon le skill Version. Le numéro explicite
 du développeur prime. Sous NV, le moteur conserve la version courante et les
 commits autorisés restent sans tag. CICD ou CICDF neutralise NV pour le RUN.
-Pour publier, appliquer le skill du mandat autorisé et suivre le même reçu.
+GIT et GITF publient uniquement les références Git, respectivement pour le
+change et le projet. Si NV est effectif, laisser CAB reprendre le numéro
+courant et envoyer la branche sans tag. Pour ces deux mandats, cadrer une
+preuve Git de publication et suivre le même reçu via le parcours de l'étape 11.
+Pour les autres publications, appliquer le skill du mandat autorisé.
 Les reçus distinguent livraison Git, build et release.
 L'absence d'un outil sur un ancien connecteur n'autorise ni Git direct ni un
 CI/CD DIU de substitution. Une capture initiale absente d'un RUN antérieur à

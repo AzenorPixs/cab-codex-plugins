@@ -184,10 +184,12 @@ def snapshot(current,admission=None,resolutions=None):
     from .git_commit_remove import context
     from .core.native_access import root_for
     run=current.run;index=current.git_index;version=current.version
+    preserve = current.plan.get('preserve_version',False)
     root_for(run);c.require(run.state in ('WORKING','FINALIZATION_PENDING'),'precommit-run-protected');c.require(run.actor.active and not run.suspension and not run.review and not run.mandate.get('native_frozen_at') and not run.mandate.get('legacy_snapshot_id'),'precommit-run-protected')
     c.require(current.state==('RUNNING' if admission else 'PARTIAL') and not current.commit_oid and not current.tag_oid and index.state=='OPEN','precommit-state-protected')
     steps=list(current.steps.order_by('key'));by={s.key:s for s in steps}
-    c.require(by['version'].state==by['version-projection'].state=='COMPLETED','precommit-step-protected')
+    version_state = 'SKIPPED' if preserve else 'COMPLETED'
+    c.require(by['version'].state==by['version-projection'].state==version_state,'precommit-step-protected')
     if admission:
         expected={'recovery_event':admission.pk,'attempt_request_id':admission.data['receipt']['attempt_request_id'],'original_failed_effect_id':admission.data['receipt']['original_effect_id']}
         c.require(by['commit'].state=='RUNNING' and by['commit'].receipt==expected,'precommit-step-protected')
@@ -220,13 +222,14 @@ def snapshot(current,admission=None,resolutions=None):
     from .session_git import git_snapshot,shared_scope_digest
     if not statistics_only:
         c.require(not (delivery.unstaged_code_paths(git_snapshot(current.project,index.index_path))&{r['path'] for r in reservations}),'precommit-source-changed')
-    c.require(delivery._git(current.project,options,env,'show-ref','--verify','--quiet','refs/tags/'+version).returncode==1,'precommit-tag-present')
+    if not preserve:
+        c.require(delivery._git(current.project,options,env,'show-ref','--verify','--quiet','refs/tags/'+version).returncode==1,'precommit-tag-present')
     from .project_metadata import read_metadata
-    c.require(read_metadata(current.project.root,project=current.project).get('values',{}).get('PROJECT_VERSION')==version,'precommit-version-changed')
+    c.require(read_metadata(current.project.root,project=current.project).get('values',{}).get('PROJECT_VERSION','')==version,'precommit-version-changed')
     import hashlib
     env_sha=hashlib.sha256((Path(current.project.root)/'project.env').read_bytes()).hexdigest()
     c.require(env_sha==by['version'].receipt['after_sha256'],'precommit-version-changed')
-    c.require((current.project.public_metadata or {}).get('values',{}).get('PROJECT_VERSION')==version,'precommit-projection-changed')
+    c.require((current.project.public_metadata or {}).get('values',{}).get('PROJECT_VERSION','')==version,'precommit-projection-changed')
     source_env={**env,'GIT_INDEX_FILE':index.index_path}
     if admission:resolutions=admission.data['original_failed_state']['resolutions']
     full_recovery={}
@@ -256,7 +259,9 @@ def _worker(delivery_id,event_id,request_id):
             scope = {'full':observed['full']} if 'full' in observed else {}
             if 'publication_reports' in current.plan['git']:
                 scope['publication_reports']=current.plan['git']['publication_reports']
-            receipt=delivery.commit_session(current.run.actor,{'project_id':current.project_id,'run_id':current.run.run_id,'request_id':request_id,'version':current.version,'expected_index_digest':current.plan['git']['index_digest']},**scope)
+            if current.plan.get('preserve_version'):
+                scope['tag_mode'] = 'none'
+            receipt=delivery.commit_session(current.run.actor,{'project_id':current.project_id,'run_id':current.run.run_id,'request_id':request_id,'version':current.version or None,'expected_index_digest':current.plan['git']['index_digest']},**scope)
         except c.Refused as error:
             uncertain=error.code in ('session-delivery-result-unknown','session-git-effect-unresolved')
             delivery._set_step(delivery_id,'commit','UNKNOWN' if uncertain else 'FAILED',{'error':error.code,'recovery_event':event_id,'attempt_request_id':request_id})
@@ -266,7 +271,7 @@ def _worker(delivery_id,event_id,request_id):
             with connection.cursor() as cursor:cursor.execute('SELECT pg_advisory_unlock(%s,%s)',[7348501,7348502])
         with transaction.atomic():
             row=GitDelivery.objects.select_for_update().get(pk=delivery_id)
-            row.commit_oid=receipt['commit'];row.tag_oid=receipt['tag_oid'];row.save(update_fields=['commit_oid','tag_oid','updated'])
+            row.commit_oid=receipt['commit'];row.tag_oid=receipt['tag_oid'] or '';row.save(update_fields=['commit_oid','tag_oid','updated'])
         delivery._set_step(delivery_id,'commit','COMPLETED',{**receipt,'recovery_event':event_id,'attempt_request_id':request_id})
         delivery._continue_after_commit(delivery_id,receipt)
     except Exception as error:

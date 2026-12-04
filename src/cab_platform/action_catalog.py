@@ -34,6 +34,7 @@ VERSIONING_PREVIOUS_DOCUMENTS = {
     },
     'mandat': {
         'CAB.md': 'aedfa1810cc6a042fb0a382f8c90748f3566a608a97ebc40d9c9aa48243a534f',
+        'NV.md': '47faefb59bb377f670f12b14e16d3c7fb19da219dc31ebfce8a168480fab2370',
     },
 }
 
@@ -131,7 +132,7 @@ def _seed(kind: str) -> Path:
             publish(root / 'LICENSE', (source / 'LICENSE').read_bytes(), None)
         (root / '.installed').touch()
     if kind == 'mandat':
-        for code in ('PROMPT', 'TED', 'NV'):
+        for code in ('PROMPT', 'TED', 'NV', 'GIT', 'GITF'):
             _seed_mandate(source, root, code)
     _reset_versions(kind, root)
     for name, previous in VERSIONING_PREVIOUS_DOCUMENTS[kind].items():

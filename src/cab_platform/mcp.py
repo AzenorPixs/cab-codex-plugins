@@ -103,13 +103,13 @@ def run_target(project_id,run_id):
 
 
 @public_tool()
-def session_delivery_start(version:str,project_id:str='',run_id:str='')->dict:
+def session_delivery_start(version:str='',project_id:str='',run_id:str='')->dict:
     """CICD livre les fichiers préparés dans l’index du change courant."""
     return client().command('session.delivery.start',{'version':version,**run_target(project_id,run_id)})
 
 @public_tool()
-def session_delivery_full_start(version:str,project_id:str='',run_id:str='')->dict:
-    """CICDF livre tous les fichiers admissibles modifiés ou indexés du projet, sur mandat explicite."""
+def session_delivery_full_start(version:str='',project_id:str='',run_id:str='')->dict:
+    """Livre le projet sous CICDF ou publie uniquement Git sous GITF."""
     return client().command('session.delivery.full_start',{'version':version,**run_target(project_id,run_id)})
 
 @public_tool()
@@ -128,8 +128,8 @@ def version_propose(project_id:str,run_id:str,position:int,reason:str,explicit_v
     return client().command('version.propose',locals())
 
 @public_tool()
-def session_delivery_status(version:str,project_id:str='',run_id:str='')->dict:
-    """Lit le reçu de cette version sans relancer ses effets."""
+def session_delivery_status(version:str='',project_id:str='',run_id:str='')->dict:
+    """Lit le reçu sans relancer ses effets ; version vide pour un projet sans numéro sous NV."""
     return client().command('session.delivery.status',{'version':version,**run_target(project_id,run_id)})
 
 @public_tool()

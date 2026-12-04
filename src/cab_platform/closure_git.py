@@ -89,7 +89,7 @@ def frozen_documents(run,source_path,branch):
     return result
 
 
-def remote_plan(project,head,tag):
+def remote_plan(project,head,tag,*,expected=None):
     from .forge_push import FORGES,context as forge_context
     from .forge_sync import refs
     from .forge_repository import identity as signature
@@ -102,8 +102,20 @@ def remote_plan(project,head,tag):
         if not any(metadata['values'].get(prefix+key) for key in ('OWNER','REPOSITORY','BRANCH')):continue
         values,owner,branch,url,group,options,env=forge_context(project,forge)
         remote,tags,_=refs(project,forge,owner,group,options,env,url,branch)
-        c.require(remote==head,'closure-git-unpublished-parent',409)
-        targets.append({'forge':forge,'branch':branch,'previous':remote,'signature':signature(project,values,forge),'tag':tag,'previous_tag':tags.get('refs/tags/'+tag,''),'state':'PENDING'})
+        frozen = expected.get(forge) if expected is not None else None
+        c.require(expected is None or frozen is not None, 'closure-git-remote-changed', 409)
+        c.require(remote == (frozen['remote'] if frozen else head),'closure-git-unpublished-parent',409)
+        target = {'forge':forge,'branch':branch,'previous':remote,'signature':signature(project,values,forge),'tag':tag,'state':'PENDING'}
+        if tag is None:
+            target['tag_snapshot'] = c.digest(tags)
+        else:
+            target['previous_tag'] = tags.get('refs/tags/'+tag,'')
+        if frozen:
+            c.require(all(target[field] == frozen[field] for field in ('branch','signature',
+                          'tag_snapshot' if tag is None else 'previous_tag')), 'closure-git-remote-changed', 409)
+        targets.append(target)
+    if expected is not None:
+        c.require(set(expected) == {target['forge'] for target in targets}, 'closure-git-remote-changed', 409)
     c.require(targets,'closure-git-forge-required',409)
     return targets
 
