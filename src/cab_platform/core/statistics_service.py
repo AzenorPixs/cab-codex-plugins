@@ -16,6 +16,7 @@ from django.db import connection,transaction
 from django.utils import timezone
 from cab_platform import statistics_documents as documents
 from cab_platform import sgs_engine as engine
+from cab_platform.project_deletion import INTENT as PROJECT_DELETION_INTENT
 from . import commands,measurements
 from .monitor import identity,observe_tasks
 from .models import Project,Change,ChangeSource,Event,StatisticsDocument,StatisticsRevision,StatisticsMetric,ProjectStatistics,StatisticsJob,StatisticsLock,Run,Operation,Maintenance
@@ -274,7 +275,8 @@ def guarded(project,action,request_id,lock_observed=None):
                 cursor.execute('SELECT pg_try_advisory_xact_lock(%s)', [project_lock_key(project)])
                 commands.require(cursor.fetchone()[0], 'archive-retirement-busy')
             if lock_observed:lock_started=timezone.now()
-            Project.objects.select_for_update().get(pk=project.pk)
+            current=Project.objects.select_for_update().get(pk=project.pk)
+            commands.require(PROJECT_DELETION_INTENT not in current.configuration,'project-deletion-in-progress')
             lock,_=StatisticsLock.objects.get_or_create(project=project)
             lock=StatisticsLock.objects.select_for_update(of=('self',)).select_related('owner__project').get(pk=project.pk)
             if lock_started:lock_end=timezone.now()
@@ -371,7 +373,8 @@ def import_document(source):
 
 @transaction.atomic
 def discover(project):
-    Project.objects.select_for_update().get(pk=project.pk)
+    current=Project.objects.select_for_update().get(pk=project.pk)
+    commands.require(PROJECT_DELETION_INTENT not in current.configuration,'project-deletion-in-progress')
     root=Path(project.root);sources=documents.catalogue(root);seen=[]
     for item in sources:
         change,_=Change.objects.get_or_create(pk=identity([project.pk,item['identifier']]),defaults={'project':project,'identifier':item['identifier']})

@@ -28,7 +28,23 @@ def project_for_deletion(actor, project_id, *, lock=False):
     return project
 
 
-def require_idle(project):
+def stopped_global_index_job(job):
+    """Reconnaît l'ancien reçu d'une indexation seule du rapport global."""
+    from .core.statistics_service import ACTIVE, alive
+
+    receipt = job.result.get('global_index', {})
+    return (
+        job.state == 'UNKNOWN' and job.action == 'sync' and not job.expected
+        and job.result.get('error') == 'statistics-global-index-divergent'
+        and not job.result.get('child')
+        and receipt.get('path') == 'STATISTICS.md' and receipt.get('state') == 'RUNNING'
+        and job.result.get('indexed_documents') == {'STATISTICS.md': receipt}
+        and job.owner_pid > 0 and bool(job.owner_start)
+        and job.pk not in ACTIVE and not alive(job.owner_pid, job.owner_start)
+    )
+
+
+def require_idle(project, *, delete_files):
     project_rows = {'project': project}
     runs = m.Run.objects.filter(**project_rows)
     c.require(project.creation_state == 'READY' and not runs.exclude(
@@ -42,7 +58,6 @@ def require_idle(project):
         or m.GitDelivery.objects.filter(**project_rows, state__in=ACTIVE_EFFECTS).exists()
         or m.TerminalGitCommit.objects.filter(**project_rows, state__in=ACTIVE_EFFECTS).exists()
         or m.MeasurementPeriod.objects.filter(run__in=runs, ended__isnull=True).exists()
-        or m.StatisticsJob.objects.filter(**project_rows, state__in=ACTIVE_EFFECTS).exists()
         or m.VersionPolicyMigration.objects.filter(**project_rows, state__in=ACTIVE_EFFECTS).exists()
         or m.ProjectArtifactBuild.objects.filter(**project_rows, state__in=ACTIVE_EFFECTS).exists()
         or m.ProjectForgeArtifactPublication.objects.filter(**project_rows, state__in=ACTIVE_EFFECTS).exists()
@@ -50,6 +65,11 @@ def require_idle(project):
         or m.Incident.objects.filter(Q(project=project) | Q(run__in=runs)).exclude(state='RESOLVED').exists()
         or m.Maintenance.objects.filter(state__in=('PREPARED', 'INSTALLING')).exists()
     ), 'project-deletion-busy')
+    jobs = m.StatisticsJob.objects.filter(**project_rows, state__in=ACTIVE_EFFECTS)
+    if delete_files:
+        c.require(all(stopped_global_index_job(job) for job in jobs), 'project-deletion-busy')
+    else:
+        c.require(not jobs.exists(), 'project-deletion-busy')
 
 
 def root_identity(project):
@@ -75,7 +95,7 @@ def root_identity(project):
 
 
 def details(actor, project, delete_files):
-    require_idle(project)
+    require_idle(project, delete_files=delete_files)
     identity = root_identity(project) if delete_files else None
     name = project.public_metadata.get('values', {}).get('PROJECT_NAME') or project.name
     records = {

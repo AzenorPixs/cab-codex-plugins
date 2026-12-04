@@ -2,6 +2,9 @@
 
 ## Non publié
 
+- Autoriser la suppression complète d’un projet après l’arrêt d’un job SGS
+  limité à l’indexation de son rapport global, même si ce rapport a divergé.
+
 - Qualifier le manifeste officiel et le catalogue actif de CAB sous TED
   avec une habilitation bornée et un contrôle des révisions servies.
 

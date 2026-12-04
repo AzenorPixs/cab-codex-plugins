@@ -28,6 +28,12 @@ Le change reprend les tâches et preuves de la suppression de projet, puis align
 
 ## Suppression de projet
 
+[allow-full-project-deletion-with-stopped-sgs](openspec/changes/archive/2026-12-04-allow-full-project-deletion-with-stopped-sgs/),
+code non attribué. Le 4 décembre 2026, cinq contrôles PostgreSQL ont couvert
+la suppression complète malgré un job SGS arrêté limité au rapport global,
+la purge seule, le processus actif, les effets supplémentaires et l’admission
+d’un job pendant la suppression. La publication Git suit le reçu CAB.
+
 [delete-project-from-configuration](openspec/changes/archive/2026-12-01-delete-project-from-configuration/),
 code non attribué. Les contrôles CAB du 1 décembre 2026 couvrent la double
 confirmation dans Chromium et Firefox, la purge PostgreSQL et les deux
