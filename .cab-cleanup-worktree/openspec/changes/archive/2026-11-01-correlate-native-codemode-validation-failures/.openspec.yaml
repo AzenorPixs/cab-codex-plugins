@@ -1,3 +1,0 @@
-schema: spec-driven
-created: 2026-11-01
-goal: Correlate exact CodeMode request_validation calls whose native MCP notification failed after durable admission, without granting authority.

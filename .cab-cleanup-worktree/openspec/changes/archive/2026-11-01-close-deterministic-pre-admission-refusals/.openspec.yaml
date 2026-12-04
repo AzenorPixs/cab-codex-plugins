@@ -1,3 +1,0 @@
-schema: spec-driven
-created: 2026-11-01
-goal: Close deterministic controller refusals without presenting them as human decisions or retrying the same request.
