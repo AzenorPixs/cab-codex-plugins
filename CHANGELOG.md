@@ -2,6 +2,9 @@
 
 ## Non publié
 
+- Qualifier le manifeste officiel et le catalogue actif de CAB sous TED
+  avec une habilitation bornée et un contrôle des révisions servies.
+
 - Résoudre les renvois des prompts dans le catalogue CAB et recentrer leur
   index sur le tableau des procédures disponibles.
 

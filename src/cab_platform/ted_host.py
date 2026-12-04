@@ -1,5 +1,7 @@
 """Qualification et report d'un changement sur un déploiement local."""
 import hashlib
+import json
+import os
 import re
 import subprocess
 import time
@@ -8,11 +10,13 @@ from pathlib import Path
 from django.db import transaction
 
 from .core import commands as c
-from .core.models import FinalizationPlan, Operation, Run
+from .core.models import Event, FinalizationPlan, Operation, Run
 from .paths import STATE, atomic_json, read_json
 
 
 OPEN = ('ACTIVE', 'REVIEWED')
+CATALOGUE = 'cab-actions'
+CATALOGUE_MANIFEST = Path('/usr/lib/cab/runtime-manifest.json')
 
 
 def selected(run):
@@ -51,20 +55,42 @@ def view(record):
             if record.get('files') else None}
 
 
-def file(run, root, name, **update):
+def file(run, root, name, *, catalogue_source=False, **update):
     from .execution import BeforeEffect, child
-    c.safe_path(Path(root), name)
+    path = c.safe_path(Path(root), name)
+    uid = run.actor.uid
+    if catalogue_source and path.stat().st_uid == run.project.owner_uid and uid != run.project.owner_uid:
+        from .os_access import accessible
+        c.require(run.project.owner_uid != 0 and accessible(path, uid, os.R_OK | os.W_OK)
+                  and accessible(path.parent, uid, os.W_OK | os.X_OK), 'ted-rights-unavailable', 403)
+        uid = run.project.owner_uid
     try:
         return child({'action': 'reservation-file', 'directory': root, 'path': name,
-                      **update}, run.actor.uid, timeout=5)
+                      **update}, uid, timeout=5)
     except (BeforeEffect, subprocess.TimeoutExpired) as error:
         raise c.Refused('ted-file-unavailable', 409) from error
 
 
+def version_marker(run, root, marker, profile=None):
+    snapshot = file(run, root, marker)
+    value = snapshot['text'].strip()
+    if profile == CATALOGUE:
+        try:
+            manifest = json.loads(value)
+            value = manifest['version']
+            payload = manifest['payload_sha256']
+            c.require(isinstance(payload, dict) and {'python', 'web'} <= set(payload)
+                      and all(isinstance(item, str) and re.fullmatch(r'[0-9a-f]{64}', item)
+                              for item in payload.values()), 'ted-version-invalid', 400)
+        except (ValueError, KeyError, TypeError) as error:
+            raise c.Refused('ted-version-invalid', 400) from error
+    c.require(isinstance(value, str) and bool(re.fullmatch(r'[0-9]+(?:\.[0-9]+){0,6}', value)),
+              'ted-version-invalid')
+    return value, snapshot['digest']
+
+
 def deployment_version(run, root, marker):
-    value = file(run, root, marker)['text'].strip()
-    c.require(bool(re.fullmatch(r'[0-9]+(?:\.[0-9]+){0,6}', value)), 'ted-version-invalid')
-    return value
+    return version_marker(run, root, marker)[0]
 
 
 def version(run, root, marker):
@@ -83,7 +109,78 @@ def framed(run, source):
     return any(source == scope or source.startswith(scope + '/') for scope in run.mandate['paths'])
 
 
+def catalogue_mappings(run, mappings):
+    c.require(run.project.identifier == 'cab' and isinstance(mappings, dict)
+              and 0 < len(mappings) <= 64, 'ted-catalogue-scope-invalid', 403)
+    for source, name in mappings.items():
+        c.require(isinstance(name, str) and re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_.-]*\.md', name)
+                  and source == 'integrations/prompts/' + name and framed(run, source),
+                  'ted-catalogue-scope-invalid', 403)
+        c.safe_path(Path(run.project.root), source)
+    return mappings
+
+
+@transaction.atomic
+def authorize_catalogue(actor, data):
+    from .resource_reservations import resource_guard
+    c.require(actor.role == 'admin' and actor.uid == 0 and actor.active,
+              'ted-catalogue-admin-required', 403)
+    c.require(set(data) == {'project_id','run_id','request_id','files','authorization'},
+              'ted-catalogue-fields-invalid', 400)
+    run = c.run_scope(actor, data['run_id'], data['project_id'], lock=True, owner=False)
+    request_id = c.identifier(data['request_id'])
+    fingerprint = c.digest(data)
+    previous = Event.objects.filter(run=run, kind='ted-catalogue-authorized',
+                                    data__request_id=request_id).first()
+    if previous:
+        c.require(previous.data['fingerprint'] == fingerprint, 'ted-catalogue-grant-conflict')
+        return previous.data['receipt']
+    c.working(run)
+    c.require(selected(run) and run.stage == 1 and not work_started(run) and c.no_pending(run)
+              and not state(run), 'ted-preflight-protected')
+    c.require(isinstance(data['authorization'], str) and 20 <= len(data['authorization'].strip()) <= 2000,
+              'ted-catalogue-authorization-required', 400)
+    resource_guard()
+    scope = catalogue_mappings(run, data['files'])
+    receipt = {'run_id':run.run_id, 'generation':run.generation, 'coder':run.actor_id,
+               'files':scope, 'request_id':request_id}
+    c.event(run, 'ted-catalogue-authorized', {'request_id':request_id, 'fingerprint':fingerprint,
+            'administrator':actor.pk, 'receipt':receipt})
+    return receipt
+
+
+def deployment_file(run, record, name, **update):
+    if record.get('profile') == CATALOGUE:
+        from .action_catalog import ted_prompt_document
+        return ted_prompt_document(name, **update)
+    if update:
+        return write(run, record['root'], name, update['expected'], update['content'])
+    return file(run, record['root'], name)
+
+
+def catalogue_profile(run, deployment):
+    from .action_catalog import BUNDLED, FOLDERS, STATE as catalogue_state
+    from .project_metadata import read_metadata
+    c.require(set(deployment) == {'profile', 'files'}, 'ted-deployment-invalid', 400)
+    mappings = catalogue_mappings(run, deployment['files'])
+    grant = Event.objects.filter(run=run, kind='ted-catalogue-authorized').order_by('-pk').first()
+    c.require(grant and grant.data['receipt']['coder'] == run.actor_id
+              and grant.data['receipt']['generation'] == run.generation
+              and grant.data['receipt']['files'] == mappings, 'ted-catalogue-authorization-required', 403)
+    marker = CATALOGUE_MANIFEST
+    current_version, marker_digest = version_marker(run, str(marker.parent), marker.name, CATALOGUE)
+    source_version = read_metadata(run.project.root, keys=('PROJECT_VERSION',)).get('values', {}).get('PROJECT_VERSION')
+    c.require(source_version == current_version, 'ted-version-mismatch')
+    root = catalogue_state / FOLDERS['prompt']
+    return ({'profile':CATALOGUE, 'root':str(root), 'test_root':str(BUNDLED),
+             'version_root':str(marker.parent), 'version_file':marker.name,
+             'version':current_version, 'marker_digest':marker_digest}, mappings)
+
+
 def qualify(run, deployment):
+    if isinstance(deployment, dict) and deployment.get('profile') == CATALOGUE:
+        record, mappings = catalogue_profile(run, deployment)
+        return qualify_files(run, record, mappings)
     c.require(isinstance(deployment, dict) and set(deployment) == {'root', 'version_file', 'files'},
               'ted-deployment-invalid', 400)
     root = deployment['root']
@@ -101,6 +198,12 @@ def qualify(run, deployment):
                       for name in (*mappings.keys(), *mappings.values()))
               and len(set(mappings.values())) == len(mappings) and marker not in mappings.values(),
               'ted-files-invalid', 400)
+    return qualify_files(run, {'root':root, 'version_file':marker, 'version':current_version}, mappings)
+
+
+def qualify_files(run, record, mappings):
+    target = Path(record['root'])
+    catalogue = record.get('profile') == CATALOGUE
     for other in Run.objects.filter(configuration__ted__state__in=OPEN).exclude(pk=run.pk):
         occupied = Path(state(other)['root'])
         c.require(not target.is_relative_to(occupied) and not occupied.is_relative_to(target),
@@ -109,8 +212,8 @@ def qualify(run, deployment):
     files, backups = {}, {}
     for item, name in sorted(mappings.items()):
         c.require(framed(run, item), 'ted-source-outside-framing', 403)
-        original = file(run, run.project.root, item)
-        installed = file(run, root, name)
+        original = file(run, run.project.root, item, catalogue_source=catalogue)
+        installed = deployment_file(run, record, name)
         c.require(original['editable'] and installed['editable'], 'ted-rights-unavailable', 403)
         c.require(original['digest'] == installed['digest'], 'ted-baseline-divergent')
         files[item] = {'deployed': name, 'baseline': installed['digest'], 'current': installed['digest']}
@@ -119,21 +222,30 @@ def qualify(run, deployment):
         path = backup_path(run, item)
         atomic_json(path, {'text': text})
         c.require(read_json(path) == {'text': text}, 'ted-restore-point-unavailable')
-    return {'state': 'ACTIVE', 'root': root, 'version_file': marker,
-            'version': current_version, 'files': files}
+    return {**record, 'state':'ACTIVE', 'files':files}
+
+
+def check_deployment_version(run, record):
+    profile = record.get('profile')
+    root = record.get('version_root', record['root'])
+    observed, marker_digest = version_marker(run, root, record['version_file'], profile)
+    c.require(observed == record['version'] and (profile != CATALOGUE or marker_digest == record['marker_digest']),
+              'ted-version-mismatch')
 
 
 def inspect_deployment(run, record):
-    c.require(deployment_version(run, record['root'], record['version_file']) == record['version'],
-              'ted-version-mismatch')
+    check_deployment_version(run, record)
     for source, item in record['files'].items():
-        present = file(run, record['root'], item['deployed'])
+        present = deployment_file(run, record, item['deployed'])
         c.require(present['digest'] == item['current'], 'ted-deployment-drift:' + source)
     return deployment_digest(record)
 
 
 def deployment_digest(record):
-    return c.digest({key: record[key] for key in ('root', 'version', 'files')})
+    keys = ('root', 'version', 'files')
+    if record.get('profile') == CATALOGUE:
+        keys += ('profile', 'marker_digest')
+    return c.digest({key: record[key] for key in keys})
 
 
 def route_operation(run, data):
@@ -154,7 +266,7 @@ def execution_target(run, expected):
     record = state(run)
     c.require(record.get('state') in ('ACTIVE', 'REVIEWED', 'REPORTED')
               and inspect_deployment(run, record) == expected, 'ted-test-deployment-changed')
-    return record['root']
+    return record.get('test_root', record['root'])
 
 
 def passed(run, deployment):
@@ -171,11 +283,10 @@ def passed(run, deployment):
 
 
 def restore(run, record):
-    c.require(deployment_version(run, record['root'], record['version_file']) == record['version'],
-              'ted-version-mismatch')
+    check_deployment_version(run, record)
     writes = {}
     for source, item in record['files'].items():
-        present = file(run, record['root'], item['deployed'])
+        present = deployment_file(run, record, item['deployed'])
         c.require(present['digest'] in (item['baseline'], item['current']),
                   'ted-deployment-drift:' + source)
         if item['baseline'] == present['digest']:
@@ -188,16 +299,16 @@ def restore(run, record):
         writes[source] = text
     for source, text in writes.items():
         item = record['files'][source]
-        write(run, record['root'], item['deployed'], item['current'], text)
+        deployment_file(run, record, item['deployed'], expected=item['current'], content=text)
     for item in record['files'].values():
         item['current'] = item['baseline']
     inspect_deployment(run, record)
     return {**record, 'state': 'RESTORED'}
 
 
-def write(run, root, name, before, content, *, deadline=None):
+def write(run, root, name, before, content, *, deadline=None, catalogue_source=False):
     c.require(isinstance(content, str), 'ted-content-invalid', 400)
-    return file(run, root, name, digest=before, content=content, deadline=min(
+    return file(run, root, name, catalogue_source=catalogue_source, digest=before, content=content, deadline=min(
         deadline if deadline is not None else float('inf'), time.time() + 5))
 
 
@@ -208,21 +319,22 @@ def report(run, record):
     from .resource_reservations import live
     changed = {source: item for source, item in record['files'].items() if item['baseline'] != item['current']}
     targets = {}
+    catalogue = record.get('profile') == CATALOGUE
     for source, item in changed.items():
         reservation = GitFileReservation.objects.filter(git_index__session=run.coding_session,
                                                         project=run.project, path=source, active=True).first()
         lease = live('git', reservation.pk).filter(run=run).first() if reservation else None
         c.require(lease is not None, 'ted-source-reservation-required:' + source, 409)
-        original = file(run, run.project.root, source)
+        original = file(run, run.project.root, source, catalogue_source=catalogue)
         c.require(original['digest'] in (item['baseline'], item['current']) and original['editable'],
                   'ted-source-drift:' + source)
         targets[source] = (original['digest'], lease.expires.timestamp())
     for source, (old, deadline) in targets.items():
         item = changed[source]
-        installed = file(run, record['root'], item['deployed'])
+        installed = deployment_file(run, record, item['deployed'])
         c.require(installed['digest'] == item['current'], 'ted-deployment-drift:' + source)
         if old != item['current']:
-            write(run, run.project.root, source, old, installed['text'], deadline=deadline)
+            write(run, run.project.root, source, old, installed['text'], deadline=deadline, catalogue_source=catalogue)
     c.require(all(file(run, run.project.root, source)['digest'] == item['current']
                   for source, item in changed.items()), 'ted-report-unverified')
     return {**record, 'state': 'REPORTED'}
@@ -257,7 +369,7 @@ def command(actor, run, action, args):
         c.require(isinstance(source, str) and source in record['files'], 'ted-source-outside-framing', 403)
         item = record['files'][source]
         c.require(args.get('expected_digest') == item['current'], 'ted-base-changed')
-        result = write(run, record['root'], item['deployed'], item['current'], args.get('content'))
+        result = deployment_file(run, record, item['deployed'], expected=item['current'], content=args.get('content'))
         item['current'] = result['digest']
     elif action == 'review':
         c.require(authority(actor, run) and record.get('state') == 'ACTIVE', 'ted-review-protected')

@@ -1,0 +1,39 @@
+{
+  "openspec/changes/archive/2026-12-03-add-ted-host-work-mandate": [
+    {
+      "source": "1",
+      "target": "1",
+      "operation": 1618,
+      "path": "historique/2026-12-03-add-ted-host-work-mandate/tasks.md",
+      "sha256": "99d6c611c30ba70cde481a9f0ca0da0a4ff1bd2aaeb356aefa2e38ddd3445b96"
+    },
+    {
+      "source": "2",
+      "target": "2",
+      "operation": 1618,
+      "path": "historique/2026-12-03-add-ted-host-work-mandate/tasks.md",
+      "sha256": "99d6c611c30ba70cde481a9f0ca0da0a4ff1bd2aaeb356aefa2e38ddd3445b96"
+    },
+    {
+      "source": "3",
+      "target": "3",
+      "operation": 1618,
+      "path": "historique/2026-12-03-add-ted-host-work-mandate/tasks.md",
+      "sha256": "99d6c611c30ba70cde481a9f0ca0da0a4ff1bd2aaeb356aefa2e38ddd3445b96"
+    },
+    {
+      "source": "4",
+      "target": "4",
+      "operation": 1618,
+      "path": "historique/2026-12-03-add-ted-host-work-mandate/tasks.md",
+      "sha256": "99d6c611c30ba70cde481a9f0ca0da0a4ff1bd2aaeb356aefa2e38ddd3445b96"
+    },
+    {
+      "source": "5",
+      "target": "5",
+      "operation": 1618,
+      "path": "historique/2026-12-03-add-ted-host-work-mandate/tasks.md",
+      "sha256": "99d6c611c30ba70cde481a9f0ca0da0a4ff1bd2aaeb356aefa2e38ddd3445b96"
+    }
+  ]
+}

@@ -542,10 +542,11 @@ restent distinctes ; aucun autre change ni RUN n’est clôturé par cette évol
 
 ## Travail En Direct
 
-Le change `add-ted-host-work-mandate` ajoute un prévol pour les
-déploiements locaux, des preuves d’essai sur l’hôte et un report contrôlé.
-La qualification, la publication et l’installation se vérifient sur les
-reçus du RUN CAB.
+Le [change de remplacement](openspec/changes/archive/2026-12-04-support-cab-catalogue-in-ted/)
+reprend la qualification des déploiements locaux, les preuves d’essai et
+le report contrôlé. Il reconnaît le manifeste officiel de CAB et ajoute un
+accès borné à son catalogue actif. La qualification, le retrait historique,
+la publication et l’installation se vérifient sur les reçus CAB.
 
 ## Atelier et permissions de groupe — SCM
 

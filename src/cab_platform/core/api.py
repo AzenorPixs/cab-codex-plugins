@@ -1930,6 +1930,10 @@ def command(request,body:Command):
         project=Project.objects.get(pk=data['project_id']);commands.scope(actor,project)
         request_id=commands.identifier(data['request_id'])
         return statistics_service.sync(project,request_id,generate=data.get('change'),full=data.get('full') is True)
+    if name=='ted.catalogue.authorize':
+        principal(request,admin=True)
+        from cab_platform.ted_host import authorize_catalogue
+        return authorize_catalogue(actor, data)
     if name=='ted.host':
         from cab_platform.ted_host import command as ted_command, verify_caller
         commands.require(set(data)=={'project_id','run_id','action','args'}

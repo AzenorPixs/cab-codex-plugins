@@ -120,6 +120,9 @@ DISTRIBUTED_PREVIOUS_DOCUMENTS = {
         'NV.md': (
             '47faefb59bb377f670f12b14e16d3c7fb19da219dc31ebfce8a168480fab2370',
         ),
+        'TED.md': (
+            '4443e7045e37146ac8a241d89f1c1fa86fc5cb0774b52f8a866fb4e814979e44',
+        ),
     },
 }
 
@@ -697,6 +700,47 @@ def edit(kind: str, code: str, content: str | None, expected: str, *,
             raise
         _project(kind, root)
         return row_data(action(kind, code), content=True)
+
+
+def ted_prompt_document(name, *, expected=None, content=None):
+    """Accès ciblé réservé au profil TED autorisé par le service."""
+    kind = 'prompt'
+    require(isinstance(name, str) and Path(name).name == name, 'ted-catalogue-path-invalid', 400)
+    with locked():
+        root = STATE / FOLDERS[kind]
+        path = _document_path(root, name)
+        auxiliary = name in ('INDEX.md', 'SESSION_COORDINATION.md')
+        require(auxiliary or CatalogAction.objects.filter(
+            type=kind, status=ACTIVE, markdown__path=name).exists(), 'ted-catalogue-action-inactive', 409)
+        before = read_file(path)
+        fingerprint = sha256(before)
+        require(ActionMarkdown.objects.filter(type=kind, path=name, sha256=fingerprint).exists(),
+                'ted-catalogue-projection-divergent', 409)
+        if expected is None:
+            return {'text': before.decode(), 'digest': fingerprint, 'editable': True}
+
+        require(expected == fingerprint, 'ted-catalogue-drift', 409)
+        require(isinstance(content, str), 'ted-content-invalid', 400)
+        raw = content.encode()
+        require(len(raw) <= MAX_FILE_BYTES and b'\0' not in raw, 'action-markdown-invalid', 400)
+        if name == 'INDEX.md':
+            require(list(index_rows(kind, content)) == list(index_rows(kind, before.decode())),
+                    'ted-catalogue-index-entries-changed', 409)
+        elif not auxiliary:
+            _checked_version(content)
+            require(markdown_metadata(content) == markdown_metadata(before.decode()),
+                    'ted-catalogue-metadata-changed', 409)
+        digest = sha256(raw)
+        if digest != fingerprint:
+            publish(path, raw, fingerprint)
+            try:
+                _project(kind, root)
+                require(ActionMarkdown.objects.filter(type=kind, path=name, sha256=digest).exists(),
+                        'ted-catalogue-projection-divergent', 409)
+            except Exception:
+                publish(path, before, digest)
+                raise
+        return {'text': content, 'digest': digest, 'editable': True}
 
 
 def selection(prompts: list[str], mandates: list[str], *, require_prompt=True):

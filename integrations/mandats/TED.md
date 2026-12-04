@@ -1,6 +1,6 @@
 # Travail En Direct
 
-Version : 0.1.0
+Version : 0.1.1
 
 Au prévol du RUN, fournir à `ted_host` le répertoire absolu du projet
 déployé sur l’hôte, le chemin relatif du marqueur public de version et la
@@ -24,3 +24,16 @@ et `report`. Le prévol attend `deployment.root`, `deployment.version_file`
 et `deployment.files`, indexé par chemin source. L’édition attend `source`,
 `expected_digest` et le nouveau `content`. La revue attend l’empreinte
 `digest` du déploiement et la décision booléenne `accept`.
+
+Pour les prompts actifs de CAB, utiliser le profil `cab-actions`. Avant le
+prévol, une autorisation d’administration locale
+`cab call ted.catalogue.authorize --admin` rattache les fichiers exacts au
+projet, au RUN et au codeur. Elle attend `project_id`, `run_id`,
+`request_id`, `authorization` et la correspondance `files`, par exemple
+`{"integrations/prompts/SCM.md": "SCM.md"}`.
+
+Transmettre ensuite `deployment.profile="cab-actions"` et la même
+correspondance à `ted_host`. CAB qualifie son manifeste officiel et la
+projection du catalogue actif. Les fichiers du paquet restent protégés.
+Les modifications, le contrôle d’empreinte, la restauration et le report
+suivent les reçus du même RUN.
