@@ -29,7 +29,12 @@ def archive_state(run):
     proposal,_=read_source(root,path/'proposal.md',1024*1024)
     c.require(proposal.strip(),'archive-proposal-missing')
     observed=monitor.observe_tasks(SimpleNamespace(project=run.project,identifier=run.change,source_path=str(path.relative_to(root))+'/tasks.md'))
-    c.require(observed.get('source_state')=='archived' and observed.get('tasks_total',0)>0 and observed['tasks_done']==observed['tasks_total'],'archive-tasks-incomplete')
+    if run.configuration.get('archive_revalidation'):
+        tasks=c.safe_path(root,str(path.relative_to(root))+'/tasks.md')
+        c.require(tasks.is_file(),'archive-tasks-missing')
+    else:
+        c.require(observed.get('source_state')=='archived' and observed.get('tasks_total',0)>0
+                  and observed['tasks_done']==observed['tasks_total'],'archive-tasks-incomplete')
     return str(path.relative_to(root)),observed
 
 

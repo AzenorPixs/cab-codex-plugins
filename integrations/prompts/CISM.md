@@ -1,11 +1,11 @@
 # iterative-specifications-cycle-model
 
-Version : 0.0.3
+Version : 0.0.4
 
 ## CAB obligatoire et coordination autonome
 
-Appliquer [SESSION_COORDINATION.md](SESSION_COORDINATION.md), version 1.7,
-fournie avec le protocole CAB. CAB distribué est obligatoire
+Appliquer le noyau du protocole CAB distribué (`protocol-core.md`
+du skill CAB) et le mandat CAB. CAB distribué est obligatoire
 pour cette session sur tout projet ; aucun protocole alternatif n’est implicite.
 Charger le contrat actif, vérifier ses capacités et obtenir le rattachement réel
 projet/session/RUN avant codage. Une lecture du contrat ne prouve pas l’activation.
@@ -426,13 +426,13 @@ Pour les travaux hors tests, privilégier les accès autorisés par la plateform
 ## Périmètre du commit CI/CD explicitement demandé
 
 Inclure uniquement les fichiers du mandat validés et indexés par CAB pour cette
-session. Appliquer [SESSION_COORDINATION.md](SESSION_COORDINATION.md).
+session. Appliquer le protocole CAB distribué.
 
 ## Git sur demande explicite
 
 Sans demande de livraison, conserver les modifications locales et libérer
 les réservations après contrôle. Sinon appliquer le parcours CAB autorisé
-de [SESSION_COORDINATION.md](SESSION_COORDINATION.md).
+du protocole CAB distribué.
 
 ## VARIABLES
 
@@ -749,7 +749,7 @@ hors change, identifier son propriétaire, ses critères et preuves attendues,
 puis coordonner ou proposer une extension ciblée. Ne pas changer silencieusement
 la cible d’une invocation limitée à un change ni créer un doublon de dépendance.
 
-Appliquer le [contrat commun](SESSION_COORDINATION.md) pour la déclaration,
+Appliquer le protocole CAB distribué pour la déclaration,
 la publication, la consultation et l’acquittement des avis aux frontières
 actives, avec le protocole technique disponible. Le choix pause/arrêt conserve
 les conditions propres au présent mandat.

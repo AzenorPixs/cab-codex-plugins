@@ -1,6 +1,6 @@
 # orchestrated-archived-change-revalidation-model
 
-Version : 0.0.2
+Version : 0.0.3
 
 ## Commits sur demande explicite uniquement
 
@@ -393,7 +393,10 @@ ou extension du périmètre.
 ## 2. Identité et contrat de revalidation
 
 Vérifier la racine réelle, la session et la cible selon
-`PROTOCOLE_PILOTAGE`. Transmettre intégralement ACSP, RCAMP et le contrat
+`PROTOCOLE_PILOTAGE`, en appliquant le noyau du protocole et le mandat CAB.
+Ouvrir un RUN piloté de revalidation avec `RCAMP` dans le cadrage.
+Utiliser les étapes 1 Initialisation, 7 Vérifications, 8 Revue,
+10 Nettoyage et 12 Clôture. Transmettre intégralement ACSP, RCAMP et le contrat
 métier de RCAM avant le premier mandat. Les restrictions d'audit priment
 sur toute instruction générique d'implémentation.
 
@@ -433,6 +436,7 @@ du protocole. Les tests peuvent produire seulement les effets autorisés par
 RCAM et déclarés dans leur manifeste. Transmettre à l’agent les autorisations
 PostgreSQL et navigateur sans valeur secrète. Ne pas confondre analyse en
 lecture seule et test produisant des artefacts ou utilisant une base de test.
+Toutes les écritures de test restent dans l’atelier CAB sous /tmp à l’étape 7.
 
 Un écart fonctionnel ou un test en échec devient une preuve d’audit. Continuer
 les tâches indépendantes sans correction, sans déclencher `RSMP` et sans
@@ -528,9 +532,10 @@ pour ce seul motif. Traiter le dernier
 rapport de l’agent de codage,
 clôturer les mandats et résoudre les permissions natives du seul RUN.
 
-Obtenir et vérifier les preuves de clôture technique et de libération selon
-`PROTOCOLE_PILOTAGE`, pour ce seul RUN. Préserver les services partagés et
-nettoyer seulement les processus et ressources temporaires de cette revalidation.
+Avant l’étape 12, obtenir et valider le reçu de l’étape 10 Nettoyage pour ce
+RUN. Il doit attester la restitution de toutes les ressources de test,
+y compris celles des essais échoués. Préserver les services et ressources
+partagés lors de la clôture.
 Aucune affirmation de l'agent ou ancienne preuve ne remplace les contrôles
 actuels. Ne déclarer la réussite que lorsque ces contrôles et les livrables
 requis sont prouvés dans le tour courant.

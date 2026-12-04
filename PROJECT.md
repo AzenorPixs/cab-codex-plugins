@@ -200,6 +200,8 @@ codeur peut y créer, modifier et copier des fichiers du change
 sans autorisation supplémentaire ; il ne touche pas aux ateliers des pairs.
 Dans le profil Nettoyage, CAB retire l’atelier propre au passage 10. Les liens
 symboliques ne doivent pas permettre de sortir de cet espace.
+RCAM et RCAMP passent aussi par ce nettoyage pour la revalidation d’une
+archive, en conservant ses décisions et ses tâches historiques.
 
 CAB direct est un opt-in explicite (« utiliser CAB en mode direct ») : une
 session Codex réelle alimente SGS et apparaît dans le Web Monitor, sans

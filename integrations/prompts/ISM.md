@@ -2,8 +2,8 @@
 
 ## CAB obligatoire et coordination autonome
 
-Appliquer [SESSION_COORDINATION.md](SESSION_COORDINATION.md), version 1.7,
-fournie avec le protocole CAB. CAB distribué est obligatoire
+Appliquer le noyau du protocole CAB distribué (`protocol-core.md`
+du skill CAB) et le mandat CAB. CAB distribué est obligatoire
 pour cette session sur tout projet ; aucun protocole alternatif n’est implicite.
 Charger le contrat actif, vérifier ses capacités et obtenir le rattachement réel
 projet/session/RUN avant codage. Une lecture du contrat ne prouve pas l’activation.
@@ -435,13 +435,13 @@ Cette autonomie n’autorise pas l’extension du périmètre fonctionnel, l’a
 ## Périmètre du commit CI/CD explicitement demandé
 
 Inclure uniquement les fichiers du mandat validés et indexés par CAB pour cette
-session. Appliquer [SESSION_COORDINATION.md](SESSION_COORDINATION.md).
+session. Appliquer le protocole CAB distribué.
 
 ## Git sur demande explicite
 
 Sans demande de livraison, conserver les modifications locales et libérer
 les réservations après contrôle. Sinon appliquer le parcours CAB autorisé
-de [SESSION_COORDINATION.md](SESSION_COORDINATION.md).
+du protocole CAB distribué.
 
 ## VARIABLES
 
@@ -870,4 +870,4 @@ développeur ; elle n’est ni masquée ni corrigée silencieusement. La restitu
 indique la matrice revue, les fichiers ajustés et les écarts restants.
 
 ---
-Version : 0.0.3
+Version : 0.0.4

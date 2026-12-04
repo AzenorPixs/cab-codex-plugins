@@ -1,11 +1,11 @@
 # orchestrated-iterative-specifications-cycle-model
 
-Version : 0.0.3
+Version : 0.0.4
 
 ## CAB obligatoire et coordination autonome
 
-Appliquer [SESSION_COORDINATION.md](SESSION_COORDINATION.md), version 1.7,
-fournie avec le protocole CAB. CAB distribué est obligatoire
+Appliquer le noyau du protocole CAB distribué (`protocol-core.md`
+du skill CAB) et le mandat CAB. CAB distribué est obligatoire
 pour cette session sur tout projet ; aucun protocole alternatif n’est implicite.
 Charger le contrat actif, vérifier ses capacités et obtenir le rattachement réel
 projet/session/RUN avant codage. Une lecture du contrat ne prouve pas l’activation.
@@ -488,13 +488,13 @@ Pour les travaux hors tests, privilégier les accès autorisés par la plateform
 ## Périmètre du commit CI/CD explicitement demandé
 
 Inclure uniquement les fichiers du mandat validés et indexés par CAB pour cette
-session. Appliquer [SESSION_COORDINATION.md](SESSION_COORDINATION.md).
+session. Appliquer le protocole CAB distribué.
 
 ## Git sur demande explicite
 
 Sans demande de livraison, conserver les modifications locales et libérer
 les réservations après contrôle. Sinon appliquer le parcours CAB autorisé
-de [SESSION_COORDINATION.md](SESSION_COORDINATION.md).
+du protocole CAB distribué.
 
 ## VARIABLES
 
@@ -626,7 +626,7 @@ réaliser et vérifier le cadrage suivant, après les préconditions applicables
 1. Résoudre `ACSP` dans le catalogue Actions de CAB pour le projet réel,
    via `cab prompt ACSP --project-root RACINE`, et lire sa révision active
    intégralement. Relever son code, sa version, son SHA-256 et la longueur
-   du texte. Appliquer le cadrage commun défini dans `SESSION_COORDINATION.md`.
+   du texte. Appliquer le cadrage commun défini dans le protocole CAB distribué.
 2. Transmettre le contenu intégral d'ACSP à la session codeur exacte par le
    mécanisme autorisé du protocole. Un résumé, un lien ou un chemin seul ne
    remplace pas cette transmission. Si plusieurs parties sont nécessaires,

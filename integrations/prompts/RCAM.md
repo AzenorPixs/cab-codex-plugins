@@ -1,6 +1,6 @@
 # archived-change-revalidation-model
 
-Version : 0.0.3
+Version : 0.0.4
 
 ## Commits sur demande explicite uniquement
 
@@ -364,9 +364,12 @@ l’environnement réellement observé. Les commandes sont exécutées une par u
 avec un appel distinct, sans `&&`, `;`, `||` ni regroupement de commandes.
 Chaque résultat est examiné avant la commande suivante.
 
-Préférer l’exécution hors sandbox lorsque la plateforme l’autorise ; ne
-jamais contourner ses permissions. Ne lire, exposer ou indexer aucune source
-exclue, aucun secret, fichier d’environnement ou journal sensible.
+Appliquer le noyau du protocole CAB distribué (`protocol-core.md` du
+skill CAB) et le mandat CAB. Ouvrir un RUN direct de revalidation avec
+`RCAM` dans les prompts du cadrage et le change archivé comme cible.
+Utiliser les étapes 1 Initialisation, 7 Vérifications, 8 Revue,
+10 Nettoyage et 12 Clôture. Les permissions natives restent applicables.
+Préserver les sources exclues, les secrets et les journaux sensibles.
 
 Conserver l’archive en place et ses artefacts identiques, y compris les cases
 de `tasks.md`. La seule exception dans l’archive est le fichier de statistiques
@@ -388,10 +391,9 @@ branche ou autre mutation Git n’est autorisé.
 
 L’invocation autorise les seuls livrables non versionnés sous
 `<DOSSIER SORTIE>` : `state.json`, `REVALIDATION.md` et les preuves de test
-nécessaires, sans secret. Les artefacts régénérables des tests et constructions
-sont autorisés dans leurs emplacements habituels prévus par le projet ; ils
-ne doivent pas remplacer des sources ou fichiers de référence. Nettoyer
-uniquement les ressources temporaires créées pour cet audit.
+nécessaires, sans secret. Les commandes de test et de construction de test
+s’exécutent à l’étape 7 dans l’atelier CAB sous /tmp. Toute sortie temporaire
+reste dans cet atelier. CAB conserve ses reçus en dehors de l’atelier.
 
 Les tests PostgreSQL sur un environnement de test autorisé sont permis. Le
 seul processus de test peut charger les variables d’accès par le mécanisme
@@ -544,6 +546,10 @@ ou limites motivées des contrôles, le rapport de revalidation et les
 statistiques amendées ou créées avec succès. Des verdicts `ÉCART` ou
 `NON VÉRIFIABLE` documentés n’empêchent pas la clôture de l’audit.
 
+Valider l’étape 10 Nettoyage sur le reçu de restitution de toutes les
+ressources de l’audit avant d’ouvrir l’étape 12. Un essai échoué reste un
+constat du bilan. Un effet indéterminé maintient le nettoyage en attente.
+
 Contrôler les empreintes initiales : tous les artefacts d’archive autorisés à
 la lecture doivent être identiques, sauf le seul fichier de statistiques
 désigné. Vérifier aussi l’absence d’ajout, de suppression ou de renommage
@@ -557,8 +563,7 @@ et le registre, examiner les seules différences autorisées, leurs sources et l
 preuves datées ; toute autre différence reste inattendue. Vérifier les amendements
 requis ou motiver l’absence de modification avant la clôture de l’audit.
 En cas de différence inattendue, signaler les faits sans annuler le travail
-d’autrui ni déclarer l’intégrité prouvée. Nettoyer les seuls processus et
-ressources temporaires propres à cet audit.
+d’autrui ni déclarer l’intégrité prouvée.
 
 À `BLOQUÉ`, conserver les résultats partiels et préciser le premier jalon
 restant et la décision nécessaire. Une interruption ne vaut pas réussite :

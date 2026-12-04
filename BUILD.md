@@ -40,6 +40,7 @@ les notifications et reçus : elle nécessite un choix explicite de restauration
 
 L’étape 10 Nettoyage traite les résidus de tous les tests du RUN dans
 l’atelier identifié et attend les preuves de restitution des bancs.
+Les RUN RCAM et RCAMP utilisent cette étape après leur revue d’audit.
 Les répertoires temporaires de construction des artefacts de livraison sont
 gérés par les constructeurs pendant la Publication.
 

@@ -302,6 +302,10 @@ passage. La règle couvre les tests réussis, échoués et annulés. Après tout
 retour aux essais, vérifier un nouveau passage au Nettoyage. Examiner
 l’inventaire Git, soumettre au développeur tout candidat
 à la suppression et attendre sa décision avant suppression ou Publication.
+
+Pour les RUN RCAM et RCAMP, appliquer la séquence de revalidation du
+noyau CAB. Ouvrir l’étape 10 après la revue d’audit et obtenir sa
+validation avant l’étape 12. CAB conserve les constats des essais échoués.
 Après examen, enregistrer l’action `inventaire` puis valider le passage.
 Si CAB a produit un nouvel inventaire, examiner et consigner son résultat.
 

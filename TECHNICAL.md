@@ -138,6 +138,8 @@ directs et pilotés sont attribués dans /tmp/cab/<projet>/.cab-tests/<change>/<
 Les sources et le déploiement TED sont exposés en lecture seule aux tests.
 Les chemins temporaires et le dossier personnel de test sont dans l’atelier.
 Les preuves durables restent hors /tmp et le Nettoyage vérifie la restitution.
+Les RUN d’audit RCAM et RCAMP parcourent les étapes 1, 7, 8, 10 et 12.
+La restitution vérifiée à l’étape 10 est requise avant leur clôture.
 
 Configuration /etc/cab/cab.json, état /var/lib/cab,
 socket /run/cab/cab.sock ; journald expurgé, niveaux configurables et SIGHUP

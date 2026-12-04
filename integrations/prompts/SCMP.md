@@ -1,11 +1,11 @@
 # orchestrated-coding-session-model
 
-Version : 0.1.4
+Version : 0.1.5
 
 ## CAB obligatoire et coordination autonome
 
-Appliquer [SESSION_COORDINATION.md](SESSION_COORDINATION.md), version 1.7,
-fournie avec le protocole CAB. CAB distribué est obligatoire
+Appliquer le noyau du protocole CAB distribué (`protocol-core.md`
+du skill CAB) et le mandat CAB. CAB distribué est obligatoire
 pour cette session sur tout projet ; aucun protocole alternatif n’est implicite.
 Charger le contrat actif, vérifier ses capacités et obtenir le rattachement réel
 projet/session/RUN avant codage. Une lecture du contrat ne prouve pas l’activation.
@@ -625,12 +625,12 @@ sa décision avant de poursuivre l'action concernée.
 ## Règle Git
 
 Les opérations Git de la session, y compris l’inspection autorisée, passent
-par CAB selon [SESSION_COORDINATION.md](SESSION_COORDINATION.md).
+par CAB selon le protocole CAB distribué.
 
 ## Prompt de cadrage de l'agent de codage
 
 Avant le premier mandat métier, appliquer le cadrage commun du codeur dans
-[SESSION_COORDINATION.md](SESSION_COORDINATION.md). Résoudre `ACSP` via CAB,
+le noyau du protocole CAB distribué. Résoudre `ACSP` via CAB,
 transmettre sa révision complète à la session codeur et vérifier la preuve
 native du chargement. Les décisions métier restent celles de SCMP.
 

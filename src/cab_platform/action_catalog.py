@@ -40,6 +40,7 @@ DISTRIBUTED_PREVIOUS_DOCUMENTS = {
             'af5acd977036258b5df33056d718e55b3064b1a0d38cbda8f9641610f38ea27d',
         ),
         'ACSP.md': (
+            'bae8cbe93f5a96878b5a0defdd99e88aade4ee4ce0ee8ab210c77dcc5a2441bd',
             '6f35bcefbf283c7f6a575cb56431924f3c851a52d0d5d28028960b1dd261cabe',
             'd2ca2bba594100962c6a94f5ff3b208b1278385a177b8eabdd4181190eca6d08',
         ),
@@ -48,10 +49,12 @@ DISTRIBUTED_PREVIOUS_DOCUMENTS = {
             'ea498af0970d2ae90c96c7cdd9bb8beb5cbcf7ed438cb0573512285768ab2471',
         ),
         'CISM.md': (
+            '479941d0d4b1ee0e8c4fcdd2f309dd84bf239109af06a23551cbc7ce6b043023',
             '9d4bf21dfdf19820385b153a9877f87a00ada00de953a54d18f03f6a7ac29938',
             '730516e722121ed5126502513a0868a82ade3a0d66ba86d454ef77b111263d16',
         ),
         'CISMP.md': (
+            '6d104faad7fded2eb78bbf8b387b46c082b0583adcb946202f184bd00efa0455',
             '5f8c45c736eb9599d2d5316970bfbb4c7c30d22f2624fc601097aee7ee9265e5',
             '8bed164135905d7d8292a1a5f66c994a9fbbb1891a9c82bfd37635c71a2e4066',
         ),
@@ -77,10 +80,12 @@ DISTRIBUTED_PREVIOUS_DOCUMENTS = {
             '4767ce49405a795c4aa57a1b1b5432fb302061c77d42a6f8056a1aad4c51064d',
         ),
         'ISM.md': (
+            'e32567794ba73927231668aa558585060b58634b34b5ccb115dea3a97ee1d5d7',
             'a19151bfeaeb89ba5cc51c62e6e26a1f3359971e409632a2f5b61de5c4fbeee9',
             '1be47064cc8c13e221e4cd9987b9390d770cb4bfb37317bc3c031225c7c01864',
         ),
         'ISMP.md': (
+            '18f65eb53f7ac11e4c40b0747bbd26135346d87d261168ee433d538c1a4b1909',
             'a2ed0737618cd08ca503cccdf7f7b9fe94bfd25d3ca3d947472dbba09c541235',
             'cb14e2ae9712cf6629d453c0e243a53d28850c3d0e2b998f670248802d399fe0',
         ),
@@ -93,10 +98,12 @@ DISTRIBUTED_PREVIOUS_DOCUMENTS = {
             'f8e383eaef659412655640c5eb42bbb7eb5657df2e657836ed7c99235e5665f3',
         ),
         'RCAM.md': (
+            'b0b9372b1e798d2f7c007b20759423aaec0c0c3d769a817e3b860b4fa642ad4d',
             '9cff21bbcae743261c9f2d9d2937fcde695bbf5fca0bd6b53c52b4a1b006dba5',
             '542fd889f9b67201b88480ec77ec5c9e1f552fd44cc4e03f2688f47e64f9977c',
         ),
         'RCAMP.md': (
+            '3a51a4b24e48fb8ea142fd6d710d5fb10a993223b0ffc2211897f007c94c6806',
             '184361d7002d29c76733836484c1c878c9e5f41bd1052e2a20854cc0dca3a897',
         ),
         'RDB.md': (
@@ -111,16 +118,20 @@ DISTRIBUTED_PREVIOUS_DOCUMENTS = {
             '2b10babdf89fddc62d56bf163adf86ae193df6ff434f3997011d2180386b7000',
         ),
         'SCM.md': (
+            'b4e5f516205fc591998e94565112caaa936bd088c6caf115ab64dc849a8a4e37',
             'bd5f6455ac4e963b183b8665e42145d3d7b3ab3dd300663ed5e8aa59e4c50400',
             '7d38e8bdd36f30611ceb4b78f3bc956d1502c1c21b655224c3c06776128f9244',
             'd694cd257b6524833992cb2dc91da550bd74bac18571d933ca7e739b8639f38b',
         ),
         'SCMP.md': (
+            '25353954c67e0649788e8c1f189f86aa0f9ae92b0712c2c589007468a2a90765',
             'e9d86f7892520fe7b5bbe14aab592454652eb0e5d8f4fd87c35ac204cf83f0c2',
             '7afb1df991f8ba43693ae0f5fba7d2987c2b6075876046303f60d2ba4f665a58',
             '463186d3d80cf808bb4a943aca6bed3b59bed2d72582cba59f594a49c7ad3ae8',
         ),
         'SESSION_COORDINATION.md': (
+            '1f54cc1df97f2776250d666a63a3e8475b381febaa9ee8e464f9c8d3c551cb42',
+            '09d115c104d71704b6fb80ac8f336d2d6d60cc5f195aba00aa5b555010bdc991',
             'c614dd5bad194eb5a9f6cb8ceb553e9c29d5751c0d747e69671d1952d2499717',
             '3cbe116aa3a271a87f86b85f943caa6cf8485a69ee6e93f37246ac24b14e9fa1',
             '7120a43fe3139a2fbac70bd656f7827429cae178457c2d004501747bdbb37fc0',
@@ -135,10 +146,8 @@ DISTRIBUTED_PREVIOUS_DOCUMENTS = {
         ),
     },
     'mandat': {
-        'INDEX.md': (
-            '7bc0fede26d16a0f40177a8c5607aae4d8892c9ceca72b47270819846c980e04',
-        ),
         'CAB.md': (
+            'd9172b6ba22c285121048b16c245eb19976f2bbe5747de3b9e5039a1f936464a',
             'fdd2cde316be16be9db6a9fd886766f093c92f9b3644232e39c13395d39abfd2',
             'aedfa1810cc6a042fb0a382f8c90748f3566a608a97ebc40d9c9aa48243a534f',
         ),
@@ -249,6 +258,7 @@ def _seed(kind: str) -> Path:
     if kind == 'mandat':
         for code in ('PROMPT', 'TED', 'NV', 'GIT', 'GITF'):
             _seed_mandate(source, root, code)
+        _align_mandate_index(root / 'INDEX.md', source / 'INDEX.md')
     _reset_versions(kind, root)
     for name, known in DISTRIBUTED_PREVIOUS_DOCUMENTS[kind].items():
         target, bundled = root / name, source / name
@@ -260,6 +270,34 @@ def _seed(kind: str) -> Path:
             if sha256(current) != previous:
                 publish(target, current, previous)
     return root
+
+
+def _align_mandate_index(target: Path, bundled: Path):
+    """Met à jour la seule section distribuée, en préservant la table locale."""
+    opening = '<!-- cab-test-policy -->\n'
+    closing = '<!-- /cab-test-policy -->\n'
+    anchor = '## Mandats disponibles\n'
+    if not target.is_file() or not bundled.is_file():
+        return
+    _, found, rest = read_file(bundled).decode('utf-8').partition(opening)
+    if not found or closing not in rest:
+        return
+    block = opening + rest.partition(closing)[0] + closing
+    raw = read_file(target)
+    content = raw.decode('utf-8')
+    if opening in content:
+        if content.count(opening)!=1 or content.count(closing)!=1:
+            return
+        before, _, old = content.partition(opening)
+        if closing not in old:
+            return
+        updated = before + block + old.partition(closing)[2]
+    elif content.count(anchor)==1:
+        updated = content.replace(anchor,block+'\n'+anchor,1)
+    else:
+        return
+    if updated != content:
+        publish(target,updated.encode('utf-8'),sha256(raw))
 
 
 def _seed_mandate(source: Path, root: Path, code: str):

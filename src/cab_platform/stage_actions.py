@@ -87,6 +87,8 @@ def add_mandates(actor, data):
     c.require(isinstance(authorization,str) and 20<=len(authorization.strip())<=1000,
               'stage-mandate-authorization-required',400)
     requested=normalize_mandates(data['mandates'])
+    if run.configuration.get('archive_revalidation'):
+        c.validate_revalidation_mandates(requested)
     before=mandates_for(run)
     names=[name.casefold() for name in requested]
     c.require('cabu' not in names,'host-update-outside-change-cycle',400)

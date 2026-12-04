@@ -31,8 +31,13 @@ def _requires_delivery(run):
     return any(rule['kind'] == 'publication' for rule in _plan(run).get('requirements', []))
 
 
-def transition(current, target, *, restart=False):
+REVALIDATION_STAGES = (1, 7, 8, 10, 12)
+
+
+def transition(current, target, *, restart=False, revalidation=False):
     """Un enchaînement vers l’avant exige la validation et ne saute aucun passage."""
+    if revalidation:
+        c.require(target in REVALIDATION_STAGES,'revalidation-stage-invalid',400)
     if current is None:
         c.require(target == 1, 'stage-initialization-required')
         return False
@@ -40,7 +45,9 @@ def transition(current, target, *, restart=False):
     if target == previous:
         c.require(current['validated'] or restart, 'stage-already-started')
     elif target > previous:
-        c.require(target == previous + 1 and current['validated'], 'stage-agent-validation-required')
+        consecutive=(REVALIDATION_STAGES.index(target)==REVALIDATION_STAGES.index(previous)+1
+                     if revalidation else target==previous+1)
+        c.require(consecutive and current['validated'], 'stage-agent-validation-required')
     return target <= previous
 
 
@@ -113,12 +120,13 @@ def _begin(actor, data):
     previous = protocol.get('current')
     restart=data.get('restart',False)
     c.require(type(restart) is bool and (not restart or previous and previous['stage']==stage),'stage-restart-invalid',400)
-    again = transition(previous,stage,restart=restart)
+    revalidation=run.configuration.get('archive_revalidation') is True
+    again = transition(previous,stage,restart=restart,revalidation=revalidation)
     if name == 'publication' and previous and previous['stage'] == 10 and keys[9] == 'cleanup':
         from .run_cleanup import inventory
         approved = previous.get('cab', {}).get('inventory', {})
         c.require(approved.get('digest') == inventory(run)['digest'], 'cleanup-inventory-changed')
-    if name in ('implementation','verification','review','archival','statistics','vacant','cleanup','publication','closure'):
+    if not revalidation and name in ('implementation','verification','review','archival','statistics','vacant','cleanup','publication','closure'):
         from .version_skill import require_acknowledged
         require_acknowledged(run)
     active = dict(protocol.get('active', {}))
@@ -288,7 +296,8 @@ def close_missing(run):
         return []
     protocol=run.configuration[KEY]
     current=protocol.get('current',{})
-    missing=[f'stage:{number}:agent-validation-required' for number in range(1,12)
+    required=REVALIDATION_STAGES[:-1] if run.configuration.get('archive_revalidation') else range(1,12)
+    missing=[f'stage:{number}:agent-validation-required' for number in required
              if not protocol.get('active',{}).get(str(number),{}).get('validated')]
     if current.get('stage') != 12 or not current.get('validated'):
         missing.append('stage:12:agent-validation-required')
@@ -360,7 +369,7 @@ def _validate(actor, data):
         current = {**current, 'cab': cab}
         protocol = {**protocol, 'current': current, 'active': {**protocol['active'], '10': current}}
         _save(run, protocol)
-        if cab['state'] == 'COMPLETED':
+        if cab['state'] == 'COMPLETED' and not run.configuration.get('archive_revalidation'):
             inventory = cab['inventory']
             if not inventory['available'] or not reviewed(run, current['attempt'], inventory['digest']):
                 return {'validated': False, 'stage': 10, 'attempt': current['attempt'],

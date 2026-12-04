@@ -304,19 +304,43 @@ def begin_run(actor,data,*,stage_protocol=False):
     if 'action_prompts' in data:
         from cab_platform.action_catalog import selection
         configuration['catalog_actions'] = selection(data['action_prompts'], data.get('mandates') or [])
+    prompts = {entry['code'] for entry in configuration.get('catalog_actions', ())
+               if entry['type']=='prompt'}
+    revalidation = bool(prompts & {'RCAM','RCAMP'})
+    if revalidation:
+        expected = 'RCAM' if mode=='direct' else 'RCAMP'
+        require(stage_protocol and expected in prompts and
+                (mode=='piloted' or 'RCAMP' not in prompts)
+                and not prompts & {'SCM','SCMP','CISM','CISMP','ISM','ISMP'},
+                'revalidation-profile-invalid',400)
+        validate_revalidation_mandates(data.get('mandates') or [])
+        policy=data.get('finalization')
+        require(isinstance(policy,dict) and policy.get('nature','development')=='development'
+                and not policy.get('post_close_cabu'),'revalidation-contract-invalid',400)
+        configuration['archive_revalidation']=True
     r=Run.objects.create(project=project,run_id=run_id,session_id=sid,actor=actor,mode=mode,change=change,cycle_steps=12,stage=1,configuration=configuration,mandate={**data,'framing_digest':digest(data)})
     from .run_evidence import initialize
     initialize(r,data.get('finalization'))
     r.source_revision=revision(r);r.save();event(r,'run-created',{'mode':mode})
     r.refresh_from_db(fields=['change_record'])
     require(r.change_record_id is not None,'session-git-change-unavailable',409)
-    from cab_platform.session_git import capture_initial
-    capture_initial(r)
-    r.configuration={**r.configuration,'terminal_git':{'required':True}};r.save(update_fields=['configuration'])
+    if revalidation:
+        from .run_lifecycle import archive_state
+        archive_state(r)
+        require(not any(rule['kind']=='publication' for rule in r.finalization_plan.policy['requirements']),
+                'revalidation-contract-invalid',400)
+    else:
+        from cab_platform.session_git import capture_initial
+        capture_initial(r)
+        r.configuration={**r.configuration,'terminal_git':{'required':True}}
+        r.save(update_fields=['configuration'])
     if replaced is not None:
         from .run_replacement import cancelled
         cancelled(replaced,r,actor,'REPLACE-'+r.run_id)
     return r
+
+def validate_revalidation_mandates(mandates):
+    require(all(item in ('CAB','NV') for item in mandates),'revalidation-mandate-invalid',400)
 
 @transaction.atomic
 def progress(actor,data):
@@ -410,6 +434,10 @@ def start_operation(actor,data,*,host_authorized=False):
     require(cleanup is None or (r.stage == 10 and not cleanup.get('validated')
             and data['kind'] == 'external' and data.get('phase') in BANK_PHASES),
             'cleanup-operation-not-allowed')
+    if r.configuration.get('archive_revalidation') and not native:
+        require(r.stage==7 or r.stage==10 and data['kind']=='external' and data.get('phase') in BANK_PHASES,
+                'revalidation-test-stage-required',409)
+        require(not data.get('write_paths'),'revalidation-source-write-forbidden',403)
     operation_write_paths(r,data)
     if data['kind']=='external':require(data.get('adapter_id') in r.mandate.get('external_adapters',{}),'external-adapter-required',403)
     if native and data['native_action'] == 'prompt' and r.configuration.get('catalog_actions'):

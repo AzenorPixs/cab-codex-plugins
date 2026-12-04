@@ -128,6 +128,8 @@ def execute(run, attempt):
                                 'request_id': receipt.get('request_id')})
         if missing:
             return {**report, 'reason': 'cleanup-archive-retirement-required', 'retirements': missing}
+    if run.configuration.get('archive_revalidation'):
+        return {'state': 'COMPLETED', 'workshop': workspace}
     return {'state': 'COMPLETED', 'workshop': workspace, 'inventory': inventory(run)}
 
 

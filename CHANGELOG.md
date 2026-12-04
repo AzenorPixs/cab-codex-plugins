@@ -2,6 +2,13 @@
 
 ## Non publié
 
+- Centraliser la coordination dans le protocole et le mandat CAB. Faire
+  valider le Nettoyage à l’étape 10 par les revalidations RCAM et RCAMP.
+
+- Exiger un contrat de livraison pour GIT et GITF dès le cadrage d’un RUN.
+  Permettre la reprise d’un refus certain avant publication en conservant
+  les preuves, l’archive et l’index du RUN.
+
 - Exécuter les tests dans un atelier sous /tmp, y compris les validations TED,
   puis vérifier le nettoyage avant Publication. Refuser les profils de
   navigateur dans l’arbre Git et le paquet Debian.

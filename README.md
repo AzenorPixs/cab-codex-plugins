@@ -209,6 +209,9 @@ OpenCode ou d’orchestrateur fictif.
 
 ## Étape Nettoyage
 
+RCAM et RCAMP qualifient les archives avec le même atelier de test sous
+/tmp et valident le Nettoyage à l’étape 10 avant leur clôture.
+
 Après Archivage, les nouveaux RUN nettoient leur atelier temporaire et rendent leurs réservations avant Publication. CAB vérifie les reçus pour les bancs Docker et LXC utilisés. L’agent examine l’inventaire Git du projet et présente au développeur tout fichier qu’il propose de supprimer.
 
 ## Autonomie et atelier de test

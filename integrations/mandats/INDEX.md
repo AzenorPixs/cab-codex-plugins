@@ -1,9 +1,12 @@
 # Mandats CAB
 
-## Mandats disponibles
+<!-- cab-test-policy -->
+Le protocole CAB distribué définit la coordination des RUN et les règles
+communes d’essai. Les procédures qui exécutent des tests écrivent dans
+l’atelier du RUN sous /tmp et valident l’étape 10 Nettoyage.
+<!-- /cab-test-policy -->
 
-Tous les mandats appliquent le contrat commun de test et de Nettoyage.
-Les écritures de test restent dans l’atelier du RUN sous /tmp.
+## Mandats disponibles
 
 | Code | Libellé | Fichier | Périmètre | Application |
 | --- | --- | --- | --- | --- |
