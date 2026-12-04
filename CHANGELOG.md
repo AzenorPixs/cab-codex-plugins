@@ -2,6 +2,9 @@
 
 ## Non publié
 
+- Autoriser la suppression complète d’un projet dont un RUN importé a une
+  clôture vérifiée, en préservant les instantanés SQLite hérités.
+
 - Comparer les versions TED au prévol, puis aligner les sources et le
   déploiement à la clôture après report des fichiers testés.
 

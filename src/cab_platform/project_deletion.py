@@ -44,12 +44,28 @@ def stopped_global_index_job(job):
     )
 
 
+def require_terminal_runs(runs, *, delete_files):
+    pending = runs.exclude(state__in=TERMINAL_RUNS, suspension='')
+    if not delete_files:
+        c.require(not pending.exists(), 'project-deletion-busy')
+        return
+
+    from .core.run_lifecycle import terminal_proof
+
+    for run in pending:
+        c.require(run.state == 'CLOSED' and run.suspension == 'IMPORT_PROTECTED'
+                  and run.mandate.get('legacy_snapshot_id'), 'project-deletion-busy')
+        try:
+            terminal_proof(run)
+        except (c.Refused, OSError, ValueError):
+            raise c.Refused('project-deletion-busy') from None
+
+
 def require_idle(project, *, delete_files):
     project_rows = {'project': project}
     runs = m.Run.objects.filter(**project_rows)
-    c.require(project.creation_state == 'READY' and not runs.exclude(
-        state__in=TERMINAL_RUNS, suspension='',
-    ).exists(), 'project-deletion-busy')
+    c.require(project.creation_state == 'READY', 'project-deletion-busy')
+    require_terminal_runs(runs, delete_files=delete_files)
     c.require(not (
         m.Operation.objects.filter(run__in=runs).exclude(state__in=c.TERMINAL).exists()
         or m.Lease.objects.filter(run__in=runs, state='HELD').exists()
@@ -116,7 +132,7 @@ def preview(actor, project_id, delete_files):
     return details(actor, project, delete_files)[0]
 
 
-def purge(project):
+def purge(project, *, delete_files):
     """Retire les dépendances protégées en gardant les parents partagés."""
     project_rows = {'project': project}
     runs = m.Run.objects.filter(**project_rows)
@@ -135,8 +151,12 @@ def purge(project):
     legacy_ids = {run['legacy_snapshot_id'] for run in runs.values_list('mandate', flat=True)
                   if type(run.get('legacy_snapshot_id')) is int}
     legacy = m.LegacySnapshot.objects.filter(pk__in=legacy_ids)
+    # Un export SQLite peut contenir plusieurs projets dans un même instantané.
+    if delete_files:
+        legacy = legacy.exclude(payload__format='sqlite-zlib-fernet')
     foreign = (
-        m.Run.objects.exclude(**project_rows).filter(mandate__legacy_snapshot_id__in=legacy_ids),
+        m.Run.objects.exclude(**project_rows).filter(
+            mandate__legacy_snapshot_id__in=list(legacy.values_list('pk', flat=True))),
         legacy.exclude(payload__format='cab2-registry'),
         m.Run.objects.exclude(**project_rows).filter(Q(change_record__in=changes) | Q(coding_session__in=sessions)),
         m.GitChange.objects.exclude(**project_rows).filter(Q(change__in=changes) | Q(initial_run__in=runs)),
@@ -353,7 +373,7 @@ def delete(actor, project_id, *, purge_cab, delete_files, confirm, expected_dige
             c.require(project.configuration.get(INTENT) == intent, 'project-deletion-unconfirmed')
             snapshot, identity = details(actor, project, delete_files)
             c.require(snapshot['deletion_digest'] == expected_digest, 'project-deletion-preview-stale')
-            purge(project)
+            purge(project, delete_files=delete_files)
             if intent:
                 remove_root(project, identity)
                 disk_finished = True

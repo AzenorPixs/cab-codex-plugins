@@ -3918,6 +3918,16 @@ La carte Configuration MUST proposer aux administrateurs une corbeille à gauche
 - **WHEN** une activité CAB reste en cours, un effet est indéterminé, des relations étrangères sont menacées, l’état confirmé a changé ou la racine demandée est dangereuse ou hors du dossier de projets configuré
 - **THEN** CAB MUST refuser l’effet concerné et indiquer son motif
 
+### Requirement: Purge des RUN importés lors d’une suppression complète
+
+CAB MUST distinguer la protection d’import d’un RUN dont la clôture est
+vérifiable d’un RUN dont l’état terminal reste à établir.
+
+#### Scenario: Suppression complète après la clôture prouvée d’un RUN importé
+
+- **WHEN** l’administrateur choisit la purge CAB et la suppression du dossier et que CAB vérifie la clôture d’un RUN protégé par l’import historique
+- **THEN** CAB MUST poursuivre la suppression si les autres vérifications réussissent. CAB MUST purger les enregistrements du RUN avec ceux du projet et préserver les instantanés SQLite hérités qui peuvent contenir plusieurs projets.
+
 ### Requirement: Distribution Debian des modèles de projet
 
 Le paquet Debian CAB MUST fournir les quatre modèles du projet `template` à partir de leurs copies versionnées dans `integrations/templates/`. Il MUST les installer dans `/usr/share/cab/templates/` sous leurs noms d'origine et avec leur contenu intact.
