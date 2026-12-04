@@ -2,6 +2,9 @@
 
 ## Non publié
 
+- Comparer les versions TED au prévol, puis aligner les sources et le
+  déploiement à la clôture après report des fichiers testés.
+
 - Autoriser la suppression complète d’un projet après l’arrêt d’un job SGS
   limité à l’indexation de son rapport global, même si ce rapport a divergé.
 

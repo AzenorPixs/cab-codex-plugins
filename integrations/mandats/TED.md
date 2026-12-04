@@ -1,11 +1,12 @@
 # Travail En Direct
 
-Version : 0.1.1
+Version : 0.1.2
 
 Au prévol du RUN, fournir à `ted_host` le répertoire absolu du projet
 déployé sur l’hôte, le chemin relatif du marqueur public de version et la
 correspondance entre les fichiers source cadrés et leurs fichiers déployés.
-CAB vérifie la version, les droits du codeur et un point de restauration
+CAB vérifie l’égalité de la version effective de l’hôte et des sources,
+les droits du codeur et un point de restauration
 avant de réserver le déploiement. Un motif d’inadmissibilité rétablit le
 parcours d’exécution habituel du RUN.
 
@@ -14,10 +15,14 @@ modifications sur l’hôte et le contrôle de test du RUN pour les vérifier
 directement dans le déploiement. Fournir l’empreinte de l’état testé à la
 revue TED. En cas d’échec, demander la restauration du déploiement sur le
 même RUN. Une dérive suspend l’intervention concernée.
+Après le prévol, les contrôles portent sur les empreintes des fichiers réservés.
 
 Après acceptation de la revue, réserver les fichiers source à reporter et
 demander le report. CAB copiera les contenus revus et contrôlera leur
 empreinte. Terminer l’écriture source selon le protocole du RUN.
+À la clôture, CAB applique et vérifie la même version sur l’hôte et dans les
+sources. Un mandat NV effectif conserve la version initiale. Pour un déploiement
+ordinaire, le marqueur numérique doit être modifiable si le RUN incrémente sa version.
 
 Les actions TED sont `preflight`, `status`, `edit`, `review`, `restore`
 et `report`. Le prévol attend `deployment.root`, `deployment.version_file`
@@ -33,7 +38,9 @@ projet, au RUN et au codeur. Elle attend `project_id`, `run_id`,
 `{"integrations/prompts/SCM.md": "SCM.md"}`.
 
 Transmettre ensuite `deployment.profile="cab-actions"` et la même
-correspondance à `ted_host`. CAB qualifie son manifeste officiel et la
-projection du catalogue actif. Les fichiers du paquet restent protégés.
+correspondance à `ted_host`. CAB qualifie la projection du catalogue actif.
+Le manifeste officiel fournit sa version initiale si CAB ne connaît aucune
+version effective pour ce déploiement. Le report et le versionnage du catalogue
+préservent les fichiers du paquet.
 Les modifications, le contrôle d’empreinte, la restauration et le report
 suivent les reçus du même RUN.

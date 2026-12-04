@@ -171,6 +171,8 @@ def process(run_id):
                 c.require(coded is not None,'closure-native-coding-end-pending')
         else:
             end_if_open(run.actor,run)
+        from cab_platform.ted_host import close_version
+        close_version(run, delivered=any(rule['kind']=='publication' for rule in plan.policy['requirements']))
         statistics_service.discover(run.project)
         from .run_lifecycle import require_closed_change
         require_closed_change(run)

@@ -548,6 +548,11 @@ restent distinctes ; aucun autre change ni RUN n’est clôturé par cette évol
 
 ## Travail En Direct
 
+[Aligner la version effective de TED et des sources](openspec/changes/archive/2026-12-04-align-ted-host-and-source-versions/),
+code non attribué. Le change ajoute l’alignement après report et qualifie
+le prévol, la reprise, NV et le catalogue avec manifeste antérieur. Les
+preuves de publication et d’installation suivent les reçus CAB.
+
 Le [change de remplacement](openspec/changes/archive/2026-12-04-support-cab-catalogue-in-ted/)
 reprend la qualification des déploiements locaux, les preuves d’essai et
 le report contrôlé. Il reconnaît le manifeste officiel de CAB et ajoute un

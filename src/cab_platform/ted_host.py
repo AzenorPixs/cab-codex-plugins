@@ -14,7 +14,8 @@ from .core.models import Event, FinalizationPlan, Operation, Run
 from .paths import STATE, atomic_json, read_json
 
 
-OPEN = ('ACTIVE', 'REVIEWED')
+OPEN = ('ACTIVE', 'REVIEWED', 'REPORTED')
+TERMINAL_RUNS = ('CLOSED', 'BLOCKED', 'CANCELLED_BEFORE_START')
 CATALOGUE = 'cab-actions'
 CATALOGUE_MANIFEST = Path('/usr/lib/cab/runtime-manifest.json')
 
@@ -71,8 +72,10 @@ def file(run, root, name, *, catalogue_source=False, **update):
         raise c.Refused('ted-file-unavailable', 409) from error
 
 
-def version_marker(run, root, marker, profile=None):
+def version_marker(run, root, marker, profile=None, *, editable=False):
     snapshot = file(run, root, marker)
+    if editable:
+        c.require(snapshot['editable'], 'ted-version-not-editable', 403)
     value = snapshot['text'].strip()
     if profile == CATALOGUE:
         try:
@@ -93,12 +96,26 @@ def deployment_version(run, root, marker):
     return version_marker(run, root, marker)[0]
 
 
-def version(run, root, marker):
+def source_version(run):
     from .project_metadata import read_metadata
-    source = read_metadata(run.project.root, keys=('PROJECT_VERSION',)).get('values', {}).get('PROJECT_VERSION')
-    deployed = deployment_version(run, root, marker)
-    c.require(source == deployed, 'ted-version-mismatch')
+    return read_metadata(run.project.root, keys=('PROJECT_VERSION',)).get('values', {}).get('PROJECT_VERSION')
+
+
+def version(run, root, marker):
+    from .version_skill import rule
+    deployed, _ = version_marker(run, root, marker, editable=rule(run)['mode'] != 'preserve')
+    c.require(source_version(run) == deployed, 'ted-version-mismatch')
     return deployed
+
+
+def catalogue_version_path(root):
+    return STATE / 'ted' / 'versions' / (c.digest(root) + '.json')
+
+
+def catalogue_version(run, root, marker):
+    installed, digest = version_marker(run, str(marker.parent), marker.name, CATALOGUE)
+    effective = read_json(catalogue_version_path(root), {})
+    return (effective['version'] if effective.get('artifact') == digest else installed), digest
 
 
 def backup_path(run, source):
@@ -160,7 +177,6 @@ def deployment_file(run, record, name, **update):
 
 def catalogue_profile(run, deployment):
     from .action_catalog import BUNDLED, FOLDERS, STATE as catalogue_state
-    from .project_metadata import read_metadata
     c.require(set(deployment) == {'profile', 'files'}, 'ted-deployment-invalid', 400)
     mappings = catalogue_mappings(run, deployment['files'])
     grant = Event.objects.filter(run=run, kind='ted-catalogue-authorized').order_by('-pk').first()
@@ -168,10 +184,9 @@ def catalogue_profile(run, deployment):
               and grant.data['receipt']['generation'] == run.generation
               and grant.data['receipt']['files'] == mappings, 'ted-catalogue-authorization-required', 403)
     marker = CATALOGUE_MANIFEST
-    current_version, marker_digest = version_marker(run, str(marker.parent), marker.name, CATALOGUE)
-    source_version = read_metadata(run.project.root, keys=('PROJECT_VERSION',)).get('values', {}).get('PROJECT_VERSION')
-    c.require(source_version == current_version, 'ted-version-mismatch')
     root = catalogue_state / FOLDERS['prompt']
+    current_version, marker_digest = catalogue_version(run, str(root), marker)
+    c.require(source_version(run) == current_version, 'ted-version-mismatch')
     return ({'profile':CATALOGUE, 'root':str(root), 'test_root':str(BUNDLED),
              'version_root':str(marker.parent), 'version_file':marker.name,
              'version':current_version, 'marker_digest':marker_digest}, mappings)
@@ -204,7 +219,8 @@ def qualify(run, deployment):
 def qualify_files(run, record, mappings):
     target = Path(record['root'])
     catalogue = record.get('profile') == CATALOGUE
-    for other in Run.objects.filter(configuration__ted__state__in=OPEN).exclude(pk=run.pk):
+    for other in Run.objects.filter(configuration__ted__state__in=OPEN).exclude(
+            state__in=TERMINAL_RUNS).exclude(pk=run.pk):
         occupied = Path(state(other)['root'])
         c.require(not target.is_relative_to(occupied) and not occupied.is_relative_to(target),
                   'ted-deployment-reserved')
@@ -222,7 +238,7 @@ def qualify_files(run, record, mappings):
         path = backup_path(run, item)
         atomic_json(path, {'text': text})
         c.require(read_json(path) == {'text': text}, 'ted-restore-point-unavailable')
-    return {**record, 'state':'ACTIVE', 'files':files}
+    return {**record, 'state':'ACTIVE', 'files':files, 'effective_versioning':True}
 
 
 def check_deployment_version(run, record):
@@ -234,7 +250,8 @@ def check_deployment_version(run, record):
 
 
 def inspect_deployment(run, record):
-    check_deployment_version(run, record)
+    if not record.get('effective_versioning'):
+        check_deployment_version(run, record)
     for source, item in record['files'].items():
         present = deployment_file(run, record, item['deployed'])
         c.require(present['digest'] == item['current'], 'ted-deployment-drift:' + source)
@@ -283,7 +300,8 @@ def passed(run, deployment):
 
 
 def restore(run, record):
-    check_deployment_version(run, record)
+    if not record.get('effective_versioning'):
+        check_deployment_version(run, record)
     writes = {}
     for source, item in record['files'].items():
         present = deployment_file(run, record, item['deployed'])
@@ -417,3 +435,69 @@ def require_reported_sources(run, paths):
         require_report(run)
         c.require(file(run, run.project.root, source)['digest'] == record['files'][source]['current'],
                   'ted-source-drift:' + source)
+
+
+def effective_host_version(run, record):
+    if record.get('profile') == CATALOGUE:
+        marker = Path(record['version_root']) / record['version_file']
+        return catalogue_version(run, record['root'], marker)
+    return version_marker(run, record['root'], record['version_file'])
+
+
+def align_version(run, record, target, *, allow_source_write):
+    from .forge_settings import file_operation
+    from .session_delivery import delivery_version_order, update_version, version_tuple
+
+    version_tuple(target)
+    initial = record['version']
+    c.require(target == initial or delivery_version_order(target) > delivery_version_order(initial),
+              'ted-version-target-invalid')
+    source = source_version(run)
+    host, host_digest = effective_host_version(run, record)
+    c.require(host in (initial, target) and source in (initial, target),
+              'ted-final-version-divergent')
+    if source != target:
+        c.require(allow_source_write, 'ted-final-source-version-not-ready')
+        before = file_operation(run.project, {'op': 'env-read'})
+        c.require(source_version(run) == initial, 'ted-final-version-divergent')
+        update_version(run.project, target, before['digest'])
+    if host != target:
+        if record.get('profile') == CATALOGUE:
+            atomic_json(catalogue_version_path(record['root']), {'artifact':host_digest, 'version':target})
+        else:
+            write(run, record['root'], record['version_file'], host_digest, target + '\n')
+    host, _ = effective_host_version(run, record)
+    source = source_version(run)
+    c.require(host == source == target, 'ted-final-version-divergent')
+    return {'initial':initial, 'target':target, 'host':host, 'source':source}
+
+
+def close_version(run, *, delivered):
+    if not state(run).get('effective_versioning'):
+        return
+    from .preexisting_git import git_guard
+    from .resource_reservations import resource_guard
+    from .version_skill import preserved_version, rule
+
+    with git_guard(), transaction.atomic():
+        run = Run.objects.select_for_update().get(pk=run.pk)
+        resource_guard()
+        record = state(run)
+        require_report(run)
+        if record['state'] != 'REPORTED':
+            return
+        inspect_deployment(run, record)
+        require_reported_sources(run, record['files'])
+        active = rule(run)
+        if active['mode'] == 'preserve':
+            target = preserved_version(run)
+            c.require(target == record['version'], 'ted-final-version-divergent')
+        else:
+            kind = 'delivery-version-selected' if delivered else 'version-proposed'
+            selection = Event.objects.filter(run=run, kind=kind).order_by('-pk').first()
+            c.require(selection is not None, 'ted-final-version-selection-required')
+            target = selection.data['version']
+        receipt = align_version(run, record, target, allow_source_write=not delivered)
+        if record.get('version_alignment') != receipt:
+            save(run, {**record, 'version_alignment':receipt})
+            c.event(run, 'ted-version-aligned', receipt)

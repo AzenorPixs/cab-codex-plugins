@@ -122,6 +122,7 @@ DISTRIBUTED_PREVIOUS_DOCUMENTS = {
         ),
         'TED.md': (
             '4443e7045e37146ac8a241d89f1c1fa86fc5cb0774b52f8a866fb4e814979e44',
+            'e37908b99c6cc6759b161fb524f72805a8e67e46321c486f6940b33b218e76b9',
         ),
     },
 }

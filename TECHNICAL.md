@@ -165,6 +165,12 @@ de restauration privé. Le worker exécute les essais dans le répertoire
 déployé sous l’UID du codeur avec un reçu corrélé à l’empreinte des fichiers.
 La revue et le report vérifient la même empreinte. Les chemins source
 reportés utilisent les réservations Git du RUN.
+Le prévol compare la version effective de l’hôte à celle des sources.
+À la clôture, CAB aligne les deux versions sur la cible du RUN et relit les
+deux valeurs. Pour le catalogue CAB, le manifeste initialise la version
+effective du déploiement. La version effective peut ensuite avancer sans
+modification du manifeste. Une reprise accepte uniquement la version initiale
+et la cible du même RUN.
 
 Les nouvelles missions pilotées suivent un cadrage initial et une revue finale.
 Développeur et orchestrateur tranchent les choix nécessaires avant le codage.
