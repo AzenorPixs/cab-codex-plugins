@@ -134,8 +134,10 @@ métadonnées publiques des projets.
 Les opérations passent par WAITING/INTENT/RUNNING et reçu durable corrélé.
 Une réponse perdue demeure UNKNOWN avec ses baux ; aucun rejeu automatique.
 Les reçus sont fsync en spool privé avant réconciliation SQL. Les ateliers
-pilotés se créent à chaud dans /tmp/cab/<projet>/.cab-tests/<change>/<RUN>, les
-preuves durables restent hors /tmp. Le profil direct conserve .cab-tests local.
+directs et pilotés sont attribués dans /tmp/cab/<projet>/.cab-tests/<change>/<RUN>.
+Les sources et le déploiement TED sont exposés en lecture seule aux tests.
+Les chemins temporaires et le dossier personnel de test sont dans l’atelier.
+Les preuves durables restent hors /tmp et le Nettoyage vérifie la restitution.
 
 Configuration /etc/cab/cab.json, état /var/lib/cab,
 socket /run/cab/cab.sock ; journald expurgé, niveaux configurables et SIGHUP

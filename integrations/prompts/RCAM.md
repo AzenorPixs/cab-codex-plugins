@@ -1,6 +1,6 @@
 # archived-change-revalidation-model
 
-Version : 0.0.2
+Version : 0.0.3
 
 ## Commits sur demande explicite uniquement
 
@@ -401,7 +401,7 @@ Cette autorisation ne couvre aucune migration ou écriture en exploitation.
 
 Les vérifications navigateur applicables peuvent employer les navigateurs et
 outils déjà disponibles, y compris un navigateur externe en mode headless.
-Utiliser un profil vierge et éphémère dans la racine autorisée, conserver les
+Utiliser un profil vierge et éphémère dans l’atelier de test sous /tmp du RUN, conserver les
 protections du navigateur et limiter les accès à l’environnement de test.
 Ne pas installer de dépendance, utiliser de compte personnel, modifier
 l’infrastructure ou étendre les accès externes sans autorisation distincte.

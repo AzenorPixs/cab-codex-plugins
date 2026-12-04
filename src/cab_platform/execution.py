@@ -36,17 +36,21 @@ def child(packet,uid,timeout=30):
 def describe(run,profile):
     return child({'action':'describe','directory':run.project.root,'profile':profile},run.actor.uid)
 
-def _local_prepare(op):
-    r=op.run;p=workshop(r)
+def _local_prepare(op, *, deployment=None):
+    r=op.run
+    writes=commands.operation_write_paths(r,op.request)
+    testing=not writes
+    p=workshop(r,testing=testing)
     args={'request_id':op.request_id,'run_id':r.run_id,'reservation_version':r.generation,'session_id':r.session_id,'change_id':r.change,'directory':r.project.root,'argv':op.request['argv'],'timeout_ms':op.request.get('timeout_ms',120000)}
     roots=r.mandate.get('runtime_roots',[])
     grant={'status':'AUTHORIZED_ATELIER','directory':r.project.root,'atelier':str(p),'runtimeRoots':roots}
-    writes=commands.operation_write_paths(r,op.request)
     if writes:
         grant['autonomy']={'protocol':'autonomous-change-v1','mandateId':r.mandate.get('mandate_id',r.run_id),
                            'paths':[str(Path(r.project.root)/path) for path in writes]}
     else:
-        grant['projectReadOnly']=True
+        grant.update(projectReadOnly=True,testWorkspace=True)
+    if deployment:
+        grant['testDeployment']=deployment
     result=child({'action':'sandbox','args':args,'grant':grant},r.actor.uid)
     return result['argv'],p
 
@@ -100,7 +104,9 @@ def _external_prepare(op,status=False):
         from .resource_reservations import live
         commands.require(live('lease',bank.pk).exists(),'reservation-expired',409)
     packet={'protocol':'cab-external-exec-v1','action':'status' if status else 'execute','job_id':commands.digest([r.run_id,op.request_id]),'input_digest':op.input_digest,'scope_digest':commands.digest([r.project.root,r.run_id]),'container':profile['container'],'target_fingerprint':target}
-    if not status:packet.update(argv=op.request['argv'],timeout_ms=op.request.get('timeout_ms',120000))
+    if not status:
+        packet.update(argv=op.request['argv'],timeout_ms=op.request.get('timeout_ms',120000),
+                      phase=op.request.get('phase') or 'test')
     envelope={'action':'prepare-external','directory':r.project.root,'profile':profile,'packet':packet,'files':op.request.get('files',[]) if not status else [],'read_roots':[str(Path(r.project.root)/v) for v in r.mandate['paths']]}
     result=child(envelope,r.actor.uid)
     return {'action':'external','directory':r.project.root,'profile':profile,'packet':result['packet'],'timeout_ms':op.request.get('timeout_ms',120000)},bank
@@ -113,14 +119,13 @@ def execute_operation(operation_id):
     receipt={'request_id':op.request_id,'input_digest':op.input_digest,'source_revision':op.source_revision,'state':'FAILED_TO_START','exit_code':None,'output':'','started':timezone.now().isoformat(),'dispatched':False}
     issued=False
     ted_environment = op.request.get('ted_environment')
-    cwd = None
     try:
         if op.request['kind']=='local':
             authorization=op.request.get('host_authorization')
             if ted_environment:
                 from .ted_host import execution_target
-                cwd = execution_target(op.run, ted_environment)
-                prepared = op.request['argv']
+                deployed=execution_target(op.run, ted_environment)
+                prepared,_=_local_prepare(op,deployment=deployed)
                 receipt['execution_environment'] = 'ted-host'
             elif authorization:
                 from .core.models import Event,FinalizationPlan
@@ -128,7 +133,8 @@ def execute_operation(operation_id):
                 check=next((item for item in plan.policy.get('checks',[]) if item['id']==authorization.get('check_id')),None)
                 commands.require(plan.digest==authorization.get('policy_digest') and plan.digest==commands.digest(plan.policy) and check and check['executor']=='local' and check['argv']==op.request['argv'] and plan.check_revisions.get(check['id'],1)==authorization.get('check_revision'),'host-check-authorization-stale')
                 commands.require(Event.objects.filter(run=op.run,kind='host-check-authorized',data__request_id=op.request_id,data__input_digest=op.input_digest,data__administrator=authorization.get('administrator')).exists(),'host-check-authorization-missing')
-                prepared=op.request['argv'];receipt['execution_environment']='host-authorized'
+                prepared,_=_local_prepare(op)
+                receipt['execution_environment']='host-authorized'
             else:prepared,_=_local_prepare(op)
         elif op.request['kind']=='external':prepared,bank=_external_prepare(op)
         elif op.request['kind']=='native':
@@ -150,7 +156,7 @@ def execute_operation(operation_id):
                     log.warning('local execution start tracking failed', extra={
                         'request_id':op.request_id, 'run_id':op.run.run_id, 'code':receipt['start_tracking_error'],
                     })
-            state,exit_code,output=_bounded_process(prepared,op.run.actor.uid,op.request.get('timeout_ms',120000),on_start=process_started,cwd=cwd)
+            state,exit_code,output=_bounded_process(prepared,op.run.actor.uid,op.request.get('timeout_ms',120000),on_start=process_started)
             receipt.update(state=state,exit_code=exit_code,output=output)
             if ted_environment:
                 execution_target(op.run, ted_environment)
@@ -167,6 +173,8 @@ def execute_operation(operation_id):
                 receipt.update(state='FAILED_TO_START',error=result.get('errorCode','remote-preflight-refused'))
             elif result.get('status') in ['COMPLETED','TIMED_OUT','FAILED_TO_START','OUTPUT_LIMIT']:
                 receipt.update(state='TIMED_OUT' if result['status']=='OUTPUT_LIMIT' else result['status'],exit_code=result.get('exitCode'),output=result.get('output',''),target_fingerprint=result.get('target_fingerprint'),artifacts=result.get('artifacts',[]),workdir=result.get('workdir'))
+                if op.request.get('phase') in ('cleanup','verify-cleanup'):
+                    receipt['workspace_clean'] = result.get('workspaceClean') is True
                 with __import__('django.db',fromlist=['transaction']).transaction.atomic():
                     r=Run.objects.select_for_update().get(pk=op.run_id);adapter=r.mandate['external_adapters'][op.request['adapter_id']]
                     old=adapter.get('target_fingerprint');commands.require(old in (None,result.get('target_fingerprint')),'external-target-divergent')

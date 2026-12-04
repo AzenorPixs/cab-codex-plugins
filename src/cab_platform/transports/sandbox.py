@@ -143,6 +143,22 @@ def mask_runtime(command,root):
             if SECRET.search(name) or stat.S_ISSOCK(info.st_mode):command += ['--ro-bind','/dev/null',str(path)]
 
 
+def mask_workspace(command, workspace, view):
+    """Masque les répertoires privés aux deux emplacements de lecture."""
+    for directory,dirs,files in os.walk(workspace,followlinks=False):
+        source=Path(directory)
+        destination=view/source.relative_to(workspace)
+        for name in list(dirs):
+            if name in {".cab-tests",".git",".opencode",".codex",".cache","node_modules",".venv","venv","env","logs"}:
+                dirs.remove(name)
+                if name in {".git",".opencode",".codex"}:
+                    path=str(destination/name)
+                    command.extend(("--tmpfs",path,"--remount-ro",path))
+        for name in files:
+            if SECRET.search(name) or stat.S_ISSOCK((source/name).lstat().st_mode):
+                command.extend(("--ro-bind","/dev/null",str(destination/name)))
+
+
 def sandbox_identity(command,home):
     """Identité minimale synthétique, sans exposer les comptes/configs hôte."""
     files={'passwd':f'cab:x:{os.getuid()}:{os.getgid()}:atelier:{home}:/bin/sh\n',
@@ -182,19 +198,36 @@ def sandbox_command(args,grant):
     validate_args(args)
     workspace=Path(args["directory"])
     expected=Path(grant["atelier"])
-    if set(grant)-{"autonomy","projectReadOnly"}!={"status","directory","atelier","runtimeRoots"} or grant["status"]!="AUTHORIZED_ATELIER" or grant["directory"]!=str(workspace) or grant["atelier"]!=str(expected):
+    if set(grant)-{"autonomy","projectReadOnly","testWorkspace","testDeployment"}!={"status","directory","atelier","runtimeRoots"} or grant["status"]!="AUTHORIZED_ATELIER" or grant["directory"]!=str(workspace) or grant["atelier"]!=str(expected):
         raise AtelierError("atelier-grant-divergent")
     read_only=grant.get('projectReadOnly',False)
-    if type(read_only) is not bool or read_only and 'autonomy' in grant:
+    testing=grant.get('testWorkspace',False)
+    deployment=grant.get('testDeployment')
+    if (type(read_only) is not bool or type(testing) is not bool
+            or read_only and 'autonomy' in grant or testing and not read_only
+            or deployment is not None and not testing):
         raise AtelierError('atelier-grant-divergent')
     if expected.resolve()!=expected or not expected.is_dir() or not (expected.is_relative_to(workspace/".cab-tests") or expected.is_relative_to(Path("/tmp/cab"))):raise AtelierError("atelier-path-unsafe")
+    if testing and not expected.is_relative_to('/tmp/cab'):
+        raise AtelierError('test-workshop-legacy-location')
+    if deployment is not None:
+        target=Path(deployment)
+        if (not target.is_absolute() or target==Path('/') or target.resolve()!=target
+                or not target.is_dir() or expected.is_relative_to(target)
+                or target.is_relative_to(expected)):
+            raise AtelierError('ted-test-deployment-unsafe')
+    for name in (".tmp",".home"):
+        path=expected/name
+        path.mkdir(mode=0o770,exist_ok=True)
+        if path.resolve()!=path or not path.is_dir():raise AtelierError("atelier-scratch-unsafe")
     binary=Path("/usr/bin/bwrap")
     if not binary.is_file() or not os.access(binary,os.X_OK):
         raise AtelierError("atelier-isolation-unavailable")
     command=[str(binary),"--unshare-all","--die-with-parent","--new-session","--clearenv"]
     for source in ("/usr","/bin","/lib","/lib64"):
         if Path(source).exists():command += ["--ro-bind",source,source]
-    command += ["--proc","/proc","--dev","/dev","--dir","/etc","--tmpfs","/tmp"]
+    command += ["--proc","/proc","--dev","/dev","--dir","/etc"]
+    command += ['--bind',str(expected/'.tmp'),'/tmp'] if testing else ['--tmpfs','/tmp']
     if Path('/etc/ld.so.cache').is_file():command += ["--ro-bind","/etc/ld.so.cache","/etc/ld.so.cache"]
     if Path('/etc/alternatives').is_dir():command += ['--ro-bind','/etc/alternatives','/etc/alternatives']
     runtime_roots=grant["runtimeRoots"]
@@ -203,6 +236,9 @@ def sandbox_command(args,grant):
         if not os.access(source,os.R_OK|os.X_OK):raise AtelierError("atelier-runtime-root-unavailable")
         command += ["--ro-bind",source,source]
     command += ["--ro-bind",str(workspace),str(workspace)]
+    if deployment is not None:
+        command += ['--ro-bind',deployment,deployment]
+        mask_runtime(command,deployment)
     autonomy=grant.get('autonomy')
     if autonomy is not None:
         if (not isinstance(autonomy,dict) or set(autonomy)-{'executionKnown'}!={'protocol','mandateId','paths'}
@@ -233,22 +269,23 @@ def sandbox_command(args,grant):
         command += ['--ro-bind',mount['source'],mount['destination']]
     for mount in resources['mounts']:mask_runtime(command,mount['destination'])
     # Masquage par noms uniquement ; aucun secret n'est lu ou copié.
-    for directory,dirs,files in os.walk(workspace,followlinks=False):
-        base=Path(directory)
-        for name in list(dirs):
-            if name in {".cab-tests",".git",".opencode",".codex",".cache","node_modules",".venv","venv","env","logs"}:
-                dirs.remove(name)
-                if name in {".git",".opencode",".codex"}:
-                    path=str(base/name)
-                    command += ["--tmpfs",path,"--remount-ro",path]
-        for name in files:
-            if SECRET.search(name):command += ["--ro-bind","/dev/null",str(base/name)]
-            elif stat.S_ISSOCK((base/name).lstat().st_mode):command += ["--ro-bind","/dev/null",str(base/name)]
+    mask_workspace(command,workspace,workspace)
     test_root=workspace/".cab-tests"
     if test_root.is_dir():command += ["--tmpfs",str(test_root)]
     if test_root.is_dir() and not expected.is_relative_to(test_root):command += ['--remount-ro',str(test_root)]
     command += ["--dir",str(expected),"--bind",str(expected),str(expected)]
     if test_root.is_dir() and expected.is_relative_to(test_root):command += ['--remount-ro',str(test_root)]
+    source_view=workspace
+    if testing and deployment is None:
+        source_view=expected/'sources'
+        source_view.mkdir(mode=0o700,exist_ok=True)
+        if source_view.resolve()!=source_view or not source_view.is_dir():
+            raise AtelierError('atelier-test-source-view-unsafe')
+        command.extend(('--ro-bind',str(workspace),str(source_view)))
+        mask_workspace(command,workspace,source_view)
+        if test_root.is_dir():
+            target=str(source_view/'.cab-tests')
+            command.extend(('--tmpfs',target,'--remount-ro',target))
     # Un alias dur vers un fichier hors atelier ne doit pas rendre son inode RW.
     links={}
     for directory,_dirs,files in os.walk(expected,followlinks=False):
@@ -263,10 +300,6 @@ def sandbox_command(args,grant):
         if max(count for _,count in aliases)>len(aliases):
             for path,_count in aliases:
                 command += ['--ro-bind','/dev/null',str(path)];masked.append(str(path.relative_to(expected)))
-    for name in (".tmp",".home"):
-        path=expected/name
-        path.mkdir(mode=0o770,exist_ok=True)
-        if path.resolve()!=path or not path.is_dir():raise AtelierError("atelier-scratch-unsafe")
     sandbox_identity(command,expected/'.home')
     # Les sockets Unix des navigateurs ont une limite de chemin courte. Cette
     # vue privée pointe uniquement vers le temporaire du RUN, jamais l'hôte.
@@ -275,9 +308,12 @@ def sandbox_command(args,grant):
     if fonts.is_dir() and os.access(fonts,os.R_OK|os.X_OK):
         command += ['--ro-bind',str(fonts),str(fonts)]
     search=":".join(dict.fromkeys([*resources['binPaths'],*(str(Path(root).parent if Path(root).is_file() else Path(root)/"bin") for root in runtime_roots)]))
+    if deployment is not None:
+        command += ['--setenv','CAB_TEST_DEPLOYMENT',deployment]
+    cwd=source_view if deployment is None and (autonomy or read_only) else expected
     command += ["--setenv","PATH",(search+":" if search else "")+"/usr/bin:/bin",
                 "--setenv","HOME",str(expected/".home"),"--setenv","TMPDIR","/cab-tmp",
-                "--setenv","PYTHONDONTWRITEBYTECODE","1","--setenv","LANG","C.UTF-8","--setenv","USER","cab","--chdir",str(workspace if autonomy or read_only else expected),"--",*args["argv"]]
+                "--setenv","PYTHONDONTWRITEBYTECODE","1","--setenv","LANG","C.UTF-8","--setenv","USER","cab","--chdir",str(cwd),"--",*args["argv"]]
     return {'argv':command,'masked_shared_links':masked,'devops_resources':resources}
 
 

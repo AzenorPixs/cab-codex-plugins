@@ -76,7 +76,10 @@ réservent ni ne l'éditent.
 Réserver uniquement les fichiers source à modifier maintenant. Dès la dernière
 écriture, appeler `session_git_finish_write` avec les chemins exacts : CAB
 garde leur empreinte et libère les baux avant qualification. Un test lit le
-projet en lecture seule et utilise `/tmp` sans réserver de fichier. Si `/tmp`
+projet en lecture seule et limite ses écritures à son atelier sous
+`/tmp/cab`. Les commandes relatives utilisent la vue en lecture seule des
+sources montée dans l’atelier. TED lit aussi le déploiement réel depuis cet
+atelier. Si l’atelier local
 ne qualifie pas le change, utiliser un banc Docker Debian 13 ou LXC Debian 13
 prescrit. Les fichiers de test ne sont ni réservés ni indexés par CAB.
 
@@ -295,7 +298,9 @@ Pour les RUN à étape 10 Nettoyage, ouvrir ce passage après Archivage. CAB
 restitue les ressources prouvées et expose les bancs encore en attente dans
 le même passage. Pour un banc utilisé, fournir via CAB les opérations
 `cleanup` puis `verify-cleanup` sur le banc du RUN. Relire le retour du
-passage. Examiner l’inventaire Git, soumettre au développeur tout candidat
+passage. La règle couvre les tests réussis, échoués et annulés. Après tout
+retour aux essais, vérifier un nouveau passage au Nettoyage. Examiner
+l’inventaire Git, soumettre au développeur tout candidat
 à la suppression et attendre sa décision avant suppression ou Publication.
 Après examen, enregistrer l’action `inventaire` puis valider le passage.
 Si CAB a produit un nouvel inventaire, examiner et consigner son résultat.

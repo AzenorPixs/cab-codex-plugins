@@ -2,6 +2,9 @@
 
 ## Mandats disponibles
 
+Tous les mandats appliquent le contrat commun de test et de Nettoyage.
+Les écritures de test restent dans l’atelier du RUN sous /tmp.
+
 | Code | Libellé | Fichier | Périmètre | Application |
 | --- | --- | --- | --- | --- |
 | `CAB` | Cadrage CAB | `CAB.md` | Périmètre et critères du RUN | run |

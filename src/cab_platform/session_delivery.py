@@ -496,8 +496,11 @@ def prepare_commit(project, index, version, reservations, *, full=None,tag_mode=
     else:
         names=_changed_paths(project,options,source_env,index.base_head)
         require(names and set(names).issubset(set(reservations)),'session-delivery-index-invalid',409)
+    from .artifact_paths import HISTORICAL_TEST_ROOTS
     from .session_git import test_file
-    require(not any(test_file(path) for path in names),'session-git-test-file-excluded',409)
+    require(not any(test_file(path) and not (
+        full is not None and path.split('/',1)[0] in HISTORICAL_TEST_ROOTS
+    ) for path in names),'session-git-test-file-excluded',409)
     report_paths=[]
     if separate_reports and full is None:
         from .reports_git import report_path
@@ -558,6 +561,7 @@ def prepare_commit(project, index, version, reservations, *, full=None,tag_mode=
         from .git_commit_remove import OID
         tree=_git(project,options,own_env,'write-tree')
         require(tree.returncode==0 and OID.fullmatch(tree.stdout.decode('ascii','strict').strip()),'session-delivery-index-invalid',409)
+        validate_publication_tree(project,options,own_env,tree.stdout.decode('ascii').strip())
         values=(project.public_metadata or {}).get('values',{})
         name,email=values.get('GIT_USER_NAME',''),values.get('GIT_USER_EMAIL','')
         require(isinstance(name,str) and isinstance(email,str) and name and email and '\n' not in name+email and '\0' not in name+email,'project-git-identity-missing',409)
@@ -582,6 +586,15 @@ def prepare_commit(project, index, version, reservations, *, full=None,tag_mode=
             try:os.unlink(path)
             except FileNotFoundError:pass
         raise
+
+
+def validate_publication_tree(project, options, env, reference):
+    from .artifact_paths import test_artifact_path
+    listing = _git(project, options, env, 'ls-tree', '-r', '-z', '--name-only', reference)
+    require(listing.returncode==0,'session-delivery-index-invalid',409)
+    require(not any(test_artifact_path(path.decode('utf-8','surrogateescape'))
+                    for path in listing.stdout.split(b'\0') if path),
+            'session-delivery-test-artifact-present',409)
 
 
 def _prepare_shared_index(project, options, env, plan):
@@ -868,6 +881,7 @@ def push_version(project, forge, version, expected_commit, expected_tag, before_
         version_tuple(version)
         require(isinstance(expected_tag, str) and OID.fullmatch(expected_tag), 'session-delivery-head-invalid', 400)
     values,owner,branch,url,group,options,env=context(project,forge)
+    validate_publication_tree(project,options,env,expected_commit)
     metadata=read_metadata(project.root,project=project)
     require(metadata['state']=='ready' and branch==expected_branch and identity(project,metadata['values'],forge)==expected_signature and identity(project,values,forge)==expected_signature,'session-delivery-config-changed',409)
     local_git(project,options,env,'check-ref-format','--branch',branch)

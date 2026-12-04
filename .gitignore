@@ -200,5 +200,7 @@ secrets.json
 secrets.yaml
 variables.sh
 
-# Environnement généré du checkout de qualification historique
-/.cab-cleanup-worktree/DEVOPS.md
+# Répertoires historiques de qualification
+/.cab-cleanup-worktree/
+/.scm-web-stats-work/
+/.cab-readonly-work/two-uid-inputs-*/

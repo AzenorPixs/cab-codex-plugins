@@ -1,6 +1,6 @@
 # Contrat commun de coordination des sessions
 
-Version : 1.7
+Version : 1.8
 
 Cette référence est distribuée avec le protocole CAB. Elle accompagne les
 prompts de codage. Sa lecture n'importe ni SCM,
@@ -33,6 +33,14 @@ mandat métier. Vérifier les traces natives de transmission et de chargement
 corrélées au RUN et à la session. Un accusé textuel seul ne suffit pas.
 Si la preuve manque, suspendre les mandats métier de cette session et
 poursuivre les opérations indépendantes autorisées.
+
+## Atelier de test et Nettoyage
+
+Tous les prompts et mandats appliquent la même règle. Toute écriture de
+test appartient à l’atelier privé du RUN sous /tmp/cab. Les sources et le
+déploiement TED sont lus en lecture seule. La qualification s’arrête si
+l’isolation requise est indisponible. Le Nettoyage vérifie les ressources
+de tous les tests avant Publication et garde les reçus durables.
 
 ## Git et CI/CD de la session
 

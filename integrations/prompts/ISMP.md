@@ -46,7 +46,7 @@ interprétée comme une dérogation. Les validations réservées au développeur
 restent identiques. Les instructions explicites du développeur et les limites
 techniques réelles restent applicables.
 
-Version : 0.0.2
+Version : 0.0.3
 ## Contrat de pilotage du projet
 
 Les statistiques de cette session relèvent de la section « Statistiques des
@@ -472,7 +472,7 @@ Lorsqu’un sigle de prompt est demandé, CGPT MUST lire intégralement `PROMPTS
 
 ## Préférence d’environnement d’exécution
 
-DE TOUJOURS TRAVAILLER HORS SANDBOX lorsque la plateforme l’autorise. Cette préférence ne remplace pas les autorisations, le sandbox ou les contrôles de sécurité imposés par l’environnement d’exécution.
+Pour les travaux hors tests, privilégier les accès autorisés par la plateforme. Pour les essais, le contrat commun impose l’atelier de test sous /tmp. Cette préférence ne remplace pas les autorisations, le sandbox ou les contrôles de sécurité imposés par l’environnement d’exécution.
 
 ## Création vérifiée d’une conversation enfant
 
@@ -590,7 +590,7 @@ d’automatisation utilisant les outils déjà disponibles. L’orchestrateur ne
 redemande pas cet accord pour chaque test ou pour ce seul choix de technologie,
 y compris lorsque CUA ne dispose d’aucun navigateur utilisable.
 
-Employer un profil vierge et éphémère dans la racine autorisée du projet,
+Employer un profil vierge et éphémère dans l’atelier de test sous /tmp du RUN,
 sans profil personnel, compte connecté ni secret. Conserver les protections
 du navigateur et limiter les accès au projet et à l’environnement de test
 autorisé. Borner l’exécution, arrêter les seuls processus de test créés,

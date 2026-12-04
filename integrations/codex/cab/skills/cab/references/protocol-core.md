@@ -11,6 +11,11 @@ Après une réponse perdue, consulter ; ne jamais rejouer un effet UNKNOWN.
 La revue finale accepte les preuves de tests sur la source inchangée avant
 publication. Un autre projet ou une décision imprévue exige l’exception cadrée.
 
+Les écritures d’un test restent dans l’atelier privé du RUN sous /tmp/cab.
+Les sources et le déploiement TED sont lus en lecture seule. La Publication
+attend le Nettoyage vérifié de l’atelier et des ressources de chaque test,
+quelle que soit son issue. Les reçus durables du RUN sont conservés.
+
 Le codeur déclare l’étape1–11 et la phase via run_progress à l’entrée et aux
 changements d’étape, à la frontière d’un lot utile. Ce pointage ne sollicite
 pas le parent et n’est pas une validation. Les tâches sont des observations de

@@ -1,6 +1,6 @@
 # Travail En Direct
 
-Version : 0.1.2
+Version : 0.1.3
 
 Au prévol du RUN, fournir à `ted_host` le répertoire absolu du projet
 déployé sur l’hôte, le chemin relatif du marqueur public de version et la
@@ -12,7 +12,9 @@ parcours d’exécution habituel du RUN.
 
 Pour un déploiement qualifié, utiliser `ted_host` pour appliquer les
 modifications sur l’hôte et le contrôle de test du RUN pour les vérifier
-directement dans le déploiement. Fournir l’empreinte de l’état testé à la
+depuis l’atelier du RUN sous /tmp. CAB expose la cible réelle du
+déploiement en lecture seule via `CAB_TEST_DEPLOYMENT`. Les fichiers
+générés sont nettoyés à l’étape Nettoyage. Fournir l’empreinte à la
 revue TED. En cas d’échec, demander la restauration du déploiement sur le
 même RUN. Une dérive suspend l’intervention concernée.
 Après le prévol, les contrôles portent sur les empreintes des fichiers réservés.

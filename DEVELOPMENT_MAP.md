@@ -548,6 +548,11 @@ restent distinctes ; aucun autre change ni RUN n’est clôturé par cette évol
 
 ## Travail En Direct
 
+[Atelier des essais sous /tmp et nettoyage vérifié](openspec/changes/archive/2026-12-04-enforce-tmp-test-workshops-and-cleanup/),
+code non attribué. Recettes hôte TED, Chromium et PostgreSQL et garde-fous de
+publication qualifiés le 4 décembre 2026. Le retrait Git et l’activation se
+vérifient sur leurs reçus.
+
 [Aligner la version effective de TED et des sources](openspec/changes/archive/2026-12-04-align-ted-host-and-source-versions/),
 code non attribué. Le change ajoute l’alignement après report et qualifie
 le prévol, la reprise, NV et le catalogue avec manifeste antérieur. Les

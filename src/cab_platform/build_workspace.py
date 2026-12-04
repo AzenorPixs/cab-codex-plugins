@@ -24,7 +24,12 @@ def artifact_directory(project):
 @contextmanager
 def source(project):
     from .artifact_builders import PRIVATE,SECRET
+    from .artifact_paths import test_artifact_path
     original=Path(project.root);reference=REFERENCE.get()
+    def excluded(path,names):
+        relative=Path(path).relative_to(original)
+        return [n for n in names if test_artifact_path(str(relative/n))
+                or n in PRIVATE|{'output','reports','.cab-tests'} or SECRET.search(n)]
     with tempfile.TemporaryDirectory(prefix='cab-build-input-') as directory:
         base=Path(directory);base.chmod(0o711);root=base/'source';root.mkdir()
         if reference:
@@ -34,10 +39,10 @@ def source(project):
             result=_git(project,options,env,'archive','--format=tar',reference,timeout=120)
             c.require(result.returncode==0,'artifact-frozen-source-unavailable')
             with tarfile.open(fileobj=io.BytesIO(result.stdout),mode='r:') as archive:
-                members=[m for m in archive.getmembers() if not SECRET.search(m.name) and not any(part in PRIVATE|{'output','reports','.cab-tests'} for part in Path(m.name).parts)]
+                members=[m for m in archive.getmembers() if not test_artifact_path(m.name)
+                         and not SECRET.search(m.name) and not any(part in PRIVATE|{'output','reports','.cab-tests'} for part in Path(m.name).parts)]
                 archive.extractall(root,members=members,filter='data')
         else:
-            def excluded(path,names):return [n for n in names if n in PRIVATE|{'output','reports','.cab-tests'} or SECRET.search(n)]
             shutil.copytree(original,root,dirs_exist_ok=True,symlinks=True,ignore=excluded)
         # Dépendances de construction en copie privée : Vite/tsc n'écrivent pas
         # leurs caches dans le node_modules du projet.
@@ -45,7 +50,10 @@ def source(project):
             source_path=original/relative
             if source_path.is_dir():
                 destination=root/relative;destination.parent.mkdir(parents=True,exist_ok=True)
-                shutil.copytree(source_path,destination,symlinks=True,dirs_exist_ok=True)
+                shutil.copytree(source_path,destination,symlinks=True,dirs_exist_ok=True,
+                                ignore=lambda path,names: [
+                                    name for name in names if test_artifact_path(str(Path(path)/name))
+                                ])
         for path in [root,*root.rglob('*')]:
             if os.geteuid()==0:os.lchown(path,project.owner_uid,project.owner_gid if project.owner_gid is not None else project.owner_uid)
             if not path.is_symlink():path.chmod(0o755 if path.is_dir() else (path.stat().st_mode&0o111)|0o644)

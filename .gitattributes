@@ -1,0 +1,4 @@
+/.cab-cleanup-worktree export-ignore
+/.scm-web-stats-work export-ignore
+/.cab-tests export-ignore
+/.cab-readonly-work/two-uid-inputs-* export-ignore

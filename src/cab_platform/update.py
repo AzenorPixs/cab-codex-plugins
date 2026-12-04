@@ -13,9 +13,28 @@ from urllib.error import HTTPError
 from . import __version__
 from .client import ClientError
 from .paths import STATE,atomic_json,private_dir
+from .artifact_paths import test_artifact_path
 
 PUBLIC_TREES=('usr/lib/cab/python','usr/lib/cab/web','usr/lib/cab/plugins','usr/lib/cab/commands','usr/lib/cab/.agents','usr/share/doc/cab')
 PUBLIC_FILES={'usr/bin/cab':0o755,'usr/lib/cab/runtime-manifest.json':0o644,'usr/lib/cab/python-vendor.tar.xz':0o644,'usr/lib/cab/electric.tar.xz':0o644}
+
+def checked_archive_digest(stream):
+    digest=hashlib.sha256()
+
+    class Reader:
+        def read(self, size):
+            data=stream.read(size)
+            digest.update(data)
+            return data
+
+    reader=Reader()
+    with tarfile.open(fileobj=reader,mode='r|*') as embedded:
+        for item in embedded:
+            if test_artifact_path(item.name) or item.linkname and test_artifact_path(item.linkname):
+                raise ClientError('debian-test-artifact-present')
+    while reader.read(1024*1024):
+        pass
+    return digest.hexdigest()
 
 
 def preflight_package(path,version,*,pass_fds=(),require_payload_hashes=False):
@@ -30,6 +49,8 @@ def preflight_package(path,version,*,pass_fds=(),require_payload_hashes=False):
         with tarfile.open(fileobj=process.stdout,mode='r|') as archive:
             for item in archive:
                 name=item.name.removeprefix('./').rstrip('/')
+                if test_artifact_path(name) or item.linkname and test_artifact_path(item.linkname):
+                    raise ClientError('debian-test-artifact-present')
                 selected=name=='usr/lib/cab' or name in PUBLIC_FILES or any(name==root or name.startswith(root+'/') for root in PUBLIC_TREES)
                 if not selected:continue
                 if name in seen or '..' in Path(name).parts or name.startswith('/') or not (item.isdir() or item.isfile()):raise ClientError('debian-public-payload-type-invalid')
@@ -48,7 +69,7 @@ def preflight_package(path,version,*,pass_fds=(),require_payload_hashes=False):
                 elif group in payload:
                     payload[group][entry]=hashlib.file_digest(archive.extractfile(item),'sha256').hexdigest()
                 elif relative in ('python-vendor.tar.xz','electric.tar.xz'):
-                    archives[relative]=hashlib.file_digest(archive.extractfile(item),'sha256').hexdigest()
+                    archives[relative]=checked_archive_digest(archive.extractfile(item))
     except (OSError,ValueError,SyntaxError,tarfile.TarError) as error:
         raise ClientError('debian-public-payload-invalid') from error
     finally:

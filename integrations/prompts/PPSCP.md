@@ -13,7 +13,7 @@ Ne créer automatiquement ni tag ni publication Git. Une demande de commit
 n’autorise pas à elle seule un tag, un push ou un déploiement.
 En pilotage, l’orchestrateur fait respecter cette limite dans tous les mandats.
 
-Version : 0.0.2
+Version : 0.0.3
 
 ## Contrat métier commun du couple PPSC/PPSCP
 
@@ -320,7 +320,7 @@ corrections ciblées. **La longueur n’est pas un critère de qualité**.
 
 ## Préférence d’environnement d’exécution
 
-DE TOUJOURS TRAVAILLER HORS SANDBOX lorsque la plateforme l’autorise. Cette préférence ne remplace pas les autorisations, le sandbox ou les contrôles de sécurité imposés par l’environnement d’exécution.
+Pour les travaux hors tests, privilégier les accès autorisés par la plateforme. Pour les essais, le contrat commun impose l’atelier de test sous /tmp. Cette préférence ne remplace pas les autorisations, le sandbox ou les contrôles de sécurité imposés par l’environnement d’exécution.
 
 ## État de reprise et surveillance du RUN
 
@@ -361,7 +361,7 @@ d’automatisation utilisant les outils déjà disponibles. L’orchestrateur ne
 redemande pas cet accord pour chaque test ou pour ce seul choix de technologie,
 y compris lorsque CUA ne dispose d’aucun navigateur utilisable.
 
-Employer un profil vierge et éphémère dans la racine autorisée du projet,
+Employer un profil vierge et éphémère dans l’atelier de test sous /tmp du RUN,
 sans profil personnel, compte connecté ni secret. Conserver les protections
 du navigateur et limiter les accès au projet et à l’environnement de test
 autorisé. Arrêter les seuls processus de test créés,

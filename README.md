@@ -215,8 +215,9 @@ Après Archivage, les nouveaux RUN nettoient leur atelier temporaire et rendent 
 
 Avec le mandat **TED — Travail En Direct**, CAB qualifie le déploiement
 local avant l’intervention et vérifie que sa version effective correspond aux sources.
-Les essais utilisent le déploiement réservé
-et le diff revu est reporté aux sources après réussite. Si le prévol refuse
+Les essais s’exécutent depuis l’atelier du RUN sous /tmp et lisent le
+déploiement réservé en lecture seule. Le diff revu est reporté aux sources
+après réussite. Si le prévol refuse
 le déploiement, CAB indique le motif et le parcours d’atelier s’applique.
 Après le report, CAB vérifie à la clôture l’égalité des versions sur l’hôte
 et dans les sources, selon la politique du RUN.

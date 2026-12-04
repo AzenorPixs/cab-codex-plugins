@@ -1,6 +1,6 @@
 # orchestrated-coding-session-model
 
-Version : 0.1.3
+Version : 0.1.4
 
 ## CAB obligatoire et coordination autonome
 
@@ -413,7 +413,7 @@ corrections ciblées. **La longueur n’est pas un critère de qualité**.
 
 ## Préférence d’environnement d’exécution
 
-DE TOUJOURS TRAVAILLER HORS SANDBOX lorsque la plateforme l’autorise. Cette préférence ne remplace pas les autorisations, le sandbox ou les contrôles de sécurité imposés par l’environnement d’exécution.
+Pour les travaux hors tests, privilégier les accès autorisés par la plateforme. Pour les essais, le contrat commun impose l’atelier de test sous /tmp. Cette préférence ne remplace pas les autorisations, le sandbox ou les contrôles de sécurité imposés par l’environnement d’exécution.
 
 ## Commit et livraison de la session
 
@@ -541,7 +541,7 @@ d’automatisation utilisant les outils déjà disponibles. L’orchestrateur ne
 redemande pas cet accord pour chaque test ou pour ce seul choix de technologie,
 y compris lorsque CUA ne dispose d’aucun navigateur utilisable.
 
-Employer un profil vierge et éphémère dans la racine autorisée du projet,
+Employer un profil vierge et éphémère dans l’atelier de test sous /tmp du RUN,
 sans profil personnel, compte connecté ni secret. Conserver les protections
 du navigateur et limiter les accès au projet et à l’environnement de test
 autorisé. Borner l’exécution, arrêter les seuls processus de test créés,

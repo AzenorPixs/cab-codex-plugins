@@ -5,6 +5,7 @@ import os
 from .core.commands import Refused, require
 from .core.models import GitSessionEffect, GitSessionIndex
 from .git_commit_remove import OID
+from .artifact_paths import HISTORICAL_TEST_ROOTS, test_artifact_path
 from .session_git import _visible_entry, git_snapshot, shared_scope_digest, test_file
 
 
@@ -65,8 +66,15 @@ def capture_full(project, own, options, env, head, gitdir,*,exclude_reports=Fals
             .exclude(git_index=own).exists(), 'session-delivery-full-effect-protected', 409)
     snapshot = git_snapshot(project)
     require(snapshot.get('head') == head, 'session-delivery-head-changed', 409)
+    if not reports_only:
+        require(not any(
+            test_artifact_path(entry['path']) and entry['status'] != 'D.'
+            or test_artifact_path(entry.get('previous', ''))
+            for entry in snapshot['entries']
+        ),'session-delivery-test-artifact-present',409)
     snapshot={**snapshot,'entries':[entry for entry in snapshot['entries']
-              if not test_file(entry['path']) and not test_file(entry.get('previous',''))]}
+              if (not test_file(entry['path']) and not test_file(entry.get('previous','')))
+              or entry['status']=='D.' and entry['path'].split('/',1)[0] in HISTORICAL_TEST_ROOTS]}
     if reports_only:
         snapshot={**snapshot,'entries':[entry for entry in snapshot['entries']
                   if publication_report(entry['path']) or publication_report(entry.get('previous',''))]}
@@ -75,8 +83,15 @@ def capture_full(project, own, options, env, head, gitdir,*,exclude_reports=Fals
         work={p for p in work if publication_report(p)};staged={p for p in staged if publication_report(p)}
     from .reports_git import report_path
     if exclude_reports:work={p for p in work if not report_path(p)};staged={p for p in staged if not report_path(p)}
+    if not reports_only:
+        deletions = _git(project, options, env, 'diff', '--cached', '--name-only', '--diff-filter=D',
+                         '--no-renames', '-z', head, '--', *sorted(HISTORICAL_TEST_ROOTS))
+        require(deletions.returncode==0,'session-delivery-index-invalid',409)
+        staged.update(path.decode('utf-8','strict') for path in deletions.stdout.split(b'\0') if path)
     entries = index_entries(_git, project, options, env, staged - work)
     selected = {path: entries.get(path) for path in staged - work}
+    require(not any(value is not None and test_artifact_path(path) for path,value in selected.items()),
+            'session-delivery-test-artifact-present',409)
     current_head = {}
     tree_rows = _git(project, options, env, 'ls-tree', '-rz', head)
     require(tree_rows.returncode == 0, 'session-delivery-index-invalid', 409)
@@ -102,6 +117,7 @@ def capture_full(project, own, options, env, head, gitdir,*,exclude_reports=Fals
             value = blobs.get(path)
             if value == current_head.get(path.encode('utf-8')):
                 continue
+            require(value is None or not test_artifact_path(path),'session-delivery-test-artifact-present',409)
             if path in selected and selected[path] != value:
                 raise Refused('session-delivery-full-index-conflict', 409)
             selected[path] = value
@@ -141,6 +157,9 @@ def capture_full(project, own, options, env, head, gitdir,*,exclude_reports=Fals
         tree = _git(project, options, candidate, 'write-tree')
         oid = tree.stdout.decode('ascii').strip()
         require(tree.returncode == 0 and OID.fullmatch(oid), 'session-delivery-index-invalid', 409)
+        if not reports_only:
+            from .session_delivery import validate_publication_tree
+            validate_publication_tree(project,options,candidate,oid)
         require(git_snapshot(project)['status_sha256'] == snapshot['status_sha256'],
                 'session-delivery-full-source-changed', 409)
         paths = sorted(set(changed) | (staged & work))

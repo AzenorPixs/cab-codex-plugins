@@ -32,30 +32,39 @@ DISTRIBUTED_PREVIOUS_DOCUMENTS = {
             '743675af7f9d31abca29640bbcd6807a417458bc97d3c7287336e2b699973b3d',
         ),
         'ACSM.md': (
+            '0f2f4c33a9218103d11fbdbd3969679fe623203ff87b4989d3568d97d61c4d18',
             '5cd252a9fa139858e619c5a35b2ffb0eb9fc13f540e3b7e9eef1529a595a22aa',
         ),
         'ACSMP.md': (
+            '4f288e3cb0af2e6a6b2a991771205849373ae336463755b9de7c91b2ed3b41a1',
             'af5acd977036258b5df33056d718e55b3064b1a0d38cbda8f9641610f38ea27d',
         ),
         'ACSP.md': (
+            '6f35bcefbf283c7f6a575cb56431924f3c851a52d0d5d28028960b1dd261cabe',
             'd2ca2bba594100962c6a94f5ff3b208b1278385a177b8eabdd4181190eca6d08',
         ),
         'CGP.md': (
+            '06e6bd93b9f95f6f89a69ea45b347320da2f3b37c989b3d8f57bf93b9ea44fde',
             'ea498af0970d2ae90c96c7cdd9bb8beb5cbcf7ed438cb0573512285768ab2471',
         ),
         'CISM.md': (
+            '9d4bf21dfdf19820385b153a9877f87a00ada00de953a54d18f03f6a7ac29938',
             '730516e722121ed5126502513a0868a82ade3a0d66ba86d454ef77b111263d16',
         ),
         'CISMP.md': (
+            '5f8c45c736eb9599d2d5316970bfbb4c7c30d22f2624fc601097aee7ee9265e5',
             '8bed164135905d7d8292a1a5f66c994a9fbbb1891a9c82bfd37635c71a2e4066',
         ),
         'DOP.md': (
+            '4edacf523b740f932fe4c1ec9ad12883e3635f531b8b05ed416108501edc9b98',
             'd66fc54ed3871430b0bb26c36f531063f6ada75b2e887b0e1e7110dae058ce64',
         ),
         'DOPP.md': (
+            '2c4d45ea06a5ea50a9590f3cd62abc10ca14182a7e594535e9818b7ddb632739',
             '25a138a37b5c773e239a1a87a7b81a298e0fcfc2430d2836df757742480f04d6',
         ),
         'EDP.md': (
+            '124d0a1a1dab369e9563506fa26ea3bf56db67b2a7f184e25bd8da41122b43aa',
             '2de2835fb5918f4aac55bf6a7b5b448dbf08ceb610604bae73883723ad6cc2db',
         ),
         'GSCM.md': (
@@ -68,18 +77,23 @@ DISTRIBUTED_PREVIOUS_DOCUMENTS = {
             '4767ce49405a795c4aa57a1b1b5432fb302061c77d42a6f8056a1aad4c51064d',
         ),
         'ISM.md': (
+            'a19151bfeaeb89ba5cc51c62e6e26a1f3359971e409632a2f5b61de5c4fbeee9',
             '1be47064cc8c13e221e4cd9987b9390d770cb4bfb37317bc3c031225c7c01864',
         ),
         'ISMP.md': (
+            'a2ed0737618cd08ca503cccdf7f7b9fe94bfd25d3ca3d947472dbba09c541235',
             'cb14e2ae9712cf6629d453c0e243a53d28850c3d0e2b998f670248802d399fe0',
         ),
         'PPSC.md': (
+            '0465ef7d92850eb5934f842ad4dd7e0388385c3aa3497bb1a837643480ff56bb',
             'a356d2acd2fd411aef8edef2c367129a3ee7f74d9abec6dc957f57fe2bdbeef6',
         ),
         'PPSCP.md': (
+            'bc64d278f79876bd24402aae175080e7cc7fd72f0240c6fe22e8026846d1df2c',
             'f8e383eaef659412655640c5eb42bbb7eb5657df2e657836ed7c99235e5665f3',
         ),
         'RCAM.md': (
+            '9cff21bbcae743261c9f2d9d2937fcde695bbf5fca0bd6b53c52b4a1b006dba5',
             '542fd889f9b67201b88480ec77ec5c9e1f552fd44cc4e03f2688f47e64f9977c',
         ),
         'RCAMP.md': (
@@ -89,38 +103,50 @@ DISTRIBUTED_PREVIOUS_DOCUMENTS = {
             'd2541d083154e365d088c82c0f6a73ce050e60a3b7393cf22f5a4d05843204c5',
         ),
         'RSM.md': (
+            '3d99c78548c5e4b99f1958d7a1977ee07390533d4dbdd440b2d96a5241b6e114',
             '61bdc0dff4da661702c4224f20fb3d6e33dca62341030781fa4c023aa7e16691',
         ),
         'RSMP.md': (
+            'd6c175e5c464a495684e9c8becc7f5dceddb25ebc30209b32a09a65df92d46d9',
             '2b10babdf89fddc62d56bf163adf86ae193df6ff434f3997011d2180386b7000',
         ),
         'SCM.md': (
+            'bd5f6455ac4e963b183b8665e42145d3d7b3ab3dd300663ed5e8aa59e4c50400',
             '7d38e8bdd36f30611ceb4b78f3bc956d1502c1c21b655224c3c06776128f9244',
             'd694cd257b6524833992cb2dc91da550bd74bac18571d933ca7e739b8639f38b',
         ),
         'SCMP.md': (
+            'e9d86f7892520fe7b5bbe14aab592454652eb0e5d8f4fd87c35ac204cf83f0c2',
             '7afb1df991f8ba43693ae0f5fba7d2987c2b6075876046303f60d2ba4f665a58',
             '463186d3d80cf808bb4a943aca6bed3b59bed2d72582cba59f594a49c7ad3ae8',
         ),
         'SESSION_COORDINATION.md': (
+            'c614dd5bad194eb5a9f6cb8ceb553e9c29d5751c0d747e69671d1952d2499717',
             '3cbe116aa3a271a87f86b85f943caa6cf8485a69ee6e93f37246ac24b14e9fa1',
             '7120a43fe3139a2fbac70bd656f7827429cae178457c2d004501747bdbb37fc0',
         ),
         'SPCM.md': (
+            '5a14d3e05f4a1c10ee9606bff24cb9c010fda5b04a58745aa083bb04a2c107c2',
             '6dfc6dffbf8665b06dea172716c5b75d3c51f2ed1dc7a8164171033e17ccbb69',
         ),
         'SPCMP.md': (
+            'd5fe300168ac131ac7144d783f459c232ac107e155cef8e0a9a77d5e1c2e3682',
             '6bf062bead868884dd558da02f9a3667df3e51c720f51e9a8d19a7a43e7e05e4',
         ),
     },
     'mandat': {
+        'INDEX.md': (
+            '7bc0fede26d16a0f40177a8c5607aae4d8892c9ceca72b47270819846c980e04',
+        ),
         'CAB.md': (
+            'fdd2cde316be16be9db6a9fd886766f093c92f9b3644232e39c13395d39abfd2',
             'aedfa1810cc6a042fb0a382f8c90748f3566a608a97ebc40d9c9aa48243a534f',
         ),
         'NV.md': (
             '47faefb59bb377f670f12b14e16d3c7fb19da219dc31ebfce8a168480fab2370',
         ),
         'TED.md': (
+            'af30a217a2aa86625229f82767d57f013368422051f06277f23ef8850a3c88a1',
             '4443e7045e37146ac8a241d89f1c1fa86fc5cb0774b52f8a866fb4e814979e44',
             'e37908b99c6cc6759b161fb524f72805a8e67e46321c486f6940b33b218e76b9',
         ),

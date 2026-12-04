@@ -86,16 +86,32 @@ avec seuls atelier et chemins du mandat RW.
 - **THEN** le lanceur fournit une identité synthétique et les ressources RO nécessaires sans exposer les comptes privés
 
 ### Requirement: Atelier prioritaire pour les tests
-Les bancs et leurs capacités autorisées SHALL être définis dans le cadrage initial.
-Dans un mandat autonome, le codeur SHALL choisir ses tests et les bancs couverts
-sans validation intermédiaire. Les voies techniques des bancs externes et les
-réservations SHALL rester vérifiées ; l’absence d’un adaptateur nécessaire SHALL
-être traitée comme outil absent, sans repli hôte libre. Sans mandat autonome,
-le protocole historique de justification LXC/Docker SHALL rester applicable.
+
+Le cadrage SHALL définir les capacités et réservations des bancs autorisés.
+CAB MUST limiter les écritures de test à l’atelier du RUN sous /tmp et
+exposer les sources et la cible TED en lecture seule. Les prompts et
+mandats MUST appliquer ce contrat commun.
 
 #### Scenario: Recette exigeant un privilège absent de l’atelier
-- **WHEN** le cadrage autonome couvre une ressource de test disponible et sa voie technique est qualifiée
-- **THEN** le codeur peut l’utiliser sans arbitrage supplémentaire sur le choix du banc
+
+- **WHEN** le cadrage autonome couvre une ressource disponible et qualifiée
+- **THEN** le codeur peut l’utiliser dans le périmètre autorisé sans arbitrage supplémentaire
+- **AND** CAB vérifie la voie technique et la réservation du banc. Le protocole historique de justification LXC/Docker reste applicable aux autres RUN
+
+#### Scenario: Navigateur ou outil générant un profil
+
+- **WHEN** un test autorisé doit créer un profil, un cache, une capture, un journal ou un autre fichier
+- **THEN** CAB MUST diriger les écritures vers l’atelier, y compris si l’environnement parent indique un répertoire temporaire différent
+
+#### Scenario: Test TED sur les fichiers modifiés
+
+- **WHEN** TED qualifie des fichiers modifiés sur l’hôte
+- **THEN** CAB MUST exécuter le test depuis l’atelier et exposer les fichiers déployés réels en lecture seule, avec le même contrôle d’empreinte et de report
+
+#### Scenario: Isolation indisponible
+
+- **WHEN** une commande ou un banc demande un accès en écriture hors de l’atelier de test
+- **THEN** CAB MUST refuser l’exécution avant cet effet
 
 ### Requirement: Prévol des règles MCP de session
 Avant l'armement ou le transfert vers une session pilotée, CAB SHALL détecter une règle de session universelle qui soumet `cgpt-validation_broker_readiness` ou `cgpt-validation_request_validation` à ASK ou DENY. CAB SHALL exposer un diagnostic permettant à l'orchestrateur de choisir une politique compatible dans son mandat. Une politique héritée ou partielle SHALL NOT être présentée comme vérifiée sans observation native. Les protections shell, edit et web SHALL rester applicables.

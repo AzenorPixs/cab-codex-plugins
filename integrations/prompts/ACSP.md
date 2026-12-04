@@ -612,7 +612,7 @@ L’agent ne redemande pas cet accord pour le seul choix de technologie.
 
 Cette autorisation ne remplace jamais la validation de l’orchestrateur ni
 le mandat unitaire de chaque opération native. Employer uniquement un
-profil vierge éphémère dans la racine du projet, conserver les protections,
+profil vierge éphémère dans l’atelier de test sous /tmp du RUN, conserver les protections,
 borner l’exécution, puis arrêter les seuls processus créés et nettoyer leurs
 artefacts temporaires avec preuves. Aucun profil personnel, secret, compte
 connecté, installation, nouvelle dépendance, extension de périmètre ou accès
@@ -1012,4 +1012,4 @@ finale et les obligations d'archivage applicables ; un arrêt ou un blocage
 explicite reste distinct d'une réussite.
 
 ---
-Version : 0.0.2
+Version : 0.0.3

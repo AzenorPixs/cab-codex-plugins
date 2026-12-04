@@ -194,7 +194,9 @@ OpenSpec et le contrat distribué de la version effectivement active font autori
 
 Le contrat initial plaçait les ateliers sous `.cab-tests/<change>/<RUN>/`
 à la racine du projet. Le service courant attribue les nouveaux ateliers
-sous `/tmp/cab/<projet>/.cab-tests/<change>/<RUN>/`. Le codeur peut y créer, modifier et copier des fichiers du change
+sous `/tmp/cab/<projet>/.cab-tests/<change>/<RUN>/`. Toutes les écritures des
+tests passent par cet atelier, y compris les résultats des tests TED. Le
+codeur peut y créer, modifier et copier des fichiers du change
 sans autorisation supplémentaire ; il ne touche pas aux ateliers des pairs.
 Dans le profil Nettoyage, CAB retire l’atelier propre au passage 10. Les liens
 symboliques ne doivent pas permettre de sortir de cet espace.

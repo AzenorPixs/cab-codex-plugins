@@ -21,15 +21,22 @@ def _parent(path):
     return path
 
 @transaction.atomic
-def workshop(run, *, terminal=False):
+def workshop(run, *, terminal=False, testing=False):
     # Le verrou du RUN sérialise toute création/déplacement.
     run = type(run).objects.select_for_update().get(pk=run.pk)
     if terminal:
         from .run_cleanup import cleanup_passage
         require(not cleanup_passage(run), 'session-terminal-run-inactive')
     known=Workshop.objects.filter(run=run).first()
+    test_target=Path('/tmp/cab')/run.project_id/'.cab-tests'/run.change/run.run_id
+    source=Path(run.project.root)
+    if testing:
+        require(not test_target.is_relative_to(source) and not source.is_relative_to(test_target),
+                'test-workshop-overlaps-project')
     if known:
         p=Path(known.path)
+        if testing:
+            require(p==test_target,'test-workshop-legacy-location')
         legacy_direct=run.mode!='piloted' and p.is_relative_to(Path(run.project.root)/'.cab-tests')
         if p.exists():
             info=p.lstat()
@@ -38,6 +45,7 @@ def workshop(run, *, terminal=False):
         require(not run.operation_set.filter(state__in=['RUNNING','UNKNOWN']).exists() and not run.operation_set.filter(state='INTENT',dispatched=True).exists(),'workshop-missing-effect-unresolved')
         if not legacy_direct:known.delete();known=None
     old=Path(run.project.root)/'.cab-tests'/run.change/run.run_id
+    require(not testing or not old.exists(),'test-workshop-legacy-location')
     moved=False
     root=_parent(Path('/tmp/cab'))
     root=_parent(root/run.project_id)
@@ -96,6 +104,12 @@ def cleanup_workshop(run):
                                 for path in mount_paths), 'cleanup-workshop-mount-present')
             require(shutil.rmtree.avoids_symlink_attacks, 'cleanup-workshop-removal-unsupported')
             shutil.rmtree(target.name, dir_fd=parent)
+            try:
+                os.stat(target.name, dir_fd=parent, follow_symlinks=False)
+            except FileNotFoundError:
+                pass
+            else:
+                require(False, 'cleanup-workshop-remains')
         finally:
             os.close(parent)
     finally:

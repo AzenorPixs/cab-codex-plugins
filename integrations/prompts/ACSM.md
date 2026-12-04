@@ -1,6 +1,6 @@
 # specification-consistency-analysis-model
 
-Version : 0.0.2
+Version : 0.0.3
 
 ## Commits sur demande explicite uniquement
 
@@ -84,7 +84,7 @@ processus autorisé approprié.
 
 ## Préférence d’environnement d’exécution
 
-DE TOUJOURS TRAVAILLER HORS SANDBOX lorsque la plateforme l’autorise. Cette préférence ne remplace pas les autorisations, le sandbox ou les contrôles de sécurité imposés par l’environnement d’exécution.
+Pour les travaux hors tests, privilégier les accès autorisés par la plateforme. Pour les essais, le contrat commun impose l’atelier de test sous /tmp. Cette préférence ne remplace pas les autorisations, le sandbox ou les contrôles de sécurité imposés par l’environnement d’exécution.
 
 
 ## VARIABLES

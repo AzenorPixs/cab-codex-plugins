@@ -39,7 +39,9 @@ def bank_proof(lease):
             request__phase='verify-cleanup', created__gt=clean.updated,
             request__adapter_id=clean.request.get('adapter_id'),
         ).order_by('-created', '-pk').first()
-        if verify and verify.state == 'COMPLETED' and verify.receipt.get('exit_code') == 0:
+        if (verify and verify.state == 'COMPLETED' and verify.receipt.get('exit_code') == 0
+                and clean.receipt.get('workspace_clean') is True
+                and verify.receipt.get('workspace_clean') is True):
             return clean.request_id, verify.request_id
     return ()
 

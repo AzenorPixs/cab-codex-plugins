@@ -1,6 +1,6 @@
 # coding-session-model
 
-Version : 0.1.3
+Version : 0.1.4
 
 ## CAB obligatoire et coordination autonome
 
@@ -439,7 +439,7 @@ explicitement requis par le projet restent produits sans cette compétence.
 
 ## Préférence d’environnement d’exécution
 
-DE TOUJOURS TRAVAILLER HORS SANDBOX lorsque la plateforme l’autorise. Cette préférence ne remplace pas les autorisations, le sandbox ou les contrôles de sécurité imposés par l’environnement d’exécution.
+Pour les travaux hors tests, privilégier les accès autorisés par la plateforme. Pour les essais, le contrat commun impose l’atelier de test sous /tmp. Cette préférence ne remplace pas les autorisations, le sandbox ou les contrôles de sécurité imposés par l’environnement d’exécution.
 
 ## Commit et livraison de la session
 
@@ -1120,6 +1120,9 @@ obligatoires avant l'archivage ou la clôture réussie.
 N'affaiblis, ne supprime, ne désactive ni ne contourne un test uniquement pour
 obtenir un résultat vert. Toute modification de test doit être justifiée par
 une correction démontrée de son attente, de ses données ou de son périmètre.
+
+Les tests qui génèrent des fichiers utilisent exclusivement l’atelier du RUN
+sous /tmp. Le Nettoyage vérifie la restitution de toutes leurs ressources.
 
 Les validations doivent utiliser des données temporaires ou contrôlées lorsque
 le projet le permet, ne pas modifier l'environnement utilisateur ni produire
