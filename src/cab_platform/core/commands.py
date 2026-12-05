@@ -254,7 +254,7 @@ def begin_run(actor,data,*,stage_protocol=False):
     if 'mandates' in data:
         from cab_platform.stage_actions import normalize_mandates
         normalize_mandates(data['mandates'])
-    with connection.cursor() as cursor:cursor.execute('SELECT id FROM projects WHERE id=%s FOR KEY SHARE',[project.pk])
+    with connection.cursor() as cursor:cursor.execute('SELECT id FROM projects WHERE id=%s FOR NO KEY UPDATE',[project.pk])
     require(project.creation_state=='READY','project-creation-needs-reconciliation')
     from .models import VersionPolicyMigration
     require(not VersionPolicyMigration.objects.filter(project=project,state='PENDING').exists(),
@@ -306,6 +306,12 @@ def begin_run(actor,data,*,stage_protocol=False):
         configuration['catalog_actions'] = selection(data['action_prompts'], data.get('mandates') or [])
     prompts = {entry['code'] for entry in configuration.get('catalog_actions', ())
                if entry['type']=='prompt'}
+    from . import change_refactoring
+    refactoring = bool(prompts & change_refactoring.PROMPTS)
+    if refactoring:
+        change_refactoring.validate_profile(data, prompts, stage_protocol=stage_protocol)
+        configuration['refactoring'] = True
+    change_refactoring.check_admission(project, change, refactoring)
     revalidation = bool(prompts & {'RCAM','RCAMP'})
     if revalidation:
         expected = 'RCAM' if mode=='direct' else 'RCAMP'
@@ -424,6 +430,10 @@ def start_operation(actor,data,*,host_authorized=False):
         require(prior.input_digest==input_hash,'operation-input-conflict');return prior,False
     working(r)
     require(data.get('kind') in ('local','external','native'),'operation-kind-invalid',400)
+    if r.configuration.get('refactoring') and not native:
+        from .change_refactoring import EVENT
+        require(Event.objects.filter(pk=r.configuration.get('refactoring_reset'), run=r, kind=EVENT,
+                                     data__state='COMPLETED').exists(), 'refactoring-reset-required')
     argv=data.get('argv');require(native or isinstance(argv,list) and argv and len(argv)<=128 and all(isinstance(v,str) and '\0' not in v for v in argv),'command-invalid',400)
     require(type(data.get('timeout_ms',120000)) is int and 1<=data.get('timeout_ms',120000)<=2147483647,'timeout-invalid',400)
     resources=data.get('resources',[])

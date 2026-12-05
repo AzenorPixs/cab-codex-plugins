@@ -26,6 +26,8 @@
 | `PPSCP` | Préparation de la première session de codage — pilotée — modèle | `PPSCP.md` |
 | `RCAM` | Revalidation d’un change archivé — modèle | `RCAM.md` |
 | `RCAMP` | Revalidation d’un change archivé — pilotée — modèle | `RCAMP.md` |
+| `RCF` | Reprise complète d’un change pour refactorisation — mode direct | `RCF.md` |
+| `RCFP` | Reprise complète d’un change pour refactorisation — mode piloté | `RCFP.md` |
 | `SPCM` | Sélection et préparation du prochain change OpenSpec — modèle | `SPCM.md` |
 | `SPCMP` | Sélection et préparation pilotée du prochain change OpenSpec — modèle | `SPCMP.md` |
 | `RDB` | Réévaluation des dépendances bloquantes des changes ouverts — lecture seule, mode direct | `RDB.md` |

@@ -347,6 +347,12 @@ def _validate(actor, data):
         if not mandates_validated(run,current['attempt']):
             return {'validated':False,'stage':1,'attempt':current['attempt'],
                     'missing':['stage:1:mandate-confirmation-required'],'reports':reports(run)}
+    if name == 'initialization' and run.configuration.get('refactoring'):
+        from .core.change_refactoring import EVENT
+        if not Event.objects.filter(pk=run.configuration.get('refactoring_reset'), run=run,
+                                    kind=EVENT, data__state='COMPLETED').exists():
+            return {'validated':False, 'stage':1, 'attempt':current['attempt'],
+                    'missing':['stage:1:refactoring-reset-required'], 'reports':reports(run)}
     if name=='initialization':
         from .ted_host import require_preflight
         require_preflight(run)

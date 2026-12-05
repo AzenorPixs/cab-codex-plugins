@@ -402,25 +402,30 @@ def evidence_for_change(change):
     snapshot=SNAPSHOT.get()
     if snapshot and snapshot['change_id']==change.pk:return __import__('copy').deepcopy(snapshot['contribution'])
     from cab_platform.publication_boundary import KEY
-    runs=list(Run.objects.filter(change_record=change).order_by('-pk'))
+    from .change_refactoring import statistics_run
+    scoped = statistics_run(change)
+    run_query = Run.objects.filter(change_record=change)
+    if scoped:
+        run_query = run_query.filter(pk=scoped.pk)
+    runs=list(run_query.order_by('-pk'))
     active=[r for r in runs if r.state not in ('CLOSED','BLOCKED','CANCELLED_BEFORE_START') and r.configuration.get(KEY,{}).get('state')!='FROZEN']
     sealed=[r.configuration[KEY] for r in runs if r.configuration.get(KEY,{}).get('state')=='FROZEN' and 'contribution' in r.configuration[KEY]]
     if sealed and not active:return __import__('copy').deepcopy(sealed[0]['contribution'])
-    actor=Run.objects.filter(change_record=change).select_related('actor').order_by('-pk').first()
+    actor=run_query.select_related('actor').order_by('-pk').first()
     if actor:
         data=measurements.change_statistics(actor.actor,{'project_id':change.project_id,'change':change.identifier});contribution=data['sgs_evidence']['contribution']
     else:contribution=engine.blank()
     contribution['native_closure']=[{'run_id':row.run.run_id,**row.data} for row in
-        Event.objects.filter(run__change_record=change,kind='native-coding-ended').select_related('run').order_by('pk')]
+        Event.objects.filter(run__in=run_query,kind='native-coding-ended').select_related('run').order_by('pk')]
     if change.tasks_done is not None:contribution['metrics']['tasks']={'state':'known','value':str(change.tasks_done),'reason':None,'evidence':[{'line':1,'note':'Cases locales de tasks.md ; ne valent pas validation du RUN.'}]}
     # Seuls les compteurs effectivement émis par un runner reconnu sont retenus.
     accepted=[]
-    for run in Run.objects.filter(change_record=change):
+    for run in runs:
         accepted += [test.get('request_id') for test in run.review.get('submission',{}).get('tests',[]) if test.get('outcome')=='passed']
         from .models import RunEvidence
         accepted += [row.payload['request_id'] for row in RunEvidence.objects.filter(run=run,source='cab-operation',payload__result='passed') if row.payload.get('request_id')]
     test_count=0;observed=False
-    for operation in Operation.objects.filter(run__change_record=change,request_id__in=set(accepted),state='COMPLETED'):
+    for operation in Operation.objects.filter(run__in=run_query,request_id__in=set(accepted),state='COMPLETED'):
         boundary=operation.run.configuration.get(KEY,{})
         if boundary.get('cutoff') and boundary.get('state')=='FROZEN':
             from django.utils.dateparse import parse_datetime
@@ -435,12 +440,20 @@ def evidence_for_change(change):
 def generate_change(job,change):
     source=change.local_sources.filter(present=True).order_by('archived','-path').first()
     commands.require(source is not None,'statistics-change-source-missing')
-    document=import_document(source);contribution=evidence_for_change(change)
+    document=import_document(source)
+    from .change_refactoring import statistics_run
+    scoped = statistics_run(change)
+    if scoped and (not source.archived or scoped.state not in ('FINALIZING', 'CLOSED')):
+        return document
+    contribution=evidence_for_change(change)
     if not source.archived and not Run.objects.filter(change_record=change).exists():return document
     observations=[]
     from .models import MeasurementPeriod
     from cab_platform.measurement_sources import snapshot,difference
-    for period in ([] if SNAPSHOT.get() else MeasurementPeriod.objects.filter(change=change,ended__isnull=True).select_related('run__actor','run__project','session')[:50]):
+    periods = MeasurementPeriod.objects.filter(change=change, ended__isnull=True)
+    if scoped:
+        periods = periods.filter(run=scoped)
+    for period in ([] if SNAPSHOT.get() else periods.select_related('run__actor','run__project','session')[:50]):
         values,coverage=difference(period.start_snapshot,snapshot(period.run))
         observations.extend([[period.run.run_id,period.session.native_id,key,value,coverage['state']] for key,value in sorted(values.items())])
         if not values:observations.append([period.run.run_id,period.session.native_id,'N/A','N/A',coverage.get('reason','non observé')])
@@ -455,9 +468,15 @@ def generate_change(job,change):
 
 def generate_global(job):
     project=job.project;entries=[]
+    resets = Run.objects.filter(project=project, configuration__refactoring_reset__isnull=False)
+    reset_states = dict(resets.order_by('change_record_id', '-pk').distinct('change_record_id')
+                        .values_list('change_record_id', 'state'))
     sources=list(ChangeSource.objects.filter(change__project=project,present=True).select_related('change','statistics').order_by('change__identifier','path'))
     for source in sources:
         document=import_document(source)
+        reset_state = reset_states.get(source.change_id)
+        if reset_state and (document.status == 'missing' or reset_state not in ('FINALIZING', 'CLOSED')):
+            continue
         entries.append({'change':source.change.identifier,'path':source.path+'/STATISTICS.md','content':document.content,'sha256':document.sha256,'status':document.status})
     from .archive_retirement import historical_entries
     entries.extend(historical_entries(project,sources,entries))

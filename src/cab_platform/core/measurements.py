@@ -148,10 +148,16 @@ def change_statistics(actor,data):
     project=Project.objects.get(pk=data['project_id']);commands.scope(actor,project)
     commands.identifier(data['change'])
     change=Change.objects.filter(project=project,identifier=data['change']).first()
-    periods=list(MeasurementPeriod.objects.filter(change=change).select_related('run','change','session').order_by('pk')[:1001]) if change else []
+    from .change_refactoring import statistics_run
+    scoped = statistics_run(change) if change else None
+    period_query = MeasurementPeriod.objects.filter(change=change)
+    if scoped:
+        period_query = period_query.filter(run=scoped)
+    periods=list(period_query.select_related('run','change','session').order_by('pk')[:1001]) if change else []
     commands.require(len(periods)<=1000,'statistics-period-limit',400)
     result=aggregate(periods);contribution=blank();contribution['sessions']=result['sessions'];contribution['proof_ids']=['change-periods:'+commands.digest([[row['id'],row['sha256']] for row in result['periods']])]
-    runs=list(Run.objects.filter(project=project,change=data['change']).order_by('pk'));uncovered=[]
+    runs=[scoped] if scoped else list(Run.objects.filter(project=project,change=data['change']).order_by('pk'))
+    uncovered=[]
     for run in runs:
         first=next((p for p in result['periods'] if p['run_id']==run.run_id),None)
         if first is None or not first['start_snapshot'].get('from_coding_start'):uncovered.append(run.run_id)

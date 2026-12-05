@@ -89,6 +89,9 @@ def add_mandates(actor, data):
     requested=normalize_mandates(data['mandates'])
     if run.configuration.get('archive_revalidation'):
         c.validate_revalidation_mandates(requested)
+    if run.configuration.get('refactoring'):
+        from .core.change_refactoring import MANDATES
+        c.require(set(requested) <= MANDATES, 'refactoring-profile-invalid', 400)
     before=mandates_for(run)
     names=[name.casefold() for name in requested]
     c.require('cabu' not in names,'host-update-outside-change-cycle',400)

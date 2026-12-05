@@ -145,3 +145,11 @@ Le rapport global MUST supprimer la rubrique autonome d’une ancienne archive a
 - **WHEN** une archive est retirée et sa contribution vérifiée est hébergée par un change de remplacement
 - **THEN** le rapport global affiche une seule fois les mesures d’origine sous le change d’accueil
 - **AND** l’ancien chemin est présenté comme provenance historique sans rubrique de change autonome
+
+### Requirement: Statistiques de la reprise complète d’un change
+Après une remise à zéro acceptée, SGS MUST retirer l’ancienne contribution active et recalculer le rapport global. À la clôture du RUN de reprise, le nouveau rapport MUST utiliser uniquement les mesures et preuves de ce RUN et conserver la traçabilité historique dans le service.
+
+#### Scenario: Réouverture sous RCF ou RCFP
+- **WHEN** CAB a supprimé le rapport de l’ancien cycle
+- **THEN** SGS ne réintroduit pas ses données dans le global
+- **AND** la clôture réintègre la nouvelle contribution sans doublon

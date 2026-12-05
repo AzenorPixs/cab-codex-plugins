@@ -362,6 +362,13 @@ propre RUN et produit un rapport SGS. Après un retrait approuvé, le
 rapport global présente les contributions historiques sous le change
 d’accueil.
 
+RCF et RCFP rouvrent un change archivé, ou reprennent un change partiel,
+pour refactoriser son périmètre. Ils exigent l’identifiant du change et
+une validation du prévol de remise à zéro. Le nouveau RUN suit les
+douze étapes sous NV. SGS génère à la clôture un rapport limité à ce RUN.
+DOP et DOPP proposent cette orientation lorsqu’une reprise complète est
+justifiée.
+
 La barre principale ouvre le catalogue Actions avant Administration. Le bouton
 + de la colonne de gauche ouvre le formulaire d’ajout. Le menu dans le corps
 donne accès à l’accueil, aux mandats et aux prompts. Chaque entrée ouvre une

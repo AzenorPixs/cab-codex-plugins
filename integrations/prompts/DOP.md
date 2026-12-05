@@ -1,6 +1,6 @@
 # project-diagnostic-orientation-model
 
-Version : 0.0.5
+Version : 0.0.6
 
 ## Commits sur demande explicite uniquement
 
@@ -215,16 +215,14 @@ ses artefacts et l’état du fichier exact
 ou `NON VÉRIFIABLE`. Ne pas assimiler une archive inaccessible ou non examinée
 à une absence de statistiques ; signaler toute couverture partielle.
 
-Pour chaque archive dont le fichier est absent, présenter une proposition
-distincte en priorité `BASSE` : `RCAM` dans le profil direct, `RCAMP` dans
-le profil piloté, avec la variante de l’autre profil. Fournir une invocation
-qui cible explicitement cette archive pour revalider ses tâches face au code
-actuel, exécuter les tests applicables et générer son `STATISTICS.md`.
-Signaler tout rapport sous un autre nom ou emplacement : RCAM/RCAMP devra
-alors appliquer sa règle d’amendement de l’existant sans créer de doublon.
-L’absence du fichier ne prouve pas un défaut de l’implémentation. Le
-diagnostic ne revalide pas lui-même l’archive et ne produit aucun rapport.
-Si aucune archive n’existe ou si aucun fichier ne manque, le préciser.
+Pour chaque archive dont le rapport est absent, distinguer trois suites.
+Orienter vers SGS si les reçus permettent un rattrapage. Proposer RCAM
+ou RCAMP en priorité `BASSE` si une revalidation en place suffit.
+Présenter RCF ou RCFP si les faits justifient une reprise complète.
+Cibler l’archive exacte. Signaler les rapports trouvés sous un autre
+nom ou emplacement. L’absence du fichier seule ne prouve aucun défaut
+d’implémentation. Le diagnostic reste en lecture seule. Si aucune
+archive n’existe ou si aucun fichier ne manque, le préciser.
 
 ### Codes de lot des changes actifs et archivés
 
@@ -304,6 +302,18 @@ de l’échantillon. Si un regroupement est plausible, recommander
 `FCM` pour l’analyse complète. Ce diagnostic ne lance aucun prompt
 et n’autorise ni écriture ni retrait.
 
+### Repérage d’un change à reprendre intégralement
+
+Relever l’identifiant exact, l’état ouvert ou archivé, les tâches et la
+qualité des preuves observables. Un `STATISTICS.md` manquant ou incomplet
+oriente d’abord vers SGS si les reçus existants permettent sa récupération.
+Si les tâches, les validations ou une autre anomalie démontrée imposent
+une nouvelle réalisation ou requalification complète, proposer `RCF`
+sous NV. Présenter le constat et le change ciblé au développeur.
+Clore le diagnostic en lecture seule. Après accord, transmettre
+ce seul identifiant et les constats au nouveau RUN RCF. Son prévol
+collecte l’autorisation précise de remise à zéro.
+
 ## 3. Décision d’orientation
 
 ### Priorité EDP pour les cadrages absents ou quasi vides
@@ -382,9 +392,10 @@ ni CAB, ni outil ; expliquer le changement de mode et ses préconditions.
 | Réévaluer les dépendances d’un change ouvert arrêté, ou examiner un bilan manquant avec arrêt attesté | `RDB` | `RDB`, direct sans variante pilotée dédiée | Comparaison sur preuves et synthèse des reprises potentielles ; aucune reprise ni création de bilan. Une absence seule sans arrêt attesté ne suffit pas. |
 | Examiner des indices de fichiers étrangers au projet ou de sources obsolètes | `NCP` | `NCPP` | Inventaire approfondi et justification de chaque lot, puis validation explicite du développeur pour toute suppression. |
 | Examiner un regroupement par capacité ou périmètre de changes archivés | `FCM` | `FCMP` | Inventaire OpenSpec complet et reprise vérifiée avant tout retrait autorisé. |
+| Reprendre intégralement un change archivé ou ouvert et partiel | `RCF` | `RCFP` | Nouveau RUN sous NV et remise à zéro après accord explicite. |
 | Reprendre des artefacts OpenSpec incomplets ou incohérents dont la correction est identifiée et demandée | `RSM` | `RSMP` | Écritures spécificatives après les validations requises ; préférer l’audit si le diagnostic ou la correction reste à décider. |
 | Revalider les tâches d’un change archivé face au code actuel et relancer les tests applicables | `RCAM` | `RCAMP` | Audit avec tests, sans correction automatique ; archive préservée hors statistiques amendées ou créées selon ce prompt. |
-| Une archive ne contient pas `STATISTICS.md` | `RCAM` en priorité basse, une proposition par archive | `RCAMP` en priorité basse, une proposition par archive | Revalider l’archive ciblée et produire ses statistiques selon les règles du prompt ; préserver tout rapport existant sous un autre nom. |
+| Une archive ne contient pas `STATISTICS.md` | `SGS`, ou `RCAM` si revalidation suffisante | `SGS`, ou `RCAMP` si revalidation suffisante | Utiliser les reçus existants si possible. Évaluer une reprise complète seulement sur anomalie démontrée. |
 | Préparer les prérequis de la première session d’un projet spécificatif sans implémentation engagée | `PPSC` | `PPSCP` | Ne génère pas le référentiel complet ; inapplicable comme première préparation si le code a déjà été engagé. |
 | Préparer uniquement le prochain change à partir de spécifications cohérentes | `SPCM` | `SPCMP` | Appliquer la même admissibilité définie par SPCM : réemploi prioritaire, puis besoin résiduel indépendant démontré ; la réservation pilotée ne crée aucune dérogation. |
 | Implémenter un change actif cohérent, identifié et prêt, sans poursuivre le suivant | `ISM` | `ISMP` | Préparation et dépendances à vérifier ; une réservation nécessaire sera acquise par le RUN futur, pas par ce diagnostic. |
@@ -490,9 +501,9 @@ Ne pas traiter un change détenu par un autre RUN comme disponible. Utiliser
 seulement les informations de réservation accessibles dans le cadre autorisé ;
 sans preuve actuelle, marquer la disponibilité `NON VÉRIFIABLE`. Ne pas
 réserver, ouvrir, amender ou archiver un change pour produire ce diagnostic.
-Une archive reste close : orienter vers RCAM/RCAMP pour sa revalidation,
-vers ACSM/ACSMP pour ses spécifications, ou proposer un complément distinct
-à valider si un besoin nouveau est établi.
+Une archive reste close pendant le diagnostic. Orienter vers RCAM/RCAMP
+pour sa revalidation, vers ACSM/ACSMP pour ses spécifications, ou vers
+RCF/RCFP si une reprise complète doit être proposée au développeur.
 
 Présenter un enchaînement conditionnel lorsque plusieurs étapes sont utiles,
 en distinguant `PRÉREQUIS`, `ÉTAPE SUIVANTE` et `OPTION`. Par exemple,
@@ -540,8 +551,8 @@ Restituer :
    explicite du prompt principal avec sa cible connue, lorsqu’il est étayé,
    sans l’exécuter ;
 9. l’inventaire de chaque archive avec l’état de son `STATISTICS.md`, puis
-   une proposition et une invocation RCAM/RCAMP distinctes en priorité
-   `BASSE` pour chaque fichier absent, ou le constat d’absence de manque ;
+   l’orientation SGS, RCAM/RCAMP ou RCF/RCFP adaptée pour chaque fichier absent, ou le constat
+   d’absence de manque ;
 10. les changes ouverts prêts, leurs preuves et, s’il en existe au moins un,
     l’invitation explicite CISM/CISMP en priorité `BASSE`, avec ses prérequis ;
 11. l’inventaire des codes de lot actifs et archivés, les manques prouvés,

@@ -415,6 +415,21 @@ def statistics_change(project_id:str,change:str,after:int=0)->dict:
     """Projection du STATISTICS.md local, seul maître, avec historique et champs structurés."""
     return client().command('statistics.change',locals())
 @public_tool()
+def change_refactoring(project_id: str, run_id: str, action: str, request_id: str = '',
+                       preview_digest: str = '', confirmation: str = '',
+                       keep: list[str] | None = None) -> dict:
+    """Prévisualise, applique ou consulte la remise à zéro RCF/RCFP dans le RUN."""
+    data = {'project_id': project_id, 'run_id': run_id}
+    if action in ('preview', 'apply'):
+        data['keep'] = keep or []
+    if action in ('apply', 'status', 'resume'):
+        data['request_id'] = request_id
+    if action == 'apply':
+        data.update(preview_digest=preview_digest, confirmation=confirmation)
+    return client().command('change.refactoring.' + action, data)
+
+
+@public_tool()
 def statistics_archive_retirement(project_id:str,run_id:str,action:str,archive:str='',replacement:str|list[str]='',request_id:str='',preview_digest:str='',confirm:bool=False)->dict:
     """Prévisualise ou retire l’archive exacte du mandat, puis réconcilie SGS. Lit ou reprend le même reçu."""
     data={'project_id':project_id,'run_id':run_id}

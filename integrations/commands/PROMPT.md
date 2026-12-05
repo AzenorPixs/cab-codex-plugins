@@ -1,7 +1,7 @@
 ---
 description: Lister ou lancer les procédures du catalogue CAB
-version: 3.84.0
-argument-hint: LIST|CODE
+version: 3.85.0
+argument-hint: LIST|CODE [CHANGE]
 ---
 
 Utilise le skill `prompt` du plugin `PROMPT` pour `/PROMPT $ARGUMENTS` (alias

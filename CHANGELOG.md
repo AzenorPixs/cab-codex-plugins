@@ -2,6 +2,10 @@
 
 ## Non publié
 
+- Ajouter RCF et RCFP pour refactoriser un change archivé ou partiel
+  dans un nouveau RUN sous NV. Réinitialiser les tâches et la preuve
+  statistique active sur reçu CAB et orienter depuis DOP/DOPP.
+
 - Ajouter FCM et FCMP pour proposer la factorisation contrôlée des
   archives OpenSpec. Orienter depuis DOP/DOPP et GSCM/GSCMP. Afficher
   les contributions SGS reprises sous leur change d’accueil dans le
@@ -293,7 +297,14 @@
 
 ## 3.2.26
 - Reprise administrative sous CAS du seul commit échoué avant références, dans la même livraison et sans rejouer version/projection.
-- Résolution automatique des seuls scalaires de version ; résolutions de code limitées aux blobs et diffs explicitement revus.
+- Résolution automatique des seuls
+- Réconciliation d’une archive OpenSpec déjà couverte par un répertoire parent du mandat.
+
+- Surveillance Git récursive des projets, file d’analyse globale et délais configurables en base dans Administration / Git.
+- Rattachement des sessions natives aux worktrees enregistrés du même dépôt Git.
+
+- Confirmation administrative et auditée d’une liaison MCP arrêtée, sans fausse reconnexion, pour débloquer le reçu CABU concerné.
+ scalaires de version ; résolutions de code limitées aux blobs et diffs explicitement revus.
 - Échec original conservé, nouvelle tentative corrélée et contrôle du contexte sous verrou avant effet ; états UNKNOWN protégés.
 
 ## 3.2.25

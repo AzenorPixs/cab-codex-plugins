@@ -7,6 +7,10 @@ from . import commands as c
 from .models import Actor,Event,EvidenceProducer,FinalizationPlan,Operation,Run,RunEvidence,SystemUpdate
 
 def validate_policy(run,policy):
+    if run.configuration.get('refactoring') and isinstance(policy, dict):
+        c.require(not policy.get('target_version') and not policy.get('post_close_cabu')
+                  and policy.get('nature','development') in ('development','delivery'),
+                  'refactoring-profile-invalid', 400)
     try:return validate(policy,run.mandate['criteria'],run.mode)
     except ContractError as error:raise c.Refused(str(error),400) from error
 

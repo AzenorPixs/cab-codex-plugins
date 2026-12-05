@@ -13,6 +13,10 @@ Les codes sont les sigles du catalogue en majuscules.
 cab prompt CODE --project-root RACINE
 ```
 
+Pour `RCF` et `RCFP`, exiger l’identifiant exact donné à l’invocation.
+Transmettre cet identifiant comme argument séparé à `--change`. La réponse
+`ready` restitue le change sélectionné avant l’ouverture du RUN.
+
 Pour `LIST`, afficher les entrées retournées en français avec Code, Libellé,
 Mode, Version et Statut. Cette consultation s’arrête au catalogue.
 En cas d’erreur, restituer précisément le diagnostic CAB.

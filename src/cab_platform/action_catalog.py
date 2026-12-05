@@ -59,12 +59,14 @@ DISTRIBUTED_PREVIOUS_DOCUMENTS = {
             '8bed164135905d7d8292a1a5f66c994a9fbbb1891a9c82bfd37635c71a2e4066',
         ),
         'DOP.md': (
+            '270c124edc30dc29b7369ef26f2dab8c2c9557c0c6e8852f9075e607909b87c1',
             '55d1eaa5208a79e7a2aedf6aff405b9763ac6b458559df237394d7d6e29c87d1',
             'e9b3d18a74f89fa763d12e1c839b46fd3548c19e2b1c1f9c06080a103c27f225',
             '4edacf523b740f932fe4c1ec9ad12883e3635f531b8b05ed416108501edc9b98',
             'd66fc54ed3871430b0bb26c36f531063f6ada75b2e887b0e1e7110dae058ce64',
         ),
         'DOPP.md': (
+            '47f0975680759d90135d7d5f736a7af652b0fb5cf36366b2d3c3b7aa0f138861',
             'fd54c396f407bc747d7f0cd43b76b3866a2ec1f97525eb205595ba4af485c56e',
             'd8b359ac3dc9b16491bb541954bd0fb34caa7edda1b3559f4b3577de30796b67',
             '2c4d45ea06a5ea50a9590f3cd62abc10ca14182a7e594535e9818b7ddb632739',
@@ -270,6 +272,8 @@ def _seed(kind: str) -> Path:
         _seed_distributed_action(source, root, 'prompt', 'NCPP', 'NCP')
         _seed_distributed_action(source, root, 'prompt', 'FCM', 'GSCMP')
         _seed_distributed_action(source, root, 'prompt', 'FCMP', 'FCM')
+        _seed_distributed_action(source, root, 'prompt', 'RCF', 'RCAMP')
+        _seed_distributed_action(source, root, 'prompt', 'RCFP', 'RCF')
     _reset_versions(kind, root)
     for name, known in DISTRIBUTED_PREVIOUS_DOCUMENTS[kind].items():
         target, bundled = root / name, source / name

@@ -304,7 +304,7 @@ def action_status(request, kind: str, code: str, body: ActionTransition):
 
 
 @api.get('/prompts/resolve')
-def resolve_prompt(request, code: str, project_root: str):
+def resolve_prompt(request, code: str, project_root: str, change: str | None = None):
     from cab_platform.action_catalog import active_prompt, rows
     from cab_platform.native_sources import same_git_worktree
     from cab_platform.prompt_dispatch import PromptError, dispatch
@@ -319,7 +319,7 @@ def resolve_prompt(request, code: str, project_root: str):
                         if same_git_worktree(actor.uid, candidate.root, root)), None)
     commands.require(project is not None, 'project-not-authorized', 403)
     try:
-        result = dispatch(code, root, lambda: rows('prompt'), active_prompt)
+        result = dispatch(code, root, lambda: rows('prompt'), active_prompt, change=change)
     except PromptError as error:
         raise commands.Refused(str(error), error.status) from error
     return {**result, 'project_id': project.pk}
@@ -1919,6 +1919,9 @@ def command(request,body:Command):
                 run=commands.run_scope(actor,data['run_id'],data['project_id'])
                 commands.event(run,'native-connector-binding-unavailable',{'peer':peer,'process':process,'worker_agent':cab_process(peer['pid'],'mcp-worker') if peer else None,'parent_agent':cab_process(process['parent_pid'],'mcp') if process else None})
             return {**result,'connector_bound':connector_bound}
+    if name.startswith('change.refactoring.'):
+        from .change_refactoring import command as refactoring
+        return refactoring(actor, name.removeprefix('change.refactoring.'), data)
     if name.startswith('statistics.archive.'):
         from .archive_retirement import command as archive_retirement
         return archive_retirement(actor, name.removeprefix('statistics.archive.'), data)
