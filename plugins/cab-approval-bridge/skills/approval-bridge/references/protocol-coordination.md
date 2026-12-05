@@ -139,6 +139,11 @@ Consulter GET /runs et les sources du projet dans l’ordre d’`AGENTS.md`, ave
 
 Les ressources déclarent la portée autorisée ; leur recouvrement ne bloque plus la réservation des changes compatibles. Examiner les dépendances sémantiques : fichiers distincts ne prouvent pas l'indépendance d'un contrat. Les clés file: sont relatives et canoniques ; un répertoire couvre ses descendants. Les ressources logiques couvrent contrats, bases, ports, sorties et index/références Git distinctement autorisés. Les alias physiques connus sont refusés.
 
+Pour le profil PostgreSQL par tentative, déclarer l’usage exclusif à
+l’ouverture du passage selon le [protocole de session](protocol-session.md#réservations-détape-pour-le-profil-par-tentative).
+Les accès des commandes restent attachés à leur effet. Le passage suivant
+attend la fin vérifiée de ces effets et le nettoyage des bancs utilisés.
+
 Un fichier est partagé par défaut. exclusiveResources, sous-ensemble explicite de fichiers du manifeste, demande l'optimisation privée. CAB la vérifie avant effet. L'arrivée d'un accès recouvrant ferme cette admission exclusive ; le pair attend les effets concernés avant accès partagé, sans drainer les RUN indépendants.
 
 /extend et /resources contrôlent génération, portée et frontière sûre. Une réduction ne libère aucun effet inconnu ni obligation de publication. Le checkpoint reste output/<prompt>/<run_id>/state.json ; la reprise historique conserve preuves et propriété sans écraser un pair.

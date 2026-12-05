@@ -51,9 +51,16 @@ def closed_change_issue(run):
     return None
 
 
-def guard(run,*,allow_measurement=False,allow_terminal_git=False):
+def guard(run,*,allow_measurement=False,allow_terminal_git=False,allow_stage_release=False):
     c.require(not Maintenance.objects.filter(state__in=['PREPARED','INSTALLING']).exists(),'maintenance-in-progress')
-    c.require(c.no_pending(run,terminal_git=allow_terminal_git) and not Lease.objects.filter(run=run,state='HELD').exists(),'closure-effects-protected')
+    leases = Lease.objects.filter(run=run, state='HELD')
+    if allow_stage_release:
+        from cab_platform import stage_reservations
+        entry = stage_reservations.current(run)
+        if stage_reservations.enabled(run) and entry.get('stage') == 12:
+            leases = leases.exclude(stage_attempt=entry['attempt'], operation__isnull=True)
+            stage_reservations.check_resource_release(run, entry['attempt'])
+    c.require(c.no_pending(run,terminal_git=allow_terminal_git) and not leases.exists(),'closure-effects-protected')
     c.require(allow_measurement or not MeasurementPeriod.objects.filter(run=run,ended__isnull=True).exists(),'closure-measurement-open')
     requested={e.data.get('id') for e in Event.objects.filter(run=run,kind='exception-requested')}
     decided={e.data.get('id') for e in Event.objects.filter(run=run,kind='exception-decided')}

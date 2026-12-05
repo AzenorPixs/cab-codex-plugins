@@ -52,8 +52,11 @@ def save(run, record):
 
 
 def view(record):
+    from .stage_reservations import deployment_key
+
     return {**record, 'deployment_digest': deployment_digest(record)
-            if record.get('files') else None}
+            if record.get('files') else None,
+            **({'reservation_key': deployment_key(record)} if record.get('files') else {})}
 
 
 def file(run, root, name, *, catalogue_source=False, **update):
@@ -217,13 +220,16 @@ def qualify(run, deployment):
 
 
 def qualify_files(run, record, mappings):
-    target = Path(record['root'])
+    from .core.models import Lease
+    from .stage_reservations import deployment_conflict, deployment_key
+    from .resource_reservations import overlaps
+
     catalogue = record.get('profile') == CATALOGUE
-    for other in Run.objects.filter(configuration__ted__state__in=OPEN).exclude(
-            state__in=TERMINAL_RUNS).exclude(pk=run.pk):
-        occupied = Path(state(other)['root'])
-        c.require(not target.is_relative_to(occupied) and not occupied.is_relative_to(target),
-                  'ted-deployment-reserved')
+    key = deployment_key(record)
+    held = Lease.objects.filter(state='HELD', resource__key__startswith='deployment:').exclude(run=run)
+    c.require(not deployment_conflict(run, key) and not any(
+        overlaps(key, other) for other in held.values_list('resource_id', flat=True)
+    ), 'ted-deployment-reserved')
 
     files, backups = {}, {}
     for item, name in sorted(mappings.items()):
@@ -361,6 +367,7 @@ def report(run, record):
 @transaction.atomic
 def command(actor, run, action, args):
     from .resource_reservations import git_guard, resource_guard
+    from .stage_reservations import deployment_key, require_uses
     from .stage_protocol import authority
     if action == 'report':
         git_guard()
@@ -373,6 +380,8 @@ def command(actor, run, action, args):
     c.working(run)
     c.require(c.no_pending(run), 'ted-effects-protected')
     resource_guard()
+    if action in ('edit', 'review', 'restore', 'report') and record.get('state') in OPEN:
+        require_uses(run, resources=[deployment_key(record)])
     if action == 'preflight':
         c.require(authority(actor, run) and not record and run.stage == 1
                   and not work_started(run), 'ted-preflight-protected')
@@ -408,6 +417,8 @@ def command(actor, run, action, args):
         record = restore(run, record)
     elif action == 'report':
         c.require(actor.pk == run.actor_id and record.get('state') == 'REVIEWED', 'ted-report-protected')
+        require_uses(run, paths=[path for path, item in record['files'].items()
+                                if item['baseline'] != item['current']])
         record = report(run, record)
     else:
         raise c.Refused('ted-action-invalid', 400)
@@ -477,6 +488,7 @@ def close_version(run, *, delivered):
         return
     from .preexisting_git import git_guard
     from .resource_reservations import resource_guard
+    from .stage_reservations import deployment_key, require_uses
     from .version_skill import preserved_version, rule
 
     with git_guard(), transaction.atomic():
@@ -486,6 +498,7 @@ def close_version(run, *, delivered):
         require_report(run)
         if record['state'] != 'REPORTED':
             return
+        require_uses(run, resources=[deployment_key(record)], allow_validated=True)
         inspect_deployment(run, record)
         require_reported_sources(run, record['files'])
         active = rule(run)

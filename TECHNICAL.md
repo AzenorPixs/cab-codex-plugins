@@ -10,6 +10,13 @@ Electric filtrée par projet projette les champs d’affichage. La surveillance
 secondes sans renouvellement, le bail disparaît. Les effets à réconcilier
 restent protégés dans leur enregistrement source.
 
+Le profil de codage par tentative acquiert son manifeste dans un savepoint
+avant les tâches de l’étape. La restitution des baux sources et la suppression
+de leur projection sont transactionnelles. Le trigger émet les avis habituels
+hors restitution de frontière. Le passage sortant est journalisé même si le
+lot entrant reste indisponible. Le scellement de Clôture et la restitution
+du lot de l’étape 12 partagent la même transaction.
+
 L’aperçu de fichier s’exécute sous l’UID du propriétaire du bail, borne la
 lecture UTF-8 et exige un bail courant et une empreinte de contenu inchangée
 pour une écriture.

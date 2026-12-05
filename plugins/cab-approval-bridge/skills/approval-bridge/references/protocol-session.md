@@ -5,6 +5,21 @@ Cette branche prévaut sur les décisions unitaires décrites ci-dessous, conser
 pour les RUN historiques et les exceptions explicites. Les choix nécessaires sont
 tranchés entre développeur et orchestrateur avant le codage.
 
+## Réservations d’étape pour le profil par tentative
+
+À chaque `run_stage_begin`, renseigner `reservations.write_paths` pour les
+fichiers à modifier et `reservations.resources` pour les ressources
+exclusives prévues. Fournir deux listes vides pour un passage sans besoin
+exclusif. Une réponse `WAITING` indique que le lot entrant est indisponible
+et qu’aucun de ses éléments n’a été acquis. Relire le statut du passage avant
+de reprendre cette ouverture.
+
+Renouveler à 240 secondes les baux encore nécessaires. Après un changement
+de besoin, cadrer le chemin ou la ressource et ouvrir une nouvelle tentative.
+Terminer et vérifier les nettoyages applicables avant le passage suivant.
+CAB restitue silencieusement le lot précédent et celui de l’étape 12 au
+scellement. Les reçus d’audit restent consultables.
+
 ## Protocole de communication OpenCode ↔ CGPT via CAB
 
 Ce protocole s'applique à tout agent de codage OpenCode piloté par CGPT pendant

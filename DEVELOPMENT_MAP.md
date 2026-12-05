@@ -385,6 +385,11 @@ La publication et l’activation sont suivies sur les reçus CICDF et CABU.
 
 ## Réservations de ressources
 
+[`scope-resource-reservations-to-stage-attempts`](openspec/changes/archive/2026-12-05-scope-resource-reservations-to-stage-attempts/),
+code non attribué. Lot d’une tentative acquis à l’entrée, lecture sans
+réservation et restitution silencieuse aux passages et à la clôture. Les
+preuves d’effet et les profils historiques restent protégés.
+
 [unify-resource-reservations](openspec/changes/archive/2026-11-22-unify-resource-reservations/),
 code non attribué. Table PostgreSQL des baux, échéances et notifications,
 restitution protégée et page Electric. La qualification locale du 22 novembre 2026 couvre PostgreSQL éphémère,

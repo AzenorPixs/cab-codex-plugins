@@ -35,7 +35,7 @@ def _written_fingerprint(project,path):
 
 
 def finish_writes(actor,data,connector_id=None):
-    """Libère les baux d'écriture et conserve les octets à vérifier après les tests."""
+    """Conserve les empreintes des écritures et restitue les baux historiques."""
     from django.db import transaction
     from .core import commands as c
     from .core.models import Event,GitFileReservation,GitSessionIndex,ResourceReservation
@@ -62,11 +62,16 @@ def finish_writes(actor,data,connector_id=None):
         reservations=GitFileReservation.objects.filter(git_index=index,active=True,path__in=paths,
                                                          pk__in=live.values('source_id'))
         require(reservations.count()==len(paths),'session-git-reservation-required',409)
+        from .stage_reservations import enabled as stage_scoped, require_uses
+        require_uses(current, paths=paths)
         snapshots={path:_written_fingerprint(current.project,path) for path in paths}
         index.origin={**index.origin,'finished_writes':{**index.origin.get('finished_writes',{}),**snapshots}}
         index.save(update_fields=['origin','updated'])
-        reservations.update(active=False,released=timezone.now())
-        receipt={'request_id':request_id,'state':'RELEASED','released_count':len(paths),'snapshot_digest':c.digest(snapshots)}
+        scoped = stage_scoped(current)
+        if not scoped:
+            reservations.update(active=False,released=timezone.now())
+        receipt={'request_id':request_id,'state':'RECORDED' if scoped else 'RELEASED',
+                 'released_count':0 if scoped else len(paths),'snapshot_digest':c.digest(snapshots)}
         c.event(current,'git-writes-finished',{'request_id':request_id,'paths':paths,'receipt':receipt})
         return receipt
 
@@ -159,7 +164,7 @@ def reserve_files(actor,data,connector_id=None):
         with connection.cursor() as cursor:cursor.execute('SELECT pg_advisory_unlock(%s,%s)',[7348501,7348502])
 
 
-def _reserve_files_locked(actor, data, connector_id=None):
+def _reserve_files_locked(actor, data, connector_id=None, *, stage_attempt=None):
     """Réserve les fichiers propres du mandat avant leur modification."""
     from pathlib import Path
     from django.db import transaction
@@ -183,6 +188,9 @@ def _reserve_files_locked(actor, data, connector_id=None):
         if prior:
             require(prior.data.get('digest') == fingerprint, 'session-git-request-conflict', 409)
             return prior.data['receipt']
+        from .stage_reservations import require_uses
+        if stage_attempt is None:
+            require_uses(current, paths=paths)
         from .run_cleanup import cleanup_passage
         require(cleanup_passage(current) is None, 'cleanup-file-reservation-not-allowed')
         require(current.change_record_id is not None and current.coding_session_id is not None, 'session-git-change-unavailable', 409)
@@ -232,6 +240,7 @@ def _reserve_files_locked(actor, data, connector_id=None):
             existing = GitFileReservation.objects.select_for_update().filter(project=project, path_digest=key, active=True).first()
             if existing is not None:
                 require(existing.path == path and existing.git_index_id == index.pk, 'session-git-reserved', 409)
+                require(stage_attempt is None, 'session-git-reserved', 409)
                 row = live('git', existing.pk).select_for_update().first()
                 require(row is not None and row.run_id == current.pk, 'reservation-expired', 409)
                 renew_rows([row], timezone.now())
@@ -246,12 +255,16 @@ def _reserve_files_locked(actor, data, connector_id=None):
                     current.mode=='direct' and path in current_dirty
                     and not clean and not granted and not relocated
                 )
-                require(direct or clean or granted or relocated or any(item.path==path and released_index_matches(project,item.git_index,path) for item in candidates),'session-git-file-preexisting',409)
+                proven = index.origin.get('finished_writes', {})
+                stage_owned = stage_attempt is not None and path in proven and _written_fingerprint(project,path)==proven[path]
+                require(direct or clean or granted or relocated or stage_owned or any(item.path==path and released_index_matches(project,item.git_index,path) for item in candidates),'session-git-file-preexisting',409)
                 if direct:direct_preexisting_paths.append(path)
                 if relocated:relocated_paths.append(path)
                 if granted:preexisting_authorizations.append(granted)
                 if clean:clean_initial_paths.append(path)
-            GitFileReservation.objects.create(project=project, git_index=index, path=path, path_digest=key)
+            GitFileReservation.objects.create(project=project, git_index=index, path=path, path_digest=key,
+                                              stage_run=current if stage_attempt is not None else None,
+                                              stage_attempt=stage_attempt)
         if reopening:
             index.state='OPEN';index.save(update_fields=['state','updated']);event(current,'git-index-reopened',{'request_id':request_id,'previous_release':index.origin.get('release',{})})
         from .core.models import ResourceReservation
@@ -653,6 +666,8 @@ def release_files(actor,data,connector_id=None):
             require(not index.origin.get('finished_writes'),'session-git-release-unstaged',409)
             releasing=delivery_files(index) if requested is None else requested
             require(releasing,'session-git-reservation-required',409)
+            require(not GitFileReservation.objects.filter(git_index=index, active=True, path__in=releasing,
+                        stage_attempt__isnull=False).exists(), 'stage-reservation-boundary-required', 409)
             entire_index=set(paths).issubset(releasing)
             options,env=context(current.project)
             require(index.index_path==_index_path(current.project,index,options,env) and index.keep_ref and index.keep_oid,'session-git-index-unavailable',409)

@@ -1,0 +1,183 @@
+"""Réservations exclusives liées à une tentative du cycle de codage."""
+from django.db import connection, transaction
+from django.utils import timezone
+
+from .core import commands as c
+from .core.models import Event, GitFileReservation, Lease, Resource, ResourceReservation
+from .resource_reservations import overlaps, resource_guard, return_unused_banks
+
+
+PROFILE = 'stage_reservations'
+CONTENTION = {'bank-held', 'session-git-reserved', 'session-git-resource-protected', 'stage-resource-held'}
+
+
+def enabled(run):
+    return run.configuration.get(PROFILE) is True
+
+
+def current(run):
+    return run.configuration.get('stage_protocol', {}).get('current') or {}
+
+
+def deployment_key(record):
+    return 'deployment:' + record['root']
+
+
+def manifest(run, data):
+    from .ted_host import OPEN, state
+
+    value = data.get('reservations')
+    if not enabled(run):
+        c.require(value is None, 'stage-reservations-profile-required', 400)
+        return None
+    c.require(isinstance(value, dict) and set(value) == {'write_paths', 'resources'},
+              'stage-reservations-required', 400)
+    for items in value.values():
+        c.require(isinstance(items, list) and len(items) <= 128 and
+                  all(isinstance(item, str) and 0 < len(item) <= 1500 for item in items)
+                  and len(items) == len(set(items)), 'stage-reservations-invalid', 400)
+    allowed = set(run.mandate.get('resources', []))
+    record = state(run)
+    if record.get('state') in OPEN:
+        allowed.add(deployment_key(record))
+    c.require(all(key in allowed and not key.startswith('file:') for key in value['resources']),
+              'resource-outside-mandate', 403)
+    return {field: sorted(items) for field, items in value.items()}
+
+
+def deployment_conflict(run, key):
+    """Les déploiements historiques continuent de protéger leur périmètre."""
+    from .core.models import Run
+    from .ted_host import OPEN, TERMINAL_RUNS, state
+
+    legacy = (Run.objects.filter(configuration__ted__state__in=OPEN)
+              .exclude(state__in=TERMINAL_RUNS).exclude(pk=run.pk)
+              .exclude(configuration__stage_reservations=True))
+    return any(overlaps(key, deployment_key(state(other))) for other in legacy)
+
+
+@transaction.atomic
+def acquire(run, attempt, plan, request_id):
+    """Le savepoint empêche une acquisition partielle si le lot est contesté."""
+    from .session_git import _reserve_files_locked, _written_fingerprint
+
+    resource_guard()
+    resource_keys = plan['resources']
+    if resource_keys:
+        for key in resource_keys:
+            return_unused_banks(timezone.now(), key)
+        held = tuple(Lease.objects.filter(state='HELD').values_list('resource_id', flat=True))
+        c.require(not any(overlaps(key, other) for key in resource_keys for other in held)
+                  and not any(deployment_conflict(run, key) for key in resource_keys
+                              if key.startswith('deployment:')), 'stage-resource-held')
+    if plan['write_paths']:
+        _reserve_files_locked(run.actor, {
+            'project_id': run.project_id, 'run_id': run.run_id,
+            'request_id': 'stage-files-' + c.digest(request_id),
+            'paths': plan['write_paths'],
+        }, stage_attempt=attempt)
+    for key in resource_keys:
+        Resource.objects.get_or_create(pk=key)
+        resource = Resource.objects.select_for_update().get(pk=key)
+        resource.fencing += 1
+        resource.save(update_fields=['fencing'])
+        Lease.objects.create(run=run, resource=resource, fencing=resource.fencing, stage_attempt=attempt)
+    return {**plan, 'initial': {path: _written_fingerprint(run.project, path)
+                               for path in plan['write_paths']}}
+
+
+def require_uses(run, paths=(), resources=(), *, allow_validated=False):
+    if not enabled(run):
+        return
+    c.require(not run.configuration['stage_protocol'].get('waiting_reservations'),
+              'stage-reservations-waiting', 409)
+    if not (paths or resources):
+        return
+    entry = current(run)
+    attempt = entry.get('attempt')
+    plan = entry.get('reservations') or {}
+    c.require(attempt and (allow_validated or not entry.get('validated'))
+              and set(paths) <= set(plan.get('write_paths', ()))
+              and set(resources) <= set(plan.get('resources', ())), 'stage-reservation-required', 409)
+    live = ResourceReservation.objects.filter(run=run, expires__gt=timezone.now())
+    if paths:
+        files = GitFileReservation.objects.filter(stage_run=run, stage_attempt=attempt, active=True,
+                                                 pk__in=live.filter(source='git').values('source_id'))
+        c.require(set(paths) <= set(files.values_list('path', flat=True)), 'reservation-expired', 409)
+    if resources:
+        leases = Lease.objects.filter(run=run, stage_attempt=attempt, state='HELD', operation__isnull=True,
+                                      pk__in=live.filter(source='lease').values('source_id'))
+        c.require(set(resources) <= set(leases.values_list('resource_id', flat=True)), 'reservation-expired', 409)
+
+
+def held_resources(run, attempt):
+    return Lease.objects.filter(run=run, stage_attempt=attempt, state='HELD',
+                                operation__isnull=True).order_by('pk')
+
+
+def resource_proof(lease):
+    from .run_cleanup import bank_proof
+
+    proof = bank_proof(lease) if lease.resource_id.startswith(('docker:', 'lxc:', 'browser:')) else None
+    c.require(proof != () and not lease.evidence.get('uncertain'), 'stage-resource-cleanup-unproven')
+    return proof
+
+
+def check_resource_release(run, attempt):
+    for lease in held_resources(run, attempt):
+        resource_proof(lease)
+
+
+def release(run, entry, *, closing=False):
+    """Fige les preuves puis libère sans créer les avis des triggers historiques."""
+    from .core.models import GitSessionIndex
+    from .session_git import _written_fingerprint, verify_releasable_index
+
+    if not enabled(run) or not entry:
+        return
+    attempt = entry['attempt']
+    if Event.objects.filter(run=run, kind='stage-reservations-released', data__attempt=attempt).exists():
+        return
+    resource_guard()
+    c.require(c.no_pending(run, terminal_git=closing), 'stage-reservation-effects-unresolved')
+    held = held_resources(run, attempt).select_for_update()
+    for lease in held:
+        proof = resource_proof(lease)
+        lease.evidence = {**lease.evidence, 'stage_cleanup': proof}
+        lease.save(update_fields=['evidence'])
+    files = GitFileReservation.objects.filter(stage_run=run, stage_attempt=attempt)
+    initial = entry.get('reservations', {}).get('initial', {})
+    if initial:
+        index = GitSessionIndex.objects.select_for_update().get(change_id=run.change_record_id,
+                                                                session_id=run.coding_session_id)
+        proven = index.origin.get('finished_writes', {})
+        staged = set(index.origin.get('staged_sources', []))
+        snapshots = {}
+        for path, before in initial.items():
+            fingerprint = _written_fingerprint(run.project, path)
+            if fingerprint == before:
+                continue
+            if path in staged and path not in proven and index.state == 'OPEN':
+                try:
+                    verify_releasable_index(run.project, index.index_path, [path])
+                except c.Refused as error:
+                    if error.code != 'session-git-release-unstaged':
+                        raise
+                else:
+                    continue
+            c.require(files.filter(path=path, active=True).exists() or
+                      path in proven and proven[path] == fingerprint, 'stage-file-proof-unavailable')
+            snapshots[path] = fingerprint
+        if snapshots:
+            index.origin = {**index.origin, 'finished_writes': {**proven, **snapshots}}
+            index.save(update_fields=['origin', 'updated'])
+    with connection.cursor() as cursor:
+        cursor.execute("SELECT set_config('cab.stage_release', 'on', true)")
+    file_count = files.filter(active=True).update(active=False, released=timezone.now())
+    lease_count = held.update(state='RELEASED')
+    with connection.cursor() as cursor:
+        cursor.execute("SELECT set_config('cab.stage_release', 'off', true)")
+    c.event(run, 'stage-reservations-released', {
+        'stage': entry['stage'], 'attempt': attempt, 'closing': closing,
+        'files': file_count, 'resources': lease_count,
+    })

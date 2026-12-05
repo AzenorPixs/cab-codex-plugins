@@ -445,6 +445,8 @@ class GitFileReservation(models.Model):
     active=models.BooleanField(default=True)
     created=models.DateTimeField(auto_now_add=True)
     released=models.DateTimeField(null=True)
+    stage_run=models.ForeignKey('Run',null=True,on_delete=models.SET_NULL,related_name='+')
+    stage_attempt=models.PositiveIntegerField(null=True)
     class Meta:
         db_table='git_file_reservations'
         constraints=[models.UniqueConstraint(fields=['project','path_digest'],condition=models.Q(active=True),name='git_file_active_unique')]
@@ -662,6 +664,7 @@ class Lease(models.Model):
     fencing=models.PositiveBigIntegerField()
     evidence=models.JSONField(default=dict)
     created=models.DateTimeField(auto_now_add=True)
+    stage_attempt=models.PositiveIntegerField(null=True)
 
 class Notice(models.Model):
     project=models.ForeignKey(Project,on_delete=models.PROTECT)

@@ -313,6 +313,8 @@ def begin_run(actor,data,*,stage_protocol=False):
         configuration['refactoring'] = True
     change_refactoring.check_admission(project, change, refactoring)
     revalidation = bool(prompts & {'RCAM','RCAMP'})
+    if stage_protocol and not revalidation and not refactoring:
+        configuration['stage_reservations'] = True
     if revalidation:
         expected = 'RCAM' if mode=='direct' else 'RCAMP'
         require(stage_protocol and expected in prompts and
@@ -403,7 +405,11 @@ def reconcile_archive(actor,data):
     covered=any(old.startswith(path+'/') and archive.startswith(path+'/') for path in paths)
     require((affected or covered) and not prior,'archive-source-not-framed')
     replacements={path:archive+path[len(old):] for path in affected}
-    updated={**r.mandate,'paths':[replacements.get(path,path) for path in paths]}
+    relocated = [replacements.get(path, path) for path in paths]
+    if r.configuration.get('stage_reservations'):
+        # Le lot d’archivage peut déjà contenir les destinations littérales.
+        relocated = list(dict.fromkeys(relocated))
+    updated={**r.mandate,'paths':relocated}
     require(len(set(updated['paths']))==len(updated['paths']),'archive-path-conflict')
     current=revision(SimpleNamespace(project=r.project,mandate=updated))
     updated['framing_digest']=digest({key:value for key,value in updated.items() if key not in ('framing_digest','native_source','native_frozen_at','native_source_home','native_source_history')})
@@ -448,7 +454,7 @@ def start_operation(actor,data,*,host_authorized=False):
         require(r.stage==7 or r.stage==10 and data['kind']=='external' and data.get('phase') in BANK_PHASES,
                 'revalidation-test-stage-required',409)
         require(not data.get('write_paths'),'revalidation-source-write-forbidden',403)
-    operation_write_paths(r,data)
+    write_paths = operation_write_paths(r,data)
     if data['kind']=='external':require(data.get('adapter_id') in r.mandate.get('external_adapters',{}),'external-adapter-required',403)
     if native and data['native_action'] == 'prompt' and r.configuration.get('catalog_actions'):
         from cab_platform.action_catalog import native_cadrage
@@ -462,6 +468,14 @@ def start_operation(actor,data,*,host_authorized=False):
         data = {**data, 'text': text, 'catalog_action_hashes': hashes}
     from cab_platform.ted_host import route_operation
     data = route_operation(r, data)
+    from cab_platform.stage_reservations import deployment_key, require_uses
+    exclusive = [key for key in resources if not key.startswith('file:')]
+    if data['kind'] == 'external':
+        exclusive.append(r.mandate['external_adapters'][data['adapter_id']]['resource_key'])
+    if 'ted_environment' in data:
+        from cab_platform.ted_host import state
+        exclusive.append(deployment_key(state(r)))
+    require_uses(r, paths=write_paths, resources=exclusive)
     op=Operation.objects.create(run=r,request_id=request_id,input_digest=input_hash,request=data,source_revision=revision(r),dispatch_nonce=secrets.token_hex(32),state='WAITING')
     event(r,'operation-queued',{'request_id':request_id});return op,True
 
@@ -489,11 +503,18 @@ def claim_operation(operation_id):
     r=Run.objects.select_for_update(no_key=True).get(pk=op.run_id)
     working(r)
     # Un effet incertain conserve sa ressource. Pas de blocage des autres RUN.
-    file_keys=['file:'+r.project.root+'/'+path for path in operation_write_paths(r,op.request)]
+    write_paths = operation_write_paths(r,op.request)
+    file_keys=['file:'+r.project.root+'/'+path for path in write_paths]
     bank_keys=[]
     if op.request['kind']=='external':
         bank_keys=[r.mandate['external_adapters'][op.request['adapter_id']]['resource_key']]
     resources=[key for key in op.request.get('resources',[]) if not key.startswith('file:')]
+    from cab_platform.stage_reservations import deployment_key, require_uses
+    exclusive = resources + bank_keys
+    if 'ted_environment' in op.request:
+        from cab_platform.ted_host import state
+        exclusive.append(deployment_key(state(r)))
+    require_uses(r, paths=write_paths, resources=exclusive)
     keys=sorted(set(file_keys+bank_keys+resources))
     if not keys:
         op.state='INTENT';op.save();event(r,'operation-intent',{'request_id':op.request_id});return op
@@ -612,6 +633,8 @@ def coordinate(actor,data):
 def reserve_bank(actor,data):
     from cab_platform.resource_reservations import live, resource_guard, return_unused_banks
     r=run_scope(actor,data['run_id'],data['project_id'],lock=True);working(r);key=data['resource']
+    from cab_platform.stage_reservations import require_uses
+    require_uses(r, resources=[key])
     from cab_platform.run_cleanup import cleanup_passage
     require(cleanup_passage(r) is None, 'cleanup-bank-reservation-not-allowed')
     require(key in r.mandate.get('resources',[]) and key.startswith(('lxc:','docker:','browser:')),'bank-outside-mandate',403)
@@ -692,6 +715,7 @@ def release_bank(actor,data):
     r=run_scope(actor,data['run_id'],data['project_id'],lock=True)
     resource_guard()
     lease=Lease.objects.select_for_update().get(pk=data['lease_id'],run=r,operation__isnull=True);require(lease.state=='HELD' and no_pending(r),'bank-release-not-ready')
+    require(lease.stage_attempt is None,'stage-reservation-boundary-required',409)
     cleanup=data.get('cleanup_request_id')
     verification=data.get('verification_request_id')
     if r.configuration.get('cleanup_at_stage_10') is True:

@@ -49,7 +49,8 @@ def bank_proof(lease):
 def release_banks(run):
     pending = []
     released = []
-    leases = Lease.objects.filter(run=run, operation__isnull=True, state='HELD').order_by('pk')
+    leases = Lease.objects.filter(run=run, operation__isnull=True, state='HELD',
+                                  stage_attempt__isnull=True).order_by('pk')
     for lease in leases:
         proof = bank_proof(lease)
         if proof == () or lease.evidence.get('uncertain'):
@@ -71,7 +72,7 @@ def release_files(run):
         return 0
     owner_rows = ResourceReservation.objects.filter(run=run, source='git')
     reservations = GitFileReservation.objects.select_for_update().filter(
-        git_index=index, pk__in=owner_rows.values('source_id'), active=True,
+        git_index=index, pk__in=owner_rows.values('source_id'), active=True, stage_attempt__isnull=True,
     )
     paths = list(reservations.order_by('path').values_list('path', flat=True))
     if not paths:

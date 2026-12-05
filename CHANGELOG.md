@@ -2,6 +2,10 @@
 
 ## Non publié
 
+- Réserver les fichiers à écrire et les ressources exclusives par tentative
+  de codage. Restituer automatiquement les baux sans notification aux
+  passages d’étape et au scellement de l’étape 12.
+
 - Ajouter RCF et RCFP pour refactoriser un change archivé ou partiel
   dans un nouveau RUN sous NV. Réinitialiser les tâches et la preuve
   statistique active sur reçu CAB et orienter depuis DOP/DOPP.

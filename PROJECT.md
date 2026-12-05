@@ -17,11 +17,13 @@ opérations actives et les données des autres projets.
 
 ## Réservations de ressources
 
-Les sessions réservent les fichiers et ressources avant leur usage, prorogent
-le bail à 240 secondes si nécessaire, puis libèrent les ressources dès la fin
-d’usage. La page Projet [Réservations](http://127.0.0.1:8790/projects/reservations)
-affiche les baux actifs via Electric. Le propriétaire reçoit les avis à
-30 secondes de l’échéance et lors de la restitution s’il est encore joignable.
+Chaque tentative d’étape d’un nouveau RUN de codage réserve avant travail
+les fichiers à écrire et les ressources exclusives. La lecture des sources
+reste libre. CAB restitue les baux en fin de passage et au scellement de
+l’étape 12 sans notification. Un effet indéterminé ou un nettoyage manquant
+retient sa protection. Les anciens profils suivent leur cycle enregistré.
+La page Projet [Réservations](http://127.0.0.1:8790/projects/reservations)
+affiche les baux actifs via Electric, renouvelables à 240 secondes.
 
 Le centre de notifications de la top barre remplace le journal de livraison du
 bloc Git. PostgreSQL conserve les messages et questions ; Electric actualise la
@@ -865,7 +867,7 @@ prévisualisation puis confirmation. Elle préserve les contextes actifs ou
 référencés, les états opérationnels et les preuves métier. Cette exception
 de maintenance ne permet aucune décision, permission ou modification de RUN.
 
-Les nouveaux RUN passés à l’étape Nettoyage restituent leurs ressources avant
+À l’étape Nettoyage, CAB vérifie la restitution des ressources avant
 Publication. CAB vérifie les preuves et fournit l’inventaire Git du projet.
 Le codeur demande la validation du développeur pour les fichiers étrangers
 qu’il propose de supprimer.

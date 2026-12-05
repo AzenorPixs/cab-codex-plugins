@@ -115,6 +115,8 @@ def view(actor, reservation_id, update=None):
         )
         if update is not None:
             c.require(may_edit and c.no_pending(run), 'reservation-file-write-forbidden', 403)
+            from .stage_reservations import require_uses
+            require_uses(run, paths=[file_path])
 
         packet = {'action': 'reservation-file', 'directory': str(root), 'path': file_path}
         if update is not None:

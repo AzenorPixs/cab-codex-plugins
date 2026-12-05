@@ -7,6 +7,11 @@ en temps réel. Les fichiers s’ouvrent dans un aperçu texte. Une session
 renouvelle une réservation encore nécessaire après 240 secondes pour éviter
 son expiration à 300 secondes.
 
+Pour les nouveaux RUN de codage, chaque étape réserve les fichiers à
+modifier et les ressources exclusives dès son ouverture. CAB restitue
+ces baux sans notification au changement d’étape et à la clôture.
+La lecture seule des fichiers reste libre.
+
 
 CAB prend officiellement en charge PostgreSQL17 et18 (Debian Trixie/Forky).
 La référence est conservée sous /etc/cab ; voir [le parcours PostgreSQL](docs/postgresql.md).
@@ -212,7 +217,7 @@ OpenCode ou d’orchestrateur fictif.
 RCAM et RCAMP qualifient les archives avec le même atelier de test sous
 /tmp et valident le Nettoyage à l’étape 10 avant leur clôture.
 
-Après Archivage, les nouveaux RUN nettoient leur atelier temporaire et rendent leurs réservations avant Publication. CAB vérifie les reçus pour les bancs Docker et LXC utilisés. L’agent examine l’inventaire Git du projet et présente au développeur tout fichier qu’il propose de supprimer.
+Après Archivage, les nouveaux RUN nettoient leur atelier temporaire et vérifient la restitution des ressources de test avant Publication. CAB vérifie les reçus pour les bancs Docker et LXC utilisés. L’agent examine l’inventaire Git du projet et présente au développeur tout fichier qu’il propose de supprimer.
 
 ## Autonomie et atelier de test
 

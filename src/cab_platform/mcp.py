@@ -160,7 +160,7 @@ def session_git_release(request_id:str,project_id:str='',run_id:str='',paths:lis
 
 @public_tool()
 def session_git_finish_write(paths:list[str],request_id:str,project_id:str='',run_id:str='')->dict:
-    """Constate les octets écrits et libère aussitôt les réservations de ces fichiers."""
+    """Constate les octets écrits. Les baux de tentative sont rendus à la frontière."""
     return client().command('session.git.finish_write',{'paths':paths,'request_id':request_id,**run_target(project_id,run_id)})
 
 @public_tool()
@@ -213,8 +213,8 @@ def run_progress(project_id:str,run_id:str,stage:int,phase:str='WORK',descriptio
     try:return client().command('run.progress',locals())
     except ClientError as error:raise ToolError(str(error)) from error
 @public_tool()
-def run_stage_begin(project_id:str,run_id:str,request_id:str,stage:int,text:str,version:str|None=None,scope:str|None=None,restart:bool=False)->dict:
-    """Annonce un début ou un retour d’étape et lance les tâches CAB prévues."""
+def run_stage_begin(project_id:str,run_id:str,request_id:str,stage:int,text:str,version:str|None=None,scope:str|None=None,restart:bool=False,reservations:dict[str,list[str]]|None=None)->dict:
+    """Ouvre une étape et déclare ses write_paths et resources pour le profil par tentative."""
     return client().command('run.stage.begin',{key:value for key,value in locals().items() if value is not None})
 @public_tool()
 def run_stage_validate(project_id:str,run_id:str,request_id:str,attempt:int,text:str)->dict:

@@ -62,8 +62,9 @@ acceptation normale ni qualification courante de la livraison.
 
 Les opérations Git des sessions passent exclusivement par CAB. Après le
 rattachement natif, `session_git_context` identifie le RUN courant et
-`session_git_inspect` fournit son état compact. Avant toute édition, réserver
-les chemins exacts en un appel `session_git_reserve` ; un refus de réservation
+`session_git_inspect` fournit son état compact. Réserver les chemins exacts
+avant toute édition, avec `run_stage_begin` pour le profil par tentative
+ou `session_git_reserve` pour le profil historique. Un refus de réservation
 interdit de modifier le fichier concerné. Dès l’écriture achevée, appeler
 `session_git_finish_write`. Après validation, appeler `session_git_stage` avec
 les seuls chemins couverts par les preuves d’écriture et un request_id stable.
@@ -74,8 +75,9 @@ STATISTICS.md est écrit et indexé par CAB avant libération ; les agents ne le
 réservent ni ne l'éditent.
 
 Réserver uniquement les fichiers source à modifier maintenant. Dès la dernière
-écriture, appeler `session_git_finish_write` avec les chemins exacts : CAB
-garde leur empreinte et libère les baux avant qualification. Un test lit le
+écriture, appeler `session_git_finish_write` avec les chemins exacts pour
+conserver leur empreinte. Le profil par tentative rend les baux au passage
+suivant. Le profil historique les rend dès la fin de l’écriture. Un test lit le
 projet en lecture seule et limite ses écritures à son atelier sous
 `/tmp/cab`. Les commandes relatives utilisent la vue en lecture seule des
 sources montée dans l’atelier. TED lit aussi le déploiement réel depuis cet
@@ -83,7 +85,8 @@ atelier. Si l’atelier local
 ne qualifie pas le change, utiliser un banc Docker Debian 13 ou LXC Debian 13
 prescrit. Les fichiers de test ne sont ni réservés ni indexés par CAB.
 
-Réserver les bancs Docker, LXC et navigateurs lorsqu’ils sont utilisés. Les baux
+Déclarer à l’entrée les bancs Docker, LXC et navigateurs utilisés par la
+tentative. Pour les profils historiques, réserver ces bancs avant usage. Les baux
 durent 300 secondes. À 240 secondes, renouveler
 avec `session_reservations_renew` les seuls IDs encore nécessaires. Employer un
 identifiant de demande stable pour une même prorogation. `session_reservations`
@@ -207,6 +210,13 @@ liste, par exemple `["SCM","CICDF"]`. Si aucun mandat n’est nommé,
 CAB expose son cadrage sous le nom `CAB`. Avant de terminer l’Initialisation,
 vérifier cette liste, l’annoncer dans la session, puis la confirmer avec
 `run_stage_action(action="mandats", mandates=[…])` et la tentative courante.
+
+Sur un profil de réservation par tentative, renseigner `reservations`
+à chaque `run_stage_begin`, avec `write_paths` pour les fichiers à modifier
+et `resources` pour les usages exclusifs. Une étape sans besoin exclusif
+transmet deux listes vides. En cas de retour `WAITING`, relire le statut et
+reprendre l’ouverture lorsque le lot est disponible. CAB restitue les
+baux sans notification aux passages et au scellement de l’étape 12.
 La confirmation consigne la liste sans changer les droits du RUN.
 
 Pour une autre validation réellement effectuée, lire au besoin les actions

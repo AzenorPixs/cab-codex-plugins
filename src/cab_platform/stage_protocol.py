@@ -98,7 +98,7 @@ def _start_checks(run, attempt):
 
 def begin(actor, data):
     c.require({'project_id','run_id','request_id','stage','text'} <= set(data)
-              <= {'project_id','run_id','request_id','stage','text','version','scope','restart'},'stage-begin-fields-invalid',400)
+              <= {'project_id','run_id','request_id','stage','text','version','scope','restart','reservations'},'stage-begin-fields-invalid',400)
     from .preexisting_git import git_guard
     with git_guard(), transaction.atomic():
         return _begin(actor,data)
@@ -112,11 +112,19 @@ def _begin(actor, data):
     keys = keys_for(run)
     c.require(type(stage) is int and 1 <= stage <= len(keys),'run-stage-invalid',400)
     name = keys[stage-1]
+    from . import stage_reservations
+    reservation_plan = stage_reservations.manifest(run, data)
+    if reservation_plan is not None:
+        c.require(name not in ('publication', 'closure') or not reservation_plan['write_paths'],
+                  'stage-sources-frozen', 403)
     if name in ('archival','statistics','cleanup','publication','closure'):
         from .ted_host import require_report
         require_report(run)
     c.require(name=='publication' or not ({'version','scope'} & set(data)),'stage-delivery-fields-invalid',400)
     protocol = run.configuration[KEY]
+    waiting = protocol.get('waiting_reservations', {})
+    if waiting.get('request_id') == key:
+        c.require(waiting['digest'] == fingerprint, 'stage-request-conflict')
     previous = protocol.get('current')
     restart=data.get('restart',False)
     c.require(type(restart) is bool and (not restart or previous and previous['stage']==stage),'stage-restart-invalid',400)
@@ -153,6 +161,19 @@ def _begin(actor, data):
         report=next((item for item in reports(run) if item['attempt']==previous['attempt']),None)
         c.require(not report or report['state'] not in ('RUNNING','PENDING','DISPATCHING','UNKNOWN'),
                   'stage-restart-effects-protected')
+    attempt = protocol.get('sequence',0)+1
+    if reservation_plan is not None:
+        stage_reservations.release(run, previous)
+        try:
+            reservation_plan = stage_reservations.acquire(run, attempt, reservation_plan, key)
+        except c.Refused as error:
+            if error.code not in stage_reservations.CONTENTION:
+                raise
+            waiting = {'state':'WAITING', 'stage':stage, 'attempt':attempt, 'reason':error.code}
+            restored = run.configuration[KEY]
+            _save(run, {**restored, 'waiting_reservations':{
+                'request_id':key, 'digest':fingerprint, 'result':waiting}})
+            return waiting
     if previous and (previous['stage'] != stage or again):
         old = ChangeStageIteration.objects.filter(run=run,stage__key=keys[previous['stage']-1],
             parent__isnull=True,asynchronous=False,ended_at__isnull=True).first()
@@ -160,15 +181,17 @@ def _begin(actor, data):
             finish_iteration(old,timezone.now(),'stage-returned' if again else 'stage-transition',
                              state='CANCELLED' if again else 'COMPLETED')
     # Clôture reste ouverte jusqu’au sceau CAB pour mesurer son exécution.
-    attempt = protocol.get('sequence',0)+1
     run.stage=stage
     run.phase=name.replace('-','_').upper()
     if run.state == 'ACCEPTED' or run.state == 'REVIEW_PENDING' and stage < 12:
         run.state='WORKING'
     run.save(update_fields=['stage','phase','state','updated'])
     entry={'stage':stage,'attempt':attempt,'validated':False,'cab':{'state':'NOT_REQUIRED'}}
+    if reservation_plan is not None:
+        entry['reservations'] = reservation_plan
     active[str(stage)] = entry
     updated={**protocol,'sequence':attempt,'active':active,'current':entry}
+    updated.pop('waiting_reservations', None)
     _save(run,updated)
     c.event(run,'run-progress',{'stage':stage,'phase':run.phase})
     phase_row = None
@@ -239,6 +262,8 @@ def _begin(actor, data):
     _save(run,updated)
     result={'text':f'{"Retour" if again else "Début"} à l’étape {stage}/{len(keys)} — {LABELS[name]}. {description}',
             'stage':stage,'attempt':attempt,'cab':dict(entry['cab']),'reports':reports(run)}
+    if reservation_plan is not None:
+        result['reservations'] = {field: reservation_plan[field] for field in ('write_paths', 'resources')}
     roles = confirmation_roles(run)
     if roles:
         result['telemetry_required'] = list(roles)
@@ -429,6 +454,8 @@ def view(run):
     protocol=run.configuration[KEY]
     current = protocol.get('current')
     result = {'current':current,'reports':reports(run)}
+    if protocol.get('waiting_reservations'):
+        result['waiting_reservations'] = protocol['waiting_reservations']['result']
     from .stage_telemetry import confirmation_roles, confirmed_roles, tracking_view
     roles = confirmation_roles(run)
     if current and roles:

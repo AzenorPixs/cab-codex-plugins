@@ -72,6 +72,11 @@ de tous les tests avant Publication et garde les reçus durables.
 
 ## Git par session et livraison
 
+Sur le profil par tentative, l’ouverture prend en bloc les fichiers écrits et
+les ressources exclusives. La lecture seule reste libre. CAB restitue le lot
+sortant sans notification à chaque changement de tentative et au scellement
+de l’étape 12. Un effet actif ou indéterminé retient sa protection.
+
 Le service capture l'état Git initial du change dans git_changes ; une reprise
 conserve cette capture. Les réservations portent sur des chemins littéraux du
 mandat, avant modification. Elles sont coopératives : un éditeur extérieur au

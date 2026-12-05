@@ -16,7 +16,8 @@ def dossier(run,plan,*,allow_terminal_git=False):
     if not plan.policy:return {'missing':['finalization-contract-required'],'proofs':[],'boundary':False}
     c.require(c.digest(plan.policy)==plan.digest,'finalization-policy-divergent')
     try:
-        guard(run,allow_measurement=True,allow_terminal_git=allow_terminal_git);c.require(not run.suspension,'run-suspended')
+        guard(run,allow_measurement=True,allow_terminal_git=allow_terminal_git,allow_stage_release=True)
+        c.require(not run.suspension,'run-suspended')
         c.require(run.actor.active,'finalization-owner-inactive')
     except c.Refused as error:missing.append(error.code)
     nature=plan.policy['nature']
@@ -216,7 +217,8 @@ def process(run_id):
     except c.Refused as error:
         FinalizationPlan.objects.filter(run=run).update(phase='FINALIZING',missing=[error.code]);return
     if terminal and report:report_sha=terminal['documents'][report]['sha256']
-    with transaction.atomic():
+    from cab_platform.preexisting_git import git_guard
+    with git_guard(), transaction.atomic():
         run=Run.objects.select_for_update().select_related('actor','project').get(pk=run_id)
         plan=FinalizationPlan.objects.select_for_update().get(run=run)
         if plan.receipt:return plan.receipt
@@ -232,6 +234,8 @@ def process(run_id):
         if terminal is None and run.configuration.get('host_completion'):
             receipt['host_completion']=run.configuration['host_completion']
             receipt['delivered']=False
+        from cab_platform import stage_reservations
+        stage_reservations.release(run, stage_reservations.current(run), closing=True)
         plan.receipt=receipt;plan.phase='CLOSED';plan.missing=[];plan.save()
         run.review={**run.review,'closure':receipt};run.state='CLOSED';run.stage=run.cycle_steps;run.phase='CLOSED';run.save(update_fields=['review','state','stage','phase','updated'])
         c.event(run,'run-closed',receipt)

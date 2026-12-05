@@ -92,7 +92,7 @@ def resource_guard():
 
 def overlaps(left, right):
     return left == right or (
-        left.startswith('file:') and right.startswith('file:')
+        any(left.startswith(prefix) and right.startswith(prefix) for prefix in ('file:', 'deployment:'))
         and (left.startswith(right + '/') or right.startswith(left + '/'))
     )
 
