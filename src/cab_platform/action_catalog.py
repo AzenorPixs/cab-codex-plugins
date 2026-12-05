@@ -59,11 +59,13 @@ DISTRIBUTED_PREVIOUS_DOCUMENTS = {
             '8bed164135905d7d8292a1a5f66c994a9fbbb1891a9c82bfd37635c71a2e4066',
         ),
         'DOP.md': (
+            '55d1eaa5208a79e7a2aedf6aff405b9763ac6b458559df237394d7d6e29c87d1',
             'e9b3d18a74f89fa763d12e1c839b46fd3548c19e2b1c1f9c06080a103c27f225',
             '4edacf523b740f932fe4c1ec9ad12883e3635f531b8b05ed416108501edc9b98',
             'd66fc54ed3871430b0bb26c36f531063f6ada75b2e887b0e1e7110dae058ce64',
         ),
         'DOPP.md': (
+            'fd54c396f407bc747d7f0cd43b76b3866a2ec1f97525eb205595ba4af485c56e',
             'd8b359ac3dc9b16491bb541954bd0fb34caa7edda1b3559f4b3577de30796b67',
             '2c4d45ea06a5ea50a9590f3cd62abc10ca14182a7e594535e9818b7ddb632739',
             '25a138a37b5c773e239a1a87a7b81a298e0fcfc2430d2836df757742480f04d6',
@@ -73,9 +75,11 @@ DISTRIBUTED_PREVIOUS_DOCUMENTS = {
             '2de2835fb5918f4aac55bf6a7b5b448dbf08ceb610604bae73883723ad6cc2db',
         ),
         'GSCM.md': (
+            'f499a73c8f6d2c120fe9422f395b7b43da7227c4a9eda1dc100993b0be9e288f',
             '73f6cb3fe4fffbc017b8c42b1b52bd076089c62d5c39bad280302a3f2589d0cf',
         ),
         'GSCMP.md': (
+            'c5913c55509153c32858f74369dbbcebb39da3be9f33524cd64944f766437b9d',
             'b33bb459cd48ec82cb374bb580971e8832f2230e635ff94d76cfc2fc7ac92923',
         ),
         'INDEX.md': (
@@ -264,6 +268,8 @@ def _seed(kind: str) -> Path:
     else:
         _seed_distributed_action(source, root, 'prompt', 'NCP', 'DOPP')
         _seed_distributed_action(source, root, 'prompt', 'NCPP', 'NCP')
+        _seed_distributed_action(source, root, 'prompt', 'FCM', 'GSCMP')
+        _seed_distributed_action(source, root, 'prompt', 'FCMP', 'FCM')
     _reset_versions(kind, root)
     for name, known in DISTRIBUTED_PREVIOUS_DOCUMENTS[kind].items():
         target, bundled = root / name, source / name

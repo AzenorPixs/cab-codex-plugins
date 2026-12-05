@@ -355,6 +355,13 @@ NCP et NCPP préparent un nettoyage du projet sur preuves, en direct ou en
 piloté. DOP et DOPP peuvent proposer cette orientation après un repérage.
 Le développeur valide les chemins et les effets de chaque suppression.
 
+FCM et FCMP proposent des regroupements de changes OpenSpec archivés en
+mode direct ou piloté. DOP/DOPP et GSCM/GSCMP y orientent si leurs
+diagnostics relèvent un chevauchement. Chaque remplacement passe par son
+propre RUN et produit un rapport SGS. Après un retrait approuvé, le
+rapport global présente les contributions historiques sous le change
+d’accueil.
+
 La barre principale ouvre le catalogue Actions avant Administration. Le bouton
 + de la colonne de gauche ouvre le formulaire d’ajout. Le menu dans le corps
 donne accès à l’accueil, aux mandats et aux prompts. Chaque entrée ouvre une

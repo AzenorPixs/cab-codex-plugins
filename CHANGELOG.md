@@ -2,6 +2,11 @@
 
 ## Non publié
 
+- Ajouter FCM et FCMP pour proposer la factorisation contrôlée des
+  archives OpenSpec. Orienter depuis DOP/DOPP et GSCM/GSCMP. Afficher
+  les contributions SGS reprises sous leur change d’accueil dans le
+  rapport global.
+
 - Ajouter le nettoyage contrôlé direct NCP et piloté NCPP, et leur
   orientation depuis les diagnostics DOP et DOPP.
 

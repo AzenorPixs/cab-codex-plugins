@@ -1,6 +1,6 @@
 # orchestrated-project-diagnostic-orientation-model
 
-Version : 0.0.4
+Version : 0.0.5
 
 ## Commits sur demande explicite uniquement
 
@@ -393,6 +393,16 @@ l’échantillon. Un indice justifié oriente vers `NCPP` pour l’inventaire
 approfondi. Le diagnostic conserve les indices et leur portée, sans
 lancer NCP ou NCPP ni autoriser une suppression.
 
+### Repérage rapide d’une factorisation des archives OpenSpec
+
+Consulter la base OpenSpec en lecture seule. Relever les capacités
+canoniques, les changes actifs et un échantillon ciblé des résumés ou
+deltas archivés. Chercher plusieurs archives portant une même capacité
+ou des périmètres qui se chevauchent. Citer les indices et les limites
+de l’échantillon. Si un regroupement est plausible, recommander
+`FCMP` pour l’analyse complète. Ce diagnostic ne lance aucun prompt
+et n’autorise ni écriture ni retrait.
+
 ## 3. Décision d’orientation
 
 ### Priorité EDP pour les cadrages absents ou quasi vides
@@ -458,6 +468,7 @@ ni dispositif de pilotage, ni outil ; expliquer le changement de mode et ses pr�
 | Analyser la couverture cumulée des cadrages et préparer uniquement les changes ou compléments manquants | `GSCM` | `GSCMP` | Diagnostic préalable sans code ; zéro création possible si tout est couvert. Génération directe du référentiel uniquement en mode référentiel explicitement demandé ; distinct de la préparation d’un seul prochain change. |
 | Réévaluer les dépendances d’un change ouvert arrêté, ou examiner un bilan manquant avec arrêt attesté | `RDB` | `RDB`, direct sans variante pilotée dédiée | Comparaison sur preuves et synthèse des reprises potentielles ; aucune reprise ni création de bilan. Une absence seule sans arrêt attesté ne suffit pas. |
 | Examiner des indices de fichiers étrangers au projet ou de sources obsolètes | `NCP` | `NCPP` | Inventaire approfondi et justification de chaque lot, puis validation explicite du développeur pour toute suppression. |
+| Examiner un regroupement par capacité ou périmètre de changes archivés | `FCM` | `FCMP` | Inventaire OpenSpec complet et reprise vérifiée avant tout retrait autorisé. |
 | Reprendre des artefacts OpenSpec incomplets ou incohérents dont la correction est identifiée et demandée | `RSM` | `RSMP` | Écritures spécificatives après les validations requises ; préférer l’audit si le diagnostic ou la correction reste à décider. |
 | Revalider les tâches d’un change archivé face au code actuel et relancer les tests applicables | `RCAM` | `RCAMP` | Audit avec tests, sans correction automatique ; archive préservée hors statistiques amendées ou créées selon ce prompt. |
 | Une archive ne contient pas `STATISTICS.md` | `RCAM` en priorité basse, une proposition par archive | `RCAMP` en priorité basse, une proposition par archive | Revalider l’archive ciblée et produire ses statistiques selon les règles du prompt ; préserver tout rapport existant sous un autre nom. |

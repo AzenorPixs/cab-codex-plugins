@@ -163,11 +163,25 @@ def render(change: str,state: str,contribution: dict,previous: str='',expected_b
 
 def global_document(project: str,entries: list):
     chunks=[f'# Statistiques du projet — {project}\n\nConcaténation des sources locales des changes, sans somme de compteurs partagés.\n']
+    sources = []
+    historical = {}
     for item in entries:
-        chunks.append(f"\n## Change `{item['change']}` — {item['path']}\n\n")
         if 'origin_path' in item:
-            chunks.append(f"Archive d’origine `{item['origin_path']}` · SHA-256 `{item['sha256']}`.\n\n")
+            host = Path(item['manifest_path']).parent.parent / 'STATISTICS.md'
+            historical.setdefault(host.as_posix(), []).append(item)
+        else:
+            sources.append(item)
+    if historical.keys() - {item['path'] for item in sources}:
+        raise ValueError('statistics-history-host-missing')
+    for item in sources:
+        chunks.append(f"\n## Change `{item['change']}` — {item['path']}\n\n")
         chunks.append(item['content'] if item['status']=='ready' else 'Change ouvert sans session de codage enregistrée ; STATISTICS.md non attendu.\n' if item['status']=='not-started' else f"STATISTICS.md {item['status']} ; aucune donnée inventée.\n")
+        for report in historical.get(item['path'], []):
+            chunks.append('\n### Contribution historique conservée\n')
+            chunks.append(
+                f"Archive d’origine `{report['origin_path']}` · SHA-256 `{report['sha256']}`.\n"
+            )
+            chunks.append(report['content'])
     text='\n'.join(chunks)
     if len(text.encode())>64*1024*1024:raise ValueError('statistics-global-limit')
     return text

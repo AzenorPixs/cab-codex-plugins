@@ -1,6 +1,6 @@
 # orchestrated-specifications-and-changes-generation-model
 
-Version : 0.0.2
+Version : 0.0.3
 
 ## Commits sur demande explicite uniquement
 
@@ -400,6 +400,12 @@ archives encore applicables. Contrôler les preuves du diagnostic et les
 documentaire démontrée. Une simple mention de sujet ne suffit pas, et une
 incertitude ne justifie pas un nouveau change. Le mandat de lecture seule
 n’autorise que les rapports et l’état de session prévus en sortie.
+
+Si l’analyse révèle des archives couvrant la même capacité ou des
+périmètres historiques qui se chevauchent, citer les éléments probants
+et recommander `FCMP` pour examiner un regroupement. Poursuivre le
+bilan des écarts. Cette orientation ne déclenche ni factorisation ni
+retrait d’archive.
 
 Tracer le mode retenu dans le plan, les mandats et le checkpoint. En mode
 `couverture`, exclure `openspec/specs/` des ressources en écriture et préparer

@@ -1,6 +1,6 @@
 # specifications-and-changes-generation-model
 
-Version : 0.0.2
+Version : 0.0.3
 
 ## Commits sur demande explicite uniquement
 
@@ -463,6 +463,12 @@ critères non vérifiables et hypothèses non validées. Distinguer complément
 nécessaire au besoin établi, clarification, extension à arbitrer et sujet
 à traiter dans un lot distinct. Un périmètre volontairement limité n’est
 pas incomplet par défaut.
+
+Si l’analyse révèle des archives couvrant la même capacité ou des
+périmètres historiques qui se chevauchent, citer les éléments probants
+et recommander `FCM` pour examiner un regroupement. Poursuivre le
+bilan des écarts. Cette orientation ne déclenche ni factorisation ni
+retrait d’archive.
 
 Préparer `PLAN.md` : capacités à créer, exigences à conserver ou amender,
 fichiers concernés, raisons et sources, dépendances, validations, décisions

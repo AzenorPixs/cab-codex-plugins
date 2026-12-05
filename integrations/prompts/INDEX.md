@@ -16,6 +16,8 @@
 | `EDP` | Exploration du projet | `EDP.md` |
 | `GSCM` | Analyse de couverture et préparation des changes manquants ; mode référentiel explicite — modèle | `GSCM.md` |
 | `GSCMP` | Analyse de couverture et préparation des changes manquants ; mode référentiel explicite — pilotée — modèle | `GSCMP.md` |
+| `FCM` | Factorisation contrôlée des changes OpenSpec archivés — mode direct | `FCM.md` |
+| `FCMP` | Factorisation contrôlée des changes OpenSpec archivés — mode piloté | `FCMP.md` |
 | `ISM` | Implémentation des spécifications — modèle | `ISM.md` |
 | `ISMP` | Implémentation des spécifications — pilotée — modèle | `ISMP.md` |
 | `NCP` | Nettoyage contrôlé du projet — mode direct | `NCP.md` |
