@@ -1,6 +1,6 @@
 # Travail En Direct
 
-Version : 0.1.3
+Version : 0.1.4
 
 Au prévol du RUN, fournir à `ted_host` le répertoire absolu du projet
 déployé sur l’hôte, le chemin relatif du marqueur public de version et la
@@ -46,3 +46,11 @@ version effective pour ce déploiement. Le report et le versionnage du catalogue
 préservent les fichiers du paquet.
 Les modifications, le contrôle d’empreinte, la restauration et le report
 suivent les reçus du même RUN.
+
+Pour le runtime Python installé de CAB, transmettre la racine
+`/usr/lib/cab`, le marqueur `runtime-manifest.json` et les correspondances
+exactes `src/cab_platform/…` vers `python/cab_platform/…`. CAB qualifie
+le payload et prépare la copie privée du RUN. Réserver la clé renvoyée
+à l’entrée de chaque étape qui utilise le déploiement. Les essais lisent
+la copie, le report suit la revue et le nettoyage libère l’atelier.
+L’installation du paquet relève de CABU.

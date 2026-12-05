@@ -210,11 +210,14 @@ def sandbox_command(args,grant):
     if expected.resolve()!=expected or not expected.is_dir() or not (expected.is_relative_to(workspace/".cab-tests") or expected.is_relative_to(Path("/tmp/cab"))):raise AtelierError("atelier-path-unsafe")
     if testing and not expected.is_relative_to('/tmp/cab'):
         raise AtelierError('test-workshop-legacy-location')
+    private_deployment = False
     if deployment is not None:
         target=Path(deployment)
+        from ..ted_package import CANDIDATE
+        private_deployment = target == expected / CANDIDATE
         if (not target.is_absolute() or target==Path('/') or target.resolve()!=target
                 or not target.is_dir() or expected.is_relative_to(target)
-                or target.is_relative_to(expected)):
+                or target.is_relative_to(expected) and not private_deployment):
             raise AtelierError('ted-test-deployment-unsafe')
     for name in (".tmp",".home"):
         path=expected/name
@@ -236,7 +239,7 @@ def sandbox_command(args,grant):
         if not os.access(source,os.R_OK|os.X_OK):raise AtelierError("atelier-runtime-root-unavailable")
         command += ["--ro-bind",source,source]
     command += ["--ro-bind",str(workspace),str(workspace)]
-    if deployment is not None:
+    if deployment is not None and not private_deployment:
         command += ['--ro-bind',deployment,deployment]
         mask_runtime(command,deployment)
     autonomy=grant.get('autonomy')
@@ -274,6 +277,9 @@ def sandbox_command(args,grant):
     if test_root.is_dir():command += ["--tmpfs",str(test_root)]
     if test_root.is_dir() and not expected.is_relative_to(test_root):command += ['--remount-ro',str(test_root)]
     command += ["--dir",str(expected),"--bind",str(expected),str(expected)]
+    if private_deployment:
+        command += ['--ro-bind',deployment,deployment]
+        mask_runtime(command,deployment)
     if test_root.is_dir() and expected.is_relative_to(test_root):command += ['--remount-ro',str(test_root)]
     source_view=workspace
     if testing and deployment is None:

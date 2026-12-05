@@ -6,6 +6,9 @@ from .reservation_file_view import FileRefused, edit_file
 
 def handle(packet):
     if packet['action']=='reservation-file':return edit_file(packet)
+    if packet['action']=='ted-package':
+        from .ted_package import worker
+        return worker(packet)
     if packet['action']=='sandbox':return sandbox.sandbox_command(packet['args'],packet['grant'])
     if packet['action']=='describe':return {'profile':{**packet['profile'],'connection_fingerprint':ssh.connection(packet['directory'],packet['profile'])['fingerprint']},'credential_values_exposed':False}
     profile=packet['profile'];cfg=ssh.connection(packet['directory'],profile)

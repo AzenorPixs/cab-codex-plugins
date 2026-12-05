@@ -581,6 +581,10 @@ le report contrôlé. Il reconnaît le manifeste officiel de CAB et ajoute un
 accès borné à son catalogue actif. La qualification, le retrait historique,
 la publication et l’installation se vérifient sur les reçus CAB.
 
+[`qualify-debian-cab-runtime-with-ted`](openspec/changes/archive/2026-12-05-qualify-debian-cab-runtime-with-ted/),
+code non attribué. Qualification du manifeste et du runtime Python du
+paquet CAB, copie privée et validation du prévol après CABU.
+
 ## Atelier et permissions de groupe — SCM
 
 [support-group-atelier-jobs](openspec/changes/archive/2026-11-10-support-group-atelier-jobs/) : compatibilité des reçus d’atelier avec la normalisation DIU ; archivage effectué, livraison et activation à vérifier. Code non attribué.

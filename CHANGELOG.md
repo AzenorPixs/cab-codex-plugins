@@ -2,6 +2,9 @@
 
 ## Non publié
 
+- Admettre le runtime Python du paquet CAB dans TED à partir du manifeste
+  Debian et qualifier ses modifications sur une copie privée du RUN.
+
 - Réserver les fichiers à écrire et les ressources exclusives par tentative
   de codage. Restituer automatiquement les baux sans notification aux
   passages d’étape et au scellement de l’étape 12.

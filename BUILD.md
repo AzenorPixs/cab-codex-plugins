@@ -46,6 +46,10 @@ gérés par les constructeurs pendant la Publication.
 
 ## Livraison CAB — Debian et clients légers
 
+Le prévol TED du paquet utilise `/usr/lib/cab/runtime-manifest.json` et
+les modules Python déclarés dans son payload. Le candidat reste dans
+l’atelier du RUN et l’installation du paquet qualifié suit le reçu CABU.
+
 Le paquet Debian distribue NCP et NCPP avec l’index des prompts. Après
 installation, vérifier leur résolution en mode direct et piloté ainsi
 que les révisions DOP/DOPP servies par le catalogue.

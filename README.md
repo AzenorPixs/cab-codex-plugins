@@ -16,6 +16,10 @@ La lecture seule des fichiers reste libre.
 CAB prend officiellement en charge PostgreSQL17 et18 (Debian Trixie/Forky).
 La référence est conservée sous /etc/cab ; voir [le parcours PostgreSQL](docs/postgresql.md).
 
+TED peut qualifier le runtime Python du paquet CAB dans une copie privée
+du déploiement installé. CABU installe la version publiée et confirme
+la version effective du service.
+
 Les règles de politique de version, l’adaptation des tags locaux et le suivi
 du temps par change sont décrits dans les [opérations CAB](docs/platform-operations.md).
 

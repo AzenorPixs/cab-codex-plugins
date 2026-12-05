@@ -12,6 +12,7 @@ from django.db import transaction
 from .core import commands as c
 from .core.models import Event, FinalizationPlan, Operation, Run
 from .paths import STATE, atomic_json, read_json
+from . import ted_package
 
 
 OPEN = ('ACTIVE', 'REVIEWED', 'REPORTED')
@@ -195,10 +196,48 @@ def catalogue_profile(run, deployment):
              'version':current_version, 'marker_digest':marker_digest}, mappings)
 
 
+def package_worker(run, operation, **data):
+    from .execution import BeforeEffect, child
+
+    try:
+        return child({'action': 'ted-package', 'operation': operation, **data}, run.actor.uid)
+    except BeforeEffect as error:
+        raise c.Refused(str(error), 409) from error
+    except subprocess.TimeoutExpired as error:
+        raise c.Refused('ted-package-verification-timeout', 409) from error
+
+
+def package_profile(run, deployment):
+    from .workshops import workshop
+
+    c.require(run.project.identifier == 'cab' and set(deployment) == {'root', 'version_file', 'files'},
+              'ted-package-profile-invalid', 400)
+    mappings = deployment['files']
+    c.require(isinstance(mappings, dict) and 0 < len(mappings) <= 64
+              and all(isinstance(source, str) and source.startswith(ted_package.SOURCE_PREFIX)
+                      and str(Path(source)) == source and source.endswith('.py')
+                      and deployed == ted_package.PAYLOAD_PREFIX + source[len(ted_package.SOURCE_PREFIX):]
+                      for source, deployed in mappings.items()), 'ted-package-files-invalid', 400)
+    observed = package_worker(run, 'installed')
+    c.require(observed['version'] == source_version(run), 'ted-version-mismatch')
+    c.require(all(name.removeprefix('python/') in observed['files'] for name in mappings.values()),
+              'ted-package-files-invalid', 400)
+    record = qualify_files(run, {'profile':ted_package.PROFILE, 'root':str(ted_package.ROOT),
+                                 'version_file':ted_package.MARKER, 'version':observed['version'],
+                                 'marker_digest':observed['marker_digest'],
+                                 'payload_digest':observed['payload_digest']}, mappings)
+    directory = str(workshop(run, testing=True) / ted_package.CANDIDATE)
+    package_worker(run, 'prepare', directory=directory, marker_digest=record['marker_digest'])
+    return {**record, 'root':directory}
+
+
 def qualify(run, deployment):
     if isinstance(deployment, dict) and deployment.get('profile') == CATALOGUE:
         record, mappings = catalogue_profile(run, deployment)
         return qualify_files(run, record, mappings)
+    if (isinstance(deployment, dict) and deployment.get('root') == str(ted_package.ROOT)
+            and deployment.get('version_file') == ted_package.MARKER):
+        return package_profile(run, deployment)
     c.require(isinstance(deployment, dict) and set(deployment) == {'root', 'version_file', 'files'},
               'ted-deployment-invalid', 400)
     root = deployment['root']
@@ -224,7 +263,8 @@ def qualify_files(run, record, mappings):
     from .stage_reservations import deployment_conflict, deployment_key
     from .resource_reservations import overlaps
 
-    catalogue = record.get('profile') == CATALOGUE
+    package = record.get('profile') == ted_package.PROFILE
+    shared_source = record.get('profile') in (CATALOGUE, ted_package.PROFILE)
     key = deployment_key(record)
     held = Lease.objects.filter(state='HELD', resource__key__startswith='deployment:').exclude(run=run)
     c.require(not deployment_conflict(run, key) and not any(
@@ -234,9 +274,9 @@ def qualify_files(run, record, mappings):
     files, backups = {}, {}
     for item, name in sorted(mappings.items()):
         c.require(framed(run, item), 'ted-source-outside-framing', 403)
-        original = file(run, run.project.root, item, catalogue_source=catalogue)
+        original = file(run, run.project.root, item, catalogue_source=shared_source)
         installed = deployment_file(run, record, name)
-        c.require(original['editable'] and installed['editable'], 'ted-rights-unavailable', 403)
+        c.require(original['editable'] and (package or installed['editable']), 'ted-rights-unavailable', 403)
         c.require(original['digest'] == installed['digest'], 'ted-baseline-divergent')
         files[item] = {'deployed': name, 'baseline': installed['digest'], 'current': installed['digest']}
         backups[item] = installed['text']
@@ -256,6 +296,12 @@ def check_deployment_version(run, record):
 
 
 def inspect_deployment(run, record):
+    if record.get('profile') == ted_package.PROFILE:
+        overrides = {item['deployed'].removeprefix('python/'):item['current']
+                     for item in record['files'].values()}
+        package_worker(run, 'verify', directory=record['root'],
+                       marker_digest=record['marker_digest'], overrides=overrides)
+        return deployment_digest(record)
     if not record.get('effective_versioning'):
         check_deployment_version(run, record)
     for source, item in record['files'].items():
@@ -268,6 +314,8 @@ def deployment_digest(record):
     keys = ('root', 'version', 'files')
     if record.get('profile') == CATALOGUE:
         keys += ('profile', 'marker_digest')
+    if record.get('profile') == ted_package.PROFILE:
+        keys += ('profile', 'marker_digest', 'payload_digest')
     return c.digest({key: record[key] for key in keys})
 
 
@@ -306,6 +354,8 @@ def passed(run, deployment):
 
 
 def restore(run, record):
+    if record.get('profile') == ted_package.PROFILE:
+        inspect_deployment(run, record)
     if not record.get('effective_versioning'):
         check_deployment_version(run, record)
     writes = {}
@@ -343,7 +393,7 @@ def report(run, record):
     from .resource_reservations import live
     changed = {source: item for source, item in record['files'].items() if item['baseline'] != item['current']}
     targets = {}
-    catalogue = record.get('profile') == CATALOGUE
+    catalogue = record.get('profile') in (CATALOGUE, ted_package.PROFILE)
     for source, item in changed.items():
         reservation = GitFileReservation.objects.filter(git_index__session=run.coding_session,
                                                         project=run.project, path=source, active=True).first()
@@ -498,8 +548,10 @@ def close_version(run, *, delivered):
         require_report(run)
         if record['state'] != 'REPORTED':
             return
-        require_uses(run, resources=[deployment_key(record)], allow_validated=True)
-        inspect_deployment(run, record)
+        package = record.get('profile') == ted_package.PROFILE
+        if not package:
+            require_uses(run, resources=[deployment_key(record)], allow_validated=True)
+            inspect_deployment(run, record)
         require_reported_sources(run, record['files'])
         active = rule(run)
         if active['mode'] == 'preserve':
@@ -510,7 +562,17 @@ def close_version(run, *, delivered):
             selection = Event.objects.filter(run=run, kind=kind).order_by('-pk').first()
             c.require(selection is not None, 'ted-final-version-selection-required')
             target = selection.data['version']
-        receipt = align_version(run, record, target, allow_source_write=not delivered)
+        if package:
+            observed = package_worker(run, 'installed')
+            c.require(observed['marker_digest'] == record['marker_digest'],
+                      'ted-package-base-changed')
+            source = source_version(run)
+            c.require(source == target and (delivered or target == record['version']),
+                      'ted-final-source-version-not-ready')
+            receipt = {'initial':record['version'], 'target':target, 'host':observed['version'],
+                       'source':source, 'activation_required':observed['version'] != target}
+        else:
+            receipt = align_version(run, record, target, allow_source_write=not delivered)
         if record.get('version_alignment') != receipt:
             save(run, {**record, 'version_alignment':receipt})
             c.event(run, 'ted-version-aligned', receipt)

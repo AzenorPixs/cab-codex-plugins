@@ -25,6 +25,10 @@ retient sa protection. Les anciens profils suivent leur cycle enregistré.
 La page Projet [Réservations](http://127.0.0.1:8790/projects/reservations)
 affiche les baux actifs via Electric, renouvelables à 240 secondes.
 
+Le parcours TED du paquet CAB prend pour base le manifeste Debian et le
+runtime Python installé. L’édition et les essais passent par une copie
+privée du RUN. L’état installé continue de suivre les reçus CABU.
+
 Le centre de notifications de la top barre remplace le journal de livraison du
 bloc Git. PostgreSQL conserve les messages et questions ; Electric actualise la
 cloche. L'expéditeur est le projet concerné, ou CAB pour les messages globaux.

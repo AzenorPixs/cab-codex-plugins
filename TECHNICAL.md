@@ -2,6 +2,11 @@
 
 ## Baux de ressources
 
+TED reconnaît le manifeste officiel du paquet CAB et vérifie l’empreinte
+du payload Python sous l’UID du codeur. La copie sous l’atelier du RUN est
+contrôlée avant les essais et le report. Le montage de qualification
+est en lecture seule et l’étape Nettoyage retire la copie.
+
 La table PostgreSQL `resource_reservations` matérialise les baux actifs des
 réservations Git et des baux d’opération ou de banc. Des triggers suivent les
 transitions sources et la migration reprend les baux existants. Une Shape
