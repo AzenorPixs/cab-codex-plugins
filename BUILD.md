@@ -46,6 +46,10 @@ gérés par les constructeurs pendant la Publication.
 
 ## Livraison CAB — Debian et clients légers
 
+Le paquet Debian distribue NCP et NCPP avec l’index des prompts. Après
+installation, vérifier leur résolution en mode direct et piloté ainsi
+que les révisions DOP/DOPP servies par le catalogue.
+
 Le paquet Debian dépend de `inotify-tools`, qui fournit les outils de surveillance inotify. CAB utilise également l’API inotify du noyau directement.
 
 La gestion des tokens de forge dépend du paquet Debian `systemd` (au moins 250), qui fournit `systemd-creds`. Les tokens sont conservés chiffrés dans PostgreSQL à l’aide du TPM local `/dev/tpmrm0` ; les fichiers `config/<forge>.token` restent les sources locales en clair demandées par l’administrateur. Sans TPM accessible, CAB refuse le chiffrement et ne bascule pas sur une clé logicielle.

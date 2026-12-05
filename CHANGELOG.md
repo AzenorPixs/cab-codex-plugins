@@ -2,6 +2,9 @@
 
 ## Non publié
 
+- Ajouter le nettoyage contrôlé direct NCP et piloté NCPP, et leur
+  orientation depuis les diagnostics DOP et DOPP.
+
 - Centraliser la coordination dans le protocole et le mandat CAB. Faire
   valider le Nettoyage à l’étape 10 par les revalidations RCAM et RCAMP.
 

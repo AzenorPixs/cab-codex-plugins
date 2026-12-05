@@ -293,3 +293,14 @@ Les révisions des prompts et mandats modifiés MUST progresser.
 
 - **WHEN** le catalogue contient une ancienne révision distribuée du contrat et un index actif ordonné localement
 - **THEN** CAB MUST activer la référence au protocole et ajouter la règle à l’index sans modifier ses entrées
+
+### Requirement: Ajout des prompts de nettoyage au catalogue installé
+
+NCP et NCPP MUST figurer dans l’index distribué. CAB MUST ajouter les
+deux entrées et leurs documents aux catalogues déjà initialisés en
+préservant les entrées, l’ordre relatif et les états locaux.
+
+#### Scenario: Mise à jour d’un catalogue existant
+
+- **WHEN** CAB projette un catalogue initialisé avant la distribution des nouveaux prompts
+- **THEN** CAB MUST publier les entrées manquantes sans réactiver une entrée supprimée ni écraser un document local divergent

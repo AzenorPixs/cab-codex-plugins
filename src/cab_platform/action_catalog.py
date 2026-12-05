@@ -59,10 +59,12 @@ DISTRIBUTED_PREVIOUS_DOCUMENTS = {
             '8bed164135905d7d8292a1a5f66c994a9fbbb1891a9c82bfd37635c71a2e4066',
         ),
         'DOP.md': (
+            'e9b3d18a74f89fa763d12e1c839b46fd3548c19e2b1c1f9c06080a103c27f225',
             '4edacf523b740f932fe4c1ec9ad12883e3635f531b8b05ed416108501edc9b98',
             'd66fc54ed3871430b0bb26c36f531063f6ada75b2e887b0e1e7110dae058ce64',
         ),
         'DOPP.md': (
+            'd8b359ac3dc9b16491bb541954bd0fb34caa7edda1b3559f4b3577de30796b67',
             '2c4d45ea06a5ea50a9590f3cd62abc10ca14182a7e594535e9818b7ddb632739',
             '25a138a37b5c773e239a1a87a7b81a298e0fcfc2430d2836df757742480f04d6',
         ),
@@ -259,6 +261,9 @@ def _seed(kind: str) -> Path:
         for code in ('PROMPT', 'TED', 'NV', 'GIT', 'GITF'):
             _seed_mandate(source, root, code)
         _align_mandate_index(root / 'INDEX.md', source / 'INDEX.md')
+    else:
+        _seed_distributed_action(source, root, 'prompt', 'NCP', 'DOPP')
+        _seed_distributed_action(source, root, 'prompt', 'NCPP', 'NCP')
     _reset_versions(kind, root)
     for name, known in DISTRIBUTED_PREVIOUS_DOCUMENTS[kind].items():
         target, bundled = root / name, source / name
@@ -301,24 +306,40 @@ def _align_mandate_index(target: Path, bundled: Path):
 
 
 def _seed_mandate(source: Path, root: Path, code: str):
+    _seed_distributed_action(source, root, 'mandat', code, 'CAB')
+
+
+def _seed_distributed_action(source: Path, root: Path, kind: str, code: str, anchor: str):
     filename = code + '.md'
     bundled = source / filename
+    bundled_index = source / 'INDEX.md'
     index = root / 'INDEX.md'
-    if (not bundled.is_file() or not index.is_file()
-            or CatalogAction.objects.filter(type='mandat', code=code, status=DELETED).exists()):
+    if (not bundled.is_file() or not bundled_index.is_file() or not index.is_file()
+            or CatalogAction.objects.filter(type=kind, code=code, status=DELETED).exists()):
         return
     original = read_file(index)
     content = original.decode('utf-8')
-    if any(entry == code for entry, *_ in index_rows('mandat', content)):
+    entries = [entry for entry, *_ in index_rows(kind, content)]
+    if code in entries:
         return
+    section = '## Prompts disponibles' if kind == 'prompt' else '## Mandats disponibles'
     bundled_entry = next((line for _, _, line in _index_entries(
-        read_file(source / 'INDEX.md').decode('utf-8'), code)), None)
+        read_file(bundled_index).decode('utf-8'), code)), None)
     if bundled_entry is None:
         return
+    if anchor not in entries and kind == 'prompt' and entries:
+        anchor = entries[-1]
     lines = content.splitlines(keepends=True)
-    for position, _, _ in _index_entries(content, 'CAB'):
-        if not (root / filename).exists():
-            publish(root / filename, read_file(bundled), None)
+    for position, heading, _ in _index_entries(content, anchor):
+        if heading != section:
+            continue
+        target = root / filename
+        source_text = read_file(bundled)
+        if target.exists():
+            if kind == 'prompt' and read_file(target) != source_text:
+                return
+        else:
+            publish(target, source_text, None)
         lines[position] = lines[position].rstrip('\n') + '\n'
         lines.insert(position + 1, bundled_entry.rstrip('\n') + '\n')
         publish(index, ''.join(lines).encode(), sha256(original))

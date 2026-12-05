@@ -546,6 +546,13 @@ restent distinctes ; aucun autre change ni RUN n’est clôturé par cette évol
 
 [reconcile-cancelled-validation-after-refusals](openspec/changes/archive/2026-11-11-reconcile-cancelled-validation-after-refusals/) : correctif archivé pour une validation annulée avec suffixe sans effet ; livraison et activation à vérifier ; code non attribué.
 
+## Nettoyage contrôlé des fichiers du projet
+
+[Nettoyage contrôlé direct et piloté](openspec/changes/archive/2026-12-05-add-project-cleanup-prompts-and-orientation/),
+code non attribué. NCP et NCPP ont été qualifiés en recette avec DOP/DOPP
+et l’index du catalogue. La validation de toute suppression reste réservée
+au développeur. La publication et l’activation suivent les reçus CAB.
+
 ## Travail En Direct
 
 [Coordination CAB et Nettoyage des revalidations](openspec/changes/archive/2026-12-04-consolidate-cab-coordination-and-revalidation-cleanup/),

@@ -351,6 +351,10 @@ CAB surveille récursivement les projets enregistrés et regroupe les changement
 
 ## Actions
 
+NCP et NCPP préparent un nettoyage du projet sur preuves, en direct ou en
+piloté. DOP et DOPP peuvent proposer cette orientation après un repérage.
+Le développeur valide les chemins et les effets de chaque suppression.
+
 La barre principale ouvre le catalogue Actions avant Administration. Le bouton
 + de la colonne de gauche ouvre le formulaire d’ajout. Le menu dans le corps
 donne accès à l’accueil, aux mandats et aux prompts. Chaque entrée ouvre une

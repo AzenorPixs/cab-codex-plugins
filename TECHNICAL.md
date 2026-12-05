@@ -2524,6 +2524,11 @@ n'invente pas de préfixe dans ses recherches de release.
 
 ## Référentiels du catalogue Actions
 
+CAB ajoute les entrées NCP et NCPP aux catalogues déjà initialisés. Il
+conserve les autres lignes de l’index, leurs états locaux et les documents
+divergents. Les versions DOP et DOPP distribuées suivent le même contrôle
+d’empreinte que les autres révisions de prompts.
+
 `GET /api/v1/prompts/resolve` résout une racine autorisée et un code depuis la
 projection du catalogue. LIST lit les métadonnées. Une résolution de code lit
 une révision active et restitue mode, version, SHA-256 et Markdown. Le CLI

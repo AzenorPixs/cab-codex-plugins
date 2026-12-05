@@ -18,6 +18,8 @@
 | `GSCMP` | Analyse de couverture et préparation des changes manquants ; mode référentiel explicite — pilotée — modèle | `GSCMP.md` |
 | `ISM` | Implémentation des spécifications — modèle | `ISM.md` |
 | `ISMP` | Implémentation des spécifications — pilotée — modèle | `ISMP.md` |
+| `NCP` | Nettoyage contrôlé du projet — mode direct | `NCP.md` |
+| `NCPP` | Nettoyage contrôlé du projet — mode piloté | `NCPP.md` |
 | `PPSC` | Préparation de la première session de codage — modèle | `PPSC.md` |
 | `PPSCP` | Préparation de la première session de codage — pilotée — modèle | `PPSCP.md` |
 | `RCAM` | Revalidation d’un change archivé — modèle | `RCAM.md` |

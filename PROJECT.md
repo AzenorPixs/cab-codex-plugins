@@ -1484,6 +1484,9 @@ CAB dans la conversation de travail. `$prompt LIST` consulte les métadonnées e
 `$prompt RDB` lance le diagnostic direct depuis sa révision active. La sélection
 retrouve le projet autorisé et le protocole CAB correspondant à la procédure.
 
+NCP et NCPP évaluent la légitimité des chemins dans la racine du projet.
+La suppression d’un chemin ou d’un lot demeure une décision explicite
+du développeur. DOP et DOPP orientent vers ces prompts à partir d’indices.
 
 Le catalogue réunit les prompts du référentiel et les mandats CAB. Un lancement
 depuis le catalogue repose sur au moins un prompt et peut être complété par des

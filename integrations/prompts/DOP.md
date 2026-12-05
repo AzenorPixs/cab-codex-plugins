@@ -1,6 +1,6 @@
 # project-diagnostic-orientation-model
 
-Version : 0.0.3
+Version : 0.0.4
 
 ## Commits sur demande explicite uniquement
 
@@ -279,6 +279,21 @@ reste une option de développement futur, même si aucun cycle n’a encore ét�
 demandé ; elle n’étend pas le périmètre actuel et ne lance aucun travail.
 Si aucun change ouvert n’est prêt, le préciser sans inventer d’invitation.
 
+### Repérage rapide des fichiers étrangers ou obsolètes
+
+Examiner en lecture seule les entrées principales de la racine et un
+échantillon borné des zones atypiques. Les comparer aux cadrages, aux
+spécifications, à l’arborescence attendue et aux principaux points
+d’entrée du code et du build. Relever notamment les indices de résidus
+de tests, exports ou rapports et les sources dont le remplacement est
+documenté. Indiquer les chemins observés, la source de l’indice et les
+limites de l’échantillon.
+
+Un indice justifié oriente vers `NCP` pour l’inventaire approfondi.
+Ne pas assimiler un nom, un chemin ignoré ou une absence de référence
+à une preuve de suppression. Le diagnostic reste en lecture seule et
+ne lance ni NCP ni NCPP.
+
 ## 3. Décision d’orientation
 
 ### Priorité EDP pour les cadrages absents ou quasi vides
@@ -355,6 +370,7 @@ ni CAB, ni outil ; expliquer le changement de mode et ses préconditions.
 | `DEVELOPMENT_MAP.md` est absent à la racine du projet, vide ou sans contenu exploitable au-delà de son nom et du nom du projet | `ACL` en priorité basse | `ACL`, direct sans variante pilotée, en priorité basse | Déclencheur indépendant des codes de lot ; rapport de cartographie puis validation explicite de ce volet avant écriture. |
 | Analyser la couverture cumulée des cadrages et préparer uniquement les changes ou compléments manquants | `GSCM` | `GSCMP` | Diagnostic préalable sans code ; zéro création possible si tout est couvert. Génération directe du référentiel uniquement en mode référentiel explicitement demandé ; distinct de la préparation d’un seul prochain change. |
 | Réévaluer les dépendances d’un change ouvert arrêté, ou examiner un bilan manquant avec arrêt attesté | `RDB` | `RDB`, direct sans variante pilotée dédiée | Comparaison sur preuves et synthèse des reprises potentielles ; aucune reprise ni création de bilan. Une absence seule sans arrêt attesté ne suffit pas. |
+| Examiner des indices de fichiers étrangers au projet ou de sources obsolètes | `NCP` | `NCPP` | Inventaire approfondi et justification de chaque lot, puis validation explicite du développeur pour toute suppression. |
 | Reprendre des artefacts OpenSpec incomplets ou incohérents dont la correction est identifiée et demandée | `RSM` | `RSMP` | Écritures spécificatives après les validations requises ; préférer l’audit si le diagnostic ou la correction reste à décider. |
 | Revalider les tâches d’un change archivé face au code actuel et relancer les tests applicables | `RCAM` | `RCAMP` | Audit avec tests, sans correction automatique ; archive préservée hors statistiques amendées ou créées selon ce prompt. |
 | Une archive ne contient pas `STATISTICS.md` | `RCAM` en priorité basse, une proposition par archive | `RCAMP` en priorité basse, une proposition par archive | Revalider l’archive ciblée et produire ses statistiques selon les règles du prompt ; préserver tout rapport existant sous un autre nom. |
