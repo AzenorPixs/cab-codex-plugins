@@ -21,3 +21,14 @@ CAB MUST ouvrir le passage Publication de la tentative avant d’enregistrer son
 #### Scenario: Reprise après qualification de nouvelles sources
 - **WHEN** une nouvelle tentative reprend le même périmètre et la même version après un changement de la sélection des sources
 - **THEN** CAB conserve les horodatages du brouillon conforme et contrôle la nouvelle sélection avant envoi.
+
+### Requirement: Preuve de restitution du Changelog publié
+CAB MUST accepter le reçu d’Action Changelog et le commit de la livraison vérifiée pour restituer la réservation de Publication après le retrait normal de l’index. Le reçu, le RUN, la version, la révision, le commit et les octets du changelog MUST concorder. Une divergence MUST conserver les protections.
+
+#### Scenario: Retrait vérifié de l’index avant la Clôture
+- **WHEN** la Publication est validée, la livraison est terminée et CAB a vérifié le retrait de l’index du RUN
+- **THEN** CAB compare l’empreinte du journal écrite dans l’Action au blob du commit et au fichier local avant de restituer la réservation.
+
+#### Scenario: Preuves manquantes ou divergentes
+- **WHEN** le reçu n’est pas concordant, le retrait reste indéterminé ou le fichier local a changé après la publication
+- **THEN** la Clôture conserve le refus associé aux preuves manquantes et ne reconstitue aucun état de l’index.

@@ -128,9 +128,38 @@ def check_resource_release(run, attempt):
         resource_proof(lease)
 
 
+def _published_changelog_matches(run, entry, index, fingerprint):
+    """Le commit attesté reste vérifiable après le retrait de l’index."""
+    import hashlib
+
+    from .core.models import GitDelivery
+    from .publication_changelog import PATH, enabled as managed_changelog
+    from .session_delivery import _git
+    from .git_commit_remove import context
+
+    proof = entry.get('changelog', {})
+    expected = proof.get('sha256')
+    if not (managed_changelog(run) and entry['stage'] == 11 and entry['validated']
+            and index.state == 'RETIRED' and proof.get('state') == 'COMPLETED'
+            and expected and fingerprint and fingerprint['sha256'] == expected):
+        return False
+    cab = entry['cab']
+    delivery = GitDelivery.objects.filter(
+        run=run, git_index=index, state='COMPLETED', version=cab['version'],
+        plan__source_revision=cab['source_revision'], steps__key='retire',
+        steps__state='COMPLETED', steps__receipt__verified=True,
+    ).exclude(commit_oid='').first()
+    if delivery is None:
+        return False
+    options, env = context(run.project)
+    blob = _git(run.project, options, env, 'show', delivery.commit_oid + ':' + PATH)
+    return blob.returncode == 0 and hashlib.sha256(blob.stdout).hexdigest() == expected
+
+
 def release(run, entry, *, closing=False):
     """Fige les preuves puis libère sans créer les avis des triggers historiques."""
     from .core.models import GitSessionIndex
+    from .publication_changelog import PATH as changelog_path
     from .session_git import _written_fingerprint, verify_releasable_index
 
     if not enabled(run) or not entry:
@@ -165,6 +194,8 @@ def release(run, entry, *, closing=False):
                         raise
                 else:
                     continue
+            if path == changelog_path and _published_changelog_matches(run, entry, index, fingerprint):
+                continue
             c.require(files.filter(path=path, active=True).exists() or
                       path in proven and proven[path] == fingerprint, 'stage-file-proof-unavailable')
             snapshots[path] = fingerprint

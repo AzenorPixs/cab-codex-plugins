@@ -1,5 +1,10 @@
 # Historique des versions
 
+## 3.86.2 - 2026-12-06-08-20
+
+    - 2026-12-06-08-20 - allow-publication-changelog-reservation-after-cleanup
+        * Vérifier la concordance du changelog local avec le commit attesté après le retrait de l’index de publication.
+
 ## 3.86.1 - 2026-12-06-08-00
 
     - 2026-12-06-08-00 - align-cab-prompts-and-mandates-with-cycle
