@@ -2568,6 +2568,11 @@ CAB MUST inspecter et reprendre administrativement le même reçu PARTIAL dont l
 - **WHEN** la même demande est répétée après perte de réponse ou présentée simultanément
 - **THEN** CAB retourne le même reçu sans déclencher une seconde tentative et refuse toute entrée différente sous le même identifiant
 
+#### Scenario: Nouveau passage après commit récupéré
+- **WHEN** la reprise réussit le commit d’une livraison suivie par un passage Publication déjà fermé
+- **THEN** CAB crée un passage de reprise distinct et y rattache le commit récupéré avant toute opération aval
+- **AND** la livraison, le passage en échec et les reçus antérieurs conservent leur identité.
+
 ### Requirement: Résolution explicite et limitée des conflits
 CAB MAY résoudre automatiquement un scalaire de version déclaré égal à la cible si tout autre contenu et le mode sont identiques à HEAD. Un conflit de code MUST rester refusé sauf résolution manuelle portant chemin réservé, OID/modes et diff exacts approuvés par propriétaire et responsable. Le CAS MUST lier les références de revue ; CAB MUST NOT effectuer un choix ours implicite.
 

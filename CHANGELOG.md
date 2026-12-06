@@ -1,5 +1,10 @@
 # Historique des versions
 
+## 3.86.3 - 2026-12-06-09-04
+
+    - 2026-12-06-09-04 - open-publication-passage-after-precommit-recovery
+        * Ouvrir un passage Publication distinct pour poursuivre les étapes aval après la reprise réussie d’un commit.
+
 ## 3.86.2 - 2026-12-06-08-20
 
     - 2026-12-06-08-20 - allow-publication-changelog-reservation-after-cleanup

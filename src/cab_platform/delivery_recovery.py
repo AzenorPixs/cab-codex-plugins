@@ -246,6 +246,9 @@ def snapshot(current,admission=None,resolutions=None):
 
 def _worker(delivery_id,event_id,request_id):
     from django.db import close_old_connections
+    from .core.models import Run
+    from .stage_substeps import phase
+
     close_old_connections()
     try:
         with connection.cursor() as cursor:cursor.execute('SELECT pg_advisory_lock(%s,%s)',[7348501,7348502])
@@ -270,8 +273,21 @@ def _worker(delivery_id,event_id,request_id):
             if token is not None:_MANUAL.reset(token)
             with connection.cursor() as cursor:cursor.execute('SELECT pg_advisory_unlock(%s,%s)',[7348501,7348502])
         with transaction.atomic():
+            run = Run.objects.select_for_update().get(pk=current.run_id)
             row=GitDelivery.objects.select_for_update().get(pk=delivery_id)
-            row.commit_oid=receipt['commit'];row.tag_oid=receipt['tag_oid'] or '';row.save(update_fields=['commit_oid','tag_oid','updated'])
+            row.commit_oid = receipt['commit']
+            row.tag_oid = receipt['tag_oid'] or ''
+            fields = ['commit_oid', 'tag_oid', 'updated']
+            original_reference = row.plan.get('publication_ref')
+            if original_reference:
+                # Le passage original a été clos sur l’échec du premier commit.
+                reference = f'precommit-recovery-{event_id}'
+                phase(run, 'publication', reference, 'RUNNING',
+                      {'delivery_id': row.pk, 'recovery_event': event_id,
+                       'previous_publication_ref': original_reference})
+                row.plan = {**row.plan, 'publication_ref': reference, 'recovery_intent': event_id}
+                fields.append('plan')
+            row.save(update_fields=fields)
         delivery._set_step(delivery_id,'commit','COMPLETED',{**receipt,'recovery_event':event_id,'attempt_request_id':request_id})
         delivery._continue_after_commit(delivery_id,receipt)
     except Exception as error:
