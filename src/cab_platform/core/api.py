@@ -1675,9 +1675,9 @@ def metrics(request,project_id:str,run_id:str,after:int=0):
     return run_statistics(actor,r,after)
 
 @api.get('/projects/{project_id}/incidents')
-def project_incident_registry(request,project_id:str,page:int=1,page_size:int=25,search:str=''):
+def project_incident_registry(request,project_id:str,page:int=1,page_size:int=25,search:str='',status_group:str=''):
     from .project_incidents import project_incidents
-    return project_incidents(request,project_id,page,page_size,search)
+    return project_incidents(request,project_id,page,page_size,search,status_group)
 
 class IncidentPurgeRequest(Schema):
     expected_revision:str

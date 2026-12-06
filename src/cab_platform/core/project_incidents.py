@@ -10,12 +10,18 @@ def purge_revision(row: Incident) -> str:
     return digest([row.incident_id, row.project_id, row.created.isoformat(), row.state, row.resolution])
 
 
-def project_incidents(request, project_id: str, page: int = 1, page_size: int = 25, search: str = ''):
+def project_incidents(request, project_id: str, page: int = 1, page_size: int = 25,
+                      search: str = '', status_group: str = ''):
     actor = principal(request)
     project = Project.objects.get(pk=project_id)
     scope(actor, project)
     require(page >= 1 and 1 <= page_size <= 100, 'incident-pagination-invalid', 400)
+    require(status_group in ('', 'ongoing', 'resolved'), 'incident-status-group-invalid', 400)
     rows = Incident.objects.filter(project=project).select_related('run').order_by('-created', 'incident_id')
+    if status_group == 'ongoing':
+        rows = rows.exclude(state='RESOLVED')
+    elif status_group == 'resolved':
+        rows = rows.filter(state='RESOLVED')
     state_labels = {'open': 'ouvert', 'claimed': 'pris en charge', 'resolved': 'résolu'}
     for term in search.split():
         states = [state.upper() for state, label in state_labels.items() if term.lower() in label]

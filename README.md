@@ -255,7 +255,7 @@ Lorsqu’un RUN prévoit le retrait d’une archive OpenSpec, le Nettoyage atten
 la reprise vérifiée des tâches validées et le reçu SGS avant de permettre
 la publication du projet.
 
-La page Incidents de chaque projet présente les déclarations CCAB dans un tableau paginé. L’identifiant ouvre une fenêtre en lecture seule contenant le résumé, les preuves, la prise en charge, la résolution et la déclaration complète. Tous les états conservés du registre restent consultables dans le périmètre autorisé du projet.
+La page Incidents de chaque projet présente les déclarations CCAB dans un tableau paginé. L’onglet « En cours », affiché par défaut, contient tous les états sauf « Résolu ». L’onglet « Résolus » contient uniquement les déclarations résolues. Le tableau se met à jour lors d’un changement d’état et la recherche s’applique à l’onglet sélectionné. L’identifiant ouvre une fenêtre en lecture seule contenant le résumé, les preuves, la prise en charge, la résolution et la déclaration complète.
 
 SGS collecte les mesures natives disponibles, dont les tokens, le cache,
 les modèles et la chronologie des rôles. Les mesures indisponibles restent

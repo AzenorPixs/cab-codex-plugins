@@ -1,5 +1,11 @@
 # Historique des versions
 
+## 3.90.0 - 2026-12-06-19-43 - Publié
+
+    - 2026-12-06-19-43 - split-project-incidents-by-resolution
+        * Répartir les déclarations des projets entre les onglets En cours et Résolus et actualiser les résultats au changement d’état.
+        * Appliquer la recherche et la pagination à l’onglet sélectionné en conservant l’accès historique au registre complet.
+
     - 2026-12-06-18-26 - edit-distributed-project-templates
         * Éditer les sections des quatre modèles distribués et ouvrir chaque document intégral depuis l’espace Modèles.
         * Conserver les personnalisations dans l’état local de CAB et refuser l’écrasement d’une révision plus récente.

@@ -422,6 +422,12 @@ La livraison et l’activation 3.2.25 sont attestées séparément par les reçu
 `SCM-CCAB-TABLE-20261119` ; leur préparation ne prouve pas leur réussite.
 Source : [change archivé](openspec/changes/archive/2026-11-19-show-project-ccab-incidents-table/).
 
+L’évolution `split-project-incidents-by-resolution` (code non attribué)
+répartit les déclarations entre « En cours » et « Résolus ». Le groupe
+sélectionné détermine les résultats paginés et se met à jour lors d’un
+changement d’état. La règle est définie dans le
+[canon System Platform](openspec/specs/system-platform/spec.md#tableau-des-incidents-du-projet).
+
 
 ## CCAB — fichiers préexistants autorisés, 19 novembre2026
 
