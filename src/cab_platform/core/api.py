@@ -1679,6 +1679,13 @@ def project_incident_registry(request,project_id:str,page:int=1,page_size:int=25
     from .project_incidents import project_incidents
     return project_incidents(request,project_id,page,page_size,search,status_group)
 
+@api.get('/project-incidents')
+def global_project_incident_registry(request,page:int=1,page_size:int=25,search:str='',status_group:str=''):
+    from .project_incidents import project_incidents
+    response=JsonResponse(project_incidents(request,None,page,page_size,search,status_group))
+    response['Cache-Control']='private, no-store'
+    return response
+
 class IncidentPurgeRequest(Schema):
     expected_revision:str
 

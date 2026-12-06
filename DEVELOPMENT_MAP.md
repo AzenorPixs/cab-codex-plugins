@@ -428,6 +428,12 @@ sélectionné détermine les résultats paginés et se met à jour lors d’un
 changement d’état. La règle est définie dans le
 [canon System Platform](openspec/specs/system-platform/spec.md#tableau-des-incidents-du-projet).
 
+`list-all-project-incidents` (code non attribué) ajoute le registre global
+dans la navigation Projets. Sa première colonne ouvre le registre du projet.
+La recherche, la pagination et le flux d’actualisation restent limités aux
+projets autorisés. Voir le
+[canon System Platform](openspec/specs/system-platform/spec.md#registre-global-des-incidents-des-projets).
+
 
 ## CCAB — fichiers préexistants autorisés, 19 novembre2026
 

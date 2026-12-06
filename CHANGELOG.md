@@ -1,5 +1,11 @@
 # Historique des versions
 
+## 3.91.0 - 2026-12-06-22-53 - Publié
+
+    - 2026-12-06-22-53 - list-all-project-incidents
+        * Ajouter les incidents de tous les projets autorisés dans deux onglets, avec une première colonne Projets liée au registre du projet.
+        * Reprendre la typographie des onglets Sessions et placer « Registre des Incidents » sous les onglets.
+
 ## 3.90.0 - 2026-12-06-19-43 - Publié
 
     - 2026-12-06-19-43 - split-project-incidents-by-resolution

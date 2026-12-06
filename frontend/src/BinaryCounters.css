@@ -82,7 +82,7 @@
   font: inherit;
 }
 
-.table-tabs > :is(a, button)[aria-current="page"] {
+.table-tabs > :is(a, button):is([aria-current="page"], [aria-selected="true"]) {
   color: var(--ui-menus-tabs-active, var(--accent-text));
   border-color: currentColor;
   font-weight: var(--ui-menus-tabs-weight, 700);

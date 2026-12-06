@@ -35,6 +35,8 @@ def sync_project_changes(request):return sync_projection(request,'changes')
 
 def sync_project_incident_states(request):return sync_projection(request,'ccab')
 
+def sync_global_incident_states(request):return sync_projection(request,'ccab',all_projects=True)
+
 def sync_project(request):return sync_projection(request,'project_metadata_projection')
 
 def sync_forge_artifacts(request):return sync_projection(request,'project_forge_artifacts')
@@ -111,7 +113,7 @@ def sync_projection(request,table,*,all_projects=False,archived=False):
         actor=None if table in ('cab_version_projection','interface_preferences_projection') else principal(request)
         if all_projects:
             if not actor.active:raise Refused('project-not-authorized',403)
-            if table not in ('cab_core_sessionprojection', 'resource_reservations'):raise Refused('session-projection-invalid',403)
+            if table not in ('cab_core_sessionprojection', 'resource_reservations', 'ccab'):raise Refused('session-projection-invalid',403)
             project=None
         elif table in ('cab_version_projection','interface_preferences_projection','actions'):project=None
         elif table in ('administration','agents','agent_users','agent_catalog_projection','cab_notifications','cab_binary_counts','cab_observed_binaries'):
@@ -125,6 +127,7 @@ def sync_projection(request,table,*,all_projects=False,archived=False):
     if table in ('cab_version_projection','interface_preferences_projection') and (not cfg.get('initialized') or not cfg.get('electric_secret')):return JsonResponse({'error':'sync-unavailable'},status=503)
     # L'identifiant est encodé comme littéral SQL même pour un catalogue importé.
     if table=='resource_reservations':where=all_sessions_where(actor,predicate='true')
+    elif all_projects and table=='ccab':where=all_sessions_where(actor,predicate='project_id IS NOT NULL')
     elif all_projects:where=all_sessions_where(actor,archived=archived)
     elif table in ('cab_version_projection','interface_preferences_projection','cab_binary_counts'):where='id = 1'
     elif table=='administration':where="key = 'projects'"

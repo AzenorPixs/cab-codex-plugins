@@ -161,7 +161,7 @@ function ProjectPageTitle({project,title}:{project:Project;title:string}){
   return <section className="project-home project-forges-page"><div className="section-heading"><div className="project-identity"><h1>{values.PROJECT_NAME||project.name}</h1>{values.PROJECT_VERSION&&<span className="project-version project-release-version">{values.PROJECT_VERSION}</span>}<span className="project-version" aria-hidden="true">|</span><span className="project-page-title">{title}</span></div></div></section>
 }
 const rootRoute=createRootRoute({component:Layout})
-function ProjectsNavigation(){return <nav className="project-tabs" aria-label="Projets"><Link to="/projects" activeOptions={{exact:true}} className="project-home-link" aria-label="Accueil des projets" title="Accueil des projets"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="m3 11 9-8 9 8M5 9v12h5v-7h4v7h5V9"/></svg></Link><Link to="/projects/sessions">Sessions</Link><Link to="/projects/reservations">Réservations</Link></nav>}
+function ProjectsNavigation(){return <nav className="project-tabs" aria-label="Projets"><Link to="/projects" activeOptions={{exact:true}} className="project-home-link" aria-label="Accueil des projets" title="Accueil des projets"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="m3 11 9-8 9 8M5 9v12h5v-7h4v7h5V9"/></svg></Link><Link to="/projects/sessions">Sessions</Link><Link to="/projects/incidents">Incidents</Link><Link to="/projects/reservations">Réservations</Link></nav>}
 function ProjectNavigation({projectId}:{projectId:string}){return <nav className="project-tabs" aria-label="Projet"><Link to="/projects/$projectId" params={{projectId}} activeOptions={{exact:true}} className="project-home-link" aria-label="Accueil du projet" title="Accueil du projet"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="m3 11 9-8 9 8M5 9v12h5v-7h4v7h5V9"/></svg></Link><Link to="/projects/$projectId/changes" params={{projectId}}>Changes</Link><Link to="/projects/$projectId/factory" params={{projectId}}>Fabrique</Link><Link to="/projects/$projectId/forges" params={{projectId}}>Forges</Link><Link to="/projects/$projectId/incidents" params={{projectId}}>Incidents</Link><Link to="/projects/$projectId/sessions" params={{projectId}}>Sessions</Link></nav>}
 const sessionSearch=(search:Record<string,unknown>):{status?:SessionStatus}=>search.status==='open'||search.status==='archived'?{status:search.status}:{}
 const projectSearch=(search:Record<string,unknown>):{project?:string}=>typeof search.project==='string'?{project:search.project}:{}
@@ -196,6 +196,20 @@ const allProjectSessionsRoute=createRoute({
   path:'/projects/sessions',
   validateSearch:sessionSearch,
   component:AllProjectSessionsPage,
+})
+const allProjectIncidentsRoute=createRoute({
+  getParentRoute:()=>rootRoute,
+  path:'/projects/incidents',
+  component:()=> <Gate><Projects>{projects=><div className="projects-layout">
+    <ProjectSidebar projects={projects}/>
+    <section className="project-content">
+      <ProjectsNavigation/>
+      <section className="project-home project-forges-page">
+        <div className="section-heading"><div className="project-identity"><h1>Incidents</h1></div></div>
+      </section>
+      <ProjectIncidents/>
+    </section>
+  </div>}</Projects></Gate>,
 })
 function AllProjectSessionsPage(){
   const {status}=allProjectSessionsRoute.useSearch()
@@ -268,6 +282,6 @@ const promptsRoute=createRoute({getParentRoute:()=>rootRoute,path:'/actions/prom
 const mandateActionRoute=createRoute({getParentRoute:()=>rootRoute,path:'/actions/mandates/$code',component:()=> <Gate><ActionsPage page="detail" kind="mandat" code={mandateActionRoute.useParams().code}/></Gate>})
 const promptActionRoute=createRoute({getParentRoute:()=>rootRoute,path:'/actions/prompts/$code',component:()=> <Gate><ActionsPage page="detail" kind="prompt" code={promptActionRoute.useParams().code}/></Gate>})
 const legacyMandatesRoute=createRoute({getParentRoute:()=>rootRoute,path:'/actions/mandats',beforeLoad:()=>{throw redirect({to:'/actions/mandates',replace:true})}})
-const router=createRouter({routeTree:rootRoute.addChildren([indexRoute,devOpsTree,templatesTree,actionsRoute,addActionRoute,exportActionsRoute,trashActionsRoute,mandatesRoute,promptsRoute,mandateActionRoute,promptActionRoute,legacyMandatesRoute,projectRoute,allProjectSessionsRoute,projectReservationsRoute,projectDetailRoute,projectFactoryRoute,projectForgesRoute,projectSessionsRoute,projectChangesRoute,projectChangeDetailRoute,projectRunRoute,projectIncidentRoute,newProjectRoute,administrationRoute,administrationBinariesRoute,agentsRoute,...agentPages,...agentCatalogueRoutes,administrationAgentsRoute,administrationGitRoute,administrationUpdateRoute,...administrationPages,incidentRoute])})
+const router=createRouter({routeTree:rootRoute.addChildren([indexRoute,devOpsTree,templatesTree,actionsRoute,addActionRoute,exportActionsRoute,trashActionsRoute,mandatesRoute,promptsRoute,mandateActionRoute,promptActionRoute,legacyMandatesRoute,projectRoute,allProjectSessionsRoute,allProjectIncidentsRoute,projectReservationsRoute,projectDetailRoute,projectFactoryRoute,projectForgesRoute,projectSessionsRoute,projectChangesRoute,projectChangeDetailRoute,projectRunRoute,projectIncidentRoute,newProjectRoute,administrationRoute,administrationBinariesRoute,agentsRoute,...agentPages,...agentCatalogueRoutes,administrationAgentsRoute,administrationGitRoute,administrationUpdateRoute,...administrationPages,incidentRoute])})
 declare module '@tanstack/react-router'{interface Register{router:typeof router}}
 createRoot(document.getElementById('root')!).render(<QueryClientProvider client={client}><AppearanceProvider><CabVersionProvider><McpConnectionsProvider><RouterProvider router={router}/></McpConnectionsProvider></CabVersionProvider></AppearanceProvider></QueryClientProvider>)
