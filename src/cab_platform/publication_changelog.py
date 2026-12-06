@@ -7,6 +7,7 @@ from datetime import datetime
 from pathlib import Path
 
 from .core import commands as c
+from . import changelog_refactoring as refactoring
 
 PATH = 'CHANGELOG.md'
 TITLE = '# Historique des versions'
@@ -16,10 +17,17 @@ VERSION = re.compile(r'## ([0-9]+(?:\.[0-9]+){0,6}) - (' + DATE + r')(?: - (' + 
 CHANGE = re.compile(r'    - (' + DATE + r') - ([A-Za-z0-9][A-Za-z0-9_.-]*)')
 BULLET = re.compile(r'        \* (\S.*)')
 WAITING = 'CHANGELOG_WAITING'
+PLAN_FORMAT = 2
 
 
 def enabled(run):
     return run.configuration.get('publication_changelog') is True
+
+
+class FormatError(ValueError):
+    def __init__(self, reason, line):
+        super().__init__(reason)
+        self.line = line
 
 
 def parse(raw: bytes) -> list:
@@ -27,42 +35,55 @@ def parse(raw: bytes) -> list:
     text = raw.decode('utf-8')
     lines = text.split('\n')
     if not text.endswith('\n') or lines[0] != TITLE:
-        raise ValueError('titre ou fin de ligne')
+        raise FormatError('titre ou fin de ligne', 1 if lines[0] != TITLE else len(lines))
     history = [[None, []]]
     versions = set()
     changes = set()
-    for line in lines[1:]:
+    change_lines = {}
+    for number, line in enumerate(lines[1:], 2):
         if not line:
             continue
         if line != line.rstrip() or any(ord(char) < 32 or ord(char) == 127 for char in line):
-            raise ValueError('espacement')
+            raise FormatError('espacement', number)
         heading = VERSION.fullmatch(line)
         change = CHANGE.fullmatch(line)
         bullet = BULLET.fullmatch(line)
         if heading:
             version, stamp, label = heading.groups()
-            datetime.strptime(stamp, '%Y-%m-%d-%H-%M')
+            _check_stamp(stamp, number)
             if version in versions:
-                raise ValueError('version dupliquée')
+                raise FormatError('version dupliquée', number)
             versions.add(version)
             history.append([[version, stamp, label] if label else [version, stamp], []])
         elif change:
             stamp, identifier = change.groups()
-            datetime.strptime(stamp, '%Y-%m-%d-%H-%M')
+            _check_stamp(stamp, number)
             if change.groups() in changes:
-                raise ValueError('change dupliqué')
+                raise FormatError('change dupliqué', number)
             changes.add(change.groups())
+            change_lines[change.groups()] = number
             history[-1][1].append([stamp, identifier, []])
         elif bullet and history[-1][1]:
+            if refactoring.embedded_structure(bullet[1]):
+                raise FormatError('structure-historique-en-puce', number)
             history[-1][1][-1][2].append(bullet[1])
         else:
-            raise ValueError('structure')
-    if any(not entry[2] for _, entries in history for entry in entries):
-        raise ValueError('change sans modification')
+            raise FormatError('structure', number)
+    for _, entries in history:
+        for date, change, descriptions in entries:
+            if not descriptions:
+                raise FormatError('change sans modification', change_lines[(date, change)])
     return history
 
 
-def validate(raw: bytes, plan: dict) -> None:
+def _check_stamp(stamp, number):
+    try:
+        datetime.strptime(stamp, '%Y-%m-%d-%H-%M')
+    except ValueError as error:
+        raise FormatError('horodatage invalide', number) from error
+
+
+def validate(raw: bytes, plan: dict, *, baseline=None) -> None:
     try:
         history = parse(raw)
     except ValueError as error:
@@ -78,7 +99,10 @@ def validate(raw: bytes, plan: dict) -> None:
     if plan['heading']:
         previous_pending = history.pop(1)[1]
         history[0][1] = previous_pending
-    if plan['history'] is not None:
+    if plan.get('refactoring'):
+        c.require(baseline is not None, 'changelog-refactoring-baseline-missing')
+        refactoring.require_preserved(history, baseline)
+    elif plan['history'] is not None:
         c.require(c.digest(history) == plan['history'], 'changelog-history-changed')
 
 
@@ -135,7 +159,8 @@ def plan(run, scope, version, current_version, *, previous=None, artifact_public
                                     delivery_version_order(version) > delivery_version_order(current_version)))
     sources = c.digest(changed)
     basis = [scope, version, current_version, sources, artifact_publication]
-    if previous and previous.get('basis') == basis and previous['state'] == 'PENDING':
+    if (previous and previous.get('basis') == basis and previous['state'] == 'PENDING'
+            and previous.get('format_version') == PLAN_FORMAT):
         return previous
     stamp = timezone.now().astimezone().strftime('%Y-%m-%d-%H-%M')
     heading = [version, stamp] if increased else None
@@ -143,6 +168,7 @@ def plan(run, scope, version, current_version, *, previous=None, artifact_public
         heading.append(PUBLISHED)
     result = {
         'basis': basis,
+        'format_version': PLAN_FORMAT,
         'state': 'PENDING' if changed or increased else 'SKIPPED',
         'heading': heading,
         'artifact_publication': artifact_publication,
@@ -157,10 +183,15 @@ def plan(run, scope, version, current_version, *, previous=None, artifact_public
         return result
     raw = _source(run)
     result['create'] = raw is None
+    if previous and previous.get('state') == 'PENDING' and previous.get('refactoring'):
+        result['migration_required'] = True
+        result['refactoring'] = previous['refactoring']
+        return result
     try:
         result['history'] = c.digest(parse(raw)) if raw is not None else c.digest([[None, []]])
-    except ValueError:
+    except ValueError as error:
         result['migration_required'] = True
+        result['refactoring'] = refactoring.request(raw, error)
     return result
 
 
@@ -192,10 +223,53 @@ def require_access(run, paths):
     require_uses(run, paths=[PATH])
 
 
+def _baseline_event(run, plan):
+    from .core.models import Event
+
+    return Event.objects.filter(run=run, kind=refactoring.BASELINE_EVENT,
+                                data__source_sha256=plan['refactoring']['source_sha256']).first()
+
+
+def record_refactoring_baseline(run, plan):
+    wanted = plan.get('refactoring')
+    if not wanted or _baseline_event(run, plan) is not None:
+        return
+    raw = _source(run)
+    c.require(raw is not None and hashlib.sha256(raw).hexdigest() == wanted['source_sha256'],
+              'changelog-refactoring-baseline-divergent')
+    c.event(run, refactoring.BASELINE_EVENT, {'source_sha256': wanted['source_sha256'],
+                                            'inventory': refactoring_inventory(raw)})
+
+
+def _baseline(run, plan):
+    event = _baseline_event(run, plan) if plan.get('refactoring') else None
+    return event.data['inventory'] if event else None
+
+
+def refactoring_inventory(raw):
+    return refactoring.inventory(raw)
+
+
+def review_source(run, plan):
+    raw = _source(run)
+    if raw is None:
+        return {'state': 'CORRECTION_REQUIRED', 'reason': 'changelog-file-missing'}
+    try:
+        validate(raw, plan, baseline=_baseline(run, plan))
+    except c.Refused as error:
+        if error.code == 'changelog-format-invalid' and error.__cause__ is not None:
+            return {**refactoring.request(raw, error.__cause__),
+                    'original_sha256': plan.get('refactoring', {}).get('source_sha256')}
+        return {'state': 'CORRECTION_REQUIRED', 'reason': error.code,
+                'details': error.details, 'expected_structure': refactoring.EXPECTED,
+                'refactoring': plan.get('refactoring')}
+    return {'state': 'READY', 'sha256': hashlib.sha256(raw).hexdigest()}
+
+
 def validate_source(run, plan):
     raw = _source(run)
     c.require(raw is not None, 'changelog-file-missing')
-    validate(raw, plan)
+    validate(raw, plan, baseline=_baseline(run, plan))
     return hashlib.sha256(raw).hexdigest()
 
 

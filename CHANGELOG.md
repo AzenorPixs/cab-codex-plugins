@@ -1,5 +1,10 @@
 # Historique des versions
 
+## 3.89.0 - 2026-12-06-11-02 - Publié
+
+    - 2026-12-06-11-02 - reject-flattened-changelog-history
+        * Refuser le journal aplati et demander sa refonte intégrale avec conservation vérifiée de l’historique avant publication.
+
 ## 3.88.0 - 2026-12-06-10-09
 
     - 2026-12-06-10-09 - mark-artifact-releases-in-changelog

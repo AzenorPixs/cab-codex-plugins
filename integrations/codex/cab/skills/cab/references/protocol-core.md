@@ -187,12 +187,18 @@ Lorsque la version est conservée, le bloc vient avant la dernière rubrique
 de version. Conserver les entrées précédentes.
 
 Pour `PENDING`, CAB crée le titre du fichier s’il manque. Le codeur rédige
-les puces à partir des modifications du RUN. Si `migration_required` est vrai, remettre le
-journal au format en conservant les informations historiques établies.
-Pour compléter ces informations, consulter les spécifications archivées
-et les preuves datées disponibles. Une date ou une attribution inconnue
-doit être signalée sans valeur inventée. Indiquer les sources utilisées
-lors de la validation de la migration.
+les puces à partir des modifications du RUN. Lorsque CAB renvoie
+`REFACTOR_REQUIRED`, reprendre le journal entier selon
+`expected_structure` et les lignes indiquées. Recréer les rubriques de
+version et les blocs de change. Les titres, listes et copies d’un journal
+ne sont pas des descriptions de modification.
+
+Consulter les spécifications archivées et les preuves Git datées pour
+conserver les versions, les changes et les descriptions historiques.
+Signaler toute date ou attribution non établie sans en inventer. Indiquer
+les sources consultées lors de la validation. En cas de refus, relire
+`changelog_review` dans le statut de la tentative et resoumettre le
+document complet sur cette même Action.
 
 Dans la même tentative, appeler `session_git_finish_write` puis
 `session_git_stage` pour ce fichier. Déclarer ensuite l’action `changelog`

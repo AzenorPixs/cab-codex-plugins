@@ -123,7 +123,8 @@ def _reuse_changelog_draft(run, current, previous):
     from . import publication_changelog as journal
 
     if (not previous or current['state'] != 'PENDING' or previous.get('state') != 'PENDING'
-            or current['basis'] == previous.get('basis')
+            or (current['basis'] == previous.get('basis')
+                and current.get('format_version') == previous.get('format_version'))
             or current['basis'][:3] != previous.get('basis', [])[:3]
             or bool(current['change']) != bool(previous.get('change'))
             or bool(current['heading']) != bool(previous.get('heading'))):
@@ -133,11 +134,12 @@ def _reuse_changelog_draft(run, current, previous):
     except c.Refused as error:
         if error.code not in ('changelog-file-missing', 'changelog-format-invalid',
                               'changelog-version-heading-invalid', 'changelog-change-entry-invalid',
-                              'changelog-history-changed'):
+                              'changelog-history-changed', 'changelog-refactoring-history-incomplete'):
             raise
         return current
     heading = previous['heading'][:2] + current['heading'][2:] if current['heading'] else None
     return {**previous, 'basis': current['basis'], 'sources': current['sources'],
+            'format_version': current.get('format_version'),
             'source_count': current['source_count'], 'create': False, 'heading': heading,
             'artifact_publication': current.get('artifact_publication', False)}
 
@@ -332,6 +334,7 @@ def _begin(actor, data):
             c.require(not git_only_scope(run), 'session-delivery-not-authorized', 403)
         if changelog is not None:
             from .stage_actions import track_changelog
+            journal.record_refactoring_baseline(run, changelog)
             entry['changelog'] = changelog
             phase_row = publication_passage(run, attempt)
             track_changelog(run, entry, phase_row)
@@ -545,7 +548,13 @@ def _validate(actor, data):
 
 def status(actor,data):
     run=c.run_scope(actor,data['run_id'],data['project_id'],owner=False)
-    return view(run)
+    result = view(run)
+    entry = (result or {}).get('current') or {}
+    plan = entry.get('changelog', {})
+    if plan.get('state') == 'PENDING':
+        from .publication_changelog import review_source
+        result['changelog_review'] = review_source(run, plan)
+    return result
 
 
 def view(run):
