@@ -1,5 +1,9 @@
 # Historique des versions
 
+    - 2026-12-06-18-26 - edit-distributed-project-templates
+        * Éditer les sections des quatre modèles distribués et ouvrir chaque document intégral depuis l’espace Modèles.
+        * Conserver les personnalisations dans l’état local de CAB et refuser l’écrasement d’une révision plus récente.
+
 ## 3.89.1 - 2026-12-06-11-59 - Publié
 
     - 2026-12-06-11-59 - restore-cab-changelog-history

@@ -1,7 +1,8 @@
 import {Link, Outlet} from '@tanstack/react-router'
-import {useQuery} from '@tanstack/react-query'
-import {api} from './api'
-import {DocumentSectionTabs, useDocumentSections} from './DocumentSections'
+import {useMutation, useQuery, useQueryClient} from '@tanstack/react-query'
+import {useState} from 'react'
+import {api, ApiError} from './api'
+import {ActionMarkdown, type MarkdownDraft} from './ActionMarkdown'
 
 export const templatePages = [
   {path: 'agents.md', label: 'AGENTS.md', format: 'markdown'},
@@ -42,25 +43,40 @@ export function TemplatesLayout() {
   </div>
 }
 
-function TemplateReader({label, content, format}: {label: string; content: string; format: 'markdown' | 'gitignore'}) {
-  const {selected, groups, select} = useDocumentSections(content, format)
-  return <section className="action-markdown">
-    <DocumentSectionTabs groups={groups} select={select} leading={<TemplatesHomeLink />} />
-    <div className="action-markdown-header"><h1>{label}</h1></div>
-    <textarea aria-label={selected.title} readOnly spellCheck={false} value={content.slice(selected.headingStart, selected.end)} />
-  </section>
-}
+type TemplateDocument = {content: string; sha256?: string; editable?: boolean}
 
 export function TemplatePage({page}: {page: Template}) {
+  const cache = useQueryClient()
   const bundled = 'format' in page
-  const document = useQuery({queryKey: ['project-template', page.path], enabled: bundled, networkMode: 'always',
+  const key = ['project-template', page.path]
+  const endpoint = `templates/${page.path}`
+  const [editorRevision, setEditorRevision] = useState(0)
+  const [status, setStatus] = useState('')
+  const document = useQuery({queryKey: key, enabled: bundled, networkMode: 'always',
     queryFn: async () => {
-      const result = await api<{content: unknown}>(`templates/${page.path}`)
+      const result = await api<TemplateDocument>(`${endpoint}?revision=true`)
       if (typeof result?.content !== 'string') throw new Error('Le contenu du modèle est indisponible.')
-      return result.content
+      return result
     }})
-  if (bundled && document.data !== undefined) {
-    return <TemplateReader label={page.label} format={page.format} content={document.data} />
+  const save = useMutation({
+    mutationFn: ({content, sha256}: MarkdownDraft) => api<TemplateDocument>(endpoint, {content, sha256}),
+    onSuccess: value => {
+      cache.setQueryData(key, value)
+      setEditorRevision(revision => revision + 1)
+      setStatus('Modèle enregistré.')
+    },
+  })
+  if (bundled && document.data) {
+    const conflict = save.error instanceof ApiError && save.error.code === 'template-conflict'
+    const error = conflict ? 'Le modèle a été modifié ailleurs. Votre brouillon est toujours affiché.' :
+      save.error ? 'Impossible d’enregistrer le modèle.' : ''
+    return <ActionMarkdown key={editorRevision} code={page.label} label="" version=""
+      content={document.data.content} sha256={document.data.sha256 ?? ''}
+      readOnly={!document.data.editable || !document.data.sha256}
+      template={{format: page.format, home: <TemplatesHomeLink />}}
+      busy={save.isPending} error={error} conflict={conflict} status={status}
+      onSave={draft => {setStatus(''); save.mutate(draft)}}
+      onReload={() => {save.reset(); if (conflict) void document.refetch()}} />
   }
   return <>
     <TemplatesHome />

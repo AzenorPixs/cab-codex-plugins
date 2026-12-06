@@ -1683,6 +1683,10 @@ Le manifeste installe aussi `integrations/templates/` dans
 `/usr/share/cab/templates/`. Ce répertoire contient les copies des fichiers
 `AGENTS.md`, `CODING_RULES.md`, `DEVOPS.md` et `.gitignore` du projet
 `template`. Ils sont disponibles dès l’installation du paquet.
+L’espace Modèles utilise ces fichiers comme contenu initial. CAB conserve
+les personnalisations enregistrées par un administrateur dans le sous-répertoire
+`templates` de son état privé, `/var/lib/cab` par défaut. Les mises à jour du
+paquet conservent cet état.
 
 Le manifeste Debian installe `integrations/prompts/` et `integrations/mandats/`
 sous `/usr/share/cab/`. Le service amorce les répertoires actifs sous

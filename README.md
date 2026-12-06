@@ -392,6 +392,14 @@ Debian qui héberge CAB, chaque icône ouvre sa destination dans Nautilus.
 Le navigateur peut demander d’autoriser l’ouverture. GNOME peut demander une
 authentification pour accéder aux dossiers d’état protégés.
 
+## Modèles
+
+Dans **Modèles**, un administrateur peut adapter une section de `AGENTS.md`,
+`CODING_RULES.md`, `DEVOPS.md` ou `.gitignore` et cliquer sur
+**Enregistrer le Modèle**. Le bouton **Ouvrir AGENTS.md**, ou son équivalent
+pour chaque fichier, ouvre le document intégral pour le consulter ou le modifier.
+CAB conserve les personnalisations dans son état local.
+
 Les deux tableaux affichent les onglets Actifs et Inactifs et la version
 numérique à trois composantes déclarée dans le Markdown, ainsi que les nombres
 de mots et de tokens estimés. Electric propage les changements de version,

@@ -37,18 +37,20 @@ export function ActionVersionField({version}: {version: string}) {
 
 export type MarkdownDraft = {content: string; sha256: string; version: string}
 
-export function ActionMarkdown({code, label, version, sha256, content, readOnly, busy, error, conflict, status, onSave, onReload}: {
+export function ActionMarkdown({code, label, version, sha256, content, readOnly, busy, error, conflict, status, onSave, onReload, template}: {
   code: string; label: string; version: string; sha256: string; content: string; readOnly: boolean
   busy: boolean; error: string; conflict: boolean; status: string
   onSave: (draft: MarkdownDraft) => void; onReload: () => void
+  template?: {format: 'markdown' | 'gitignore'; home: ReactNode}
 }) {
   const [base, setBase] = useState<{content: string; sha256: string; version: string}>()
   const [changes, setChanges] = useState<Record<number, {end: number; text: string}>>({})
   const [confirm, setConfirm] = useState(false)
   const [fullDraft, setFullDraft] = useState<MarkdownDraft>()
   const editor = useRef<HTMLElement>(null)
-  const source = (base?.content ?? content).replace(metadata, '')
-  const {groups, selected, select} = useDocumentSections(source)
+  const document = base?.content ?? content
+  const source = template ? document : document.replace(metadata, '')
+  const {groups, selected, select} = useDocumentSections(source, template?.format)
   const updates = Object.entries(changes).sort(([left], [right]) => Number(right) - Number(left))
   const markdown = updates.reduce((result, [start, {end, text}]) => {
     const separator = text && end < source.length && !text.endsWith('\n') ? '\n' : ''
@@ -59,6 +61,8 @@ export function ActionMarkdown({code, label, version, sha256, content, readOnly,
   const start = selected.headingStart
   const body = source.slice(start, selected.end)
   const value = changes[start]?.text ?? body
+  const saveLabel = template ? 'Enregistrer le Modèle' : 'Enregistrer le Markdown'
+  const fullDocument = template ? 'Modèle intégral' : 'Markdown intégral'
 
   useLayoutEffect(() => {
     const element = editor.current
@@ -88,14 +92,16 @@ export function ActionMarkdown({code, label, version, sha256, content, readOnly,
     })
   }
 
+  const tabs = <DocumentSectionTabs groups={groups} select={select} leading={template?.home} />
   return <section className="action-markdown" ref={editor}>
+    {template && tabs}
     <div className="action-markdown-header">
       <h1>{code}{label && ` - ${label}`}</h1>
-      <div className="action-markdown-metrics">
+      {!template && <div className="action-markdown-metrics">
         <span>Version {base?.version || version || '—'}</span>
         <span>{words} {words === 1 ? 'mot' : 'mots'}</span>
         <span title="Estimation à partir de la taille du Markdown en UTF-8">≈ {tokens} tokens</span>
-      </div>
+      </div>}
     </div>
     <div className="action-buttons">
       <button type="button" disabled={busy} onClick={() =>
@@ -103,13 +109,18 @@ export function ActionMarkdown({code, label, version, sha256, content, readOnly,
         Ouvrir {code}
       </button>
     </div>
-    <DocumentSectionTabs groups={groups} select={select} />
-    {readOnly && <p>Dans la corbeille · Lecture seule</p>}
-    {value.trim() || changes[start] ? <textarea aria-label={`Markdown · ${selected.title}`}
-      value={value} readOnly={readOnly} onChange={event => edit(event.target.value)} spellCheck={false} /> : null}
+    {!template && tabs}
+    {readOnly && !template && <p>Dans la corbeille · Lecture seule</p>}
+    {(template || value.trim() || changes[start]) && <textarea aria-label={template ? selected.title : `Markdown · ${selected.title}`}
+      value={value} readOnly={readOnly || Boolean(template && busy)} onChange={event => edit(event.target.value)} spellCheck={false} />}
     {!readOnly && <footer className="action-buttons">
-      <button type="button" disabled={!updates.length || busy} onClick={() => setConfirm(true)}>Enregistrer le Markdown</button>
+      <button type="button" disabled={!updates.length || busy} onClick={() => {
+        if (template && base) onSave({content: markdown, sha256: base.sha256, version})
+        else setConfirm(true)
+      }}>{saveLabel}</button>
       {status && <span role="status">{status}</span>}
+      {template && error && !fullDraft && <span role="alert">{error}</span>}
+      {template && conflict && <button type="button" disabled={busy} onClick={cancel}>Abandonner le brouillon et recharger</button>}
     </footer>}
     {confirm && <ActionOverview title="Enregistrer le Markdown" busy={busy} error={error}
       onCancel={cancel} onConfirm={event => {
@@ -120,22 +131,22 @@ export function ActionMarkdown({code, label, version, sha256, content, readOnly,
       <ActionVersionField version={base?.version || version || '0.0.1'} />
       {conflict && <p>Annulez pour afficher la révision actuelle du fichier.</p>}
     </ActionOverview>}
-    {fullDraft && <ActionOverview title={`Markdown intégral · ${code}`} busy={busy} error={error}
-      fullScreen submitLabel={readOnly ? null : 'Modifier'}
+    {fullDraft && <ActionOverview title={`${fullDocument} · ${code}`} busy={busy} error={error}
+      fullScreen submitLabel={readOnly ? null : template ? saveLabel : 'Modifier'}
       onCancel={() => {setFullDraft(undefined); if (error) onReload()}}
       onConfirm={event => {
         event.preventDefault()
         if (readOnly) return
         const values = new FormData(event.currentTarget)
         const nextContent = values.get('content')
-        const nextVersion = values.get('version')
+        const nextVersion = template ? version : values.get('version')
         if (typeof nextContent === 'string' && typeof nextVersion === 'string')
           onSave({content: nextContent, sha256: fullDraft.sha256, version: nextVersion})
       }}>
-      <textarea name="content" aria-label="Markdown intégral" defaultValue={fullDraft.content}
+      <textarea name="content" aria-label={fullDocument} defaultValue={fullDraft.content}
         spellCheck={false} readOnly={readOnly || busy} />
-      {!readOnly && <ActionVersionField version={fullDraft.version || '0.0.1'} />}
-      {conflict && <p>Annulez pour afficher la révision actuelle du fichier.</p>}
+      {!readOnly && !template && <ActionVersionField version={fullDraft.version || '0.0.1'} />}
+      {conflict && !template && <p>Annulez pour afficher la révision actuelle du fichier.</p>}
     </ActionOverview>}
   </section>
 }

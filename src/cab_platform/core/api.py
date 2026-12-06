@@ -160,6 +160,11 @@ class ActionEdit(Schema):
     version: str | None = Field(default=None, max_length=80)
 
 
+class TemplateEdit(Schema):
+    content: str = Field(max_length=524288)
+    sha256: str = Field(pattern=r'^[0-9a-f]{64}$')
+
+
 class ActionMetadataEdit(Schema):
     label: str = Field(max_length=275)
     scope: str = Field(max_length=300)
@@ -326,15 +331,30 @@ def resolve_prompt(request, code: str, project_root: str, change: str | None = N
 
 
 @api.get('/templates/{name}')
-def project_template(request, name: str):
-    from cab_platform.project_templates import read_template
+def project_template(request, name: str, revision: bool = False):
+    from cab_platform.project_templates import read_template, template_revision
 
-    principal(request)
+    actor = principal(request)
     try:
+        if revision:
+            return {**template_revision(name), 'editable': actor.role == 'admin'}
         return {'content': read_template(name)}
     except KeyError:
         raise commands.Refused('template-not-found', 404) from None
-    except (OSError, UnicodeError) as error:
+    except (OSError, ValueError, RuntimeError) as error:
+        raise commands.Refused('template-unavailable', 503) from error
+
+
+@api.post('/templates/{name}')
+def project_template_edit(request, name: str, body: TemplateEdit):
+    from cab_platform.project_templates import save_template
+
+    principal(request, admin=True)
+    try:
+        return {**save_template(name, body.content, body.sha256), 'editable': True}
+    except KeyError:
+        raise commands.Refused('template-not-found', 404) from None
+    except (OSError, ValueError, RuntimeError) as error:
         raise commands.Refused('template-unavailable', 503) from error
 
 
