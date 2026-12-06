@@ -986,6 +986,45 @@ def execute_native_publication(project,target,version,plan,before_execute):
     return {**receipt,'exit_code':0,'executed':issued,'progress':progress.snapshot()}
 
 
+def _artifact_flags(values, git_only):
+    flags = {'debian': False, 'docker': False}
+    if not git_only:
+        for kind, key in (('debian', 'PROJECT_DEBIAN_PACKAGE'), ('docker', 'PROJECT_DOCKERED')):
+            value = values.get(key, '').lower()
+            require(value in ('yes', 'no', '1', '0'), 'session-delivery-config-invalid', 409)
+            flags[kind] = value in ('yes', '1')
+    return flags
+
+
+def delivery_release_policy(run, version):
+    from .core.models import Event
+
+    return Event.objects.filter(run=run, kind='session-delivery-policy',
+                                data__version=version).order_by('-pk').first()
+
+
+def publishes_artifacts(plan):
+    return bool(not plan.get('git_only') and not plan.get('defer_releases')
+                and plan['forges'] and (plan['debian'] or plan['docker']))
+
+
+def planned_artifact_publication(run, publication):
+    from .forge_push import FORGES
+    from .project_metadata import read_metadata
+
+    if not publication.get('version') or publication.get('git_only'):
+        return False
+    policy = delivery_release_policy(run, publication['version'])
+    if policy and policy.data.get('defer_releases') is True:
+        return False
+    metadata = read_metadata(run.project.root, project=run.project)
+    require(metadata['state'] == 'ready', 'session-delivery-config-invalid', 409)
+    values = metadata['values']
+    forges = [forge for forge in FORGES
+              if all(values.get('REMOTE_' + forge + '_' + key) for key in ('OWNER', 'REPOSITORY', 'BRANCH'))]
+    return publishes_artifacts({**_artifact_flags(values, git_only=False), 'forges': forges})
+
+
 def delivery_preflight(project, version, *, defer_releases=False, git_only=False, preserve_version=False):
     """Vérifie identité, version, forges et capacités sans publier ni écrire."""
     from pathlib import Path
@@ -1000,12 +1039,7 @@ def delivery_preflight(project, version, *, defer_releases=False, git_only=False
     require(metadata['state']=='ready','session-delivery-config-invalid',409)
     values=metadata['values'];project_id=values.get('PROJECT_ID','')
     require(project_id and project_id==project.identifier and Path(project.root).name==project_id,'session-delivery-project-mismatch',409)
-    flags = {'PROJECT_DEBIAN_PACKAGE': False, 'PROJECT_DOCKERED': False}
-    if not git_only:
-        for key in flags:
-            value=values.get(key,'').lower()
-            require(value in ('yes','no','1','0'),'session-delivery-config-invalid',409)
-            flags[key]=value in ('yes','1')
+    flags = _artifact_flags(values, git_only)
     original=file_operation(project,{'op':'env-read'})
     if preserve_version:
         require(values.get('PROJECT_VERSION', '') == version, 'session-version-preservation-stale', 409)
@@ -1027,7 +1061,7 @@ def delivery_preflight(project, version, *, defer_releases=False, git_only=False
                            **({'tag_snapshot':digest(tags)} if preserve_version else {}),
                            **({'registry':values.get('REMOTE_GITLAB_REGISTRY','')} if forge=='GITLAB' else {})})
     from .versioning import release_metadata
-    return {'project_id':project_id,'forges':forges,'release_metadata':{} if git_only else release_metadata(version),'debian':flags['PROJECT_DEBIAN_PACKAGE'],'docker':flags['PROJECT_DOCKERED'],'version':version,'env_sha256':original['digest'],'source_mode':'working-tree','builder':'cab','publisher':'cab','defer_releases':defer_releases,
+    return {'project_id':project_id,'forges':forges,'release_metadata':{} if git_only else release_metadata(version),**flags,'version':version,'env_sha256':original['digest'],'source_mode':'working-tree','builder':'cab','publisher':'cab','defer_releases':defer_releases,
             **({'git_only':True,'preserve_version':preserve_version} if git_only else {})}
 
 
@@ -1281,9 +1315,11 @@ def start_delivery(actor, run, version, connector_id, *, complete=False, stage_a
     require(any(op.receipt.get('exit_code')==0 and (op.request.get('phase') in ('test','verify','verification') or isinstance(op.request.get('host_authorization'),dict)) for op in validations),'session-git-validation-required',409)
     synchronize(run.project_id,include_forges=True,include_git=False)
     project=Project.objects.get(pk=run.project_id)
-    from .core.models import Event
-    policy=Event.objects.filter(run=run,kind='session-delivery-policy',data__version=version).order_by('-pk').first()
+    policy = delivery_release_policy(run, version)
     plan=delivery_preflight(project,version,defer_releases=bool(policy and policy.data.get('defer_releases') is True),**behavior)
+    from .publication_changelog import require_artifact_publication
+    require_artifact_publication(run.configuration.get('stage_protocol', {}).get('active', {}).get('11'),
+                                 publishes_artifacts(plan))
     if behavior['git_only']:
         require(plan['forges'], 'session-delivery-publication-missing', 409)
     plan['evidence_producer']=(policy.data.get('evidence_producer') if policy else None) or ensure_delivery_producer(project)

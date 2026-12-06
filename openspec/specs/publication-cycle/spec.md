@@ -895,7 +895,7 @@ CAB MUST ouvrir Changelog en première Action de l’étape 11 des nouveaux RUN 
 
 #### Scenario: Incrément avec publication autorisée
 - **WHEN** le RUN doit publier une version incrémentée
-- **THEN** le fichier commence par `# Historique des versions` et le nouveau titre `## VERSION - AAAA-MM-JJ-HH-MM` se place au-dessus des blocs en attente
+- **THEN** le fichier commence par `# Historique des versions` et le nouveau titre de version se place au-dessus des blocs en attente
 - **AND** CAB vérifie le contenu et l’intègre au commit de publication.
 
 #### Scenario: Modification sans incrément
@@ -910,6 +910,16 @@ CAB MUST ouvrir Changelog en première Action de l’étape 11 des nouveaux RUN 
 #### Scenario: Réservation et résultat non conformes
 - **WHEN** une réservation est tentée hors de l’Action Changelog active ou que le fichier ou son index diverge
 - **THEN** CAB refuse la réservation ou la mise en file et conserve les preuves de la tentative.
+
+#### Scenario: Titre selon la publication d’artefacts
+- **WHEN** la nouvelle version a un plan qui construit et publie au moins un artefact
+- **THEN** CAB exige le titre `## VERSION - AAAA-MM-JJ-HH-MM - Publié`
+- **AND** CAB vérifie le plan de publication avant tout effet.
+
+#### Scenario: Git seul et publication d’artefacts différée
+- **WHEN** la nouvelle version est publiée uniquement dans Git ou que la publication des artefacts est différée
+- **THEN** CAB exige le titre `## VERSION - AAAA-MM-JJ-HH-MM`
+- **AND** les sections historiques dans les deux formats restent admissibles.
 
 ### Requirement: Rédaction assistée et reprise du journal
 Le LLM MUST rédiger à partir du diff et des preuves et consulter les spécifications archivées si nécessaire. CAB MUST conserver la preuve de la même tentative et MUST refuser toute publication sur preuve absente ou divergente.

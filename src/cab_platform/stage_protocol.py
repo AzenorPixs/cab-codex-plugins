@@ -136,8 +136,10 @@ def _reuse_changelog_draft(run, current, previous):
                               'changelog-history-changed'):
             raise
         return current
+    heading = previous['heading'][:2] + current['heading'][2:] if current['heading'] else None
     return {**previous, 'basis': current['basis'], 'sources': current['sources'],
-            'source_count': current['source_count'], 'create': False}
+            'source_count': current['source_count'], 'create': False, 'heading': heading,
+            'artifact_publication': current.get('artifact_publication', False)}
 
 
 def _open_publication(run, entry):
@@ -260,7 +262,7 @@ def _begin(actor, data):
     changelog = None
     publication = None
     if name == 'publication' and journal.enabled(run):
-        from .session_delivery import version_policy
+        from .session_delivery import planned_artifact_publication, version_policy
         has_delivery = _requires_delivery(run)
         current_version = version_policy(run)['current_version'] if has_delivery else ''
         publication = _publication_parameters(run, data) if has_delivery else {}
@@ -269,7 +271,8 @@ def _begin(actor, data):
         previous_changelog = previous_action.data['result'].get('changelog') if previous_action else None
         changelog = journal.plan(run, publication.get('scope', 'change'),
                                  publication.get('version'), current_version,
-                                 previous=previous_changelog)
+                                 previous=previous_changelog,
+                                 artifact_publication=planned_artifact_publication(run, publication))
         changelog = _reuse_changelog_draft(run, changelog, previous_changelog)
         if changelog['state'] == 'PENDING':
             reservation_plan = {**reservation_plan, 'write_paths': [journal.PATH]}
@@ -582,7 +585,7 @@ def _set_publication(run, attempt, state, **details):
 
 def _publication_snapshot(run, cab):
     from .core.models import GitSessionIndex
-    from .session_delivery import delivery_preflight, preflight_commit
+    from .session_delivery import delivery_preflight, delivery_release_policy, preflight_commit, publishes_artifacts
 
     revision=c.revision(run)
     c.require(revision==cab['source_revision'],'stage-publication-source-changed')
@@ -593,10 +596,14 @@ def _publication_snapshot(run, cab):
     c.require(reservations,'session-git-reservation-required')
     git=preflight_commit(run.project,index,cab['version'],reservations,
                          complete=cab['scope']=='project',include_reports=True,without_tag=cab.get('preserve_version',False))
-    from .publication_changelog import require_publication
-    require_publication(run, run.configuration[KEY]['active'].get('11'), git['paths'])
+    from .publication_changelog import require_artifact_publication, require_publication
+    entry = run.configuration[KEY]['active'].get('11')
+    require_publication(run, entry, git['paths'])
+    release_policy = delivery_release_policy(run, cab['version'])
     plan=delivery_preflight(run.project,cab['version'],git_only=cab.get('git_only',False),
+                            defer_releases=bool(release_policy and release_policy.data.get('defer_releases') is True),
                             preserve_version=cab.get('preserve_version',False))
+    require_artifact_publication(entry, publishes_artifacts(plan))
     return {'revision':revision,'head':git['head'],'index':index.pk,'index_sha256':git['index_digest'],
             'git_sha256':c.digest(git),'reservations_sha256':c.digest(reservations),
             'delivery_sha256':c.digest(plan),'remote_heads':{forge['name']:forge['remote'] for forge in plan['forges']}}

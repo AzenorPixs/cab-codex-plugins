@@ -1,5 +1,10 @@
 # Historique des versions
 
+## 3.88.0 - 2026-12-06-10-09
+
+    - 2026-12-06-10-09 - mark-artifact-releases-in-changelog
+        * Ajouter « Publié » au titre d’une version lorsque CAB prévoit de construire et publier ses artefacts.
+
 ## 3.87.0 - 2026-12-06-09-57
 
     - 2026-12-06-09-57 - stream-project-incident-states

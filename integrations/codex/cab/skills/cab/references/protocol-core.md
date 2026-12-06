@@ -174,8 +174,13 @@ Cette Action s’applique aussi au RUN qui ne publie pas.
 
 Le fichier commence par `# Historique des versions`. Utiliser exactement
 l’horodatage `AAAA-MM-JJ-HH-MM` fourni par CAB, pour la version et le change.
-La version incrémentée ouvre une rubrique `## VERSION - HORODATAGE` sous le
-titre, au-dessus des dernières modifications en attente. Inscrire le bloc
+La version incrémentée ouvre sa rubrique sous le titre, au-dessus des
+dernières modifications en attente. Reprendre le titre fourni dans `heading`
+en joignant ses éléments par ` - `. CAB fournit `## VERSION - HORODATAGE - Publié`
+quand le plan prévoit la construction et la publication d’artefacts.
+Les publications Git seules et les publications d’artefacts différées utilisent
+`## VERSION - HORODATAGE`. Les preuves de livraison restent celles de CAB.
+Inscrire le bloc
 `    - HORODATAGE - NOM-DU-CHANGE` avec quatre espaces et chaque modification
 sur sa propre ligne sous la forme `        * description` avec huit espaces.
 Lorsque la version est conservée, le bloc vient avant la dernière rubrique

@@ -11,7 +11,8 @@ from .core import commands as c
 PATH = 'CHANGELOG.md'
 TITLE = '# Historique des versions'
 DATE = r'[0-9]{4}-[0-9]{2}-[0-9]{2}-[0-9]{2}-[0-9]{2}'
-VERSION = re.compile(r'## ([0-9]+(?:\.[0-9]+){0,6}) - (' + DATE + ')')
+PUBLISHED = 'Publié'
+VERSION = re.compile(r'## ([0-9]+(?:\.[0-9]+){0,6}) - (' + DATE + r')(?: - (' + PUBLISHED + '))?')
 CHANGE = re.compile(r'    - (' + DATE + r') - ([A-Za-z0-9][A-Za-z0-9_.-]*)')
 BULLET = re.compile(r'        \* (\S.*)')
 WAITING = 'CHANGELOG_WAITING'
@@ -39,12 +40,12 @@ def parse(raw: bytes) -> list:
         change = CHANGE.fullmatch(line)
         bullet = BULLET.fullmatch(line)
         if heading:
-            version, stamp = heading.groups()
+            version, stamp, label = heading.groups()
             datetime.strptime(stamp, '%Y-%m-%d-%H-%M')
             if version in versions:
                 raise ValueError('version dupliquée')
             versions.add(version)
-            history.append([list(heading.groups()), []])
+            history.append([[version, stamp, label] if label else [version, stamp], []])
         elif change:
             stamp, identifier = change.groups()
             datetime.strptime(stamp, '%Y-%m-%d-%H-%M')
@@ -125,7 +126,7 @@ def _changed_sources(run, scope):
                                         index.base_head))
 
 
-def plan(run, scope, version, current_version, *, previous=None):
+def plan(run, scope, version, current_version, *, previous=None, artifact_publication=False):
     from django.utils import timezone
     from .session_delivery import delivery_version_order
 
@@ -133,14 +134,18 @@ def plan(run, scope, version, current_version, *, previous=None):
     increased = bool(version and (not current_version or
                                     delivery_version_order(version) > delivery_version_order(current_version)))
     sources = c.digest(changed)
-    basis = [scope, version, current_version, sources]
+    basis = [scope, version, current_version, sources, artifact_publication]
     if previous and previous.get('basis') == basis and previous['state'] == 'PENDING':
         return previous
     stamp = timezone.now().astimezone().strftime('%Y-%m-%d-%H-%M')
+    heading = [version, stamp] if increased else None
+    if heading and artifact_publication:
+        heading.append(PUBLISHED)
     result = {
         'basis': basis,
         'state': 'PENDING' if changed or increased else 'SKIPPED',
-        'heading': [version, stamp] if increased else None,
+        'heading': heading,
+        'artifact_publication': artifact_publication,
         'change': [stamp, run.change] if changed else None,
         'source_count': len(changed),
         'sources': sources,
@@ -219,3 +224,10 @@ def require_publication(run, entry, selected_paths):
                   'changelog-publication-divergent')
     else:
         c.require(PATH not in selected_paths, 'changelog-publication-unexpected')
+
+
+def require_artifact_publication(entry, publishes_artifacts):
+    proof = (entry or {}).get('changelog', {})
+    if proof.get('heading') and 'artifact_publication' in proof:
+        c.require(proof['artifact_publication'] == publishes_artifacts,
+                  'changelog-artifact-publication-divergent')
