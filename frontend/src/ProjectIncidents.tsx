@@ -2,6 +2,7 @@ import {TableFiller,TableNavigation,useTableSearch} from './TableNavigation'
 import {useTablePageSize} from './Appearance'
 import {useEffect,useRef,useState} from 'react'
 import {useMutation,useQuery,useQueryClient} from '@tanstack/react-query'
+import {Shape,ShapeStream} from '@electric-sql/client'
 import {api} from './api'
 import {type Project} from './Projects'
 import './ProjectIncidents.css'
@@ -67,7 +68,28 @@ export function ProjectIncidents({project}:{project:Project}){
   const search=navigation.query.trim()
   const [selected,setSelected]=useState<Incident|null>(null)
   const [purgeTarget,setPurgeTarget]=useState<Incident|null>(null)
-  const query=useQuery({queryKey:['project-incidents',project.id,page,pageSize,search],queryFn:async()=>registry(await api<unknown>(`projects/${encodeURIComponent(project.id)}/incidents?`+new URLSearchParams({page:String(page),page_size:String(pageSize),search}))),refetchInterval:15000})
+  const [liveProject,setLiveProject]=useState<string|null>(null)
+  const queryClient=useQueryClient()
+  const query=useQuery({queryKey:['project-incidents',project.id,page,pageSize,search],queryFn:async()=>registry(await api<unknown>(`projects/${encodeURIComponent(project.id)}/incidents?`+new URLSearchParams({page:String(page),page_size:String(pageSize),search}))),refetchInterval:liveProject===project.id?false:15000})
+  useEffect(()=>{
+    const controller=new AbortController()
+    const stream=new ShapeStream({
+      url:new URL('/api/v1/sync/project-incident-states',location.origin).href,
+      params:{project_id:project.id},
+      signal:controller.signal,
+      onError:()=>{
+        if(!controller.signal.aborted)setLiveProject(null)
+        return {}
+      },
+    })
+    const shape=new Shape(stream)
+    const unsubscribe=shape.subscribe(()=>{
+      if(controller.signal.aborted||shape.isLoading())return
+      setLiveProject(project.id)
+      void queryClient.invalidateQueries({queryKey:['project-incidents',project.id]})
+    })
+    return ()=>{unsubscribe();controller.abort()}
+  },[project.id,queryClient])
   useEffect(()=>{setPage(1);setSelected(null);setPurgeTarget(null)},[project.id])
   useEffect(()=>{if(query.data&&query.data.page!==page)setPage(query.data.page)},[query.data,page])
   const shown=selected?(query.data?.incidents.find(row=>row.incident_id===selected.incident_id)||selected):null

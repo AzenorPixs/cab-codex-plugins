@@ -1,5 +1,10 @@
 # Historique des versions
 
+## 3.87.0 - 2026-12-06-09-57
+
+    - 2026-12-06-09-57 - stream-project-incident-states
+        * Actualiser l’état des incidents au fil des changements Electric du projet et conserver le rafraîchissement HTTP de secours.
+
 ## 3.86.3 - 2026-12-06-09-04
 
     - 2026-12-06-09-04 - open-publication-passage-after-precommit-recovery
