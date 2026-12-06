@@ -49,16 +49,19 @@ DISTRIBUTED_PREVIOUS_DOCUMENTS = {
             'ea498af0970d2ae90c96c7cdd9bb8beb5cbcf7ed438cb0573512285768ab2471',
         ),
         'CISM.md': (
+            'd2428d616ed205db55293f797136cdce8cca445b7cf397802855e5ac0b11c295',
             '479941d0d4b1ee0e8c4fcdd2f309dd84bf239109af06a23551cbc7ce6b043023',
             '9d4bf21dfdf19820385b153a9877f87a00ada00de953a54d18f03f6a7ac29938',
             '730516e722121ed5126502513a0868a82ade3a0d66ba86d454ef77b111263d16',
         ),
         'CISMP.md': (
+            '4263ea73650e9e32afc9e734943728969128f663650c1a49071300d25412af98',
             '6d104faad7fded2eb78bbf8b387b46c082b0583adcb946202f184bd00efa0455',
             '5f8c45c736eb9599d2d5316970bfbb4c7c30d22f2624fc601097aee7ee9265e5',
             '8bed164135905d7d8292a1a5f66c994a9fbbb1891a9c82bfd37635c71a2e4066',
         ),
         'DOP.md': (
+            '010ab717709a2c062bcb94970c0bf47f7eddf167c853fc63bb87102718a76e03',
             '270c124edc30dc29b7369ef26f2dab8c2c9557c0c6e8852f9075e607909b87c1',
             '55d1eaa5208a79e7a2aedf6aff405b9763ac6b458559df237394d7d6e29c87d1',
             'e9b3d18a74f89fa763d12e1c839b46fd3548c19e2b1c1f9c06080a103c27f225',
@@ -66,6 +69,7 @@ DISTRIBUTED_PREVIOUS_DOCUMENTS = {
             'd66fc54ed3871430b0bb26c36f531063f6ada75b2e887b0e1e7110dae058ce64',
         ),
         'DOPP.md': (
+            '8138f7900c56858e196f3059458282167c675a98a215fdecc5cc79c6ffb31d60',
             '47f0975680759d90135d7d5f736a7af652b0fb5cf36366b2d3c3b7aa0f138861',
             'fd54c396f407bc747d7f0cd43b76b3866a2ec1f97525eb205595ba4af485c56e',
             'd8b359ac3dc9b16491bb541954bd0fb34caa7edda1b3559f4b3577de30796b67',
@@ -88,11 +92,13 @@ DISTRIBUTED_PREVIOUS_DOCUMENTS = {
             '4767ce49405a795c4aa57a1b1b5432fb302061c77d42a6f8056a1aad4c51064d',
         ),
         'ISM.md': (
+            '203f865f953a386a8f1d2e59e56b905af9d550caeef46564dc5d038508125726',
             'e32567794ba73927231668aa558585060b58634b34b5ccb115dea3a97ee1d5d7',
             'a19151bfeaeb89ba5cc51c62e6e26a1f3359971e409632a2f5b61de5c4fbeee9',
             '1be47064cc8c13e221e4cd9987b9390d770cb4bfb37317bc3c031225c7c01864',
         ),
         'ISMP.md': (
+            '694bdccfb72a5afa5f0cdd3650dce1336be4694685475ff272082fa4930fd639',
             '18f65eb53f7ac11e4c40b0747bbd26135346d87d261168ee433d538c1a4b1909',
             'a2ed0737618cd08ca503cccdf7f7b9fe94bfd25d3ca3d947472dbba09c541235',
             'cb14e2ae9712cf6629d453c0e243a53d28850c3d0e2b998f670248802d399fe0',
@@ -115,6 +121,7 @@ DISTRIBUTED_PREVIOUS_DOCUMENTS = {
             '184361d7002d29c76733836484c1c878c9e5f41bd1052e2a20854cc0dca3a897',
         ),
         'RDB.md': (
+            '25e370e696744f3304ab1c49cf9b92cef4d73daa5b54458d8dbfc8b6cbfca229',
             'd2541d083154e365d088c82c0f6a73ce050e60a3b7393cf22f5a4d05843204c5',
         ),
         'RSM.md': (
@@ -126,6 +133,7 @@ DISTRIBUTED_PREVIOUS_DOCUMENTS = {
             '2b10babdf89fddc62d56bf163adf86ae193df6ff434f3997011d2180386b7000',
         ),
         'SCM.md': (
+            'd989a4436dcf467973d58532d02336cd90cc478bccc8ff08232658d1a0968c39',
             '9b5d353b8170dfffc162b6e6dbb49f4e2bee7de68816528e0315c7f7c6d42dd1',
             'b4e5f516205fc591998e94565112caaa936bd088c6caf115ab64dc849a8a4e37',
             'bd5f6455ac4e963b183b8665e42145d3d7b3ab3dd300663ed5e8aa59e4c50400',
@@ -133,6 +141,7 @@ DISTRIBUTED_PREVIOUS_DOCUMENTS = {
             'd694cd257b6524833992cb2dc91da550bd74bac18571d933ca7e739b8639f38b',
         ),
         'SCMP.md': (
+            'f0e3bd2ffefd0685e9b9e7d6d48ba221b5a4b7889ee5d50dcaa989a80c96b6b4',
             '826abccdb32fb2e48c49d66366daed778f51f28c624fa78af5190cff2e69ceec',
             '25353954c67e0649788e8c1f189f86aa0f9ae92b0712c2c589007468a2a90765',
             'e9d86f7892520fe7b5bbe14aab592454652eb0e5d8f4fd87c35ac204cf83f0c2',
@@ -160,6 +169,9 @@ DISTRIBUTED_PREVIOUS_DOCUMENTS = {
             'd9172b6ba22c285121048b16c245eb19976f2bbe5747de3b9e5039a1f936464a',
             'fdd2cde316be16be9db6a9fd886766f093c92f9b3644232e39c13395d39abfd2',
             'aedfa1810cc6a042fb0a382f8c90748f3566a608a97ebc40d9c9aa48243a534f',
+        ),
+        'CCAB.md': (
+            '7a1e86fa3f11dffe821fc51cfe39e017af522217f834656c90d05ab15809fa35',
         ),
         'NV.md': (
             '47faefb59bb377f670f12b14e16d3c7fb19da219dc31ebfce8a168480fab2370',

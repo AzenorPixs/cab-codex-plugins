@@ -258,11 +258,11 @@ def observe_event(event):
                 parent=parent,latest=event.kind=='run-closed')
 
 
-def track_changelog(run, entry):
+def track_changelog(run, entry, parent):
     at = timezone.now()
     proof = entry['changelog']
     state = 'RUNNING' if proof['state'] == 'PENDING' else 'COMPLETED'
-    parent = _parent(run, 'publication', at, latest=True)
+    c.require(parent is not None, 'stage-parent-not-observed')
     return _capture(run, parent, 'changelog', 'Changelog', 'cab',
                     'changelog:' + str(entry['attempt']), at, state,
                     {'attempt': entry['attempt'], **proof})
@@ -313,7 +313,11 @@ def _declare(actor,data):
     if action not in (CONFIRMATION, 'blocage'):
         c.require(confirmed.issuperset(roles), 'stage-telemetry-confirmation-required')
     at=timezone.now()
-    parent=_parent(run,name,at,latest=True)
+    if action == 'changelog':
+        from .stage_protocol import publication_passage
+        parent = publication_passage(run, current['attempt'])
+    else:
+        parent = _parent(run, name, at, latest=True)
     c.require(parent is not None,'stage-parent-not-observed')
     receipt={'attempt':current['attempt'],'request_id':key,'actor':actor.pk}
     label=AGENT_ACTIONS.get(name,{}).get(action,'Bilan de blocage rédigé')
@@ -349,7 +353,7 @@ def _declare(actor,data):
         receipt['note']=redact(note.strip())
     if action == 'changelog':
         from .stage_protocol import complete_changelog
-        proof = complete_changelog(run, current, receipt.get('note'))
+        proof = complete_changelog(run, current, receipt.get('note'), parent)
         result = {'attempt': current['attempt'], 'action': action, 'state': 'COMPLETED',
                   'sha256': proof['sha256']}
         c.event(run, 'stage-action-declared', {'request_id': key, 'fingerprint': fingerprint,

@@ -113,6 +113,33 @@ def _publication_parameters(run, data):
     return {'version': version, 'scope': scope, **behavior}
 
 
+def publication_passage(run, attempt, state='RUNNING'):
+    from .stage_substeps import phase
+
+    return phase(run, 'publication', 'publication-stage-' + str(attempt), state)
+
+
+def _reuse_changelog_draft(run, current, previous):
+    from . import publication_changelog as journal
+
+    if (not previous or current['state'] != 'PENDING' or previous.get('state') != 'PENDING'
+            or current['basis'] == previous.get('basis')
+            or current['basis'][:3] != previous.get('basis', [])[:3]
+            or bool(current['change']) != bool(previous.get('change'))
+            or bool(current['heading']) != bool(previous.get('heading'))):
+        return current
+    try:
+        journal.validate_source(run, previous)
+    except c.Refused as error:
+        if error.code not in ('changelog-file-missing', 'changelog-format-invalid',
+                              'changelog-version-heading-invalid', 'changelog-change-entry-invalid',
+                              'changelog-history-changed'):
+            raise
+        return current
+    return {**previous, 'basis': current['basis'], 'sources': current['sources'],
+            'source_count': current['source_count'], 'create': False}
+
+
 def _open_publication(run, entry):
     from .publication_boundary import KEY as BOUNDARY, frozen, prepare
     from .stage_substeps import phase
@@ -120,7 +147,7 @@ def _open_publication(run, entry):
     attempt = entry['attempt']
     cab = entry['cab']
     if 'version' not in cab:
-        phase(run, 'publication', 'stage-skipped-' + str(attempt), 'SKIPPED')
+        publication_passage(run, attempt, 'SKIPPED')
         entry['cab'] = {'state': 'NOT_REQUIRED'}
         return None
     if statistics_at_closure(run) and not frozen(run):
@@ -131,7 +158,7 @@ def _open_publication(run, entry):
         **run.configuration[BOUNDARY], 'publication_ref': reference}}
     run.save(update_fields=['configuration', 'updated'])
     cab.update(state='QUEUED', reference=reference, source_revision=c.revision(run))
-    phase_row = phase(run, 'publication', reference, 'RUNNING')
+    phase_row = publication_passage(run, attempt)
     prior = GitDelivery.objects.filter(run=run, version=cab['version'], state='COMPLETED').first()
     if prior:
         same = _compatible_delivery(prior, cab)
@@ -143,7 +170,7 @@ def _open_publication(run, entry):
     return phase_row
 
 
-def complete_changelog(run, entry, note):
+def complete_changelog(run, entry, note, parent):
     from . import publication_changelog as journal
     from .stage_actions import track_changelog
 
@@ -157,7 +184,7 @@ def complete_changelog(run, entry, note):
     if plan['migration_required']:
         proof['migration_evidence'] = note
     entry = {**entry, 'changelog': proof, 'cab': dict(entry['cab'])}
-    track_changelog(run, entry)
+    track_changelog(run, entry, parent)
     _open_publication(run, entry)
     protocol = run.configuration[KEY]
     _save(run, {**protocol, 'current': entry, 'active': {**protocol['active'], '11': entry}})
@@ -239,10 +266,11 @@ def _begin(actor, data):
         publication = _publication_parameters(run, data) if has_delivery else {}
         previous_action = Event.objects.filter(run=run, kind='stage-agent-started',
                                                 data__result__stage=11).order_by('-pk').first()
+        previous_changelog = previous_action.data['result'].get('changelog') if previous_action else None
         changelog = journal.plan(run, publication.get('scope', 'change'),
                                  publication.get('version'), current_version,
-                                 previous=previous_action.data['result'].get('changelog')
-                                 if previous_action else None)
+                                 previous=previous_changelog)
+        changelog = _reuse_changelog_draft(run, changelog, previous_changelog)
         if changelog['state'] == 'PENDING':
             reservation_plan = {**reservation_plan, 'write_paths': [journal.PATH]}
     attempt = protocol.get('sequence',0)+1
@@ -302,7 +330,8 @@ def _begin(actor, data):
         if changelog is not None:
             from .stage_actions import track_changelog
             entry['changelog'] = changelog
-            track_changelog(run, entry)
+            phase_row = publication_passage(run, attempt)
+            track_changelog(run, entry, phase_row)
         entry['cab'] = publication if publication is not None else (
             _publication_parameters(run, data) if _requires_delivery(run) else {})
         if changelog and changelog['state'] == 'PENDING':

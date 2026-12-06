@@ -1,6 +1,6 @@
 # Réévaluation des dépendances bloquantes
 
-Version : 0.0.2
+Version : 0.0.3
 
 ## Objectif et mode d’exécution
 
@@ -10,8 +10,9 @@ sur la base des preuves actuelles. Produire une synthèse argumentée en frança
 
 RDB est un diagnostic direct, exécuté dans la conversation courante, sans
 variante pilotée dédiée. Lire ou recommander RDB ne l’exécute pas.
-Résoudre le dossier des prompts et son index depuis les cadrages d’environnement applicables du projet
-cible ; lire intégralement la révision active avant son exécution.
+Résoudre RDB pour la racine du projet cible avec
+`cab prompt RDB --project-root RACINE` et lire intégralement la révision
+active avant son exécution.
 
 ## Paramètres et sources
 

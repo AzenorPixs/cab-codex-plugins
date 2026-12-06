@@ -166,6 +166,23 @@ def reserve_files(actor,data,connector_id=None):
         with connection.cursor() as cursor:cursor.execute('SELECT pg_advisory_unlock(%s,%s)',[7348501,7348502])
 
 
+def _require_cleanup_reservation(run, paths, stage_attempt, changelog):
+    from .publication_changelog import PATH, enabled
+    from .run_cleanup import cleanup_passage
+
+    cleanup = cleanup_passage(run)
+    if cleanup is None:
+        return
+    protocol = run.configuration['stage_protocol']
+    # L’acquisition précède l’enregistrement de la nouvelle tentative.
+    require(changelog and enabled(run) and paths == [PATH]
+            and cleanup.get('validated') is True
+            and cleanup.get('cab', {}).get('state') == 'COMPLETED'
+            and protocol['current']['stage'] in (10, 11)
+            and stage_attempt == protocol['sequence'] + 1,
+            'cleanup-file-reservation-not-allowed')
+
+
 def _reserve_files_locked(actor, data, connector_id=None, *, stage_attempt=None, changelog=False):
     """Réserve les fichiers propres du mandat avant leur modification."""
     from pathlib import Path
@@ -193,8 +210,7 @@ def _reserve_files_locked(actor, data, connector_id=None, *, stage_attempt=None,
         from .stage_reservations import require_uses
         if stage_attempt is None:
             require_uses(current, paths=paths)
-        from .run_cleanup import cleanup_passage
-        require(cleanup_passage(current) is None, 'cleanup-file-reservation-not-allowed')
+        _require_cleanup_reservation(current, paths, stage_attempt, changelog)
         require(current.change_record_id is not None and current.coding_session_id is not None, 'session-git-change-unavailable', 409)
         project = Project.objects.get(pk=current.project_id)
         change = Change.objects.select_for_update().get(pk=current.change_record_id)

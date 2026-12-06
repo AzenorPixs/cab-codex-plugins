@@ -1,6 +1,6 @@
 # iterative-specifications-cycle-model
 
-Version : 0.0.4
+Version : 0.0.5
 
 ## CAB obligatoire et coordination autonome
 
@@ -1004,28 +1004,26 @@ bascules, générations ou synchronisations couvertes par le mandat.
 
 ### Nettoyage du bilan de blocage après archivage
 
-Pour chaque change achevé, respecter cet ordre : toutes ses tâches, y compris
-celles de validation finale, validées sur preuves et cochées ; archivage
-OpenSpec réussi et vérifié ; rapport de statistiques produit et vérifié dans
-son dossier d'archive ; tentative de maintenance du `STATISTICS.md` global
-par le processus CAB, avec état vérifié ; puis suppression du bilan de blocage devenu obsolète.
-Utiliser exclusivement le nom `STATISTICS.md`, sans créer de doublon.
+Sur le profil CAB courant, valider et cocher toutes les tâches sur leurs
+preuves, confirmer la résolution des blocages et vérifier l’Archivage OpenSpec
+à l’étape 9. Traiter le bilan obsolète à l’étape 10 Nettoyage, avant l’étape 11
+Publication. CAB produit les rapports statistiques à l’étape 12 Clôture. Lire
+leurs reçus à cette étape. Leur production ne conditionne pas le Nettoyage.
 
-L'invocation de ce prompt autorise ce nettoyage dans le seul dossier d'archive
-du change traité. Supprimer les fichiers de bilan `BLOCKER.md` et `BLOCKERS.md`
-présents dans ce dossier, puis retirer les liens devenus caducs dans son `tasks.md`
-existant et actualiser les références courantes du
-checkpoint lorsqu'il existe, en conservant la trace historique de résolution.
-Ne supprimer aucun autre fichier ni nettoyer d'autres changes ou archives.
-Un fichier absent ne nécessite aucune action.
+L’invocation autorise ce nettoyage dans le seul dossier d’archive du change
+traité. Supprimer le bilan devenu obsolète (`BLOCKER.md` ou `BLOCKERS.md`)
+s’il existe et corriger ses liens caducs dans `tasks.md` et dans le checkpoint
+s’il existe. Préserver la trace historique de la résolution. Vérifier le résultat
+avant Publication et le consigner dans le bilan final.
 
-Si une tâche ou un blocage reste non validé, si une preuve requise hors
-statistiques globales est incertaine, ou si l’archivage ou le rapport
-statistique individuel manque ou échoue, conserver le bilan
-de blocage. Vérifier l'absence de ce fichier et des liens caducs après
-nettoyage, puis tracer le résultat dans le bilan final. En cas d'échec, reprendre
-uniquement le nettoyage restant, sans réarchiver ni déclarer la clôture réussie.
-Ce contrôle précède la clôture avec succès ou la sélection du change suivant.
+Conserver le bilan si une tâche, un blocage, l’archive ou une preuve requise
+pour ce nettoyage reste à valider. En cas d’échec, reprendre le seul nettoyage
+restant dans le parcours CAB à l’étape 10.
+
+Sur un RUN historique où le profil enregistré produit les statistiques avant
+ce nettoyage, conserver l’ordre historique. Vérifier le rapport individuel
+et l’état de la tentative de maintenance du rapport global avant de supprimer
+le bilan. Une absence ou un échec du rapport individuel conserve le bilan.
 
 ### Dépendances manquantes et clôture différée du change
 
@@ -1107,7 +1105,12 @@ ouvertes, puis appliquer la clôture différée seulement après réalisation de
 unités autorisées. L’archivage ci-dessous est conditionnel ; son impossibilité
 prévisible ne suspend pas l’entrée ni la progression dans ce sous-job.
 
-Lorsque toutes les unités de réalisation sont validées, exécuter la validation globale finale et corriger puis revalider les écarts dans le périmètre autorisé. Archiver le change seulement après réussite des validations locales et globale finale et preuve de tous les critères, puis vérifier l’archivage et le rapport de statistiques. Effectuer et vérifier ensuite le nettoyage conditionnel du bilan de blocage selon la section dédiée. Appliquer ensuite « Git sur demande explicite », sans opération Git automatique, et rapporter le résultat ou l’absence de demande avant de passer à `SÉLECTION` et de reprendre le JOB 1, sans créer de conversation enfant.
+Après validation des unités, réussir la validation globale finale et vérifier
+les critères. Appliquer le profil CAB enregistré. Dans le profil courant,
+vérifier l’archivage à l’étape 9, le nettoyage du bilan de blocage à l’étape 10
+et les effets Git explicitement autorisés à l’étape 11. Vérifier ensuite les
+rapports et la clôture à l’étape 12 avant de repasser à `SÉLECTION` et au JOB 1.
+Conserver la conversation courante.
 
 Si une contradiction ou une absence dans les spécifications ou les cadrages empêche une implémentation conforme, ne pas modifier le code pour la contourner et passer à `REPRISE`. Si une erreur ou une validation en échec ne peut pas être résolue dans le périmètre autorisé, passer à `BLOQUÉ` avec les preuves observées.
 

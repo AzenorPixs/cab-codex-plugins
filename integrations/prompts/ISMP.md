@@ -46,7 +46,7 @@ interprétée comme une dérogation. Les validations réservées au développeur
 restent identiques. Les instructions explicites du développeur et les limites
 techniques réelles restent applicables.
 
-Version : 0.0.4
+Version : 0.0.5
 ## Contrat de pilotage du projet
 
 Les statistiques de cette session relèvent de la section « Statistiques des
@@ -929,35 +929,31 @@ bascules, générations ou synchronisations couvertes par le mandat.
 
 ### Nettoyage du bilan de blocage après archivage
 
-Pour chaque change achevé, respecter cet ordre : toutes ses tâches, y compris
-celles de validation finale, validées sur preuves et cochées ; archivage
-OpenSpec réussi et vérifié ; rapport de statistiques produit et vérifié dans
-son dossier d'archive ; tentative de maintenance du `STATISTICS.md` global
-par le processus CAB, avec état vérifié ; puis suppression du bilan de blocage devenu obsolète.
-Utiliser exclusivement le nom `STATISTICS.md`, sans créer de doublon.
+Sur le profil CAB courant, valider et cocher toutes les tâches sur leurs
+preuves, confirmer la résolution des blocages et vérifier l’Archivage OpenSpec
+à l’étape 9. Traiter le bilan obsolète à l’étape 10 Nettoyage, avant l’étape 11
+Publication. CAB produit les rapports statistiques à l’étape 12 Clôture. Lire
+leurs reçus à cette étape. Leur production ne conditionne pas le Nettoyage.
 
-L'invocation de ce prompt autorise ce nettoyage dans le seul dossier d'archive
-du change traité. Supprimer les fichiers de bilan `BLOCKER.md` et `BLOCKERS.md`
-présents dans ce dossier, puis retirer les liens devenus caducs dans son `tasks.md`
-existant et actualiser les références courantes du
-checkpoint lorsqu'il existe, en conservant la trace historique de résolution.
-Ne supprimer aucun autre fichier ni nettoyer d'autres changes ou archives.
-Un fichier absent ne nécessite aucune action.
+L’invocation autorise ce nettoyage dans le seul dossier d’archive du change
+traité. Supprimer le bilan devenu obsolète (`BLOCKER.md` ou `BLOCKERS.md`)
+s’il existe et corriger ses liens caducs dans `tasks.md` et dans le checkpoint
+s’il existe. Préserver la trace historique de la résolution. Vérifier le résultat
+avant Publication et le consigner dans le bilan final.
 
-Si une tâche ou un blocage reste non validé, si une preuve requise hors
-statistiques globales est incertaine, ou si l’archivage ou le rapport
-statistique individuel manque ou échoue, conserver le bilan
-de blocage. Vérifier l'absence de ce fichier et des liens caducs après
-nettoyage, puis tracer le résultat dans le bilan final. En cas d'échec, reprendre
-uniquement le nettoyage restant, sans réarchiver ni déclarer la clôture réussie.
-Ce contrôle précède la clôture avec succès ou la sélection du change suivant.
+Conserver le bilan si une tâche, un blocage, l’archive ou une preuve requise
+pour ce nettoyage reste à valider. En cas d’échec, reprendre le seul nettoyage
+restant dans le parcours CAB à l’étape 10.
 
-En pilotage, l'agent de codage réalise chaque suppression et chaque correction
-de lien sous un mandat unitaire distinct, avec la permission native
-applicable. L'orchestrateur valide les preuves et actualise son checkpoint ;
-il vérifie ce nettoyage avant le gate de livraison, le désarmement et la
-libération de la réservation. Aucun mandat d'archivage ni de statistiques
-n'autorise implicitement ces suppressions.
+Sur un RUN historique où le profil enregistré produit les statistiques avant
+ce nettoyage, conserver l’ordre historique. Vérifier le rapport individuel
+et l’état de la tentative de maintenance du rapport global avant de supprimer
+le bilan. Une absence ou un échec du rapport individuel conserve le bilan.
+
+En pilotage autonome, le codeur réalise les corrections de blocage déjà
+couvertes par le cadrage et remet les preuves à la revue applicable. Le parent
+traite toute décision qui lui est réservée. Les mandats unitaires de nettoyage
+restent propres aux RUN historiques qui les exigent.
 
 ### Dépendances manquantes et clôture différée du change
 

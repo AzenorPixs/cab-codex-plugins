@@ -205,9 +205,11 @@ connu, préciser `restart=true`. CAB ouvre le passage et lance les tâches prév
 Consulter `run_stage_status` pendant l’attente et transmettre les retours
 utiles au développeur. Si un retour échoue, revenir à l’étape à reprendre.
 
-Déclarer à `run_begin` les mandats effectivement autorisés sous forme de
-liste, par exemple `["SCM","CICDF"]`. Si aucun mandat n’est nommé,
-CAB expose son cadrage sous le nom `CAB`. Avant de terminer l’Initialisation,
+Déclarer à `run_begin` les prompts dans `action_prompts` et les mandats
+de RUN effectivement autorisés dans `mandates`. Pour SCM avec CICDF,
+utiliser `action_prompts=["SCM"]` et `mandates=["CAB","CICDF"]`.
+Si aucun mandat n’est nommé, CAB expose son cadrage sous le nom `CAB`.
+Avant de terminer l’Initialisation,
 vérifier cette liste, l’annoncer dans la session, puis la confirmer avec
 `run_stage_action(action="mandats", mandates=[…])` et la tentative courante.
 

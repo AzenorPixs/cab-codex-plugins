@@ -19,7 +19,8 @@ et la clôture attendent le Nettoyage vérifié à l’étape 10,
 avec restitution de l’atelier et des ressources de chaque test, quelle que
 soit son issue. Les reçus durables du RUN sont conservés.
 
-Le codeur ouvre et valide les étapes selon le profil enregistré du RUN.
+Le codeur direct ou l’orchestrateur piloté ouvre et valide les étapes selon le
+profil enregistré du RUN.
 Les profils historiques progressent via run_progress aux frontières utiles. Ce pointage ne sollicite
 pas le parent et n’est pas une validation. Les tâches sont des observations de
 tasks.md mémorisées par change ; aucune réussite du RUN ne s’en déduit.
@@ -33,6 +34,8 @@ historiques à l’index DEVOPS.md sont remplacées par cette consultation. Les
 préconditions du protocole technique et l’inventaire d’outils du projet restent
 applicables. La consultation ne crée pas de RUN. Lorsque des actions cadrent
 un RUN, vérifier la version et l’empreinte retenues avant le premier effet.
+Déclarer les codes de procédure dans `action_prompts` et les mandats du RUN
+dans `mandates`. Les mandats d’hôte s’appliquent en dehors du cycle.
 
 ## CAB obligatoire pour les sept prompts de codage
 
@@ -69,6 +72,12 @@ test appartient à l’atelier privé du RUN sous /tmp/cab. Les sources et le
 déploiement TED sont lus en lecture seule. La qualification s’arrête si
 l’isolation requise est indisponible. Le Nettoyage vérifie les ressources
 de tous les tests avant Publication et garde les reçus durables.
+
+Pour le profil courant, après avoir vérifié l’Archivage à l’étape 9, traiter
+à l’étape 10 les bilans de blocage devenus obsolètes et leurs liens dans
+le périmètre autorisé. L’étape 11 Publication suit le Nettoyage. CAB produit
+les rapports statistiques à l’étape 12 Clôture. Lire leurs reçus à cette
+étape. Leur production ne conditionne pas le Nettoyage.
 
 ## Git par session et livraison
 

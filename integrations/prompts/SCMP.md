@@ -1,6 +1,6 @@
 # orchestrated-coding-session-model
 
-Version : 0.1.6
+Version : 0.1.7
 
 ## CAB obligatoire et coordination autonome
 
@@ -1371,35 +1371,31 @@ bascules, générations ou synchronisations couvertes par le mandat.
 
 ### Nettoyage du bilan de blocage après archivage
 
-Pour chaque change achevé, respecter cet ordre : toutes ses tâches, y compris
-celles de validation finale, validées sur preuves et cochées ; archivage
-OpenSpec réussi et vérifié ; rapport de statistiques produit et vérifié dans
-son dossier d'archive ; tentative de maintenance du `STATISTICS.md` global
-par le processus CAB, avec état vérifié ; puis suppression du bilan de blocage devenu obsolète.
-Utiliser exclusivement le nom `STATISTICS.md`, sans créer de doublon.
+Sur le profil CAB courant, valider et cocher toutes les tâches sur leurs
+preuves, confirmer la résolution des blocages et vérifier l’Archivage OpenSpec
+à l’étape 9. Traiter le bilan obsolète à l’étape 10 Nettoyage, avant l’étape 11
+Publication. CAB produit les rapports statistiques à l’étape 12 Clôture. Lire
+leurs reçus à cette étape. Leur production ne conditionne pas le Nettoyage.
 
-L'invocation de ce prompt autorise ce nettoyage dans le seul dossier d'archive
-du change traité. Supprimer les fichiers de bilan `BLOCKER.md` et `BLOCKERS.md`
-présents dans ce dossier, puis retirer les liens devenus caducs dans son `tasks.md`
-existant et actualiser les références courantes du
-checkpoint lorsqu'il existe, en conservant la trace historique de résolution.
-Ne supprimer aucun autre fichier ni nettoyer d'autres changes ou archives.
-Un fichier absent ne nécessite aucune action.
+L’invocation autorise ce nettoyage dans le seul dossier d’archive du change
+traité. Supprimer le bilan devenu obsolète (`BLOCKER.md` ou `BLOCKERS.md`)
+s’il existe et corriger ses liens caducs dans `tasks.md` et dans le checkpoint
+s’il existe. Préserver la trace historique de la résolution. Vérifier le résultat
+avant Publication et le consigner dans le bilan final.
 
-Si une tâche ou un blocage reste non validé, si une preuve requise hors
-statistiques globales est incertaine, ou si l’archivage ou le rapport
-statistique individuel manque ou échoue, conserver le bilan
-de blocage. Vérifier l'absence de ce fichier et des liens caducs après
-nettoyage, puis tracer le résultat dans le bilan final. En cas d'échec, reprendre
-uniquement le nettoyage restant, sans réarchiver ni déclarer la clôture réussie.
-Ce contrôle précède la clôture avec succès ; il n’autorise aucun choix de change suivant.
+Conserver le bilan si une tâche, un blocage, l’archive ou une preuve requise
+pour ce nettoyage reste à valider. En cas d’échec, reprendre le seul nettoyage
+restant dans le parcours CAB à l’étape 10.
 
-En pilotage, l'agent de codage réalise chaque suppression et chaque correction
-de lien sous un mandat unitaire distinct, avec la permission native
-applicable. L'orchestrateur valide les preuves et actualise son checkpoint ;
-il vérifie ce nettoyage avant le gate de livraison, le désarmement et la
-libération de la réservation. Aucun mandat d'archivage ni de statistiques
-n'autorise implicitement ces suppressions.
+Sur un RUN historique où le profil enregistré produit les statistiques avant
+ce nettoyage, conserver l’ordre historique. Vérifier le rapport individuel
+et l’état de la tentative de maintenance du rapport global avant de supprimer
+le bilan. Une absence ou un échec du rapport individuel conserve le bilan.
+
+En pilotage autonome, le codeur réalise les corrections de blocage déjà
+couvertes par le cadrage et remet les preuves à la revue applicable. Le parent
+traite toute décision qui lui est réservée. Les mandats unitaires de nettoyage
+restent propres aux RUN historiques qui les exigent.
 
 ### Dépendances manquantes et clôture différée du change
 
@@ -1608,22 +1604,13 @@ Ne crée, ne modifie ni n'archive de nouveau fichier ou élément OpenSpec penda
 la terminaison, sauf pour les amendements conditionnels des deux documents
 déjà présents et exploitables selon « Development Map et registre des codes de
 lot », et pour les autres opérations incluses dans le périmètre autonome
-validé, notamment la mise à jour de l’état de reprise, l'archivage éligible de `<CHANGEMENT OPENSPEC>` et la
-production des rapports requis selon « Statistiques des sessions pilotées »
-dans `PROTOCOLE_PILOTAGE`, dans le change ouvert ou son archive selon le
-cas, puis le nettoyage conditionnel du bilan de blocage selon la section dédiée.
-
-L’orchestrateur vérifie que l’agent a transmis ses derniers résultats et
-qu’aucun mandat ne reste actif. Pour chaque changement archivé, il vérifie que
-le rapport attendu est vérifié selon `PROTOCOLE_PILOTAGE` et rattaché au
-bon dossier d’archive. Il applique « Commit et livraison de la session » et
-exécute lui-même « Déploiement SCM/SCMP par CAB » avant le gate et la libération
-de l’exclusion d’intégration. Il vérifie et rapporte les résultats du commit
-et de la livraison CI/CD ; un blocage interdit une clôture avec succès. Il vérifie le gate, désarme le job et libère la
-réservation du seul RUN après réconciliation ; pour une clôture différée,
-la clôture est `BLOQUÉ` et la libération ne déclare aucune livraison. Il arrête les sondes propres au RUN clôturé selon les conditions applicables.
-Il applique les conditions de clôture et d’arrêt définies par
-`PROTOCOLE_PILOTAGE`, avec les preuves correspondantes.
+validé. Suivre le profil CAB enregistré. Dans le profil courant,
+l’orchestrateur vérifie l’archivage à l’étape 9, le nettoyage conditionnel
+du bilan et des ressources à l’étape 10, puis la livraison autorisée à
+l’étape 11 selon « Commit et livraison de la session » et « Déploiement
+SCM/SCMP par CAB ». Le service produit les rapports à l’étape 12.
+L’orchestrateur vérifie leurs reçus et la clôture avant la restitution
+finale. Une sortie `BLOQUÉ` ne déclare aucune livraison réussie.
 Il préserve les services partagés du pilotage. Il arrête uniquement
 un conteneur dédié à son agent lorsqu'il en dispose et que cet arrêt est
 autorisé ; aucune infrastructure encore utilisée par un autre RUN n'est arrêtée.

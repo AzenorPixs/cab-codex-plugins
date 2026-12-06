@@ -1,6 +1,6 @@
 # orchestrated-project-diagnostic-orientation-model
 
-Version : 0.0.6
+Version : 0.0.7
 
 ## Commits sur demande explicite uniquement
 
@@ -190,7 +190,7 @@ sources, les archives closes et les limites métier définies par ce prompt.
 
 ## Prompt de cadrage de l'agent de codage
 
-Le développeur a fourni `PROMPTS/ACSP.md` à l'agent de codage de la session.
+Le développeur a fourni `ACSP` résolu dans le catalogue CAB à l'agent de codage de la session.
 Avant de lui confier son premier mandat, l'orchestrateur s'assure qu'il a lu ce
 prompt intégralement. `ACSP.md` encadre la session de l'agent de codage et
 complète `AGENTS.md` ; il ne remplace pas les règles applicables au présent
@@ -452,12 +452,13 @@ traitement et validation des cadrages, à partir de leur état réel.
 
 ### Catalogue complet et variantes d’exécution
 
-Lire l’INDEX.md actuel et confronter la table ci-dessous aux prompts réellement
-disponibles. Pour chaque sigle indexé, attribuer une orientation, une exclusion
+Consulter `cab prompt LIST --project-root RACINE` et confronter la table
+ci-dessous aux prompts actifs. Pour chaque sigle actif, attribuer une orientation, une exclusion
 motivée ou un rôle de support. Un nouveau sigle absent de la table est signalé
 comme « à classifier », sans supposer son comportement. Lire intégralement
-les candidats nécessaires pour vérifier leur applicabilité avant de les
-recommander ; leur lecture ne déclenche jamais leur exécution.
+les candidats nécessaires via `cab prompt CODE --project-root RACINE` pour
+vérifier leur applicabilité avant de les recommander. Cette lecture ne déclenche
+aucune exécution.
 
 Le profil d’orientation vaut `direct` par défaut pour DOP et `piloté` pour
 DOPP, sauf préférence explicite du développeur. Présenter aussi la variante

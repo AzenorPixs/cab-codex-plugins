@@ -1,6 +1,6 @@
 # orchestrated-iterative-specifications-cycle-model
 
-Version : 0.0.4
+Version : 0.0.5
 
 ## CAB obligatoire et coordination autonome
 
@@ -1020,35 +1020,31 @@ bascules, générations ou synchronisations couvertes par le mandat.
 
 ### Nettoyage du bilan de blocage après archivage
 
-Pour chaque change achevé, respecter cet ordre : toutes ses tâches, y compris
-celles de validation finale, validées sur preuves et cochées ; archivage
-OpenSpec réussi et vérifié ; rapport de statistiques produit et vérifié dans
-son dossier d'archive ; tentative de maintenance du `STATISTICS.md` global
-par le processus CAB, avec état vérifié ; puis suppression du bilan de blocage devenu obsolète.
-Utiliser exclusivement le nom `STATISTICS.md`, sans créer de doublon.
+Sur le profil CAB courant, valider et cocher toutes les tâches sur leurs
+preuves, confirmer la résolution des blocages et vérifier l’Archivage OpenSpec
+à l’étape 9. Traiter le bilan obsolète à l’étape 10 Nettoyage, avant l’étape 11
+Publication. CAB produit les rapports statistiques à l’étape 12 Clôture. Lire
+leurs reçus à cette étape. Leur production ne conditionne pas le Nettoyage.
 
-L'invocation de ce prompt autorise ce nettoyage dans le seul dossier d'archive
-du change traité. Supprimer les fichiers de bilan `BLOCKER.md` et `BLOCKERS.md`
-présents dans ce dossier, puis retirer les liens devenus caducs dans son `tasks.md`
-existant et actualiser les références courantes du
-checkpoint lorsqu'il existe, en conservant la trace historique de résolution.
-Ne supprimer aucun autre fichier ni nettoyer d'autres changes ou archives.
-Un fichier absent ne nécessite aucune action.
+L’invocation autorise ce nettoyage dans le seul dossier d’archive du change
+traité. Supprimer le bilan devenu obsolète (`BLOCKER.md` ou `BLOCKERS.md`)
+s’il existe et corriger ses liens caducs dans `tasks.md` et dans le checkpoint
+s’il existe. Préserver la trace historique de la résolution. Vérifier le résultat
+avant Publication et le consigner dans le bilan final.
 
-Si une tâche ou un blocage reste non validé, si une preuve requise hors
-statistiques globales est incertaine, ou si l’archivage ou le rapport
-statistique individuel manque ou échoue, conserver le bilan
-de blocage. Vérifier l'absence de ce fichier et des liens caducs après
-nettoyage, puis tracer le résultat dans le bilan final. En cas d'échec, reprendre
-uniquement le nettoyage restant, sans réarchiver ni déclarer la clôture réussie.
-Ce contrôle précède la clôture avec succès ou la sélection du change suivant.
+Conserver le bilan si une tâche, un blocage, l’archive ou une preuve requise
+pour ce nettoyage reste à valider. En cas d’échec, reprendre le seul nettoyage
+restant dans le parcours CAB à l’étape 10.
 
-En pilotage, l'agent de codage réalise chaque suppression et chaque correction
-de lien sous un mandat unitaire distinct, avec la permission native
-applicable. L'orchestrateur valide les preuves et actualise son checkpoint ;
-il vérifie ce nettoyage avant le gate de livraison, le désarmement et la
-libération de la réservation. Aucun mandat d'archivage ni de statistiques
-n'autorise implicitement ces suppressions.
+Sur un RUN historique où le profil enregistré produit les statistiques avant
+ce nettoyage, conserver l’ordre historique. Vérifier le rapport individuel
+et l’état de la tentative de maintenance du rapport global avant de supprimer
+le bilan. Une absence ou un échec du rapport individuel conserve le bilan.
+
+En pilotage autonome, le codeur réalise les corrections de blocage déjà
+couvertes par le cadrage et remet les preuves à la revue applicable. Le parent
+traite toute décision qui lui est réservée. Les mandats unitaires de nettoyage
+restent propres aux RUN historiques qui les exigent.
 
 ### Dépendances manquantes et clôture différée du change
 
@@ -1153,7 +1149,15 @@ retenue au seul motif que l’archivage sera indisponible.
 
 L’orchestrateur mandate l’inventaire en lecture seule de l’unique change réservé par ce RUN avant toute écriture. Il pilote ensuite les seules tâches non prouvées, avec modification minimale, validations applicables, contrôles de syntaxe, tests, UTF-8, LF, conformité OpenSpec, absence de secret et vérification des preuves du protocole.
 
-L’orchestrateur applique le cycle par lot de tâches liées ou par tâche isolée ci-dessus, valide explicitement les preuves locales puis autorise les coches correspondantes avant l’unité suivante. Après toutes les unités de réalisation, il obtient l’exclusion d’intégration et fait exécuter la validation globale finale sur la base courante. Il fait corriger puis revalider les écarts dans le périmètre autorisé ; seulement après réussite et preuve de tous les critères, il mandate l’archivage OpenSpec et vérifie son succès et STATISTICS.md. Il fait réaliser et vérifie ensuite le nettoyage conditionnel du bilan de blocage selon la section dédiée, puis applique « Git sur demande explicite », sans opération Git automatique ; il rapporte le résultat ou l’absence de demande avant de vérifier la publication commune. Après gate, désarmement et libération réconciliés, il revient à `SÉLECTION`, sans créer de conversation enfant pour l’orchestrateur. Le prochain change utilise obligatoirement une nouvelle session de l’agent de codage selon la règle ci-dessus.
+Le codeur autonome valide les unités et fournit les preuves de la validation
+globale finale. L’orchestrateur applique la revue et les décisions réservées
+du profil enregistré. Dans le profil courant, vérifier l’archivage à l’étape 9,
+le nettoyage du bilan à l’étape 10 et les effets Git explicitement autorisés à
+l’étape 11. Vérifier les rapports et la clôture à l’étape 12 avant le retour à
+`SÉLECTION` et la restitution des ressources propres au RUN. L’orchestrateur
+conserve sa conversation. Le change suivant utilise une nouvelle session codeur.
+Les validations unitaires par le parent restent propres aux RUN historiques
+qui les exigent.
 
 Une contradiction ou une absence dans les spécifications ou cadrages qui empêche une implémentation conforme mène à `REPRISE`, sans contournement dans le code. Un échec de test métier entraîne une correction ciblée puis une revalidation dans le périmètre autorisé, sans recréer la session pour ce seul motif. Les erreurs de session et validations interrompues suivent la reprise obligatoire du mandat et de sa session. Un échec non résoluble dans le périmètre autorisé mène à `BLOQUÉ` selon les conditions terminales ci-dessus.
 
