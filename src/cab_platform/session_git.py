@@ -64,6 +64,8 @@ def finish_writes(actor,data,connector_id=None):
         require(reservations.count()==len(paths),'session-git-reservation-required',409)
         from .stage_reservations import enabled as stage_scoped, require_uses
         require_uses(current, paths=paths)
+        from .publication_changelog import require_access
+        require_access(current, paths)
         snapshots={path:_written_fingerprint(current.project,path) for path in paths}
         index.origin={**index.origin,'finished_writes':{**index.origin.get('finished_writes',{}),**snapshots}}
         index.save(update_fields=['origin','updated'])
@@ -164,7 +166,7 @@ def reserve_files(actor,data,connector_id=None):
         with connection.cursor() as cursor:cursor.execute('SELECT pg_advisory_unlock(%s,%s)',[7348501,7348502])
 
 
-def _reserve_files_locked(actor, data, connector_id=None, *, stage_attempt=None):
+def _reserve_files_locked(actor, data, connector_id=None, *, stage_attempt=None, changelog=False):
     """Réserve les fichiers propres du mandat avant leur modification."""
     from pathlib import Path
     from django.db import transaction
@@ -201,11 +203,16 @@ def _reserve_files_locked(actor, data, connector_id=None, *, stage_attempt=None)
         framed = current.mandate.get('paths', [])
         root = Path(project.root)
         options, env = context(project)
+        from .publication_changelog import PATH as changelog_path, enabled as managed_changelog
         for path in paths:
+            is_changelog = managed_changelog(current) and path == changelog_path
+            require(not is_changelog or changelog and stage_attempt is not None,
+                    'changelog-action-reservation-required', 403)
             require(path!='STATISTICS.md','session-git-system-managed-path',409)
             require(not test_file(path),'session-git-test-file-excluded',409)
             require(str(Path(path)) == path, 'session-git-path-invalid', 400)
-            require(any(path == scope or path.startswith(scope + '/') for scope in framed), 'session-git-outside-mandate', 403)
+            require(is_changelog or any(path == scope or path.startswith(scope + '/') for scope in framed),
+                    'session-git-outside-mandate', 403)
             target = safe_path(root, path, exists=False)
             require(not target.is_dir() and _visible_entry('?', path) is not None, 'session-git-path-invalid', 400)
             ignored = run(project, options, env, 'check-ignore', '--quiet', '--', './' + path)
@@ -494,6 +501,11 @@ def _stage_files_locked(actor, data, connector_id=None):
                 'session-git-reserved',409)
         require(all(_written_fingerprint(current.project,path)==completed[path] for path in finished),
                 'session-git-finished-write-changed',409)
+        from .publication_changelog import PATH as changelog_path, require_access, validate_source
+        require_access(current, paths)
+        action = current.configuration.get('stage_protocol', {}).get('current') or {}
+        if changelog_path in paths and action.get('changelog', {}).get('state') == 'PENDING':
+            validate_source(current, action['changelog'])
         for path in paths:
             safe_path(__import__('pathlib').Path(current.project.root), path, exists=False)
         from .ted_host import require_reported_sources

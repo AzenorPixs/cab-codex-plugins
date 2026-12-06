@@ -1273,6 +1273,9 @@ def start_delivery(actor, run, version, connector_id, *, complete=False, stage_a
     with (git_guard() if complete or deferred else nullcontext()):
         git_plan=preflight_commit(run.project,index,version,reservations,complete=complete,
                                   separate_reports=modern and not deferred,include_reports=deferred,without_tag=preserve)
+        from .publication_changelog import require_publication
+        require_publication(run, run.configuration.get('stage_protocol', {}).get('active', {}).get('11'),
+                            git_plan['paths'])
     current_revision=revision(run)
     validations=Operation.objects.filter(run=run,state='COMPLETED',source_revision=current_revision).order_by('-updated')[:50]
     require(any(op.receipt.get('exit_code')==0 and (op.request.get('phase') in ('test','verify','verification') or isinstance(op.request.get('host_authorization'),dict)) for op in validations),'session-git-validation-required',409)

@@ -1003,7 +1003,8 @@ Avant publication :
 7. vérifier l'absence de secret ;
 8. vérifier que les caches et états runtime sont absents ;
 9. vérifier la cohérence des versions ;
-10. mettre à jour `CHANGELOG.md` et `README.md`.
+10. mettre à jour `README.md` si nécessaire et valider l’Action Changelog
+    en ouverture de l’étape 11 Publication. CAB indexe le journal avant envoi.
 
 ## 12. Packaging système futur
 

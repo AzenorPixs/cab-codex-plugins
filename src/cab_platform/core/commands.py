@@ -66,9 +66,12 @@ def safe_path(root,value,*,exists=True):
 
 def revision(run,relocations=None):
     roots=run.mandate.get('paths',[]);require(roots,'mandate-paths-required',400)
+    from cab_platform.publication_changelog import PATH as changelog_path, enabled as managed_changelog
+    journal_separate = managed_changelog(run)
     entries=[];total=0
     for name in sorted(roots):
         start=len(entries)
+        if journal_separate and name == changelog_path:continue
         actual=name
         for old,new in (relocations or {}).items():
             if name==old or name.startswith(old+'/'):actual=new+name[len(old):]
@@ -78,6 +81,7 @@ def revision(run,relocations=None):
         files=sorted(p.rglob('*')) if p.is_dir() else [p]
         for f in files:
             rel=str(f.relative_to(run.project.root))
+            if journal_separate and rel == changelog_path:continue
             if f.name in ('STATISTICS.md','BLOCKERS.md') and (rel=='STATISTICS.md' or rel.startswith('openspec/changes/')):continue
             if any(part in PROTECTED or part=='.cab-tests' for part in f.relative_to(run.project.root).parts):continue
             f=safe_path(Path(run.project.root),rel);info=f.stat()
@@ -315,6 +319,7 @@ def begin_run(actor,data,*,stage_protocol=False):
     revalidation = bool(prompts & {'RCAM','RCAMP'})
     if stage_protocol and not revalidation and not refactoring:
         configuration['stage_reservations'] = True
+        configuration['publication_changelog'] = True
     if revalidation:
         expected = 'RCAM' if mode=='direct' else 'RCAMP'
         require(stage_protocol and expected in prompts and
@@ -411,7 +416,7 @@ def reconcile_archive(actor,data):
         relocated = list(dict.fromkeys(relocated))
     updated={**r.mandate,'paths':relocated}
     require(len(set(updated['paths']))==len(updated['paths']),'archive-path-conflict')
-    current=revision(SimpleNamespace(project=r.project,mandate=updated))
+    current=revision(SimpleNamespace(project=r.project, mandate=updated, configuration=r.configuration))
     updated['framing_digest']=digest({key:value for key,value in updated.items() if key not in ('framing_digest','native_source','native_frozen_at','native_source_home','native_source_history')})
     record={'archive_path':archive,'previous_framing_digest':expected,'framing_digest':updated['framing_digest'],'source_revision':current,'paths':replacements,'at':timezone.now().isoformat()}
     updated['archive_reconciliations']=[record]

@@ -126,12 +126,14 @@ DISTRIBUTED_PREVIOUS_DOCUMENTS = {
             '2b10babdf89fddc62d56bf163adf86ae193df6ff434f3997011d2180386b7000',
         ),
         'SCM.md': (
+            '9b5d353b8170dfffc162b6e6dbb49f4e2bee7de68816528e0315c7f7c6d42dd1',
             'b4e5f516205fc591998e94565112caaa936bd088c6caf115ab64dc849a8a4e37',
             'bd5f6455ac4e963b183b8665e42145d3d7b3ab3dd300663ed5e8aa59e4c50400',
             '7d38e8bdd36f30611ceb4b78f3bc956d1502c1c21b655224c3c06776128f9244',
             'd694cd257b6524833992cb2dc91da550bd74bac18571d933ca7e739b8639f38b',
         ),
         'SCMP.md': (
+            '826abccdb32fb2e48c49d66366daed778f51f28c624fa78af5190cff2e69ceec',
             '25353954c67e0649788e8c1f189f86aa0f9ae92b0712c2c589007468a2a90765',
             'e9d86f7892520fe7b5bbe14aab592454652eb0e5d8f4fd87c35ac204cf83f0c2',
             '7afb1df991f8ba43693ae0f5fba7d2987c2b6075876046303f60d2ba4f665a58',

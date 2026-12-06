@@ -96,6 +96,74 @@ def _start_checks(run, attempt):
     return ids
 
 
+def _publication_parameters(run, data):
+    from .session_delivery import delivery_behavior, delivery_version_selection, git_only_scope, publication_version
+
+    scope = data.get('scope', git_only_scope(run) or 'change')
+    c.require(scope in ('change', 'project'), 'stage-delivery-scope-invalid', 400)
+    c.require(not run.configuration.get('archive_retirement_cleanup') or scope == 'project',
+              'archive-retirement-project-delivery-required')
+    policy = _plan(run)
+    behavior = delivery_behavior(run, scope, policy)
+    version = publication_version(run, data.get('version'), behavior['preserve_version'])
+    if not behavior['preserve_version'] and not GitDelivery.objects.filter(run=run, version=version).exists():
+        delivery_version_selection(run.actor, run, version)
+    target = policy.get('target_version')
+    c.require(not target or target == version, 'stage-delivery-version-divergent')
+    return {'version': version, 'scope': scope, **behavior}
+
+
+def _open_publication(run, entry):
+    from .publication_boundary import KEY as BOUNDARY, frozen, prepare
+    from .stage_substeps import phase
+
+    attempt = entry['attempt']
+    cab = entry['cab']
+    if 'version' not in cab:
+        phase(run, 'publication', 'stage-skipped-' + str(attempt), 'SKIPPED')
+        entry['cab'] = {'state': 'NOT_REQUIRED'}
+        return None
+    if statistics_at_closure(run) and not frozen(run):
+        prepare(run, publication=None)
+    c.require(frozen(run), 'stage-statistics-not-started')
+    reference = 'publication-stage-' + str(attempt)
+    run.configuration = {**run.configuration, BOUNDARY: {
+        **run.configuration[BOUNDARY], 'publication_ref': reference}}
+    run.save(update_fields=['configuration', 'updated'])
+    cab.update(state='QUEUED', reference=reference, source_revision=c.revision(run))
+    phase_row = phase(run, 'publication', reference, 'RUNNING')
+    prior = GitDelivery.objects.filter(run=run, version=cab['version'], state='COMPLETED').first()
+    if prior:
+        same = _compatible_delivery(prior, cab)
+        phase(run, 'publication', reference, 'COMPLETED' if same else 'FAILED',
+              {'delivery_id': prior.pk, 'reused': same})
+        cab['state'] = 'ADMITTED' if same else 'FAILED'
+        if not same:
+            cab['error'] = 'stage-publication-previous-receipt-stale'
+    return phase_row
+
+
+def complete_changelog(run, entry, note):
+    from . import publication_changelog as journal
+    from .stage_actions import track_changelog
+
+    plan = entry.get('changelog', {})
+    c.require(journal.enabled(run) and entry['stage'] == 11 and plan.get('state') == 'PENDING',
+              'changelog-action-not-pending')
+    c.require(not plan['migration_required'] or isinstance(note, str) and note.strip(),
+              'changelog-migration-evidence-required')
+    journal.require_access(run, [journal.PATH])
+    proof = {**plan, 'state': 'COMPLETED', 'sha256': journal.validate_index(run, plan)}
+    if plan['migration_required']:
+        proof['migration_evidence'] = note
+    entry = {**entry, 'changelog': proof, 'cab': dict(entry['cab'])}
+    track_changelog(run, entry)
+    _open_publication(run, entry)
+    protocol = run.configuration[KEY]
+    _save(run, {**protocol, 'current': entry, 'active': {**protocol['active'], '11': entry}})
+    return proof
+
+
 def begin(actor, data):
     c.require({'project_id','run_id','request_id','stage','text'} <= set(data)
               <= {'project_id','run_id','request_id','stage','text','version','scope','restart','reservations'},'stage-begin-fields-invalid',400)
@@ -161,11 +229,27 @@ def _begin(actor, data):
         report=next((item for item in reports(run) if item['attempt']==previous['attempt']),None)
         c.require(not report or report['state'] not in ('RUNNING','PENDING','DISPATCHING','UNKNOWN'),
                   'stage-restart-effects-protected')
+    from . import publication_changelog as journal
+    changelog = None
+    publication = None
+    if name == 'publication' and journal.enabled(run):
+        from .session_delivery import version_policy
+        has_delivery = _requires_delivery(run)
+        current_version = version_policy(run)['current_version'] if has_delivery else ''
+        publication = _publication_parameters(run, data) if has_delivery else {}
+        previous_action = Event.objects.filter(run=run, kind='stage-agent-started',
+                                                data__result__stage=11).order_by('-pk').first()
+        changelog = journal.plan(run, publication.get('scope', 'change'),
+                                 publication.get('version'), current_version,
+                                 previous=previous_action.data['result'].get('changelog')
+                                 if previous_action else None)
+        if changelog['state'] == 'PENDING':
+            reservation_plan = {**reservation_plan, 'write_paths': [journal.PATH]}
     attempt = protocol.get('sequence',0)+1
     if reservation_plan is not None:
         stage_reservations.release(run, previous)
         try:
-            reservation_plan = stage_reservations.acquire(run, attempt, reservation_plan, key)
+            reservation_plan = stage_reservations.acquire(run, attempt, reservation_plan, key, changelog=changelog is not None)
         except c.Refused as error:
             if error.code not in stage_reservations.CONTENTION:
                 raise
@@ -211,42 +295,22 @@ def _begin(actor, data):
         from .publication_boundary import prepare
         marker=prepare(run,commit_reports=_requires_delivery(run),publication=None)
         entry['cab']={'state':'ADMITTED','statistics_job':marker['statistics_job']}
-    elif name == 'publication' and _requires_delivery(run):
-        from .session_delivery import delivery_behavior, delivery_version_selection, git_only_scope, publication_version
-        scope = data.get('scope', git_only_scope(run) or 'change')
-        c.require(scope in ('change','project'),'stage-delivery-scope-invalid',400)
-        c.require(not run.configuration.get('archive_retirement_cleanup') or scope == 'project',
-                  'archive-retirement-project-delivery-required')
-        policy = _plan(run)
-        behavior = delivery_behavior(run, scope, policy)
-        version = publication_version(run, data.get('version'), behavior['preserve_version'])
-        prior_delivery=GitDelivery.objects.filter(run=run,version=version).first()
-        if prior_delivery is None and not behavior['preserve_version']:
-            delivery_version_selection(run.actor,run,version)
-        target = policy.get('target_version')
-        c.require(not target or target==version,'stage-delivery-version-divergent')
-        from .publication_boundary import KEY as BOUNDARY, frozen, prepare
-        from .stage_substeps import phase
-        if statistics_at_closure(run) and not frozen(run):
-            prepare(run,publication=None)
-        c.require(frozen(run),'stage-statistics-not-started')
-        reference='publication-stage-'+str(attempt)
-        run.configuration={**run.configuration,BOUNDARY:{**run.configuration[BOUNDARY],'publication_ref':reference}}
-        run.save(update_fields=['configuration','updated'])
-        revision=c.revision(run)
-        entry['cab']={'state':'QUEUED','version':version,'scope':scope,'source_revision':revision,'reference':reference,**behavior}
-        phase_row = phase(run,'publication',reference,'RUNNING')
-        if prior_delivery and prior_delivery.state=='COMPLETED':
-            same = _compatible_delivery(prior_delivery, entry['cab'])
-            state='COMPLETED' if same else 'FAILED'
-            phase(run,'publication',reference,state,{'delivery_id':prior_delivery.pk,'reused':same})
-            entry['cab']['state']='ADMITTED' if same else 'FAILED'
-            if not same:entry['cab']['error']='stage-publication-previous-receipt-stale'
     elif name == 'publication':
         from .session_delivery import git_only_scope
-        c.require(not git_only_scope(run), 'session-delivery-not-authorized', 403)
-        from .stage_substeps import phase
-        phase(run,'publication','stage-skipped-'+str(attempt),'SKIPPED')
+        if not _requires_delivery(run):
+            c.require(not git_only_scope(run), 'session-delivery-not-authorized', 403)
+        if changelog is not None:
+            from .stage_actions import track_changelog
+            entry['changelog'] = changelog
+            track_changelog(run, entry)
+        entry['cab'] = publication if publication is not None else (
+            _publication_parameters(run, data) if _requires_delivery(run) else {})
+        if changelog and changelog['state'] == 'PENDING':
+            entry['cab']['state'] = journal.WAITING
+            if changelog['create']:
+                journal.initialize(run)
+        else:
+            phase_row = _open_publication(run, entry)
     from .stage_telemetry import confirmation_roles, open_tracking
     row=phase_row or ChangeStageIteration.objects.filter(run=run,stage__key=name,parent__isnull=True,
         asynchronous=False,started_at__isnull=False,ended_at__isnull=True).first()
@@ -264,6 +328,8 @@ def _begin(actor, data):
             'stage':stage,'attempt':attempt,'cab':dict(entry['cab']),'reports':reports(run)}
     if reservation_plan is not None:
         result['reservations'] = {field: reservation_plan[field] for field in ('write_paths', 'resources')}
+    if changelog is not None:
+        result['changelog'] = changelog
     roles = confirmation_roles(run)
     if roles:
         result['telemetry_required'] = list(roles)
@@ -300,7 +366,7 @@ def reports(run):
             details={'statistics_job':cab['statistics_job'],'receipt_digest':observed.get('receipt_digest')}
         elif 'retained_version' in cab:
             details = {'retained_version': cab['retained_version']}
-        elif 'version' in cab:
+        elif admission != 'CHANGELOG_WAITING' and 'version' in cab:
             row=GitDelivery.objects.filter(run=run,version=cab['version']).first()
             if row and not _compatible_delivery(row, cab):
                 state='UNKNOWN' if admission=='UNKNOWN' else 'FAILED'
@@ -311,6 +377,8 @@ def reports(run):
                          'steps':list(row.steps.order_by('pk').values('key','state'))}
             else:
                 details={k:cab[k] for k in ('version','error','recovery_state','recovery_reason') if k in cab}
+        if 'changelog' in step:
+            details['changelog'] = step['changelog']['state']
         if admission != 'NOT_REQUIRED':
             result.append({'stage':step['stage'],'attempt':step['attempt'],'state':state,**details})
     return result
@@ -496,6 +564,8 @@ def _publication_snapshot(run, cab):
     c.require(reservations,'session-git-reservation-required')
     git=preflight_commit(run.project,index,cab['version'],reservations,
                          complete=cab['scope']=='project',include_reports=True,without_tag=cab.get('preserve_version',False))
+    from .publication_changelog import require_publication
+    require_publication(run, run.configuration[KEY]['active'].get('11'), git['paths'])
     plan=delivery_preflight(run.project,cab['version'],git_only=cab.get('git_only',False),
                             preserve_version=cab.get('preserve_version',False))
     return {'revision':revision,'head':git['head'],'index':index.pk,'index_sha256':git['index_digest'],

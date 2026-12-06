@@ -1,6 +1,6 @@
 # coding-session-model
 
-Version : 0.1.5
+Version : 0.1.6
 
 ## CAB obligatoire et coordination autonome
 
@@ -583,8 +583,8 @@ Pour tout change OpenSpec créé ou repris dans le périmètre validé, l’agen
 De l'exploration initiale jusqu'à l'archivage de `<CHANGEMENT OPENSPEC>`, la
 cohérence entre l'implémentation, les spécifications OpenSpec validées et les
 fichiers de cadrage applicables (`AGENTS.md`, `PROJECT.md`, `TECHNICAL.md`,
-`BUILD.md`, `DEVELOPMENT_MAP.md`), la documentation publique (`README.md`) et
-l'historique des évolutions (`CHANGELOG.md`) est un invariant de la session.
+`BUILD.md`, `DEVELOPMENT_MAP.md`) et la documentation publique (`README.md`)
+est un invariant de la session.
 
 Chaque modification doit préserver cette cohérence ou la rétablir dans le
 périmètre autonome validé. Toute divergence découverte doit être soit résolue
@@ -726,8 +726,8 @@ le « Rapport OpenSpec » obligatoire et contient aussi les éléments suivants.
 1. l'objectif reformulé et les critères d'acceptation ;
 2. le changement OpenSpec concerné, son état et son rôle ;
 3. les fichiers OpenSpec à créer ou modifier, le cas échéant ;
-4. les fichiers de code et tests concernés, ainsi que les cadrages, `README.md`
-   et `CHANGELOG.md` à mettre à jour d'après la revue documentaire ;
+4. les fichiers de code et tests concernés, ainsi que les cadrages et le `README.md`
+   à mettre à jour d'après la revue documentaire ;
 5. la modification minimale envisagée pour chaque fichier ;
 6. les interfaces, commandes, fichiers de configuration et comportements à
    préserver, ainsi que toute incompatibilité explicitement acceptée ;
@@ -799,8 +799,7 @@ Après validation du périmètre autonome :
 2. Préserve les conventions, comportements non concernés, encodage UTF-8 et
    fins de ligne Unix LF.
 3. Mets à jour les cadrages et `README.md` lorsqu'ils deviennent inexacts ou
-   incomplets du fait de cette évolution, ainsi que `CHANGELOG.md` pour toute
-   correction ou évolution fonctionnelle, selon les exigences de la section 7.1.
+   incomplets du fait de cette évolution, selon les exigences de la section 7.1.
 4. Ne révèle aucune donnée sensible dans le code, les messages, les tests ou
    la restitution.
 5. Corrige de manière autonome tout écart qui reste dans le périmètre validé.
@@ -1164,7 +1163,6 @@ transversale limitée au périmètre concerné :
 | Cadrages d’environnement applicables | Outils et environnement de développement |
 | `DEVELOPMENT_MAP.md` | Cartographie des lots, changes, dépendances et avancements ; synthèse subordonnée aux sources de vérité |
 | `README.md` | Présentation synthétique et publique |
-| `CHANGELOG.md` | Historique des corrections et évolutions livrées |
 | `openspec/specs/` | Exigences et comportements spécifiés |
 
 Recherche les contradictions, absences, chevauchements et informations placées
@@ -1186,27 +1184,18 @@ sont explicitement indiqués.
 ### Exigence de mise à jour et de preuve documentaire
 
 Pour toute correction ou évolution fonctionnelle, la revue documentaire DOIT
-couvrir les cadrages applicables, `README.md` et `CHANGELOG.md` dès
+couvrir les cadrages applicables et le `README.md` dès
 l'exploration. Les mises à jour nécessaires et leurs validations DOIVENT être
 incluses dans la proposition de périmètre avant les écritures. Un fichier
 devenu inexact ou incomplet ne peut pas être laissé de côté au seul motif
 qu'il n'avait pas été prévu ; si sa correction dépasse le périmètre validé,
 l'écart DOIT être signalé et l'ajustement de périmètre soumis au développeur.
 
-Un `CHANGELOG.md` existant DOIT recevoir une entrée concise décrivant le
-comportement livré et, lorsqu'ils existent, les nouvelles options, les impacts
-de compatibilité et les limites importantes. Respecte la convention existante
-(section `Unreleased` ou équivalente), sans inventer de version ni de date de
-publication. Complète une entrée déjà consacrée au même changement plutôt que
-de la dupliquer. L'absence d'un document DOIT être signalée ; sa création
-nécessaire DOIT être proposée dans le périmètre avant écriture.
-
 Avant l'archivage OpenSpec et toute clôture avec succès, le bilan documentaire
 DOIT indiquer pour chaque document de la matrice son état : mis à jour,
 inchangé avec justification, absent ou non applicable avec justification, ou
 bloqué. Chaque conclusion DOIT citer une section ou un contrôle réellement
-observé. Toute information devenue inexacte ou incomplète, ou toute entrée de
-changelog requise encore manquante, interdit de déclarer la cohérence acquise,
+observé. Toute information devenue inexacte ou incomplète interdit de déclarer la cohérence acquise,
 d'archiver le change ou de clore la session avec succès. Une interruption ou un
 blocage légitime reste rapporté selon les règles de la session.
 
@@ -1235,7 +1224,7 @@ Avant de déclarer la session terminée, fournis une synthèse indiquant :
 6. les comportements préservés et les impacts connus ;
 7. les échecs, blocages, écarts ou travaux volontairement laissés en attente ;
 8. la cohérence finale observée entre le comportement livré, les
-   spécifications OpenSpec, les cadrages, `README.md` et `CHANGELOG.md` ;
+   spécifications OpenSpec, les cadrages et le `README.md` ;
 9. le bilan documentaire par fichier exigé en section 7.1, avec les preuves,
    les justifications des fichiers inchangés ou absents et les écarts restants.
 

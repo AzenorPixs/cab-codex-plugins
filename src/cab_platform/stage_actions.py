@@ -258,8 +258,25 @@ def observe_event(event):
                 parent=parent,latest=event.kind=='run-closed')
 
 
+def track_changelog(run, entry):
+    at = timezone.now()
+    proof = entry['changelog']
+    state = 'RUNNING' if proof['state'] == 'PENDING' else 'COMPLETED'
+    parent = _parent(run, 'publication', at, latest=True)
+    return _capture(run, parent, 'changelog', 'Changelog', 'cab',
+                    'changelog:' + str(entry['attempt']), at, state,
+                    {'attempt': entry['attempt'], **proof})
+
+
+def declare(actor, data):
+    if data.get('action') == 'changelog':
+        from .preexisting_git import git_guard
+        with git_guard():
+            return _declare(actor, data)
+    return _declare(actor, data)
+
 @transaction.atomic
-def declare(actor,data):
+def _declare(actor,data):
     c.require({'project_id','run_id','request_id','attempt','action'}<=set(data)
               <= {'project_id','run_id','request_id','attempt','action','text','mandates','blocker_path'},
               'stage-action-fields-invalid',400)
@@ -272,6 +289,8 @@ def declare(actor,data):
     role = confirmation_role(actor, run)
     if action == CONFIRMATION:
         c.require(role in roles,'stage-agent-authority-required',403)
+    elif action == 'changelog':
+        c.require(actor.pk == run.actor_id, 'stage-agent-authority-required', 403)
     else:
         c.require(authority(actor,run),'stage-agent-authority-required',403)
     current=_current(run)
@@ -288,6 +307,7 @@ def declare(actor,data):
     name=keys_for(run)[current['stage']-1]
     c.require(isinstance(action,str) and (
         action == CONFIRMATION or name != 'vacant' and (action in AGENT_ACTIONS[name] or action == 'blocage')
+        or action == 'changelog' and name == 'publication' and current.get('changelog', {}).get('state') == 'PENDING'
     ),'stage-action-not-allowed',400)
     confirmed = confirmed_roles(run, current['attempt']) if roles else set()
     if action not in (CONFIRMATION, 'blocage'):
@@ -327,6 +347,14 @@ def declare(actor,data):
     c.require(isinstance(note,str) and len(note)<=1000,'stage-action-text-invalid',400)
     if note.strip():
         receipt['note']=redact(note.strip())
+    if action == 'changelog':
+        from .stage_protocol import complete_changelog
+        proof = complete_changelog(run, current, receipt.get('note'))
+        result = {'attempt': current['attempt'], 'action': action, 'state': 'COMPLETED',
+                  'sha256': proof['sha256']}
+        c.event(run, 'stage-action-declared', {'request_id': key, 'fingerprint': fingerprint,
+                                              'result': result})
+        return result
     row=_capture(run,parent,action,label,'agent','agent:'+key,at,'COMPLETED',receipt)
     result={'id':row.pk,'attempt':current['attempt'],'action':action,'state':row.state,'at':at.isoformat(),
             **({'mandates':receipt['mandates']} if 'mandates' in receipt else {})}
@@ -342,7 +370,10 @@ def catalogue(actor,data):
     run=c.run_scope(actor,data['run_id'],data['project_id'],owner=False)
     current=_current(run)
     name=_stage_name(run)
-    options=dict(AGENT_ACTIONS.get(name,{}))
+    options = {}
+    if current.get('changelog', {}).get('state') == 'PENDING' and actor.pk == run.actor_id:
+        options['changelog'] = 'Changelog'
+    options.update(AGENT_ACTIONS.get(name, {}))
     if name and name!='vacant':options['blocage']='Bilan de blocage rédigé'
     from .stage_telemetry import CONFIRMATION, confirmation_role, confirmation_roles
     from .stage_protocol import enabled

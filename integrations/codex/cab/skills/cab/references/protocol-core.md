@@ -154,6 +154,41 @@ conserver les données et les mesures inconnues, sans reconstruction implicite.
 Une télémétrie quantitative indisponible ne supprime pas, à elle seule, un
 rattachement CAB déjà vérifié ; signaler sa couverture sans inventer de compteurs.
 
+## Action Changelog de l’étape 11
+
+Sur un RUN dont l’ouverture de Publication retourne `changelog`, traiter
+cette Action avant toute autre validation de publication. CAB calcule les
+sources admissibles, décide s’il faut écrire et réserve le seul
+`CHANGELOG.md` racine au codeur dans cette tentative. Les autres étapes
+refusent sa réservation. Si l’état vaut `SKIPPED`, ne rien écrire ni créer.
+Cette Action s’applique aussi au RUN qui ne publie pas.
+
+Le fichier commence par `# Historique des versions`. Utiliser exactement
+l’horodatage `AAAA-MM-JJ-HH-MM` fourni par CAB, pour la version et le change.
+La version incrémentée ouvre une rubrique `## VERSION - HORODATAGE` sous le
+titre, au-dessus des dernières modifications en attente. Inscrire le bloc
+`    - HORODATAGE - NOM-DU-CHANGE` avec quatre espaces et chaque modification
+sur sa propre ligne sous la forme `        * description` avec huit espaces.
+Lorsque la version est conservée, le bloc vient avant la dernière rubrique
+de version. Conserver les entrées précédentes.
+
+Pour `PENDING`, CAB crée le titre du fichier s’il manque. Le codeur rédige
+les puces à partir des modifications du RUN. Si `migration_required` est vrai, remettre le
+journal au format en conservant les informations historiques établies.
+Pour compléter ces informations, consulter les spécifications archivées
+et les preuves datées disponibles. Une date ou une attribution inconnue
+doit être signalée sans valeur inventée. Indiquer les sources utilisées
+lors de la validation de la migration.
+
+Dans la même tentative, appeler `session_git_finish_write` puis
+`session_git_stage` pour ce fichier. Déclarer ensuite l’action `changelog`
+avec `run_stage_action` depuis la session de codage. CAB contrôle le
+squelette, la preuve d’indexation et l’empreinte au moment d’admettre la
+publication. En cas de refus, corriger la seule Action avant de poursuivre
+et relire son reçu. Un effet de publication incertain conserve ses
+protections et son reçu.
+
+
 ## Autonomie et priorité du profil courant
 
 Avant codage piloté, développeur et orchestrateur tranchent les choix nécessaires

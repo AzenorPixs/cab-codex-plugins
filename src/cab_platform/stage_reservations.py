@@ -57,7 +57,7 @@ def deployment_conflict(run, key):
 
 
 @transaction.atomic
-def acquire(run, attempt, plan, request_id):
+def acquire(run, attempt, plan, request_id, *, changelog=False):
     """Le savepoint empêche une acquisition partielle si le lot est contesté."""
     from .session_git import _reserve_files_locked, _written_fingerprint
 
@@ -75,7 +75,7 @@ def acquire(run, attempt, plan, request_id):
             'project_id': run.project_id, 'run_id': run.run_id,
             'request_id': 'stage-files-' + c.digest(request_id),
             'paths': plan['write_paths'],
-        }, stage_attempt=attempt)
+        }, stage_attempt=attempt, changelog=changelog)
     for key in resource_keys:
         Resource.objects.get_or_create(pk=key)
         resource = Resource.objects.select_for_update().get(pk=key)
