@@ -434,6 +434,17 @@ La recherche, la pagination et le flux d’actualisation restent limités aux
 projets autorisés. Voir le
 [canon System Platform](openspec/specs/system-platform/spec.md#registre-global-des-incidents-des-projets).
 
+[`refine-incident-tables-and-links`](openspec/changes/archive/2026-12-07-refine-incident-tables-and-links/), code non attribué.
+La qualification du 7 décembre 2026 couvre la coche de résolution, les largeurs
+et la troncature des deux registres ainsi que les liens de l’overview vers le
+projet et la session sous Chromium et Firefox.
+
+## Publication des fichiers retouchés sous mandat GIT
+
+[`include-edited-preexisting-files-in-git`](openspec/changes/archive/2026-12-07-include-edited-preexisting-files-in-git/), code non attribué.
+La qualification du 7 décembre 2026 vérifie sur dépôt et forge de test
+la publication intégrale des fichiers retouchés sous GIT, la préservation des
+autres entrées de l’index commun et le maintien des tags sous NV.
 
 ## CCAB — fichiers préexistants autorisés, 19 novembre2026
 

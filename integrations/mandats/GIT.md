@@ -1,11 +1,23 @@
 # GIT — Publication Git
 
-Version : 0.0.1
+Version : 0.0.2
 
 Autoriser la publication Git pour le change qualifié et indexé de la session. Cadrer un
 RUN de livraison avec une preuve de publication du producteur CAB portant
 sur Git. À l'étape Publication, indiquer `scope="change"` et suivre le même
 reçu jusqu'à la confirmation sur les forges.
+
+Le mandat GIT s’applique à tout RUN qui le porte. Pour chaque chemin admissible
+du périmètre que la session modifie effectivement, réserver le chemin avant
+l’écriture, constater l’écriture puis indexer le contenu final validé. Le
+mandat autorise le contenu complet du fichier, y compris les changements
+présents avant le RUN dans le dossier de travail ou dans l’index commun.
+L’état préexistant seul ne demande aucune autorisation supplémentaire. Un
+fichier seulement consulté ou réservé ne relève pas de cette publication.
+
+CAB compare les preuves d’écriture et d’indexation avant le commit. Si une
+réservation étrangère, un effet incertain ou une divergence de l’index commun
+atteint le chemin, traiter le diagnostic CAB avant la publication.
 
 CAB applique le versionnage du RUN. Si NV est effectif, conserver la version
 courante à l'étape Versionning et publier la branche sans créer ni déplacer de

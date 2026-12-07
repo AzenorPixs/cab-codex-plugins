@@ -34,6 +34,25 @@ def _written_fingerprint(project,path):
     return fingerprint(project.root,path) if target.exists() else None
 
 
+def _git_content(fingerprint):
+    if fingerprint is None:
+        return None
+    return fingerprint['sha256'], fingerprint['mode'] & 0o111
+
+
+def git_write_changed(index, path, final):
+    before = index.origin.get('git_write_capture', {}).get(path)
+    return before is None or _git_content(before['file']) != _git_content(final)
+
+
+def require_git_writes_staged(index):
+    captured = index.origin.get('git_write_capture', {})
+    pending = index.origin.get('finished_writes', {})
+    require(not any(path in captured and git_write_changed(index, path, final)
+                    for path, final in pending.items()),
+            'session-delivery-unstaged-session-files', 409)
+
+
 def finish_writes(actor,data,connector_id=None):
     """Conserve les empreintes des écritures et restitue les baux historiques."""
     from django.db import transaction
@@ -247,7 +266,11 @@ def _reserve_files_locked(actor, data, connector_id=None, *, stage_attempt=None,
         require(not active_deliveries(current,index).exists(),'session-delivery-active',409)
         prior_dirty = {name for entry in baseline.baseline.get('entries', []) for name in (entry.get('path'), entry.get('previous')) if name}
         current_dirty = {name for entry in snapshot['entries'] for name in (entry.get('path'), entry.get('previous')) if name}
+        from .session_delivery import git_only_scope
+        git_scope = git_only_scope(current) == 'change'
+        git_capture = dict(index.origin.get('git_write_capture', {}))
         relocated_paths=[];preexisting_authorizations=[];clean_initial_paths=[];direct_preexisting_paths=[]
+        git_preexisting_paths = []
         from .core.models import Lease
         from .resource_reservations import live, overlaps, renew_rows, resource_guard, return_idle_files
         now = timezone.now()
@@ -273,21 +296,31 @@ def _reserve_files_locked(actor, data, connector_id=None, *, stage_attempt=None,
                 candidates=GitFileReservation.objects.filter(project=project,path_digest=key,active=False,git_index__state='RELEASED',git_index__session_id=current.coding_session_id,git_index__initial_run__actor_id=actor.pk).select_related('git_index').order_by('-released')[:10]
                 relocated=reconciled_archive_owned(current,index,path)
                 clean=path in prior_dirty and path not in current_dirty and clean_at_head(current,path,snapshot)
-                granted=matching_authorization(current,index,path,snapshot) if not clean and not relocated else None
+                git_authorized = git_scope and path in current_dirty and not relocated
+                granted=matching_authorization(current,index,path,snapshot) if not clean and not relocated and not git_authorized else None
                 direct=(
                     current.mode=='direct' and path in current_dirty
                     and not clean and not granted and not relocated
                 )
                 proven = index.origin.get('finished_writes', {})
                 stage_owned = stage_attempt is not None and path in proven and _written_fingerprint(project,path)==proven[path]
-                require(direct or clean or granted or relocated or stage_owned or any(item.path==path and released_index_matches(project,item.git_index,path) for item in candidates),'session-git-file-preexisting',409)
-                if direct:direct_preexisting_paths.append(path)
+                require(git_authorized or direct or clean or granted or relocated or stage_owned or any(item.path==path and released_index_matches(project,item.git_index,path) for item in candidates),'session-git-file-preexisting',409)
+                if git_authorized:git_preexisting_paths.append(path)
+                elif direct:direct_preexisting_paths.append(path)
                 if relocated:relocated_paths.append(path)
                 if granted:preexisting_authorizations.append(granted)
                 if clean:clean_initial_paths.append(path)
+            if git_scope and path not in git_capture:
+                git_capture[path] = {
+                    'file': _written_fingerprint(project, path),
+                    'shared_index_digest': shared_scope_digest(project, options, env, [path]),
+                }
             GitFileReservation.objects.create(project=project, git_index=index, path=path, path_digest=key,
                                               stage_run=current if stage_attempt is not None else None,
                                               stage_attempt=stage_attempt)
+        if git_scope:
+            index.origin = {**index.origin, 'git_write_capture': git_capture}
+            index.save(update_fields=['origin', 'updated'])
         if reopening:
             index.state='OPEN';index.save(update_fields=['state','updated']);event(current,'git-index-reopened',{'request_id':request_id,'previous_release':index.origin.get('release',{})})
         from .core.models import ResourceReservation
@@ -297,7 +330,7 @@ def _reserve_files_locked(actor, data, connector_id=None, *, stage_attempt=None,
         rows.exclude(run=current).update(run=current, session_id=current.session_id, change=current.change)
         receipt = {'reserved_count': len(paths), 'request_id': request_id, 'change': current.change,
                    'session_id': current.session_id, 'reservations': [public_row(row) for row in rows]}
-        event(current, 'git-files-reserved', {'request_id': request_id, 'digest': fingerprint, 'receipt': receipt,'archive_reconciled_paths':relocated_paths,'preexisting_authorizations':preexisting_authorizations,'clean_initial_paths':clean_initial_paths,'direct_preexisting_paths':direct_preexisting_paths})
+        event(current, 'git-files-reserved', {'request_id': request_id, 'digest': fingerprint, 'receipt': receipt,'archive_reconciled_paths':relocated_paths,'preexisting_authorizations':preexisting_authorizations,'clean_initial_paths':clean_initial_paths,'direct_preexisting_paths':direct_preexisting_paths,'git_preexisting_paths':git_preexisting_paths})
         return receipt
 
 
@@ -344,8 +377,13 @@ def shared_scope_digest(project,options,env,paths):
     return hashlib.sha256(selected.stdout).hexdigest()
 
 
-def shared_index_allowed(project,options,env,names,staged,adoption=None):
+def shared_index_allowed(project,options,env,names,staged,adoption=None,git_capture=None):
     overlap=set(names)&set(staged)
+    captured=set(names)&set(git_capture or {})
+    if any(shared_scope_digest(project,options,env,[path])!=git_capture[path]['shared_index_digest']
+           for path in captured):
+        return False
+    overlap-=captured
     if not overlap:return True
     if not isinstance(adoption,dict):return False
     paths=adoption.get('paths',[])
@@ -511,6 +549,10 @@ def _stage_files_locked(actor, data, connector_id=None):
         ).values_list('path', flat=True))
         require(not any(test_file(path) for path in paths),'session-git-test-file-excluded',409)
         completed=index.origin.get('finished_writes',{})
+        for name in set(paths)&set(index.origin.get('git_write_capture', {})):
+            require(name in completed and _written_fingerprint(current.project,name)==completed[name],
+                    'session-git-finished-write-changed',409)
+            require(git_write_changed(index,name,completed[name]),'session-git-no-session-write',409)
         finished=set(paths)-recorded
         require(finished.issubset(completed),'session-git-reservation-required',409)
         require(not GitFileReservation.objects.filter(project=current.project,path__in=finished,active=True).exists(),

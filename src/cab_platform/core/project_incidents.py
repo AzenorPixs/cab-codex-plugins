@@ -48,6 +48,7 @@ def project_incidents(request, project_id: str | None, page: int = 1, page_size:
         'incident_id': row.incident_id,
         'project_id': row.project_id,
         'run_id': row.run.run_id if row.run_id else None,
+        'has_coding_session': bool(row.run_id and row.run.coding_session_id),
         'category': row.category,
         'summary': row.summary,
         'evidence': row.evidence,

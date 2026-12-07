@@ -44,6 +44,12 @@ les conflits, liens, réservations et frontières protégées restent refusés.
 Un ancien statut dirty n’empêche plus un fichier réellement identique à HEAD
 d’être réservé ; la capture historique n’est jamais réécrite.
 
+Sous mandat GIT, CAB capture le contenu et l’empreinte de l’entrée de l’index
+commun à la réservation. Une écriture qualifiée sur ce chemin autorise
+l’indexation et la publication du contenu final complet. CAB contrôle les
+écritures restant à indexer, compare l’entrée commune au prévol puis sous
+verrou au commit et préserve le reste de l’index commun.
+
 Le service expose la politique de versionnement dans `session.git.context`.
 En direct, le codeur choisit la version et CAB enregistre ce choix à l'admission.
 En piloté, `session.delivery.select_version` exige l'identité de l'orchestrateur

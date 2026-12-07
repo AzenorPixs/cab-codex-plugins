@@ -1,4 +1,62 @@
-.ccab-incidents .ccab-summary{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;max-width:38rem;overflow-wrap:anywhere}
-.ccab-incidents .ccab-id{overflow-wrap:anywhere;text-align:left}.ccab-pagination{display:flex;align-items:center;flex-wrap:wrap;gap:12px;margin-top:20px}.lifecycle-dialog.ccab-dialog{width:min(72rem,90vw)}.ccab-dialog h2{margin-top:0}.ccab-detail-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr));gap:16px}.ccab-detail-grid>div{min-width:0}.ccab-detail-grid dt{font-weight:700;color:var(--muted)}.ccab-detail-grid dd{margin:6px 0 0;overflow-wrap:anywhere}.ccab-detail-text{white-space:pre-wrap;overflow-wrap:anywhere}.ccab-evidence{padding-left:24px}.ccab-evidence li{margin-bottom:16px;overflow-wrap:anywhere}.ccab-evidence code{display:block;white-space:normal;overflow-wrap:anywhere;margin-top:6px}.ccab-dialog pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:45vh;overflow:auto}.ccab-dialog details{margin:20px 0}.ccab-dialog summary{cursor:pointer;font-weight:700}.ccab-dialog .form-actions{margin-top:20px}
+.ccab-summary {
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+
+.ccab-table :is(th, td[data-label]):not(.ccab-summary-column) {
+  width: 1px;
+  white-space: nowrap;
+}
+
+.ccab-resolved {
+  color: var(--accent-text);
+  vertical-align: middle;
+}
+
+.ccab-incidents [data-incident-compact] :is(table, tbody, tr, td) {
+  display: block;
+  width: 100%;
+}
+
+.ccab-incidents [data-incident-compact] thead {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+}
+
+.ccab-incidents [data-incident-compact] tr + tr {
+  border-top: var(--ui-tables-separator-width, 1px) solid var(--ui-monitor-separator);
+}
+
+:root .ccab-incidents [data-incident-compact] .ccab-table td {
+  width: 100%;
+  padding: var(--ui-tables-cell-padding, 10px) var(--ui-tables-inline-padding, 14px);
+  border: 0;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+.ccab-incidents [data-incident-compact] td[data-label]::before {
+  content: attr(data-label);
+  display: block;
+  margin-bottom: 4px;
+  color: var(--muted);
+  font-size: calc(13px * var(--font-scale));
+  font-weight: 700;
+  line-height: normal;
+}
+
+:root[data-compact-tables] .ccab-table td[data-label] {
+  width: 100%;
+  white-space: normal;
+}
+
+.ccab-incidents .ccab-id{max-width:100%;overflow-wrap:anywhere;text-align:left}.ccab-pagination{display:flex;align-items:center;flex-wrap:wrap;gap:12px;margin-top:20px}.lifecycle-dialog.ccab-dialog{width:min(72rem,90vw)}.ccab-dialog h2{margin-top:0}.ccab-detail-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr));gap:16px}.ccab-detail-grid>div{min-width:0}.ccab-detail-grid dt{font-weight:700;color:var(--muted)}.ccab-detail-grid dd{margin:6px 0 0;overflow-wrap:anywhere}.ccab-detail-text{white-space:pre-wrap;overflow-wrap:anywhere}.ccab-evidence{padding-left:24px}.ccab-evidence li{margin-bottom:16px;overflow-wrap:anywhere}.ccab-evidence code{display:block;white-space:normal;overflow-wrap:anywhere;margin-top:6px}.ccab-dialog pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:45vh;overflow:auto}.ccab-dialog details{margin:20px 0}.ccab-dialog summary{cursor:pointer;font-weight:700}.ccab-dialog .form-actions{margin-top:20px}
 .ccab-incidents td small{overflow-wrap:anywhere}
 .ccab-incidents .ccab-purge-cell{text-align:right}

@@ -4088,3 +4088,75 @@ Le menu Projets MUST proposer la page globale Incidents. Le registre MUST limite
 #### Scenario: Présentation commune des registres
 - **WHEN** l’utilisateur consulte une page Incidents globale ou par projet
 - **THEN** les onglets utilisent la typographie des onglets des Sessions et le libellé « Registre des Incidents » se trouve sous les onglets
+
+### Requirement: Affichage de l’échéance des baux d’incident
+
+Le registre global et le registre par projet MUST mettre à jour le tableau et
+la fiche ouverte à l’échéance d’un bail. Ils MUST recalculer cette échéance
+lorsque le registre reçoit un renouvellement. La disponibilité du flux Electric
+MUST être propre à l’abonnement courant. Le repli HTTP périodique MUST
+s’arrêter lorsque cet abonnement est opérationnel.
+
+#### Scenario: Échéance sans événement Electric
+
+- **WHEN** la date d’échéance d’un bail visible est atteinte sans événement Electric
+- **THEN** le tableau et la fiche ouverte indiquent l’expiration.
+
+#### Scenario: Renouvellement d’un bail
+
+- **WHEN** le registre relit une échéance prolongée à la suite d’un signal Electric
+- **THEN** la nouvelle échéance est affichée et l’ancienne échéance est annulée.
+
+#### Scenario: Retour rapide au projet précédent
+
+- **WHEN** l’utilisateur change de projet puis revient avant que le nouveau flux soit prêt
+- **THEN** la disponibilité et les échéances du premier abonnement ne sont plus utilisées
+- **AND** le repli HTTP s’arrête dès que l’abonnement courant devient opérationnel.
+
+### Requirement: Lisibilité des registres d’incidents
+
+Les registres global et par projet MUST afficher une coche verte accessible comme « Résolu » pour `RESOLVED` et les autres états en texte. Les colonnes hors Résumé MUST se limiter à la largeur nécessaire pour afficher chaque champ entier sur une ligne. Le Résumé MUST occuper l’espace restant, sur trois lignes au maximum avec une ellipse en cas de débordement. Si les colonnes ne tiennent plus, CAB MUST afficher une présentation compacte sans défilement horizontal.
+
+#### Scenario: Lecture des états et du résumé dans les deux registres
+
+- **WHEN** le registre global ou celui d’un projet affiche un incident résolu avec un long résumé
+- **THEN** la colonne État montre une coche verte accessible comme « Résolu »
+- **AND** en présentation tabulaire le résumé s’ajuste à l’espace laissé par les autres colonnes, avec une ellipse après trois lignes au maximum
+- **AND** le résumé complet reste consultable dans l’overview
+
+#### Scenario: Lecture lorsque les colonnes ordinaires dépassent la largeur disponible
+
+- **WHEN** les colonnes ordinaires du registre dépassent la largeur disponible
+- **THEN** l’interface utilise la présentation compacte et les champs restent consultables sans défilement horizontal
+
+### Requirement: Liens de l’overview d’un incident
+
+L’overview MUST conserver le résumé complet et afficher le nom du projet comme lien vers sa fiche. Si une session de codage est associée au RUN de l’incident, l’overview MUST fournir un lien vers sa vue.
+
+#### Scenario: Navigation depuis une déclaration
+
+- **WHEN** l’utilisateur ouvre l’overview de l’incident
+- **THEN** le nom du projet ouvre sa fiche
+- **AND** si le RUN est associé à une session de codage, le lien de session ouvre sa vue
+- **AND** en l’absence de session associée, seul le lien vers le projet est proposé
+
+### Requirement: Attribution des écritures au mandat GIT
+
+GIT MUST autoriser la prise en charge d’un chemin admissible du mandat que le RUN modifie effectivement, y compris si son contenu était déjà modifié ou indexé. CAB MUST publier le contenu final complet de ce chemin. CAB MUST comparer les contenus à l’entrée et à la fin de l’écriture, exclure les chemins restés intacts et vérifier que les écritures du RUN figurent dans son index avant le commit.
+
+#### Scenario: Fichier du RUN avec des modifications préexistantes
+
+- **WHEN** la session modifie un fichier cadré déjà modifié localement
+- **THEN** CAB indexe le contenu complet validé et le publie sur les forges sous le mandat GIT
+- **AND** un autre fichier préexistant laissé intact conserve son état
+
+#### Scenario: Fichier retouché déjà indexé en commun
+
+- **WHEN** le RUN GIT retouche un fichier inscrit à l’index commun avant sa réservation
+- **THEN** CAB publie le contenu validé si l’entrée commune est restée identique à sa capture
+- **AND** CAB préserve les entrées de l’index commun hors publication
+
+#### Scenario: Protection d’un chemin ou de sa preuve
+
+- **WHEN** la réservation appartient à une autre session, une écriture reste à indexer ou l’index commun a changé depuis sa capture
+- **THEN** CAB refuse l’opération concernée avec un diagnostic avant modification des références Git

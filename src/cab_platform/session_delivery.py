@@ -413,9 +413,10 @@ def preflight_commit(project,index,version,reservations,*,complete=False,existin
         names=[path for path in names if not report_path(path)]
         require(names,'session-delivery-empty',409)
     staged=_changed_paths(project,options,env,head)
-    from .session_git import shared_index_allowed
+    from .session_git import require_git_writes_staged, shared_index_allowed
+    require_git_writes_staged(index)
     system_paths=set((reports.get('publication_reports',{}).get('snapshot') or {}).get('paths',[]))
-    require(shared_index_allowed(project,options,env,[path for path in names if not managed_statistics_path(path) and path not in system_paths],staged,index.origin.get('adoption')),'session-delivery-shared-index-conflict',409)
+    require(shared_index_allowed(project,options,env,[path for path in names if not managed_statistics_path(path) and path not in system_paths],staged,index.origin.get('adoption'),index.origin.get('git_write_capture')),'session-delivery-shared-index-conflict',409)
     unmerged=_git(project,options,env,'ls-files','--unmerged','-z')
     require(unmerged.returncode==0 and not unmerged.stdout,'session-delivery-shared-index-conflict',409)
     require(_index_digest(expected,project.owner_uid)==index_digest,'session-delivery-index-changed',409)
@@ -456,7 +457,7 @@ def prepare_commit(project, index, version, reservations, *, full=None,tag_mode=
     import os,stat
     from pathlib import Path
     from .git_commit_remove import context
-    from .session_git import _index_path,git_snapshot
+    from .session_git import _index_path,git_snapshot,require_git_writes_staged
     from .package_versions import require_aligned
     if version is not None or tag_mode != 'none':
         version_tuple(version)
@@ -469,6 +470,7 @@ def prepare_commit(project, index, version, reservations, *, full=None,tag_mode=
     require(stat.S_ISREG(info.st_mode) and info.st_uid==project.owner_uid and info.st_nlink==1,'session-delivery-index-invalid',409)
     index_digest=_index_digest(expected,project.owner_uid)
     if full is None:
+        require_git_writes_staged(index)
         dirty=unstaged_code_paths(git_snapshot(project,expected))
         if publication_reports is not None:
             from .delivery_scope import publication_report
@@ -580,7 +582,7 @@ def prepare_commit(project, index, version, reservations, *, full=None,tag_mode=
             tag_id=tag_obj.stdout.decode('ascii','strict').strip()
             require(OID.fullmatch(tag_id),'session-delivery-tag-invalid',409)
         require(_index_digest(expected,project.owner_uid)==index_digest,'session-delivery-index-changed',409)
-        return {'branch':branch,'head':head,'commit':commit_id,'tag':tag_id,'tagref':tagref,'paths':names,'gitdir':str(gitdir),'index_digest':index_digest,'temporary':temporary,'adoption':full['adoption'] if full is not None else index.origin.get('adoption'),'global_statistics':global_statistics,'system_reports':system_reports}
+        return {'branch':branch,'head':head,'commit':commit_id,'tag':tag_id,'tagref':tagref,'paths':names,'gitdir':str(gitdir),'index_digest':index_digest,'temporary':temporary,'adoption':full['adoption'] if full is not None else index.origin.get('adoption'),'git_capture':None if full is not None else index.origin.get('git_write_capture'),'global_statistics':global_statistics,'system_reports':system_reports}
     except Exception:
         for path in temporary:
             try:os.unlink(path)
@@ -622,7 +624,7 @@ def _prepare_shared_index(project, options, env, plan):
         require(unmerged.returncode==0 and not unmerged.stdout,'session-delivery-shared-index-conflict',409)
         existing=_changed_paths(project,options,env,plan['head'])
         from .session_git import shared_index_allowed
-        require(report_only or shared_index_allowed(project,options,env,[path for path in plan['paths'] if path!='STATISTICS.md' and path not in {report['path'] for report in plan.get('system_reports',[])}],existing,plan.get('adoption')),'session-delivery-shared-index-conflict',409)
+        require(report_only or shared_index_allowed(project,options,env,[path for path in plan['paths'] if path!='STATISTICS.md' and path not in {report['path'] for report in plan.get('system_reports',[])}],existing,plan.get('adoption'),plan.get('git_capture')),'session-delivery-shared-index-conflict',409)
         from .session_git import shared_scope_digest
         adoption=plan.get('adoption') or {}
         if adoption.get('complete'):

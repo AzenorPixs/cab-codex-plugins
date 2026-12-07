@@ -139,7 +139,9 @@ CAB applique le versionnage du RUN selon le skill Version. Le numéro explicite
 du développeur prime. Sous NV, le moteur conserve la version courante et les
 commits autorisés restent sans tag. CICD ou CICDF neutralise NV pour le RUN.
 GIT et GITF publient uniquement les références Git, respectivement pour le
-change et le projet. Si NV est effectif, laisser CAB reprendre le numéro
+change et le projet. Sous GIT, tout fichier admissible effectivement modifié
+par le RUN est indexé en entier, y compris quand il était déjà modifié dans
+le dossier de travail ou l’index commun. Si NV est effectif, laisser CAB reprendre le numéro
 courant et envoyer la branche sans tag. Pour ces deux mandats, cadrer une
 preuve Git de publication et suivre le même reçu via le parcours de l'étape 11.
 Pour les autres publications, appliquer le skill du mandat autorisé.

@@ -1,6 +1,6 @@
 # Noyau du protocole CAB
 
-Version : 1.9
+Version : 1.10
 
 Le service système est l’autorité transactionnelle. Vérifier cab_status puis
 cab_contract. Direct : aucun orchestrateur fictif. Piloté : cadrage initial et
@@ -89,8 +89,15 @@ de l’étape 12. Un effet actif ou indéterminé retient sa protection.
 Le service capture l'état Git initial du change dans git_changes ; une reprise
 conserve cette capture. Les réservations portent sur des chemins littéraux du
 mandat, avant modification. Elles sont coopératives : un éditeur extérieur au
-protocole peut les contourner. Un fichier préexistant ou réservé par une autre
-session n'est pas attribué implicitement. Les appels sont groupés pour limiter
+protocole peut les contourner. Les réservations étrangères restent protégées.
+Sous GIT, le mandat du RUN autorise l’inclusion du fichier admissible complet
+dès que le RUN prouve son écriture et l’indexe après qualification. Cette règle
+couvre les fichiers déjà modifiés ou indexés avant le RUN. CAB conserve
+l’état avant écriture et l’empreinte de l’entrée de l’index commun pour
+refuser les divergences au prévol et au commit. Toute écriture effective
+encore à indexer doit être traitée avant la publication. Les chemins
+intacts gardent leur état, même s’ils étaient déjà modifiés ou indexés.
+Les appels sont groupés pour limiter
 les échanges : réserve avant l'étape, indexe après sa validation, consulte le
 reçu en cas d'interruption. L'index isolé et ses références internes restent
 conservés après archivage jusqu'à la livraison confirmée.

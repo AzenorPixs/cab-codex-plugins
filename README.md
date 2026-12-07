@@ -259,6 +259,8 @@ Le menu Projets donne accès au registre global des incidents des projets autori
 
 Dans le registre global comme dans chaque projet, l’onglet « En cours », affiché par défaut, contient tous les états sauf « Résolu ». L’onglet « Résolus » contient uniquement les déclarations résolues. Le tableau se met à jour lors d’un changement d’état. La recherche et la pagination s’appliquent à l’onglet sélectionné. L’identifiant ouvre une fenêtre en lecture seule contenant le résumé, les preuves, la prise en charge, la résolution et la déclaration complète.
 
+Une coche verte signale les incidents résolus. Le résumé utilise l’espace laissé par les autres colonnes, avec une ellipse au-delà de trois lignes. La présentation compacte prend le relais quand les colonnes ne tiennent plus. Dans l’overview, le nom du projet ouvre sa fiche et un lien ouvre la session de codage associée au RUN lorsqu’elle existe.
+
 SGS collecte les mesures natives disponibles, dont les tokens, le cache,
 les modèles et la chronologie des rôles. Les mesures indisponibles restent
 signalées comme telles. La vue Stats du Web Monitor lit SGS.
@@ -359,6 +361,11 @@ Le contrôle forcé administratif est l’exception explicite au cache automatiq
 ## Surveillance Git des projets
 
 CAB surveille récursivement les projets enregistrés et regroupe les changements avant de réconcilier leur état Git. Administration / Git permet de régler les délais conservés en base : 7 secondes sans changement, 30 secondes entre analyses et 70 secondes d’attente maximale par défaut. Une seule analyse Git s’exécute à la fois.
+
+Le mandat GIT publie la version finale complète de chaque fichier admissible
+effectivement modifié et qualifié par le RUN. Cela inclut les modifications
+présentes dans ces mêmes fichiers avant la session. Sous NV, la branche est
+publiée avec le numéro et les tags existants.
 
 ## Actions
 

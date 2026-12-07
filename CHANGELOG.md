@@ -1,5 +1,15 @@
 # Historique des versions
 
+## 3.91.1 - 2026-12-07-08-26 - Publié
+
+    - 2026-12-07-08-26 - include-edited-preexisting-files-in-git
+        * Publier sous GIT le contenu final complet des fichiers effectivement retouchés, y compris les fichiers déjà modifiés ou indexés avant le RUN.
+        * Vérifier les écritures et les entrées de l’index commun avant le commit, tout en préservant les entrées hors périmètre et les tags sous NV.
+
+    - 2026-12-07-07-23 - fix-project-incident-lease-refresh
+        * Actualiser le tableau et la fiche des incidents à l’échéance du bail.
+        * Replanifier l’échéance au renouvellement et isoler le flux Electric et le repli HTTP à chaque changement de projet.
+
 ## 3.91.0 - 2026-12-06-22-53 - Publié
 
     - 2026-12-06-22-53 - list-all-project-incidents
