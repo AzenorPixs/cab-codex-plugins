@@ -7,6 +7,13 @@ du payload Python sous l’UID du codeur. La copie sous l’atelier du RUN est
 contrôlée avant les essais et le report. Le montage de qualification
 est en lecture seule et l’étape Nettoyage retire la copie.
 
+Pour un change frontend ou mixte, TED vérifie aussi le payload Web du
+paquet. Le build de référence doit reproduire son empreinte. Les builds
+du candidat s’exécutent sous l’UID du codeur dans l’atelier, puis CAB
+associe leur empreinte à celle des sources frontend et Python. La page
+de prévisualisation authentifiée expose seulement la capture qualifiée
+de ce candidat. L’atelier et les rendus sont retirés au nettoyage.
+
 La table PostgreSQL `resource_reservations` matérialise les baux actifs des
 réservations Git et des baux d’opération ou de banc. Des triggers suivent les
 transitions sources et la migration reprend les baux existants. Une Shape

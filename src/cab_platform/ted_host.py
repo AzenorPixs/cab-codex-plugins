@@ -5,7 +5,9 @@ import os
 import re
 import subprocess
 import time
+import uuid
 from pathlib import Path
+from urllib.parse import quote
 
 from django.db import transaction
 
@@ -52,12 +54,45 @@ def save(run, record):
     run.save(update_fields=['configuration', 'updated'])
 
 
-def view(record):
-    from .stage_reservations import deployment_key
+def preview_url(run):
+    return '/ted-preview/' + quote(run.project_id, safe='') + '/' + quote(run.run_id, safe='') + '/'
 
-    return {**record, 'deployment_digest': deployment_digest(record)
-            if record.get('files') else None,
-            **({'reservation_key': deployment_key(record)} if record.get('files') else {})}
+
+def view(record, run=None):
+    from .stage_reservations import deployment_key
+    result = {**record, 'deployment_digest': deployment_digest(record)
+              if record.get('files') else None,
+              **({'reservation_key': deployment_key(record)} if record.get('files') else {})}
+    if record.get('state') == 'FALLBACK':
+        result.update(test_target='workshop', portal_updated=False,
+                      message="Prévol TED refusé. Les essais utilisent l’atelier ; le portail sert le paquet installé.")
+    if run is not None and record.get('frontend_files') is not None:
+        result.pop('frontend_files')
+        result.update(preview_url=preview_url(run), portal_updated=False,
+                      installed_version=record['version'],
+                      test_target='candidate' if record['state'] in OPEN else 'workshop',
+                      preview_state='AVAILABLE' if record.get('preview') else 'WAITING_FOR_TEST')
+    return result
+
+def package_mappings(mappings):
+    c.require(isinstance(mappings, dict) and 0 < len(mappings) <= 64,
+              'ted-package-files-invalid', 400)
+    selected = {}
+    for source, deployed in mappings.items():
+        c.require(isinstance(source, str) and str(Path(source)) == source
+                  and '..' not in Path(source).parts, 'ted-package-files-invalid', 400)
+        if source.startswith(ted_package.FRONTEND_PREFIX):
+            relative = source.removeprefix(ted_package.FRONTEND_PREFIX)
+            c.require(deployed in (source, 'frontend-dev/' + relative)
+                      and (relative.startswith('src/') or relative in ted_package.FRONTEND_FILES),
+                      'ted-package-files-invalid', 400)
+            selected[source] = source
+        else:
+            c.require(source.startswith(ted_package.SOURCE_PREFIX) and source.endswith('.py')
+                      and deployed == ted_package.PAYLOAD_PREFIX + source[len(ted_package.SOURCE_PREFIX):],
+                      'ted-package-files-invalid', 400)
+            selected[source] = deployed
+    return selected
 
 
 def file(run, root, name, *, catalogue_source=False, **update):
@@ -212,21 +247,29 @@ def package_profile(run, deployment):
 
     c.require(run.project.identifier == 'cab' and set(deployment) == {'root', 'version_file', 'files'},
               'ted-package-profile-invalid', 400)
-    mappings = deployment['files']
-    c.require(isinstance(mappings, dict) and 0 < len(mappings) <= 64
-              and all(isinstance(source, str) and source.startswith(ted_package.SOURCE_PREFIX)
-                      and str(Path(source)) == source and source.endswith('.py')
-                      and deployed == ted_package.PAYLOAD_PREFIX + source[len(ted_package.SOURCE_PREFIX):]
-                      for source, deployed in mappings.items()), 'ted-package-files-invalid', 400)
-    observed = package_worker(run, 'installed')
+    mappings = package_mappings(deployment['files'])
+    front = {source for source in mappings if source.startswith(ted_package.FRONTEND_PREFIX)}
+    c.require(all(framed(run, source) for source in mappings), 'ted-source-outside-framing', 403)
+    observed = package_worker(run, 'installed', **({'frontend': True} if front else {}))
     c.require(observed['version'] == source_version(run), 'ted-version-mismatch')
-    c.require(all(name.removeprefix('python/') in observed['files'] for name in mappings.values()),
+    c.require(all(name.removeprefix('python/') in observed['files'] for source, name in mappings.items()
+                  if source not in front),
               'ted-package-files-invalid', 400)
-    record = qualify_files(run, {'profile':ted_package.PROFILE, 'root':str(ted_package.ROOT),
-                                 'version_file':ted_package.MARKER, 'version':observed['version'],
-                                 'marker_digest':observed['marker_digest'],
-                                 'payload_digest':observed['payload_digest']}, mappings)
+    record = {'profile':ted_package.PROFILE, 'root':str(ted_package.ROOT),
+              'version_file':ted_package.MARKER, 'version':observed['version'],
+              'marker_digest':observed['marker_digest'], 'payload_digest':observed['payload_digest']}
     directory = str(workshop(run, testing=True) / ted_package.CANDIDATE)
+    if front:
+        prepared = package_worker(run, 'prepare', directory=directory, marker_digest=record['marker_digest'],
+                                  frontend=True, source_root=run.project.root)
+        c.require(all(source.removeprefix('frontend/') in prepared['frontend_files'] for source in front),
+                  'ted-package-files-invalid', 400)
+        record.update(root=directory, frontend_files=prepared['frontend_files'],
+                      installed_web_digest=observed['web_digest'], files={})
+        record = rebuild_web(run, record, baseline=True)
+        record = qualify_files(run, record, mappings)
+        return {**record, 'build_revision': deployment_digest(record)}
+    record = qualify_files(run, record, mappings)
     package_worker(run, 'prepare', directory=directory, marker_digest=record['marker_digest'])
     return {**record, 'root':directory}
 
@@ -295,12 +338,38 @@ def check_deployment_version(run, record):
               'ted-version-mismatch')
 
 
+def package_candidate(record):
+    files = record['files'].values()
+    options = {'overrides': {item['deployed'].removeprefix('python/'):item['current']
+                             for item in files if item['deployed'].startswith('python/')}}
+    if 'frontend_files' in record:
+        options.update(frontend=True, frontend_files={**record['frontend_files'], **{
+            item['deployed'].removeprefix('frontend/'):item['current']
+            for item in files if item['deployed'].startswith('frontend/')}})
+    return options
+
+
+def rebuild_web(run, record, *, baseline=False):
+    from .execution import build_ted_web
+
+    identifier = uuid.uuid4().hex
+    build_ted_web(run, record['root'], identifier)
+    built = package_worker(run, 'adopt-web', directory=record['root'], marker_digest=record['marker_digest'],
+                           build_id=identifier, baseline=baseline, **package_candidate(record))
+    return {**record, 'build_digest': built['web_digest'], 'build_revision': deployment_digest(record),
+            'preview': None}
+
+
+def require_current_web(record, deployment):
+    if 'frontend_files' in record:
+        c.require(record.get('build_revision') == deployment, 'ted-package-web-rebuild-required')
+
+
 def inspect_deployment(run, record):
     if record.get('profile') == ted_package.PROFILE:
-        overrides = {item['deployed'].removeprefix('python/'):item['current']
-                     for item in record['files'].values()}
         package_worker(run, 'verify', directory=record['root'],
-                       marker_digest=record['marker_digest'], overrides=overrides)
+                       marker_digest=record['marker_digest'], build_digest=record.get('build_digest'),
+                       **package_candidate(record))
         return deployment_digest(record)
     if not record.get('effective_versioning'):
         check_deployment_version(run, record)
@@ -316,6 +385,8 @@ def deployment_digest(record):
         keys += ('profile', 'marker_digest')
     if record.get('profile') == ted_package.PROFILE:
         keys += ('profile', 'marker_digest', 'payload_digest')
+    if 'frontend_files' in record:
+        keys += ('installed_web_digest', 'frontend_files')
     return c.digest({key: record[key] for key in keys})
 
 
@@ -330,13 +401,16 @@ def route_operation(run, data):
     c.require(data['kind'] == 'local' and data.get('phase') in ('test', 'verification')
               and not data.get('write_paths') and not data.get('host_authorization'),
               'ted-host-test-required')
-    return {**data, 'ted_environment': inspect_deployment(run, record)}
+    deployment = inspect_deployment(run, record)
+    require_current_web(record, deployment)
+    return {**data, 'ted_environment': deployment}
 
 
 def execution_target(run, expected):
     record = state(run)
     c.require(record.get('state') in ('ACTIVE', 'REVIEWED', 'REPORTED')
               and inspect_deployment(run, record) == expected, 'ted-test-deployment-changed')
+    require_current_web(record, expected)
     return record.get('test_root', record['root'])
 
 
@@ -377,7 +451,7 @@ def restore(run, record):
     for item in record['files'].values():
         item['current'] = item['baseline']
     inspect_deployment(run, record)
-    return {**record, 'state': 'RESTORED'}
+    return {**record, 'state': 'RESTORED', **({'preview': None} if 'frontend_files' in record else {})}
 
 
 def write(run, root, name, before, content, *, deadline=None, catalogue_source=False):
@@ -388,6 +462,7 @@ def write(run, root, name, before, content, *, deadline=None, catalogue_source=F
 
 def report(run, record):
     deployment = inspect_deployment(run, record)
+    require_current_web(record, deployment)
     c.require(record['review'] == deployment and passed(run, deployment), 'ted-report-unreviewed')
     from .core.models import GitFileReservation
     from .resource_reservations import live
@@ -414,6 +489,22 @@ def report(run, record):
     return {**record, 'state': 'REPORTED'}
 
 
+def capture_preview(run, record, request_id):
+    c.require('frontend_files' in record, 'ted-preview-frontend-required', 400)
+    deployment = inspect_deployment(run, record)
+    require_current_web(record, deployment)
+    operation = Operation.objects.filter(run=run, request_id=c.identifier(request_id),
+        request__ted_environment=deployment, state='COMPLETED', receipt__exit_code=0).first()
+    c.require(operation is not None and operation.receipt.get('ted_environment') == deployment,
+              'ted-preview-test-unproven')
+    artifact = package_worker(run, 'preview', directory=record['root'], marker_digest=record['marker_digest'],
+                              request_id=operation.request_id)
+    c.require(operation.created.timestamp() <= artifact['modified'] <= operation.updated.timestamp(),
+              'ted-preview-test-unproven')
+    return {**record, 'preview': {'sha256': artifact['sha256'], 'revision': deployment,
+                                  'request_id': operation.request_id}}
+
+
 @transaction.atomic
 def command(actor, run, action, args):
     from .resource_reservations import git_guard, resource_guard
@@ -426,11 +517,11 @@ def command(actor, run, action, args):
               'ted-mandate-required', 403)
     record = state(run)
     if action == 'status':
-        return view(record)
+        return view(record, run)
     c.working(run)
     c.require(c.no_pending(run), 'ted-effects-protected')
     resource_guard()
-    if action in ('edit', 'review', 'restore', 'report') and record.get('state') in OPEN:
+    if action in ('edit', 'review', 'restore', 'report', 'build', 'preview') and record.get('state') in OPEN:
         require_uses(run, resources=[deployment_key(record)])
     if action == 'preflight':
         c.require(authority(actor, run) and not record and run.stage == 1
@@ -439,6 +530,9 @@ def command(actor, run, action, args):
             record = qualify(run, args.get('deployment'))
         except (c.Refused, OSError, RuntimeError) as error:
             record = {'state': 'FALLBACK', 'reason': getattr(error, 'code', 'ted-restore-point-unavailable')}
+            if isinstance(args.get('deployment'), dict) and args['deployment'].get('root') == str(ted_package.ROOT):
+                from . import __version__
+                record['installed_version'] = __version__
     elif action == 'edit':
         c.require(actor.pk == run.actor_id and record.get('state') == 'ACTIVE', 'ted-write-protected')
         inspect_deployment(run, record)
@@ -448,12 +542,23 @@ def command(actor, run, action, args):
         c.require(args.get('expected_digest') == item['current'], 'ted-base-changed')
         result = deployment_file(run, record, item['deployed'], expected=item['current'], content=args.get('content'))
         item['current'] = result['digest']
+        if 'frontend_files' in record:
+            record['preview'] = None
+    elif action == 'build':
+        c.require(actor.pk == run.actor_id and record.get('state') == 'ACTIVE'
+                  and 'frontend_files' in record, 'ted-write-protected')
+        inspect_deployment(run, record)
+        record = rebuild_web(run, record)
+    elif action == 'preview':
+        c.require(actor.pk == run.actor_id and record.get('state') in OPEN, 'ted-preview-protected')
+        record = capture_preview(run, record, args.get('request_id'))
     elif action == 'review':
         c.require(authority(actor, run) and record.get('state') == 'ACTIVE', 'ted-review-protected')
         deployment = deployment_digest(record)
         c.require(args.get('digest') == deployment and type(args.get('accept')) is bool, 'ted-review-stale')
         if args['accept']:
             inspect_deployment(run, record)
+            require_current_web(record, deployment)
             c.require(passed(run, deployment), 'ted-tests-unproven')
             record = {**record, 'state': 'REVIEWED', 'review': deployment}
         else:
@@ -475,7 +580,7 @@ def command(actor, run, action, args):
     save(run, record)
     c.event(run, 'ted-' + action, {'state': record['state'], 'actor': actor.pk,
                                  'digest': c.digest(record), 'reason': record.get('reason')})
-    return view(record)
+    return view(record, run)
 
 
 def require_preflight(run):

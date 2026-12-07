@@ -1,14 +1,16 @@
 # Travail En Direct
 
-Version : 0.1.4
+Version : 0.1.5
 
 Au prévol du RUN, fournir à `ted_host` le répertoire absolu du projet
 déployé sur l’hôte, le chemin relatif du marqueur public de version et la
 correspondance entre les fichiers source cadrés et leurs fichiers déployés.
 CAB vérifie l’égalité de la version effective de l’hôte et des sources,
 les droits du codeur et un point de restauration
-avant de réserver le déploiement. Un motif d’inadmissibilité rétablit le
-parcours d’exécution habituel du RUN.
+avant de réserver le déploiement. Si le prévol refuse, annoncer le motif,
+le repli vers l’atelier et le fait que le portail installé continue à servir
+sa version active. Le reçu indique `test_target=workshop` et
+`portal_updated=false`.
 
 Pour un déploiement qualifié, utiliser `ted_host` pour appliquer les
 modifications sur l’hôte et le contrôle de test du RUN pour les vérifier
@@ -54,3 +56,17 @@ le payload et prépare la copie privée du RUN. Réserver la clé renvoyée
 à l’entrée de chaque étape qui utilise le déploiement. Les essais lisent
 la copie, le report suit la revue et le nettoyage libère l’atelier.
 L’installation du paquet relève de CABU.
+
+Pour le frontend du même paquet, ajouter les chemins cadrés `frontend/…`
+avec la même valeur comme destination. Le prévol vérifie également le
+payload Web installé et reconstruit sa référence depuis les sources.
+Les modifications frontend et Python utilisent la même copie privée.
+
+Après la dernière édition, appeler l’action `build`. L’essai navigateur lit
+`CAB_TEST_DEPLOYMENT/web` et, pour l’API modifiée, le runtime de
+`CAB_TEST_DEPLOYMENT/python` dans le même candidat. La recette peut déposer
+une capture `ted-preview-<request_id>.png` directement dans l’atelier pendant
+cet essai. Après la réussite, appeler l’action `preview` avec ce
+`request_id`. L’adresse `preview_url` du prévol présente le rendu de
+qualification sur l’hôte et distingue le candidat du portail installé.
+Elle cesse de présenter le rendu après une nouvelle édition ou le nettoyage.

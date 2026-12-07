@@ -610,6 +610,12 @@ la publication et l’installation se vérifient sur les reçus CAB.
 code non attribué. Qualification du manifeste et du runtime Python du
 paquet CAB, copie privée et validation du prévol après CABU.
 
+[`qualify-cab-web-and-python-with-ted`](openspec/changes/archive/2026-12-07-qualify-cab-web-and-python-with-ted/),
+code non attribué. Le profil du paquet admet désormais les modifications
+frontales et mixtes. La recette Chromium du 7 décembre 2026 lie le
+frontend compilé, le module Python des incidents et le rendu consultable sur
+l’hôte. L’activation générale suit le reçu CABU.
+
 ## Atelier et permissions de groupe — SCM
 
 [support-group-atelier-jobs](openspec/changes/archive/2026-11-10-support-group-atelier-jobs/) : compatibilité des reçus d’atelier avec la normalisation DIU ; archivage effectué, livraison et activation à vérifier. Code non attribué.

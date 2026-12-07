@@ -42,6 +42,10 @@ def _local_prepare(op, *, deployment=None):
     testing=not writes
     p=workshop(r,testing=testing)
     args={'request_id':op.request_id,'run_id':r.run_id,'reservation_version':r.generation,'session_id':r.session_id,'change_id':r.change,'directory':r.project.root,'argv':op.request['argv'],'timeout_ms':op.request.get('timeout_ms',120000)}
+    return _sandbox_for(r, args, p, writes, deployment=deployment),p
+
+
+def _sandbox_for(r, args, p, writes, *, deployment=None):
     roots=r.mandate.get('runtime_roots',[])
     grant={'status':'AUTHORIZED_ATELIER','directory':r.project.root,'atelier':str(p),'runtimeRoots':roots}
     if writes:
@@ -52,7 +56,33 @@ def _local_prepare(op, *, deployment=None):
     if deployment:
         grant['testDeployment']=deployment
     result=child({'action':'sandbox','args':args,'grant':grant},r.actor.uid)
-    return result['argv'],p
+    return result['argv']
+
+
+def build_ted_web(run, target, build_id):
+    """Construit le frontend comme le paquet, sous l’UID et l’isolation du RUN."""
+    project = Path(run.project.root)
+    directory = Path(target)
+    node = '/usr/bin/node'
+    project_dependencies = project / 'frontend/node_modules'
+    vite = project_dependencies / 'vite/bin/vite.js'
+    dependencies = directory / 'frontend/node_modules'
+    timeout = 120000
+    commands.require(vite.is_file() and os.access(node, os.X_OK), 'ted-package-web-tool-unavailable')
+    commands.require(dependencies.is_symlink() and os.readlink(dependencies) == str(project_dependencies),
+                     'ted-package-frontend-dependencies-changed')
+    argv = [node, str(vite), 'build', str(directory / 'frontend'), '--outDir',
+            str(directory.parent / ('.ted-build-' + build_id)), '--emptyOutDir']
+    args = {'request_id': 'ted-web-' + build_id, 'run_id': run.run_id,
+            'reservation_version': run.generation, 'session_id': run.session_id,
+            'change_id': run.change, 'directory': run.project.root, 'argv': argv,
+            'timeout_ms': timeout}
+    try:
+        sandbox = _sandbox_for(run, args, directory.parent, [], deployment=target)
+        state, exit_code, _ = _bounded_process(sandbox, run.actor.uid, timeout)
+    except (BeforeEffect, OSError, subprocess.SubprocessError) as error:
+        raise commands.Refused('ted-package-web-build-unavailable', 409) from error
+    commands.require(state == 'COMPLETED' and exit_code == 0, 'ted-package-web-build-failed')
 
 def _bounded_process(argv,uid,timeout_ms,on_start=None,cwd=None):
     user=pwd.getpwuid(uid);options={}

@@ -13,6 +13,7 @@ import os
 WEB=Path(os.environ.get('CAB_WEB_ROOT','/usr/lib/cab/web'))
 def frontend(request,path=''):
     if path.startswith('api/'):return JsonResponse({'error':'not-found'},status=404)
+    if path.startswith('ted-preview/'):return ted_preview(request,path.removeprefix('ted-preview/'))
     target=(WEB/path) if path else WEB/'index.html'
     if target.resolve().is_relative_to(WEB.resolve()) and target.is_file():return FileResponse(target.open('rb'),content_type=mimetypes.guess_type(str(target))[0] or 'application/octet-stream')
     index=WEB/'index.html'
@@ -20,6 +21,60 @@ def frontend(request,path=''):
     template_detail = path.removesuffix('/') in TEMPLATE_ROUTES
     if index.is_file() and ('.' not in Path(path).name or action_detail or template_detail):return FileResponse(index.open('rb'),content_type='text/html')
     return HttpResponse('Interface CAB non construite',status=503,content_type='text/plain')
+
+
+def ted_preview(request, path):
+    """Affiche la capture de recette sans servir du JavaScript candidat sur l’origine CAB."""
+    import base64
+    from django.utils.html import format_html
+    from . import __version__, ted_host
+    from .core.models import Run, Workshop
+
+    match = re.fullmatch(r'([A-Za-z0-9][A-Za-z0-9_.-]{0,199})/([A-Za-z0-9][A-Za-z0-9_.-]{0,199})/', path)
+    if request.method not in ('GET', 'HEAD') or not match:
+        return HttpResponse(status=404)
+    try:
+        actor = principal(request)
+        run = Run.objects.select_related('project', 'actor').get(project_id=match[1], run_id=match[2])
+        scope(actor, run.project)
+        if actor.role != 'admin' and actor.pk not in (run.actor_id, run.mandate.get('orchestrator_id')):
+            return HttpResponse(status=404)
+    except (Refused, Run.DoesNotExist):
+        return HttpResponse(status=404)
+    record = ted_host.state(run)
+    workshop = Workshop.objects.filter(run=run).first()
+    if (run.state in ted_host.TERMINAL_RUNS or run.suspension or run.stage is None or run.stage >= 10
+            or 'frontend_files' not in record or record.get('state') not in ted_host.OPEN
+            or workshop is None or not Path(workshop.path).is_dir()
+            or Path(workshop.path) / ted_host.ted_package.CANDIDATE != Path(record['root'])):
+        return HttpResponse(status=404)
+    preview = record.get('preview')
+    if preview and preview.get('revision') != ted_host.deployment_digest(record):
+        preview = None
+    if request.GET.get('image') == '1':
+        if not preview:
+            return HttpResponse(status=404)
+        try:
+            observed = ted_host.inspect_deployment(run, record)
+            if observed != preview['revision'] or record.get('build_revision') != observed:
+                return HttpResponse(status=404)
+            artifact = ted_host.package_worker(run, 'preview', directory=record['root'],
+                marker_digest=record['marker_digest'], request_id=preview['request_id'],
+                preview_digest=preview['sha256'], content=True)
+            response = HttpResponse(base64.b64decode(artifact['content'], validate=True), content_type='image/png')
+        except (Refused, OSError, ValueError):
+            return HttpResponse(status=404)
+    else:
+        display = (format_html('<img src="{}" alt="{}">', '?image=1', 'Rendu de qualification du candidat TED')
+                   if preview else format_html('<p>{}</p>', 'En attente d’un rendu de qualification.'))
+        response = HttpResponse(format_html(
+            '<!doctype html><html lang="fr"><meta charset="utf-8"><title>Prévisualisation TED</title>'
+            '<h1>Prévisualisation TED</h1><p>Candidat issu du paquet {} · Portail installé {}</p>{}</html>',
+            record['version'], __version__, display))
+    response['Cache-Control'] = 'no-store'
+    response['Content-Security-Policy'] = "default-src 'none'; img-src 'self'; frame-ancestors 'none'"
+    return response
+
 
 def sync_sessions(request):return sync_projection(request,'cab_core_sessionprojection')
 

@@ -1,5 +1,11 @@
 # Historique des versions
 
+## 3.91.2 - 2026-12-07-10-29 - Publié
+
+    - 2026-12-07-10-29 - qualify-cab-web-and-python-with-ted
+        * Qualifier avec TED le frontend et le runtime Python du même candidat CAB dans l’atelier du RUN.
+        * Afficher sur l’hôte le rendu de qualification et indiquer la version du portail installé en cas de repli.
+
 ## 3.91.1 - 2026-12-07-08-26 - Publié
 
     - 2026-12-07-08-26 - include-edited-preexisting-files-in-git

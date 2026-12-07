@@ -1,6 +1,6 @@
 # Noyau du protocole CAB
 
-Version : 1.10
+Version : 1.11
 
 Le service système est l’autorité transactionnelle. Vérifier cab_status puis
 cab_contract. Direct : aucun orchestrateur fictif. Piloté : cadrage initial et
@@ -18,6 +18,12 @@ Les sources et le déploiement TED sont lus en lecture seule. La Publication
 et la clôture attendent le Nettoyage vérifié à l’étape 10,
 avec restitution de l’atelier et des ressources de chaque test, quelle que
 soit son issue. Les reçus durables du RUN sont conservés.
+
+Pour le paquet CAB, TED peut qualifier le frontend et le runtime Python
+dans la même copie privée. Construire le frontend après édition, puis
+qualifier cette révision. Communiquer l’adresse de prévisualisation et la
+version du portail installé. En cas de repli, annoncer dès le prévol le motif,
+la qualification en atelier et la portée sur le portail installé.
 
 Le codeur direct ou l’orchestrateur piloté ouvre et valide les étapes selon le
 profil enregistré du RUN.

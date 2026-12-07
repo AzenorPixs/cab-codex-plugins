@@ -1,4 +1,4 @@
-"""Vérification et copie privée du runtime Python public du paquet CAB."""
+"""Vérification et copie privée des charges utiles publiques du paquet CAB."""
 import hashlib
 import json
 import os
@@ -18,6 +18,9 @@ PROFILE = 'cab-package'
 CANDIDATE = 'ted-package'
 SOURCE_PREFIX = 'src/cab_platform/'
 PAYLOAD_PREFIX = 'python/cab_platform/'
+FRONTEND_PREFIX = 'frontend/'
+FRONTEND_FILES = ('index.html', 'package.json', 'package-lock.json', 'tsconfig.json')
+MAX_PREVIEW = 8 * 1024 * 1024
 
 
 def validate_path(path, *, trusted, directory=False):
@@ -70,6 +73,46 @@ def payload_digest(files):
     return hashlib.sha256(canonical).hexdigest()
 
 
+def tree_files(root, *, trusted):
+    validate_path(root, trusted=trusted, directory=True)
+    files = {}
+    for path in sorted(root.rglob('*')):
+        if path.is_dir():
+            validate_path(path, trusted=trusted, directory=True)
+        else:
+            files[path.relative_to(root).as_posix()] = digest(path, trusted=trusted)
+    return files
+
+
+def frontend_files(root):
+    validate_path(root, trusted=False, directory=True)
+    files = {name: digest(root / name, trusted=False) for name in FRONTEND_FILES}
+    files.update({'src/' + name: value for name, value in tree_files(root / 'src', trusted=False).items()})
+    return files
+
+
+def copy_frontend(source, target):
+    before = frontend_files(source)
+    dependencies = source / 'node_modules'
+    validate_path(dependencies, trusted=False, directory=True)
+    target.mkdir()
+    for relative in before:
+        destination = target / relative
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(source / relative, destination, follow_symlinks=False)
+    if frontend_files(target) != before or frontend_files(source) != before:
+        raise FileRefused('ted-package-frontend-source-changed')
+    (target / 'node_modules').symlink_to(dependencies, target_is_directory=True)
+    return before
+
+
+def web_digest(root):
+    files = tree_files(root, trusted=False)
+    if 'index.html' not in files:
+        raise FileRefused('ted-package-web-build-invalid')
+    return payload_digest(files)
+
+
 def installed():
     validate_path(ROOT, trusted=True, directory=True)
     marker = ROOT / MARKER
@@ -90,12 +133,17 @@ def installed():
     if not files or payload_digest(files) != expected:
         raise FileRefused('ted-package-payload-divergent')
     return {'version': version, 'marker_digest': hashlib.sha256(raw).hexdigest(),
-            'payload_digest': expected, 'files': files}
+            'payload_digest': expected, 'files': files,
+            'web_digest': manifest['payload_sha256'].get('web')}
 
 
 def worker(packet):
     observed = installed()
     operation = packet['operation']
+    if packet.get('frontend'):
+        live = tree_files(ROOT / 'web', trusted=True)
+        if not live or payload_digest(live) != observed['web_digest']:
+            raise FileRefused('ted-package-web-payload-divergent')
     if operation == 'installed':
         return observed
     target = Path(packet['directory'])
@@ -113,20 +161,85 @@ def worker(packet):
             shutil.copytree(ROOT / 'python', candidate / 'python', symlinks=True,
                             copy_function=shutil.copyfile, ignore=shutil.ignore_patterns('__pycache__'))
             shutil.copyfile(ROOT / MARKER, candidate / MARKER, follow_symlinks=False)
-            verify_candidate(candidate, observed, {})
+            frontend = None
+            if packet.get('frontend'):
+                source = Path(packet['source_root']) / 'frontend'
+                frontend = copy_frontend(source, candidate / 'frontend')
+            verify_candidate(candidate, observed, {}, frontend)
             candidate.rename(target)
+        return {'verified': True, 'payload_digest': observed['payload_digest'], 'frontend_files': frontend}
     elif operation == 'verify':
-        verify_candidate(target, observed, packet['overrides'])
+        verify_candidate(target, observed, packet['overrides'], packet.get('frontend_files'),
+                         packet.get('build_digest'))
+    elif operation == 'adopt-web':
+        return adopt_web(target, observed, packet)
+    elif operation == 'preview':
+        return read_preview(target, packet['request_id'], packet.get('preview_digest'),
+                            packet.get('content', False))
     else:
         raise FileRefused('ted-package-operation-invalid')
     return {'verified': True, 'payload_digest': observed['payload_digest']}
 
 
-def verify_candidate(target, installed_snapshot, overrides):
+def verify_candidate(target, installed_snapshot, overrides, frontend=None, build=None):
     baseline = installed_snapshot['files']
     validate_path(target, trusted=False, directory=True)
-    if ({item.name for item in target.iterdir()} != {'python', MARKER}
+    allowed = {'python', MARKER}
+    if frontend is not None:
+        allowed.add('frontend')
+        if (target / 'web').exists():
+            allowed.add('web')
+    if ({item.name for item in target.iterdir()} != allowed
             or not set(overrides) <= baseline.keys()
             or python_files(target, trusted=False) != {**baseline, **overrides}
             or digest(target / MARKER, trusted=False) != installed_snapshot['marker_digest']):
         raise FileRefused('ted-package-candidate-divergent')
+    if frontend is not None and frontend_files(target / 'frontend') != frontend:
+        raise FileRefused('ted-package-frontend-candidate-divergent')
+    if build is not None and web_digest(target / 'web') != build:
+        raise FileRefused('ted-package-web-build-divergent')
+
+
+def adopt_web(target, observed, packet):
+    verify_candidate(target, observed, packet['overrides'], packet['frontend_files'])
+    identifier = packet['build_id']
+    if not isinstance(identifier, str) or not re.fullmatch(r'[0-9a-f]{32}', identifier):
+        raise FileRefused('ted-package-web-build-invalid')
+    source = target.parent / ('.ted-build-' + identifier)
+    current = web_digest(source)
+    if packet.get('baseline') and current != observed['web_digest']:
+        raise FileRefused('ted-package-web-source-divergent')
+    destination = target / 'web'
+    with tempfile.TemporaryDirectory(prefix='.ted-previous-web-', dir=target.parent) as scratch:
+        previous = Path(scratch) / 'web'
+        if destination.exists():
+            destination.rename(previous)
+        try:
+            source.rename(destination)
+        except OSError:
+            if previous.exists():
+                previous.rename(destination)
+            raise
+    return {'web_digest': current}
+
+
+def read_preview(target, request_id, expected, include_content):
+    import base64
+    if not isinstance(request_id, str) or not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_.-]{0,199}', request_id):
+        raise FileRefused('ted-preview-invalid')
+    path = target.parent / ('ted-preview-' + request_id + '.png')
+    validate_path(path, trusted=False)
+    with os.fdopen(os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), 'rb') as stream:
+        info = os.fstat(stream.fileno())
+        if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or info.st_size > MAX_PREVIEW:
+            raise FileRefused('ted-preview-invalid')
+        raw = stream.read(MAX_PREVIEW + 1)
+    if not raw.startswith(b'\x89PNG\r\n\x1a\n') or len(raw) != info.st_size:
+        raise FileRefused('ted-preview-invalid')
+    observed = hashlib.sha256(raw).hexdigest()
+    if expected is not None and observed != expected:
+        raise FileRefused('ted-preview-changed')
+    result = {'sha256': observed, 'modified': info.st_mtime}
+    if include_content:
+        result['content'] = base64.b64encode(raw).decode('ascii')
+    return result

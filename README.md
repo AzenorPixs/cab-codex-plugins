@@ -16,9 +16,10 @@ La lecture seule des fichiers reste libre.
 CAB prend officiellement en charge PostgreSQL17 et18 (Debian Trixie/Forky).
 La référence est conservée sous /etc/cab ; voir [le parcours PostgreSQL](docs/postgresql.md).
 
-TED peut qualifier le runtime Python du paquet CAB dans une copie privée
-du déploiement installé. CABU installe la version publiée et confirme
-la version effective du service.
+TED peut qualifier le frontend et le runtime Python du paquet CAB dans une
+copie privée du déploiement installé. L’adresse de prévisualisation sur
+l’hôte montre le rendu de la recette. CABU installe la version publiée et
+confirme la version effective du service.
 
 Les règles de politique de version, l’adaptation des tags locaux et le suivi
 du temps par change sont décrits dans les [opérations CAB](docs/platform-operations.md).
@@ -230,7 +231,8 @@ local avant l’intervention et vérifie que sa version effective correspond aux
 Les essais s’exécutent depuis l’atelier du RUN sous /tmp et lisent le
 déploiement réservé en lecture seule. Le diff revu est reporté aux sources
 après réussite. Si le prévol refuse
-le déploiement, CAB indique le motif et le parcours d’atelier s’applique.
+le déploiement, CAB indique le motif, le repli en atelier et la version du
+portail installé lorsque le prévol vise le paquet CAB.
 Après le report, CAB vérifie à la clôture l’égalité des versions sur l’hôte
 et dans les sources, selon la politique du RUN.
 Les conditions et les commandes figurent dans le [mandat TED](integrations/mandats/TED.md).
