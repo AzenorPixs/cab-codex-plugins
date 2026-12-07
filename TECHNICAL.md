@@ -38,6 +38,13 @@ seulement les chemins qu’elles utilisent. Pour un ancien blocage compatible,
 l’inspection et la reprise administratives portent un même digest et le reçu
 BLOQUÉ initial reste dans l’audit.
 
+La reprise après livraison vérifie le lien de reprise, la preuve Git,
+l’archive et la présence du commit dans l’historique de la branche. Le
+RUN original conserve son point d’arrêt et renaît dans une nouvelle
+tentative de la même étape. La preuve de l’étape Publication porte deux
+révisions distinctes, celle qualifiée par le RUN original et celle de
+l’artefact livré. CAB rattache la clôture au RUN original avec cette provenance.
+
 L’aperçu de fichier s’exécute sous l’UID du propriétaire du bail, borne la
 lecture UTF-8 et exige un bail courant et une empreinte de contenu inchangée
 pour une écriture.

@@ -1794,6 +1794,9 @@ def command(request,body:Command):
     if name=='run.link_recovery':
         from .run_replacement import link_recovery
         return link_recovery(actor,data)
+    if name in ('run.inspect_replay_after_delivery','run.resume_replay_after_delivery'):
+        from .recovery_replay import command as recovery_replay
+        return recovery_replay(actor,data,resume=name=='run.resume_replay_after_delivery')
     if name in ('run.inspect_expired_write_recovery', 'run.resume_expired_write_recovery'):
         from .run_replacement import recover_expired_write
         return recover_expired_write(actor, data, resume=name.startswith('run.resume_'))

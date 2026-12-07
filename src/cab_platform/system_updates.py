@@ -83,7 +83,8 @@ def enqueue_closed_delivery(run_id):
 
     run=Run.objects.select_for_update(of=('self',)).select_related('actor','project','finalization_plan').get(pk=run_id)
     plan=run.finalization_plan
-    if run.configuration.get('post_close_update') or run.state!='CLOSED' or plan.policy.get('post_close_cabu') is not True:
+    if (run.configuration.get('post_close_update') or run.state!='CLOSED'
+            or plan.policy.get('post_close_cabu') is not True or plan.receipt.get('reused_delivery')):
         return
     c.require(run.mode=='direct' and run.actor.active and not run.suspension and run.project.identifier=='cab',
               'post-close-cabu-authority-invalid')
@@ -122,7 +123,8 @@ def enqueue_pending_deliveries():
     if SystemUpdate.objects.filter(active_slot=1).exists() or Maintenance.objects.filter(state__in=('PREPARED','INSTALLING')).exists():
         return
     pending=Run.objects.filter(state='CLOSED',finalization_plan__policy__post_close_cabu=True).exclude(
-        configuration__post_close_update__isnull=False).order_by('pk')
+        configuration__post_close_update__isnull=False).exclude(
+        review__closure__reused_delivery__isnull=False).order_by('pk')
     for run_id in pending.values_list('pk',flat=True)[:10]:
         try:
             if enqueue_closed_delivery(run_id):return

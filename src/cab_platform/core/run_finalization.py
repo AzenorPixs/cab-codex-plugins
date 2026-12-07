@@ -41,8 +41,13 @@ def dossier(run,plan,*,allow_terminal_git=False):
     if frozen_boundary.get('state')=='FROZEN':revisions.add(frozen_boundary['source_revision'])
     if archive:revisions.add(c.revision(run,{'openspec/changes/'+run.change:archive}))
     groups={}
+    from .recovery_replay import KEY as REPLAY, SOURCE as REUSED_DELIVERY
+    recovered = run.configuration.get(REPLAY, {}).get('admission', {}).get('delivery')
+    publication = run.configuration.get('stage_protocol', {}).get('active', {}).get('11', {}).get('cab', {})
     for rule in plan.policy['checks']+plan.policy['requirements']:
         source='cab-operation' if 'argv' in rule else 'cab-update' if rule['producer']=='cab-update' else 'producer:'+rule['producer']
+        if 'argv' not in rule and rule['kind']=='publication' and recovered:
+            source = REUSED_DELIVERY
         row=run.finalization_evidence.filter(source=source,payload__rule_id=rule['id']).exclude(pk__in=evidence.contested_evidence_ids(run)).order_by('-pk').first()
         reason=None
         if row is None:reason='missing'
@@ -51,6 +56,13 @@ def dossier(run,plan,*,allow_terminal_git=False):
         elif source=='cab-operation' and row.payload.get('check_revision',1)!=plan.check_revisions.get(rule['id'],1):reason='check-revised'
         elif row.payload.get('result')!='passed':reason='not-passed'
         elif row.payload.get('source_revision') not in revisions:reason='source-stale'
+        elif source==REUSED_DELIVERY:
+            if (publication.get('state') != 'COMPLETED' or publication.get('reused_delivery') != recovered
+                    or row.payload.get('delivery_id') != recovered['delivery_id']
+                    or row.payload.get('recovery_receipt') != recovered['closure_receipt']
+                    or row.payload.get('artifact_source_revision') != recovered['artifact_source_revision']
+                    or row.payload.get('artifact_sha256') != recovered['artifacts'].get(rule['id'])):
+                reason='recovery-delivery-divergent'
         elif source=='cab-operation':
             op=Operation.objects.filter(pk=row.payload.get('operation_id'),run=run).first()
             if not op or op.request.get('argv')!=rule['argv'] or op.state!='COMPLETED' or op.receipt.get('exit_code')!=0 or op.receipt_digest!=row.payload.get('receipt_digest') or row.payload.get('source_after')!=op.source_revision:reason='receipt-stale'
@@ -231,6 +243,10 @@ def process(run_id):
             receipt['statistics']={'job_id':publication['job_id'],'change_sha256':report_sha,
                                    'global_sha256':publication['result']['global_sha256']}
         if terminal is not None:receipt['delivered']=terminal.get('delivered',True)
+        from .recovery_replay import KEY as REPLAY
+        recovered = run.configuration.get(REPLAY, {}).get('admission', {}).get('delivery')
+        if recovered:
+            receipt.update(delivered=True, reused_delivery=recovered)
         if terminal is None and run.configuration.get('host_completion'):
             receipt['host_completion']=run.configuration['host_completion']
             receipt['delivered']=False

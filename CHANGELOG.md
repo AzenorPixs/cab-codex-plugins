@@ -1,5 +1,11 @@
 # Historique des versions
 
+## 3.91.4 - 2026-12-07-13-03 - Publié
+
+    - 2026-12-07-13-03 - resume-blocked-runs-after-delivered-recovery
+        * Rouvrir le RUN d’origine à son point d’arrêt lorsque sa reprise liée a déjà livré le change.
+        * Refaire les validations du RUN d’origine et rattacher la livraison existante au passage Publication avant son propre scellement.
+
 ## 3.91.3 - 2026-12-07-11-39 - Publié
 
     - 2026-12-07-11-39 - recover-stage-writes-after-reservation-expiry

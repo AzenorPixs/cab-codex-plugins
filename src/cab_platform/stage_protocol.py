@@ -228,6 +228,15 @@ def _begin(actor, data):
     restart=data.get('restart',False)
     c.require(type(restart) is bool and (not restart or previous and previous['stage']==stage),'stage-restart-invalid',400)
     stage_reservations.check_retry(run, previous, stage, restart, reservation_plan)
+    from .core import recovery_replay
+    replay = run.configuration.get(recovery_replay.KEY)
+    recovered_sources = None
+    if replay:
+        c.require(stage >= replay['admission']['stage'], 'recovery-replay-earlier-stage-protected', 409)
+        c.require(reservation_plan is not None and not reservation_plan['write_paths'],
+                  'recovery-replay-source-write-forbidden', 409)
+        if stage == replay['admission']['stage']:
+            recovered_sources = recovery_replay.implementation(run)
     revalidation=run.configuration.get('archive_revalidation') is True
     again = transition(previous,stage,restart=restart,revalidation=revalidation)
     if name == 'publication' and previous and previous['stage'] == 10 and keys[9] == 'cleanup':
@@ -264,7 +273,7 @@ def _begin(actor, data):
     from . import publication_changelog as journal
     changelog = None
     publication = None
-    if name == 'publication' and journal.enabled(run):
+    if name == 'publication' and journal.enabled(run) and not replay:
         from .session_delivery import planned_artifact_publication, version_policy
         has_delivery = _requires_delivery(run)
         current_version = version_policy(run)['current_version'] if has_delivery else ''
@@ -313,6 +322,8 @@ def _begin(actor, data):
     _save(run,updated)
     c.event(run,'run-progress',{'stage':stage,'phase':run.phase})
     phase_row = None
+    if recovered_sources is not None and name != 'publication':
+        entry['cab'] = {'state':'COMPLETED','recovered_sources':recovered_sources}
     if name == 'version-skill':
         from .version_skill import preserve, rule
         if rule(run)['mode'] == 'preserve':
@@ -333,20 +344,28 @@ def _begin(actor, data):
         from .session_delivery import git_only_scope
         if not _requires_delivery(run):
             c.require(not git_only_scope(run), 'session-delivery-not-authorized', 403)
-        if changelog is not None:
+        if replay:
+            delivered = replay['admission']['delivery']
+            c.require(not ({'version','scope'} & set(data)), 'recovery-replay-publication-already-selected', 400)
+            entry['cab'] = recovery_replay.attach_publication(run, attempt)
+            phase_row = publication_passage(run, attempt, 'COMPLETED')
+            c.event(run,'stage-recovery-publication-attested',
+                    {'attempt':attempt,'delivery_id':delivered['delivery_id'],'recovery_run':delivered['recovery_run']})
+        elif changelog is not None:
             from .stage_actions import track_changelog
             journal.record_refactoring_baseline(run, changelog)
             entry['changelog'] = changelog
             phase_row = publication_passage(run, attempt)
             track_changelog(run, entry, phase_row)
-        entry['cab'] = publication if publication is not None else (
-            _publication_parameters(run, data) if _requires_delivery(run) else {})
-        if changelog and changelog['state'] == 'PENDING':
-            entry['cab']['state'] = journal.WAITING
-            if changelog['create']:
-                journal.initialize(run)
-        else:
-            phase_row = _open_publication(run, entry)
+        if not replay:
+            entry['cab'] = publication if publication is not None else (
+                _publication_parameters(run, data) if _requires_delivery(run) else {})
+            if changelog and changelog['state'] == 'PENDING':
+                entry['cab']['state'] = journal.WAITING
+                if changelog['create']:
+                    journal.initialize(run)
+            else:
+                phase_row = _open_publication(run, entry)
     from .stage_telemetry import confirmation_roles, open_tracking
     row=phase_row or ChangeStageIteration.objects.filter(run=run,stage__key=name,parent__isnull=True,
         asynchronous=False,started_at__isnull=False,ended_at__isnull=True).first()
@@ -402,6 +421,10 @@ def reports(run):
             details={'statistics_job':cab['statistics_job'],'receipt_digest':observed.get('receipt_digest')}
         elif 'retained_version' in cab:
             details = {'retained_version': cab['retained_version']}
+        elif 'reused_delivery' in cab:
+            details = {key:cab[key] for key in ('delivery_id','version','reused_delivery')}
+        elif 'recovered_sources' in cab:
+            details = {'recovered_sources':cab['recovered_sources']}
         elif admission != 'CHANGELOG_WAITING' and 'version' in cab:
             row=GitDelivery.objects.filter(run=run,version=cab['version']).first()
             if row and not _compatible_delivery(row, cab):

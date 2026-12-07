@@ -16,6 +16,11 @@ CAB renouvelle les baux de fichier d’une écriture suivie dont le processus es
 vérifié. Si un bail expire, le statut de l’étape indique les chemins à
 réserver de nouveau pour poursuivre le même RUN, à la même étape.
 
+Après livraison du change par un RUN de reprise, l’administrateur peut
+rouvrir le RUN d’origine au point où il s’est arrêté. Ce RUN produit ses
+contrôles et ses validations. La preuve de livraison est rattachée à l’étape
+Publication avec le reçu et le RUN qui l’ont produite.
+
 
 CAB prend officiellement en charge PostgreSQL17 et18 (Debian Trixie/Forky).
 La référence est conservée sous /etc/cab ; voir [le parcours PostgreSQL](docs/postgresql.md).

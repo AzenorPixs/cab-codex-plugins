@@ -60,6 +60,13 @@ receipt_id, référence d'autorisation et justification. Lire le reçu après un
 réponse perdue ; aucun test inventé ou rejoué. CLOSED historique ne vaut pas
 acceptation normale ni qualification courante de la livraison.
 
+Si le change a déjà été livré dans un RUN de reprise lié, le parcours
+`run.inspect_replay_after_delivery` puis `run.resume_replay_after_delivery`
+rouvre le RUN d’origine au point d’arrêt sur preuves. Rattacher la session,
+rouvrir le passage avec `restart=true` et compléter les étapes restantes.
+L’étape 11 rattache et vérifie la livraison existante. Vérifier la clôture
+du RUN d’origine et le reçu émis par CAB au terme de l’étape 12.
+
 Les opérations Git des sessions passent exclusivement par CAB. Après le
 rattachement natif, `session_git_context` identifie le RUN courant et
 `session_git_inspect` fournit son état compact. Réserver les chemins exacts
