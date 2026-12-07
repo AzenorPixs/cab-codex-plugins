@@ -26,6 +26,12 @@ Un total incomplet reste inconnu. La progression automatique compare le
 jalon et l’empreinte de `project.env`. Une déclaration manuelle remplace le
 point de départ sans écriture sur la même observation.
 
+L’opération administrateur `project.publication.bind_historical_github`
+atteste les reçus désignés. Elle vérifie l’identifiant du dépôt et au moins
+deux livraisons d’ancrage de même signature. Le reçu CAB lie les versions,
+empreintes, tags et identifiants de release observés. Le compteur applique
+ce lien aux seuls reçus attestés et conserve les preuves des livraisons.
+
 ## Baux de ressources
 
 TED reconnaît le manifeste officiel du paquet CAB et vérifie l’empreinte

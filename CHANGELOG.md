@@ -1,5 +1,10 @@
 # Historique des versions
 
+## 3.95.3 - 2026-12-07-19-40 - Publié
+
+    - 2026-12-07-19-40 - bind-historical-github-package-targets
+        * Rattacher les reçus de paquets historiques à un dépôt GitHub vérifié et intégrer ces preuves au compteur dédupliqué.
+
 ## 3.95.2 - 2026-12-07-18-54 - Publié
 
     - 2026-12-07-18-54 - bind-package-receipts-to-forge-branch

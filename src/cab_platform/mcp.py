@@ -93,6 +93,12 @@ def project_state_observe(project_id: str, include_lower: bool = False) -> dict:
     """Réévalue le parcours en lecture seule, y compris si PROJECT_STATE est déclaré."""
     return client().command('project.state.observe', {'project_id': project_id, 'include_lower': include_lower})
 @public_tool()
+def project_bind_historical_github_packages(project_id: str, request_id: str, repository_id: int,
+                                            delivery_ids: list[int], anchor_delivery_ids: list[int],
+                                            authorization: str) -> dict:
+    """Vérifie et rattache des reçus au dépôt GitHub historique, sous mandat administrateur."""
+    return client().command('project.publication.bind_historical_github', locals())
+@public_tool()
 def project_state_initialize(project_id: str, state: str, revision: str) -> dict:
     """Soumet la décision motivée du LLM pour initialiser PROJECT_STATE si CAB la corrobore."""
     return client().command('project.state.initialize', {'project_id': project_id, 'state': state, 'revision': revision})

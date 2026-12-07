@@ -1774,6 +1774,10 @@ def command(request,body:Command):
     if name in ('project.state.observe', 'project.state.initialize'):
         from cab_platform.project_metadata import project_state_decision
         return project_state_decision(actor, data, initialize=name=='project.state.initialize')
+    if name == 'project.publication.bind_historical_github':
+        principal(request, admin=True)
+        from cab_platform.historical_package_targets import bind_github
+        return bind_github(actor, data)
     if name in ('project.state.transition.authorize', 'project.state.transition'):
         from cab_platform.project_metadata import project_state_transition
         return project_state_transition(actor, data, authorize=name=='project.state.transition.authorize')

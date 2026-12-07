@@ -16,6 +16,7 @@ COUNT_FIELDS = ('docker_publication_count', 'package_publication_count',
 log = logging.getLogger(__name__)
 CHANGE_NAME = re.compile(r'[A-Za-z0-9][A-Za-z0-9_.:-]{0,199}')
 ARCHIVE_NAME = re.compile(r'\d{4}-\d{2}-\d{2}-[A-Za-z0-9][A-Za-z0-9_.:-]{0,199}')
+HISTORICAL_PACKAGE_TARGET = 'package-publication-target-bound'
 
 
 def _change_paths(root, framework):
@@ -64,33 +65,27 @@ def _verified_receipts(project):
     return result
 
 
-def _package_receipt_identities(project, values):
-    from .forge_artifacts import DEB, source
-    from .forge_repository import identity
+def verified_package_receipts(project, delivery_ids=None):
+    from .forge_artifacts import DEB
     from .project_metadata import FORGES
     from .versioning import historical_version
 
-    targets = {}
-    for forge in FORGES:
-        target = source(values, forge)
-        if all(target):
-            targets[forge] = (identity(project, values, forge), digest([forge, *target]))
     deliveries = GitDelivery.objects.filter(project=project, state='COMPLETED')
+    if delivery_ids is not None:
+        deliveries = deliveries.filter(pk__in=delivery_ids)
     steps = GitDeliveryStep.objects.filter(delivery__in=deliveries, key='verify:package',
                                            state='COMPLETED', receipt__verified=True)
-    receipts = [(version, plan, receipt)
-                for version, plan, receipt in steps.values_list('delivery__version', 'delivery__plan', 'receipt')]
+    receipts = list(steps.values_list('delivery_id', 'delivery__version', 'delivery__plan', 'receipt'))
     repairs = Event.objects.filter(project=project, kind='publication-package-proof-corrected')
     for receipt in repairs.values_list('data__receipt', flat=True):
         if not isinstance(receipt, dict) or not receipt.get('original_proofs_preserved'):
             continue
         delivery = deliveries.filter(pk=receipt.get('delivery_id'), version=receipt.get('version')
-                                     ).values_list('version', 'plan').first()
+                                     ).values_list('pk', 'version', 'plan').first()
         if delivery:
             receipts.append((*delivery, receipt))
 
-    bound, unbound = set(), set()
-    for version, plan, receipt in receipts:
+    for delivery_id, version, plan, receipt in receipts:
         fingerprint = receipt.get('package_sha256')
         if not isinstance(fingerprint, str) or not re.fullmatch(r'[a-f0-9]{64}', fingerprint):
             continue
@@ -104,12 +99,38 @@ def _package_receipt_identities(project, values):
             if (forge not in FORGES or item.get('sha256') != fingerprint
                     or not isinstance(filename, str) or not DEB.fullmatch(filename)):
                 continue
-            package = filename.removesuffix('.deb').split('_', 1)[0]
-            target = targets.get(forge)
-            if target and signatures.get(forge) == target[0]:
-                bound.add((target[1], package, version))
-            else:
-                unbound.add((forge, package, version))
+            yield {'delivery_id': delivery_id, 'forge': forge, 'version': version,
+                   'signature': signatures.get(forge), 'filename': filename, 'sha256': fingerprint,
+                   'package': filename.removesuffix('.deb').split('_', 1)[0]}
+
+
+def _package_receipt_identities(project, values):
+    from .forge_artifacts import source
+    from .forge_repository import identity
+    from .project_metadata import FORGES
+
+    targets = {}
+    for forge in FORGES:
+        target = source(values, forge)
+        if all(target):
+            targets[forge] = (identity(project, values, forge), digest([forge, *target]))
+    historical = set()
+    if github := targets.get('GITHUB'):
+        links = Event.objects.filter(project=project, kind=HISTORICAL_PACKAGE_TARGET,
+                                     data__target_key=github[1])
+        for link in links.values_list('data', flat=True):
+            historical.update((link['historical_signature'], entry['delivery_id'],
+                               entry['version'], entry['filename'], entry['sha256'])
+                              for entry in link['packages'])
+    bound, unbound = set(), set()
+    for receipt in verified_package_receipts(project):
+        forge, package, version = (receipt[key] for key in ('forge', 'package', 'version'))
+        proof = tuple(receipt[key] for key in ('signature', 'delivery_id', 'version', 'filename', 'sha256'))
+        target = targets.get(forge)
+        if target and (receipt['signature'] == target[0] or (forge == 'GITHUB' and proof in historical)):
+            bound.add((target[1], package, version))
+        else:
+            unbound.add((forge, package, version))
     return bound, unbound, {forge: target for forge, (_, target) in targets.items()}
 
 

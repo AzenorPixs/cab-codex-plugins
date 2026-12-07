@@ -2182,6 +2182,11 @@ via Electric et l’éditeur du Markdown intégral. La qualification du 30 novem
 
 ## Parcours et état du projet
 
+[bind-historical-github-package-targets](openspec/changes/archive/2026-12-07-bind-historical-github-package-targets/),
+code non attribué. Change archivé après qualification du rattachement
+historique. Le RUN `SCM-HISTORICAL-GITHUB-PACKAGE-TARGET-20261207` porte la
+livraison et l’activation.
+
 [bind-package-receipts-to-forge-branch](openspec/changes/archive/2026-12-07-bind-package-receipts-to-forge-branch/),
 code non attribué. Change archivé après qualification de la lecture de la
 branche. Le RUN `SCM-PACKAGE-RECEIPT-BRANCH-20261207` porte la livraison et
