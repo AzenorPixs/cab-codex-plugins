@@ -2182,6 +2182,11 @@ via Electric et l’éditeur du Markdown intégral. La qualification du 30 novem
 
 ## Parcours et état du projet
 
+[bind-package-receipts-to-forge-branch](openspec/changes/archive/2026-12-07-bind-package-receipts-to-forge-branch/),
+code non attribué. Change archivé après qualification de la lecture de la
+branche. Le RUN `SCM-PACKAGE-RECEIPT-BRANCH-20261207` porte la livraison et
+l’activation.
+
 [count-verified-package-publication-receipts](openspec/changes/archive/2026-12-07-count-verified-package-publication-receipts/),
 code non attribué. Archivage du 7 décembre 2026 après qualification des reçus
 et des inventaires des forges. Le RUN `SCM-PACKAGE-RECEIPT-COUNTS-20261207`

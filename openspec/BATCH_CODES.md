@@ -778,6 +778,9 @@ est archivé et suivi dans le RUN `SCM-ACTION-CATALOG-20261130`. Attribution ult
 
 ## Parcours du projet — code non attribué
 
+[bind-package-receipts-to-forge-branch](changes/archive/2026-12-07-bind-package-receipts-to-forge-branch/),
+code non attribué. Change archivé sur la lecture de la branche de forge.
+
 [count-verified-package-publication-receipts](changes/archive/2026-12-07-count-verified-package-publication-receipts/),
 code non attribué. Change archivé sur le comptage des publications de paquets.
 

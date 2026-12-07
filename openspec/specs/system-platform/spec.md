@@ -4267,3 +4267,8 @@ la couverture est incomplète MUST rester inconnu.
 - **GIVEN** un reçu historique vérifié dont la cible ne peut être corroborée ni rapprochée d’une identité observée
 - **WHEN** CAB calcule les compteurs
 - **THEN** il expose la preuve séparément et conserve le total exhaustif inconnu.
+
+#### Scenario: Dépôt cible avec une branche déclarée
+- **GIVEN** une branche de forge déclarée dans `project.env` et un reçu vérifié dont la signature couvre cette branche
+- **WHEN** CAB observe le projet à partir du fichier source
+- **THEN** la branche participe à la vérification de la signature et le reçu corroboré entre dans le minimum vérifié.

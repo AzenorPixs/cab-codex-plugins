@@ -1,5 +1,10 @@
 # Historique des versions
 
+## 3.95.2 - 2026-12-07-18-54 - Publié
+
+    - 2026-12-07-18-54 - bind-package-receipts-to-forge-branch
+        * Lire la branche déclarée dans project.env pour rattacher les reçus de paquets à la signature de leur dépôt.
+
 ## 3.95.1 - 2026-12-07-18-45 - Publié
 
     - 2026-12-07-18-45 - count-verified-package-publication-receipts

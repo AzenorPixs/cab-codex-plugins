@@ -17,6 +17,7 @@ from .core.models import Project, ProjectMetadataProjection
 from .forge_auth import forge_request
 from .forge_settings import crypt, forge_client
 from .forge_version import base_for
+from .project_metadata import FORGE_IDENTITY_SUFFIXES
 
 FORGES = ('FORGEJO', 'GITHUB', 'GITLAB')
 _pool = ThreadPoolExecutor(max_workers=3, thread_name_prefix='cab-forge-repository')
@@ -26,7 +27,7 @@ _running = set()
 
 def identity(project, values, forge):
     prefix = 'REMOTE_' + forge + '_'
-    fields = [values.get(prefix + key, '') for key in ('BASE_URL', 'OWNER', 'REPOSITORY', 'BRANCH')]
+    fields = [values.get(prefix + key, '') for key in FORGE_IDENTITY_SUFFIXES]
     encrypted = (project.configuration or {}).get('forge_tokens_tpm', {}).get(forge, '')
     return hashlib.sha256(json.dumps([*fields, encrypted], ensure_ascii=False, separators=(',', ':')).encode()).hexdigest()
 

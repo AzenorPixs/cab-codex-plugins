@@ -24,7 +24,8 @@ PROJECT_STATES = (
 )
 DEFAULT_SPECIFICATIONS = 'OpenSpec'
 LEGACY_LANGUAGES = 'PROJECT_TYPE'
-SUFFIXES=('BASE_URL','OWNER','REPOSITORY','NAME','BRANCH')
+FORGE_IDENTITY_SUFFIXES = ('BASE_URL', 'OWNER', 'REPOSITORY', 'BRANCH')
+SUFFIXES = (*FORGE_IDENTITY_SUFFIXES, 'NAME')
 KEYS={DEBIAN_RETENTION,DOCKER_RETENTION,LANGUAGES,FRAMEWORKS,DATABASES,SPECIFICATIONS,PROJECT_STATE,'PROJECT_ID','PROJECT_NAME','PROJECT_VERSION','PROJECT_VERSION_POLICY','PROJECT_DOCKERED','PROJECT_DEBIAN_PACKAGE','REMOTE_GITLAB_REGISTRY','GIT_USER_NAME','GIT_USER_EMAIL','LOCAL_DEFAULT_BRANCH'}|{f'REMOTE_{forge}_{suffix}' for forge in FORGES for suffix in SUFFIXES}
 ASSIGNMENT=re.compile(r'''\s*([A-Z][A-Z0-9_]*)\s*=\s*(?:'([^'\r\n]*)'|"([^"\r\n]*)"|([^'"\r\n]*?))\s*(?:\s+\#.*)?''')
 SCALAR_KEY = re.compile(r'\s*(?:export\s+)?([A-Z][A-Z0-9_]*)\s*=')
@@ -430,7 +431,7 @@ def _corroborated_states(observations, framework):
 
 def _read_project_state(project):
     observed_keys = {PROJECT_STATE, SPECIFICATIONS, 'PROJECT_DOCKERED', 'PROJECT_DEBIAN_PACKAGE'}
-    observed_keys.update(f'REMOTE_{forge}_{suffix}' for forge in FORGES for suffix in SUFFIXES[:3])
+    observed_keys.update(f'REMOTE_{forge}_{suffix}' for forge in FORGES for suffix in FORGE_IDENTITY_SUFFIXES)
     return read_metadata(project.root, keys=observed_keys,
                          diagnostic=True, with_digest=True)
 
