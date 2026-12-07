@@ -2182,6 +2182,11 @@ via Electric et l’éditeur du Markdown intégral. La qualification du 30 novem
 
 ## Parcours et état du projet
 
+[count-verified-package-publication-receipts](openspec/changes/archive/2026-12-07-count-verified-package-publication-receipts/),
+code non attribué. Archivage du 7 décembre 2026 après qualification des reçus
+et des inventaires des forges. Le RUN `SCM-PACKAGE-RECEIPT-COUNTS-20261207`
+porte les reçus de livraison et d’activation.
+
 [derive-monotonic-project-state](openspec/changes/archive/2026-12-07-derive-monotonic-project-state/),
 code non attribué. Archivage du 7 décembre 2026 après qualification des
 compteurs et de la non-régression sous PostgreSQL. Le RUN

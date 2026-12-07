@@ -18,7 +18,11 @@ migration du fichier.
 
 La convergence du catalogue calcule les quatre compteurs de publication et
 de changes du projet. Elle conserve la révision, la couverture et les
-identités vérifiables en PostgreSQL. La progression automatique compare le
+identités vérifiables en PostgreSQL. Les reçus Debian vérifiés par SHA-256
+alimentent le même inventaire par cible, paquet et version. L’observation
+expose le minimum `verified_count` et le nombre de preuves historiques sans
+cible corroborée `unbound_receipt_count`.
+Un total incomplet reste inconnu. La progression automatique compare le
 jalon et l’empreinte de `project.env`. Une déclaration manuelle remplace le
 point de départ sans écriture sur la même observation.
 

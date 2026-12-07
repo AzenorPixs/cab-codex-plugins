@@ -778,6 +778,9 @@ est archivé et suivi dans le RUN `SCM-ACTION-CATALOG-20261130`. Attribution ult
 
 ## Parcours du projet — code non attribué
 
+[count-verified-package-publication-receipts](changes/archive/2026-12-07-count-verified-package-publication-receipts/),
+code non attribué. Change archivé sur le comptage des publications de paquets.
+
 [derive-monotonic-project-state](changes/archive/2026-12-07-derive-monotonic-project-state/),
 code non attribué. Change archivé sur les compteurs et la progression non régressive du jalon du projet.
 

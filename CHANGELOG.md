@@ -1,5 +1,11 @@
 # Historique des versions
 
+## 3.95.1 - 2026-12-07-18-45 - Publié
+
+    - 2026-12-07-18-45 - count-verified-package-publication-receipts
+        * Dédupliquer les publications Debian entre les reçus CAB vérifiés et les inventaires des forges.
+        * Exposer le minimum rattaché à un dépôt identifié et les preuves historiques qui restent à rattacher.
+
 ## 3.95.0 - 2026-12-07-15-28 - Publié
 
     - 2026-12-07-15-28 - derive-monotonic-project-state

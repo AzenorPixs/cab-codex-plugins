@@ -9,7 +9,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from .core.commands import Refused, digest
-from .core.models import Event, GitDeliveryStep, Project, ProjectForgeArtifact, ProjectForgeArtifactPublication
+from .core.models import Event, GitDelivery, GitDeliveryStep, Project, ProjectForgeArtifact, ProjectForgeArtifactPublication
 
 COUNT_FIELDS = ('docker_publication_count', 'package_publication_count',
                 'open_change_count', 'archived_change_count')
@@ -64,6 +64,55 @@ def _verified_receipts(project):
     return result
 
 
+def _package_receipt_identities(project, values):
+    from .forge_artifacts import DEB, source
+    from .forge_repository import identity
+    from .project_metadata import FORGES
+    from .versioning import historical_version
+
+    targets = {}
+    for forge in FORGES:
+        target = source(values, forge)
+        if all(target):
+            targets[forge] = (identity(project, values, forge), digest([forge, *target]))
+    deliveries = GitDelivery.objects.filter(project=project, state='COMPLETED')
+    steps = GitDeliveryStep.objects.filter(delivery__in=deliveries, key='verify:package',
+                                           state='COMPLETED', receipt__verified=True)
+    receipts = [(version, plan, receipt)
+                for version, plan, receipt in steps.values_list('delivery__version', 'delivery__plan', 'receipt')]
+    repairs = Event.objects.filter(project=project, kind='publication-package-proof-corrected')
+    for receipt in repairs.values_list('data__receipt', flat=True):
+        if not isinstance(receipt, dict) or not receipt.get('original_proofs_preserved'):
+            continue
+        delivery = deliveries.filter(pk=receipt.get('delivery_id'), version=receipt.get('version')
+                                     ).values_list('version', 'plan').first()
+        if delivery:
+            receipts.append((*delivery, receipt))
+
+    bound, unbound = set(), set()
+    for version, plan, receipt in receipts:
+        fingerprint = receipt.get('package_sha256')
+        if not isinstance(fingerprint, str) or not re.fullmatch(r'[a-f0-9]{64}', fingerprint):
+            continue
+        try:
+            version = historical_version(version)
+        except ValueError:
+            continue
+        signatures = {target['name']: target.get('signature') for target in plan.get('forges', ())}
+        for item in receipt.get('forges', ()):
+            filename, forge = item.get('filename'), item.get('forge')
+            if (forge not in FORGES or item.get('sha256') != fingerprint
+                    or not isinstance(filename, str) or not DEB.fullmatch(filename)):
+                continue
+            package = filename.removesuffix('.deb').split('_', 1)[0]
+            target = targets.get(forge)
+            if target and signatures.get(forge) == target[0]:
+                bound.add((target[1], package, version))
+            else:
+                unbound.add((forge, package, version))
+    return bound, unbound, {forge: target for forge, (_, target) in targets.items()}
+
+
 def _publications(project, values):
     from .forge_artifacts import source
     from .project_artifacts import enabled
@@ -74,6 +123,7 @@ def _publications(project, values):
             for kind in ('docker', 'debian')}
     snapshots = {row.forge: row for row in ProjectForgeArtifact.objects.filter(project=project)}
     receipts = _verified_receipts(project)
+    package_receipts, unbound_receipts, receipt_targets = _package_receipt_identities(project, values)
     result = {}
     for kind in keys:
         active = enabled(values, kind)
@@ -98,11 +148,17 @@ def _publications(project, values):
                 target_key, image, _, fingerprint = entry
                 by_digest.setdefault((target_key, image, fingerprint), entry)
             keys[kind] = set(by_digest.values())
-        positive = visible or receipts[kind] or bool(keys[kind])
-        complete = (all(coverage.values()) if coverage else not active) and (not positive or bool(keys[kind]))
+        else:
+            keys[kind].update(package_receipts)
+        unmatched = sum((receipt_targets.get(forge), package, version) not in keys[kind]
+                        for forge, package, version in unbound_receipts) if kind == 'debian' else 0
+        confirmed_receipt = receipts[kind] or (kind == 'debian' and bool(package_receipts or unbound_receipts))
+        positive = visible or confirmed_receipt or bool(keys[kind])
+        complete = (all(coverage.values()) if coverage else not active) and (not positive or bool(keys[kind])) and not unmatched
         result[kind] = {'count': len(keys[kind]) if complete else None, 'identities': sorted(keys[kind]),
+                        'verified_count': len(keys[kind]), 'unbound_receipt_count': unmatched,
                         'verified': True if positive else False if complete else None,
-                        'coverage': coverage, 'confirmed_receipt': receipts[kind]}
+                        'coverage': coverage, 'confirmed_receipt': confirmed_receipt}
     return result
 
 
