@@ -5,6 +5,9 @@
 Le parcours d’un projet va de l’intention jusqu’au retrait. Le protocole CAB
 définit les jalons, les preuves et la détermination conjointe CAB–LLM de
 `PROJECT_STATE` lorsque la variable manque.
+Le catalogue Actions expose la formalisation de l’intention, la spécification
+initiale, ses compléments et la première déclaration des changes. DOP et DOPP
+orientent ces travaux à partir de l’état corroboré du projet.
 
 ## Catalogue OpenSpec des projets
 

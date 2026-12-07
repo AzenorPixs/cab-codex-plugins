@@ -778,6 +778,9 @@ est archivé et suivi dans le RUN `SCM-ACTION-CATALOG-20261130`. Attribution ult
 
 ## Parcours du projet — code non attribué
 
+[add-project-intention-prompt-and-orientation](changes/archive/2026-12-07-add-project-intention-prompt-and-orientation/),
+code non attribué. Change archivé sur les prompts des jalons et l’orientation DOP/DOPP.
+
 [add-project-lifecycle-state](changes/archive/2026-12-07-add-project-lifecycle-state/),
 code non attribué. Change archivé sur le parcours du projet et sa projection
 PostgreSQL/Electric.

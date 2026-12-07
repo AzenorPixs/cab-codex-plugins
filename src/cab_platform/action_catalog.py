@@ -67,6 +67,7 @@ DISTRIBUTED_PREVIOUS_DOCUMENTS = {
             'e9b3d18a74f89fa763d12e1c839b46fd3548c19e2b1c1f9c06080a103c27f225',
             '4edacf523b740f932fe4c1ec9ad12883e3635f531b8b05ed416108501edc9b98',
             'd66fc54ed3871430b0bb26c36f531063f6ada75b2e887b0e1e7110dae058ce64',
+            'a2f9ef3cea5a4f37aef477ff6ab1c069eab98ffbd972345b7d7ab057a5d7022a',
         ),
         'DOPP.md': (
             '8138f7900c56858e196f3059458282167c675a98a215fdecc5cc79c6ffb31d60',
@@ -75,18 +76,22 @@ DISTRIBUTED_PREVIOUS_DOCUMENTS = {
             'd8b359ac3dc9b16491bb541954bd0fb34caa7edda1b3559f4b3577de30796b67',
             '2c4d45ea06a5ea50a9590f3cd62abc10ca14182a7e594535e9818b7ddb632739',
             '25a138a37b5c773e239a1a87a7b81a298e0fcfc2430d2836df757742480f04d6',
+            '35216d66a4f26f7239484783e28459b678b3d75f8c73f24952dd05cba6086060',
         ),
         'EDP.md': (
             '124d0a1a1dab369e9563506fa26ea3bf56db67b2a7f184e25bd8da41122b43aa',
             '2de2835fb5918f4aac55bf6a7b5b448dbf08ceb610604bae73883723ad6cc2db',
+            '16d84fc32c0f4afacb99b6dc144acddd10564de11e3ba1f6ed60ea17856585f0',
         ),
         'GSCM.md': (
             'f499a73c8f6d2c120fe9422f395b7b43da7227c4a9eda1dc100993b0be9e288f',
             '73f6cb3fe4fffbc017b8c42b1b52bd076089c62d5c39bad280302a3f2589d0cf',
+            '314c09eb26aa2f34888becac41a933dd72fb9757e5f42addeb02eb5bade23599',
         ),
         'GSCMP.md': (
             'c5913c55509153c32858f74369dbbcebb39da3be9f33524cd64944f766437b9d',
             'b33bb459cd48ec82cb374bb580971e8832f2230e635ff94d76cfc2fc7ac92923',
+            '07df803ffb2eb8409c40890e294459a0cef1c0b881cf7ade3973807d226a21c4',
         ),
         'INDEX.md': (
             '4767ce49405a795c4aa57a1b1b5432fb302061c77d42a6f8056a1aad4c51064d',
@@ -272,6 +277,9 @@ def _seed(kind: str) -> Path:
     if not source.is_dir():
         return root
     if not (root / '.installed').exists():
+        if kind == 'prompt' and not any(root.iterdir()):
+            # Un catalogue neuf reçoit directement les révisions distribuées.
+            (root / '.version-policy-001').touch()
         for relative, path in documents(source):
             target = root / relative
             if not target.exists():
@@ -290,6 +298,11 @@ def _seed(kind: str) -> Path:
         _seed_distributed_action(source, root, 'prompt', 'FCMP', 'FCM')
         _seed_distributed_action(source, root, 'prompt', 'RCF', 'RCAMP')
         _seed_distributed_action(source, root, 'prompt', 'RCFP', 'RCF')
+        for code, anchor in (
+            ('IDP', 'EDP'), ('SIP', 'IDP'), ('SIPP', 'SIP'),
+            ('CSP', 'SIPP'), ('CSPP', 'CSP'), ('DIC', 'CSPP'), ('DICP', 'DIC'),
+        ):
+            _seed_distributed_action(source, root, 'prompt', code, anchor)
     _reset_versions(kind, root)
     for name, known in DISTRIBUTED_PREVIOUS_DOCUMENTS[kind].items():
         target, bundled = root / name, source / name

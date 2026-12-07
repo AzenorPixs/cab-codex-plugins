@@ -1,6 +1,6 @@
 # project-explore
 
-Version : 0.0.3
+Version : 0.0.4
 
 ## Commits sur demande explicite uniquement
 
@@ -375,8 +375,10 @@ n’autorise ni implémentation, ni création ou modification OpenSpec, ni
 archivage ou changement Git.
 
 Si une suite est nécessaire pour une divergence entre sources établies,
-recommander `CGP`. Après confirmation des cadrages, GSCM/GSCMP peuvent
-préparer le référentiel spécificatif. Un doute sur des exigences existantes
+recommander `CGP`. Si l’intention reste à formaliser, orienter vers `IDP` en
+direct. Après validation d’un cadrage mature, proposer `SIP` ou `SIPP` si
+aucune spécification n’est engagée, ou `CSP` ou `CSPP` si un référentiel
+existant reste à compléter. Un doute sur des exigences existantes
 peut relever d’ACSM/ACSMP. Ces suites restent conditionnelles et ne sont
 jamais lancées automatiquement.
 

@@ -1,5 +1,12 @@
 # Historique des versions
 
+## 3.93.0 - 2026-12-07-14-30 - Publié
+
+    - 2026-12-07-14-30 - add-project-intention-prompt-and-orientation
+        * Ajouter IDP en direct et les variantes directes et pilotées SIP, CSP et DIC pour les jalons qui précèdent la réalisation.
+        * Orienter DOP et DOPP à partir de l’état du projet et des faits corroborants, puis préciser les renvois EDP et GSCM/GSCMP.
+        * Distribuer les sept entrées et les révisions d’origine mises à jour en préservant les personnalisations du catalogue.
+
 ## 3.92.0 - 2026-12-07-13-48 - Publié
 
     - 2026-12-07-13-48 - add-project-lifecycle-state

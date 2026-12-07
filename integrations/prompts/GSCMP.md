@@ -1,6 +1,6 @@
 # orchestrated-specifications-and-changes-generation-model
 
-Version : 0.0.3
+Version : 0.0.4
 
 ## Commits sur demande explicite uniquement
 
@@ -364,6 +364,12 @@ reconstruire à partir de `PROJECT_ID`.
 # JOB — Couverture et changes manquants préparés sous pilotage : <SESSION NAME>
 
 ## 1. Feu vert et périmètre
+
+Appliquer les frontières par état de `GSCM`. `SIPP` couvre le référentiel
+initial complet, `CSPP` le complément exclusivement spécificatif et
+`DICP` la première déclaration exhaustive sur référentiel mature. GSCMP
+couvre les changes manquants démontrés. Le mode référentiel reste explicite
+si le canon doit lui aussi être complété.
 
 L'invocation explicite de GSCMP autorise ce RUN spécificatif sous les
 conditions de la section 1 de GSCM et vaut feu vert conditionnel après

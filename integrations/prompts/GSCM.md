@@ -1,6 +1,6 @@
 # specifications-and-changes-generation-model
 
-Version : 0.0.3
+Version : 0.0.4
 
 ## Commits sur demande explicite uniquement
 
@@ -325,6 +325,14 @@ reconstruire à partir de `PROJECT_ID`.
 # JOB — Analyse de couverture et préparation des changes manquants sans code : <SESSION NAME>
 
 ## 1. Objectif, applicabilité et autorisations
+
+Dans le parcours du projet, recommander `SIP` ou `SIPP` pour le référentiel
+initial complet, `CSP` ou `CSPP` pour un complément exclusivement
+spécificatif, et `DIC` ou `DICP` pour la première déclaration exhaustive
+sur référentiel mature. Après cette déclaration, GSCM couvre les changes
+manquants démontrés, y compris aux états ultérieurs. Le mode couverture s’y
+applique par défaut. Le mode référentiel répond au besoin explicitement
+demandé d’écrire aussi les spécifications canoniques.
 
 Réaliser successivement :
 

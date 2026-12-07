@@ -1,6 +1,6 @@
 # project-diagnostic-orientation-model
 
-Version : 0.0.7
+Version : 0.0.8
 
 ## Commits sur demande explicite uniquement
 
@@ -316,6 +316,35 @@ collecte l’autorisation précise de remise à zéro.
 
 ## 3. Décision d’orientation
 
+### Parcours orienté par PROJECT_STATE
+
+Consulter `project_state_observe` et le parcours du protocole CAB. Croiser
+`PROJECT_STATE` avec le cadrage, le référentiel applicable, l’inventaire des
+changes et les preuves de publication, d’exploitation et de retrait. Le
+tableau ci-dessous fournit la première orientation métier applicable. Les
+incohérences et dépendances qui invalident un jalon passent avant son
+orientation. Conserver et justifier les autres diagnostics applicables.
+
+| État | Orientation de DOP et DOPP |
+|---|---|
+| `intention` | `IDP` en direct si la fiche reste à établir. Après validation de la fiche et décision d’ouvrir le cadrage, `EDP` en direct. |
+| `framing` | `EDP` en direct pour les informations de cadrage encore nécessaires. |
+| `framing_complete` | `SIP` ou `SIPP` pour la totalité du référentiel initial, avec cadrage mature et aucune spécification déjà engagée. |
+| `specifying` | `CSP` ou `CSPP` si des compléments spécificatifs sont nécessaires. Ce besoin peut aussi exister aux états suivants. |
+| `specification_complete` | `DIC` ou `DICP` pour tous les changes du périmètre initial quand le référentiel est mature et qu’aucun change initial n’a encore été déclaré. |
+| `changes_declared` | `GSCM` ou `GSCMP` sur des changes manquants démontrés, en mode couverture. Ce rattrapage reste applicable aux états ultérieurs. Le mode référentiel exige aussi un besoin d’écrire le canon et une demande explicite. |
+| `in_development` | `CISM` ou `CISMP` si des changes sont ouverts. Identifier les unités réalisables et détailler les blocages. |
+| `released` | `CISM` ou `CISMP` seulement si des changes restent ouverts et qu’une première version publiée est démontrée. Si les changes sont archivés, vérifier l’exploitation effective. |
+| `operational` | Avec exploitation observée et changes du premier périmètre livré archivés, `SCM` ou `SCMP` pour une demande explicite de correction ou d’évolution. Si une évolution ultérieure a des changes ouverts, adapter le cycle à leur périmètre. |
+| `decommissioning` | Diagnostiquer les actions et dépendances du retrait en cours. |
+| `retired` | Traiter un besoin résiduel établi. Les archives seules ne déclenchent pas une session de codage. |
+
+DOP recommande la variante directe, DOPP la variante pilotée applicable.
+`IDP` et `EDP` se recommandent uniquement en direct. Un état absent,
+invalide ou contredit reste non vérifié. Décrire l’écart et appliquer le
+diagnostic sur les faits établis. La recommandation ne lance pas un autre
+prompt, n’initialise pas l’état et ne modifie aucun fichier.
+
 ### Priorité EDP pour les cadrages absents ou quasi vides
 
 Contrôler explicitement `PROJECT.md`, `TECHNICAL.md` et `BUILD.md`
@@ -325,8 +354,9 @@ un fichier quasi vide ont le même statut `À CADRER`, comme dans EDP :
 quelques titres ou formulations génériques sans information exploitable
 ne constituent pas un cadrage renseigné.
 
-**Si au moins un de ces trois fichiers est absent ou quasi vide, orienter
-en priorité vers EDP.** Un seul fichier `À CADRER` suffit ; ne pas attendre
+**Hors intention à formaliser, si au moins un de ces trois fichiers est
+absent ou quasi vide, orienter en priorité vers EDP.** Un seul fichier
+`À CADRER` suffit ; ne pas attendre
 que les trois le soient. Cette priorité s’applique même si du code, des
 spécifications ou des changes existent déjà, et même si certains autres
 cadrages sont renseignés. Les autres orientations restent présentées et
@@ -363,7 +393,7 @@ pilotée dédiée : DOPP recommande donc explicitement EDP, sans inventer de
 sigle ni le lancer sous CAB. Réévaluer les orientations suivantes après
 traitement et validation des cadrages, à partir de leur état réel.
 
-### Catalogue complet et variantes d’exécution
+### Autres orientations et variantes d’exécution
 
 Consulter `cab prompt LIST --project-root RACINE` et confronter la table
 ci-dessous aux prompts actifs. Pour chaque sigle actif, attribuer une orientation, une exclusion
@@ -381,7 +411,7 @@ ni CAB, ni outil ; expliquer le changement de mode et ses préconditions.
 
 | Besoin et conditions observées | Orientation directe | Orientation pilotée | Limite ou distinction à expliquer |
 |---|---|---|---|
-| Au moins un des fichiers `PROJECT.md`, `TECHNICAL.md` ou `BUILD.md` est absent ou quasi vide | `EDP` en priorité | `EDP` en priorité, sans variante pilotée dédiée | Un seul fichier à cadrer suffit ; proposer le cadrage initial et ses lots à valider avant les travaux qui en dépendent. |
+| Hors intention à formaliser, au moins un fichier de cadrage applicable est absent ou quasi vide | `EDP` en priorité | `EDP` en priorité, sans variante pilotée dédiée | Un seul fichier à cadrer suffit ; proposer le cadrage initial et ses lots à valider avant les travaux qui en dépendent. |
 | Comprendre le projet lorsque les faits disponibles ne suffisent pas à établir un prochain travail fiable, notamment pour apprécier un cadrage possiblement incomplet | `EDP` | `EDP`, sans variante pilotée dédiée | Exploration en lecture seule ; créations ou compléments uniquement pour les informations de cadrage nécessaires et manquantes, sauf observation seule. |
 | Auditer la cohérence des spécifications, des changes et de leurs relations aux cadrages | `ACSM` | `ACSMP` | Analyse seule ; les modifications proposées restent à valider. |
 | Examiner la suffisance, les lacunes ou un élargissement possible d’un change actif ou archivé | `ACSM` en mode audit ciblé | `ACSMP` en mode audit ciblé | Préciser la cible ; distinguer lacune démontrée, ambiguïté, extension et travail distinct. |
@@ -432,7 +462,8 @@ Construire le classement dans cet ordre de raisonnement :
 1. Respecter l’objectif et les interdictions explicites. Une demande sans
    code exclut le codage comme action immédiate ; une analyse ne devient pas
    une correction du seul fait qu’un défaut semble probable.
-2. Contrôler les trois cadrages et appliquer la priorité EDP ci-dessus dès
+2. Appliquer le parcours par état, puis contrôler les trois cadrages et
+   appliquer la priorité EDP sous les conditions ci-dessus dès
    qu’au moins l’un d’eux est absent ou quasi vide. Lever ensuite les autres
    inconnues indispensables à la décision : une question ciblée suffit si
    elle résout l’ambiguïté ; recommander EDP si une réelle exploration

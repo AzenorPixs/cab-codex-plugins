@@ -1,6 +1,6 @@
 # Noyau du protocole CAB
 
-Version : 1.14
+Version : 1.15
 
 Le service système est l’autorité transactionnelle. Vérifier cab_status puis
 cab_contract. Direct : aucun orchestrateur fictif. Piloté : cadrage initial et
@@ -28,7 +28,7 @@ fait foi. CAB projette le code anglais dans PostgreSQL puis via Electric.
 | `changes_declared` | Changes déclarés | Changes créés qui couvrent la première réalisation retenue. |
 | `in_development` | En réalisation | Implémentation engagée sur le périmètre de la première réalisation. |
 | `released` | Livré | Reçu vérifié de première mise à disposition. |
-| `operational` | En exploitation | Usage effectif observé sur une cible prévue. |
+| `operational` | En exploitation | Usage effectif sur une cible prévue et changes du premier périmètre livré archivés. |
 | `decommissioning` | En retrait | Décision validée de fin d’exploitation et retrait engagé. |
 | `retired` | Retiré | Fin effective d’exploitation et retrait achevé. |
 
@@ -43,7 +43,9 @@ protège la révision de `project.env`, ajoute la clé absente et resynchronise.
 Si les preuves manquent ou divergent, conserver « À déterminer ». Toute valeur
 présente est conservée pendant ce parcours d’initialisation.
 
-Un projet en exploitation peut spécifier une nouvelle évolution. Distinguer
+Un projet en exploitation peut spécifier une nouvelle évolution sans perdre
+le jalon atteint. DOP et DOPP appliquent la table d’orientation de DOP aux
+faits observés et au périmètre concerné. Distinguer
 la version exploitée, la maturité documentaire et l’avancement des changes
 ou des RUN. Une livraison ou la clôture d’une session ne déclenche aucune
 transition automatique de `PROJECT_STATE`.

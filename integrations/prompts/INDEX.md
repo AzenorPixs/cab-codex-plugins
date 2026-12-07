@@ -11,6 +11,10 @@
 | `CGP` | Cohérence globale du projet | `CGP.md` |
 | `CISM` | Cycle itératif des spécifications — modèle | `CISM.md` |
 | `CISMP` | Cycle itératif piloté des spécifications — modèle | `CISMP.md` |
+| `CSP` | Complément des spécifications du projet | `CSP.md` |
+| `CSPP` | Complément des spécifications du projet — piloté | `CSPP.md` |
+| `DIC` | Déclaration initiale des changes du projet | `DIC.md` |
+| `DICP` | Déclaration initiale des changes du projet — piloté | `DICP.md` |
 | `DOP` | Diagnostic et orientation du projet — modèle | `DOP.md` |
 | `DOPP` | Diagnostic et orientation pilotés du projet — modèle | `DOPP.md` |
 | `EDP` | Exploration du projet | `EDP.md` |
@@ -18,6 +22,7 @@
 | `GSCMP` | Analyse de couverture et préparation des changes manquants ; mode référentiel explicite — pilotée — modèle | `GSCMP.md` |
 | `FCM` | Factorisation contrôlée des changes OpenSpec archivés — mode direct | `FCM.md` |
 | `FCMP` | Factorisation contrôlée des changes OpenSpec archivés — mode piloté | `FCMP.md` |
+| `IDP` | Intention du projet | `IDP.md` |
 | `ISM` | Implémentation des spécifications — modèle | `ISM.md` |
 | `ISMP` | Implémentation des spécifications — pilotée — modèle | `ISMP.md` |
 | `NCP` | Nettoyage contrôlé du projet — mode direct | `NCP.md` |
@@ -35,3 +40,5 @@
 | `RSMP` | Reprise des spécifications — pilotée — modèle | `RSMP.md` |
 | `SCM` | Session de codage — modèle | `SCM.md` |
 | `SCMP` | Session de codage — pilotée — modèle | `SCMP.md` |
+| `SIP` | Spécification initiale complète du projet | `SIP.md` |
+| `SIPP` | Spécification initiale complète du projet — piloté | `SIPP.md` |
