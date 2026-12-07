@@ -1,5 +1,8 @@
 # Historique des versions
 
+    - 2026-12-07-19-56 - show-project-state-overview-counters
+        * Afficher les publications Docker et de paquets ainsi que les changes ouverts et archivés dans l’Overview de l’état du projet.
+
 ## 3.95.3 - 2026-12-07-19-40 - Publié
 
     - 2026-12-07-19-40 - bind-historical-github-package-targets

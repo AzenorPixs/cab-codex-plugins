@@ -74,6 +74,10 @@ header{position:var(--ui-top-bar-scroll,sticky);top:0;z-index:30;padding-inline:
 .project-configuration-fields .project-path-field{grid-column:1/-1}
 .project-variable-label{display:block;padding:0;background:transparent;color:var(--accent-text);font-weight:600;text-align:left;overflow-wrap:anywhere}
 .project-state-overview{width:100%;border-collapse:collapse;table-layout:fixed}
+.project-state-counters{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.75rem 1rem;margin:0 0 1rem}
+.project-state-counters>div{padding:.55rem .75rem;border:1px solid var(--border);border-radius:8px;overflow-wrap:anywhere}
+.project-state-counters dt{color:var(--muted)}
+.project-state-counters dd{margin:.25rem 0 0;font-weight:700;font-variant-numeric:tabular-nums}
 .project-state-overview :is(th,td){padding:.55rem .85rem;text-align:left;vertical-align:top;overflow-wrap:anywhere}
 .project-state-overview th:first-child{width:36%}
 .project-state-overview tbody th{font-weight:400}

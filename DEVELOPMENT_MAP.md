@@ -2182,6 +2182,10 @@ via Electric et l’éditeur du Markdown intégral. La qualification du 30 novem
 
 ## Parcours et état du projet
 
+[show-project-state-overview-counters](openspec/changes/archive/2026-12-07-show-project-state-overview-counters/),
+code non attribué. Change archivé après qualification dans Chromium.
+Le RUN `TED-PROJECT-STATE-COUNTERS-20261207` porte la publication Git.
+
 [bind-historical-github-package-targets](openspec/changes/archive/2026-12-07-bind-historical-github-package-targets/),
 code non attribué. Change archivé après qualification du rattachement
 historique. Le RUN `SCM-HISTORICAL-GITHUB-PACKAGE-TARGET-20261207` porte la

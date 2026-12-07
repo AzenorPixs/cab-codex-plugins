@@ -778,6 +778,9 @@ est archivé et suivi dans le RUN `SCM-ACTION-CATALOG-20261130`. Attribution ult
 
 ## Parcours du projet — code non attribué
 
+[show-project-state-overview-counters](changes/archive/2026-12-07-show-project-state-overview-counters/),
+code non attribué. Change archivé sur l’affichage des compteurs dans l’Overview.
+
 [bind-historical-github-package-targets](changes/archive/2026-12-07-bind-historical-github-package-targets/),
 code non attribué. Change archivé sur l’attestation des cibles historiques.
 

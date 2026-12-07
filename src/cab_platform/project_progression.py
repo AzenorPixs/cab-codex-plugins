@@ -216,7 +216,10 @@ def deterministic_state(observations):
 
 
 def _save_facts(project, observed, state, evaluated_revision, pending=False):
-    values = {key: observed[key] for key in COUNT_FIELDS}
+    from .project_metadata import synchronize
+
+    counters = {key: observed[key] for key in COUNT_FIELDS}
+    values = dict(counters)
     record = {'state': state, 'revision': digest(observed), 'observations': observed,
               'evaluated_revision': evaluated_revision, 'pending_manual_baseline': pending}
     # La sérialisation JSON transforme les identités en listes.
@@ -228,6 +231,8 @@ def _save_facts(project, observed, state, evaluated_revision, pending=False):
         setattr(project, key, values[key])
     if fields:
         project.save(update_fields=fields)
+    if counters != project.public_metadata.get('project_counters'):
+        synchronize(project.pk, include_forges=False, include_git=False, migrate_source=False)
 
 
 def refresh(project_id):

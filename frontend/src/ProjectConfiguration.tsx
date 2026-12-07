@@ -1,5 +1,6 @@
 import {useState} from 'react'
 import {ForgeActionOverview} from './ForgeActionOverview'
+import type {ProjectCounters} from './Projects'
 import javaLogo from './java-logo.svg'
 import tanstackLogo from './tanstack-logo.svg'
 // Logo Java : Devicon, licence MIT.
@@ -69,7 +70,15 @@ const projectStates = [
   {code:'retired',label:'Retiré',description:'L’exploitation a cessé et le retrait est achevé.'},
 ]
 
-export function ProjectConfiguration({values,projectPath}:{values:Record<string,string>;projectPath:string}){
+const stateCounters: {key:keyof ProjectCounters;label:string}[] = [
+  {key:'docker_publication_count',label:'Publications Docker'},
+  {key:'package_publication_count',label:'Publications de paquets'},
+  {key:'open_change_count',label:'Changes ouverts'},
+  {key:'archived_change_count',label:'Changes archivés'},
+]
+const countFormat = new Intl.NumberFormat('fr-FR')
+
+export function ProjectConfiguration({values,projectPath,counters}:{values:Record<string,string>;projectPath:string;counters?:ProjectCounters}){
   const [showStateOverview,setShowStateOverview]=useState(false)
   const currentState=projectStates.find(state=>state.code===values.PROJECT_STATE)
   const languagesInOrder=(values.PROJECT_LANGUAGES??values.PROJECT_TYPE??'').split(',').map(value=>value.trim()).filter(Boolean)
@@ -102,6 +111,13 @@ export function ProjectConfiguration({values,projectPath}:{values:Record<string,
         {currentState?.label??'À déterminer'}
       </button>
       {showStateOverview&&<ForgeActionOverview title="Overview · État du projet" close={()=>setShowStateOverview(false)}>
+        <dl className="project-state-counters" aria-label="Compteurs du projet">
+          {stateCounters.map(({key,label})=>{
+            const value=counters?.[key]
+            const known=typeof value==='number'&&Number.isSafeInteger(value)&&value>=0
+            return <div key={key}><dt>{label}</dt><dd>{known?countFormat.format(value):'Inconnu'}</dd></div>
+          })}
+        </dl>
         <table className="project-state-overview">
           <thead><tr><th scope="col">Code</th><th scope="col">Description</th></tr></thead>
           <tbody>{projectStates.map(state=><tr key={state.code} aria-current={state===currentState?'true':undefined}>

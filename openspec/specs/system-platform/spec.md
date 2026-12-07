@@ -4234,6 +4234,13 @@ courante même lorsque l’Overview est ouvert.
 - **WHEN** l’utilisateur ouvre l’Overview et que la projection passe à `changes_declared`
 - **THEN** le bloc affiche « Changes déclarés » et la ligne `changes_declared` porte la mise en évidence.
 
+#### Scenario: Compteurs visibles et actualisés
+- **GIVEN** un projet dont CAB a observé les publications et les changes
+- **WHEN** l’utilisateur ouvre l’Overview de l’état du projet
+- **THEN** CAB MUST afficher les quatre compteurs de publications Docker et de paquets, puis des changes ouverts et archivés.
+- **AND** Electric MUST actualiser les valeurs même lorsque l’Overview est ouvert.
+- **AND** une valeur inconnue MUST s’afficher comme « Inconnu », et un zéro vérifié comme « 0 ».
+
 ### Requirement: Compteurs vérifiables des faits de progression du projet
 
 CAB MUST conserver dans `projects` les compteurs de publications d’images et
