@@ -9,6 +9,13 @@ selon le filtrage existant. L’initialisation compare la révision des observat
 et utilise l’écriture conditionnelle du fichier. La projection reste nullable
 pour les projets sans état déterminé.
 
+L’observation retourne la valeur déclarée et les candidats à partir des
+preuves actuelles. La transition est autorisée pour un codeur et un couple
+départ-arrivée précis. CAB enregistre les empreintes des preuves, du fichier
+avant écriture et du résultat attendu dans le journal du projet. Le reçu
+permet la reprise idempotente et la projection ne déclenche pas d’autre
+migration du fichier.
+
 ## Baux de ressources
 
 TED reconnaît le manifeste officiel du paquet CAB et vérifie l’empreinte

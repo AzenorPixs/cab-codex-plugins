@@ -1774,6 +1774,9 @@ def command(request,body:Command):
     if name in ('project.state.observe', 'project.state.initialize'):
         from cab_platform.project_metadata import project_state_decision
         return project_state_decision(actor, data, initialize=name=='project.state.initialize')
+    if name in ('project.state.transition.authorize', 'project.state.transition'):
+        from cab_platform.project_metadata import project_state_transition
+        return project_state_transition(actor, data, authorize=name=='project.state.transition.authorize')
     if name=='actor.enroll':
         principal(request,admin=True)
         uid=int(data['uid']);role=data.get('role','coder');commands.require(role in ('coder','orchestrator','collector','admin'),'actor-role-invalid',400)

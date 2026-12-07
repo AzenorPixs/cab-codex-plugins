@@ -221,15 +221,15 @@ def read_metadata(root, *, keys=KEYS, diagnostic=False, project=None, with_diges
         return result('missing')
     except (OSError,UnicodeError):return result('unavailable')
 
-def synchronize(project_id,include_forges=True,include_git=True,verify_source=False,*,with_status=False):
+def synchronize(project_id,include_forges=True,include_git=True,verify_source=False,*,with_status=False,migrate_source=True):
     from django.db import transaction
     from .core.models import Project,ProjectMetadataProjection
     # La lecture et la mise à jour sont sérialisées pour éviter qu'une sélection
     # retardée réinstalle un instantané antérieur à celui du watcher.
     with transaction.atomic():
         project=Project.objects.select_for_update().get(pk=project_id)
-        snapshot=read_metadata(project.root,project=project,with_digest=verify_source,diagnostic=verify_source)
-        if (snapshot['state'] in ('ready','partial') and not snapshot.get('language_migration_error')
+        snapshot=read_metadata(project.root,project=project if migrate_source else None,with_digest=verify_source,diagnostic=verify_source)
+        if (migrate_source and snapshot['state'] in ('ready','partial') and not snapshot.get('language_migration_error')
                 and 'PROJECT_VERSION_POLICY' not in snapshot['values']):
             from .core.commands import Refused
             from .forge_settings import file_operation
@@ -411,57 +411,179 @@ def _corroborated_states(observations, framework):
     return []
 
 
-def project_state_decision(actor, data, *, initialize=False):
-    """Expose les constats de CAB et enregistre une proposition corroborée."""
-    from django.db import transaction
-    from .core.commands import Refused, require, scope
-    from .core.models import Event, Project
+def _read_project_state(project):
+    return read_metadata(project.root, keys={PROJECT_STATE, SPECIFICATIONS},
+                         diagnostic=True, with_digest=True)
+
+
+def _observe_project_state(project, snapshot):
+    current = snapshot['values'].get(PROJECT_STATE)
+    if snapshot['state'] not in ('ready', 'partial') or snapshot['issues']:
+        return {'state': current, 'candidates': [], 'revision': None}
+    observations, revision = _project_state_observations(project, snapshot['source_digest'])
+    candidates = _corroborated_states(
+        observations, snapshot['values'].get(SPECIFICATIONS, DEFAULT_SPECIFICATIONS),
+    )
+    return {'state': current, 'candidates': candidates, 'revision': revision,
+            'observations': observations}
+
+
+def _require_project_state_proposal(observation, state, revision):
+    from .core.commands import require
+
+    current_revision = observation['revision']
+    require(isinstance(revision, str) and re.fullmatch(r'[0-9a-f]{64}', revision) and current_revision
+            and hmac.compare_digest(revision, current_revision),
+            'project-state-observation-changed', 409)
+    require(state in observation['candidates'], 'project-state-not-corroborated', 409)
+
+
+def _project_state_edit(project, source_digest, previous, state):
+    from .core.commands import Refused, require
     from .forge_settings import file_operation
+
+    current = file_operation(project, {'op': 'env-read'})
+    require(current['digest'] == source_digest, 'project-state-source-changed', 409)
+    content = base64.b64decode(current['content'], validate=True)
+    if previous is None:
+        prefix = b'\n' if content and not content.endswith(b'\n') else b''
+        return content + prefix + f'{PROJECT_STATE}={state}\n'.encode('ascii')
+    lines = content.decode('utf-8').splitlines(keepends=True)
+    for index, line in enumerate(lines):
+        key = SCALAR_KEY.match(line)
+        if not key or key[1] != PROJECT_STATE:
+            continue
+        match = ASSIGNMENT.fullmatch(line.rstrip('\r\n'))
+        if not match:
+            break
+        group = next(i for i in (2, 3, 4) if match[i] is not None)
+        start, end = match.span(group)
+        value = match[group]
+        if value.strip() != previous:
+            break
+        leading = len(value) - len(value.lstrip())
+        trailing = len(value) - len(value.rstrip())
+        lines[index] = line[:start + leading] + state + line[end - trailing:]
+        return ''.join(lines).encode('utf-8')
+    raise Refused('project-state-assignment-invalid', 409)
+
+
+def _write_project_state(project, source_digest, updated):
+    from .core.commands import Refused, require
+    from .forge_settings import file_operation
+
+    expected = hashlib.sha256(updated).hexdigest()
+    try:
+        file_operation(project, {'op': 'env-write', 'digest': source_digest,
+                                 'content': base64.b64encode(updated).decode('ascii')})
+    except Refused:
+        # L’écriture peut avoir abouti malgré une réponse perdue.
+        pass
+    require(file_operation(project, {'op': 'env-read'})['digest'] == expected,
+            'project-state-write-unconfirmed', 409)
+
+
+def _project_state_projection(project, state):
+    from .core.commands import require
+
+    metadata = synchronize(project.pk, include_forges=False, include_git=False, migrate_source=False)
+    require(metadata['values'].get(PROJECT_STATE) == state, 'project-state-source-changed', 409)
+    return metadata
+
+
+def project_state_decision(actor, data, *, initialize=False):
+    """Observe le jalon du projet ou initialise une déclaration absente."""
+    from django.db import transaction
+    from .core.commands import require, scope
+    from .core.models import Event, Project
+
+    if not initialize:
+        project = Project.objects.get(pk=data['project_id'])
+        scope(actor, project)
+        return _observe_project_state(project, _read_project_state(project))
 
     with transaction.atomic():
         project = Project.objects.select_for_update().get(pk=data['project_id'])
         scope(actor, project)
-        snapshot = read_metadata(
-            project.root, keys={PROJECT_STATE, SPECIFICATIONS},
-            diagnostic=True, with_digest=True,
-        )
-        current = snapshot['values'].get(PROJECT_STATE)
-        available = snapshot['state'] in ('ready', 'partial')
-        valid = not snapshot['issues'] and not snapshot.get('language_migration_error')
-        if not available or not valid or current:
-            require(not initialize, 'project-state-initialization-unavailable', 409)
-            return {'state': current, 'candidates': [], 'revision': None}
-
-        observations, revision = _project_state_observations(project, snapshot['source_digest'])
-        candidates = _corroborated_states(
-            observations, snapshot['values'].get(SPECIFICATIONS, DEFAULT_SPECIFICATIONS),
-        )
-        if not initialize:
-            return {'state': None, 'candidates': candidates, 'revision': revision,
-                    'observations': observations}
-
-        state = data.get('state')
-        stated_revision = data.get('revision')
         require(actor.role in ('coder', 'orchestrator', 'admin'), 'project-state-write-forbidden', 403)
-        require(isinstance(stated_revision, str) and hmac.compare_digest(stated_revision, revision),
-                'project-state-observation-changed', 409)
-        require(state in candidates, 'project-state-not-corroborated', 409)
-        current_file = file_operation(project, {'op': 'env-read'})
-        require(current_file['digest'] == snapshot['source_digest'], 'project-state-source-changed', 409)
-        content = base64.b64decode(current_file['content'], validate=True)
-        prefix = b'\n' if content and not content.endswith(b'\n') else b''
-        updated = content + prefix + f'{PROJECT_STATE}={state}\n'.encode('ascii')
-        expected = hashlib.sha256(updated).hexdigest()
-        try:
-            file_operation(project, {'op': 'env-write', 'digest': current_file['digest'],
-                                     'content': base64.b64encode(updated).decode('ascii')})
-        except Refused:
-            # L’écriture peut avoir abouti malgré une réponse perdue.
-            pass
-        require(file_operation(project, {'op': 'env-read'})['digest'] == expected,
-                'project-state-write-unconfirmed', 409)
-        metadata = synchronize(project.pk, include_forges=False, include_git=False)
-        require(metadata['values'].get(PROJECT_STATE) == state, 'project-state-source-changed', 409)
+        snapshot = _read_project_state(project)
+        observed = _observe_project_state(project, snapshot)
+        require(observed['revision'] and not observed['state'], 'project-state-initialization-unavailable', 409)
+        state = data.get('state')
+        _require_project_state_proposal(observed, state, data.get('revision'))
+        source_digest = snapshot['source_digest']
+        updated = _project_state_edit(project, source_digest, None, state)
+        _write_project_state(project, source_digest, updated)
+        _project_state_projection(project, state)
         Event.objects.create(project=project, kind='project-state-initialized',
-                             data={'actor': actor.pk, 'state': state, 'observation': revision})
+                             data={'actor': actor.pk, 'state': state, 'observation': observed['revision']})
         return {'state': state, 'initialized': True}
+
+
+def project_state_transition(actor, data, *, authorize=False):
+    """Lie une autorisation à une révision, puis applique la seule transition couverte."""
+    from django.db import transaction
+    from .core.commands import identifier, require, scope
+    from .core.models import Actor, Event, Project
+
+    fields = {'project_id', 'authorization_id'}
+    if authorize:
+        fields |= {'coder_id', 'state', 'revision', 'authorization'}
+    require(set(data) == fields, 'project-state-transition-fields-invalid', 400)
+    authorization_id = identifier(data['authorization_id'])
+    with transaction.atomic():
+        project = Project.objects.select_for_update().get(pk=data['project_id'])
+        scope(actor, project)
+        grants = Event.objects.filter(project=project, kind='project-state-transition-authorized')
+        prior = grants.filter(data__authorization_id=authorization_id).first()
+        if authorize:
+            require(actor.role == 'admin', 'project-state-transition-admin-required', 403)
+            authorization = identifier(data['authorization'])
+            request = {'authorization_id': authorization_id, 'coder': identifier(data['coder_id']),
+                       'approver': actor.pk, 'state': data['state'],
+                       'revision': data['revision'], 'authorization': authorization}
+            if prior:
+                require(all(prior.data[key] == value for key, value in request.items()),
+                        'project-state-transition-authorization-conflict', 409)
+                return {'authorization_id': authorization_id, 'authorized': True}
+            coder = Actor.objects.filter(pk=request['coder'], role__in=('coder', 'orchestrator', 'admin')).first()
+            require(coder is not None, 'project-state-write-forbidden', 403)
+            scope(coder, project)
+            snapshot = _read_project_state(project)
+            observed = _observe_project_state(project, snapshot)
+            previous = observed['state']
+            require(previous and previous != request['state'], 'project-state-transition-required', 409)
+            _require_project_state_proposal(observed, request['state'], request['revision'])
+            source_digest = snapshot['source_digest']
+            updated = _project_state_edit(project, source_digest, previous, request['state'])
+            Event.objects.create(project=project, kind='project-state-transition-authorized',
+                                 data={**request, 'previous_state': previous, 'source_digest': source_digest,
+                                       'target_digest': hashlib.sha256(updated).hexdigest()})
+            return {'authorization_id': authorization_id, 'authorized': True}
+
+        require(prior is not None and prior.data['coder'] == actor.pk
+                and actor.role in ('coder', 'orchestrator', 'admin'),
+                'project-state-transition-authorization-required', 403)
+        recorded = Event.objects.filter(project=project, kind='project-state-transition-recorded',
+                                        data__authorization_id=authorization_id).first()
+        if recorded:
+            return recorded.data
+        grant = prior.data
+        snapshot = _read_project_state(project)
+        source_digest = snapshot['source_digest']
+        state = grant['state']
+        reconciled = source_digest == grant['target_digest'] and snapshot['values'].get(PROJECT_STATE) == state
+        if not reconciled:
+            require(source_digest == grant['source_digest'], 'project-state-source-changed', 409)
+            observed = _observe_project_state(project, snapshot)
+            require(observed['state'] == grant['previous_state'], 'project-state-source-changed', 409)
+            _require_project_state_proposal(observed, state, grant['revision'])
+            updated = _project_state_edit(project, source_digest, grant['previous_state'], state)
+            require(hashlib.sha256(updated).hexdigest() == grant['target_digest'],
+                    'project-state-transition-content-divergent', 409)
+            _write_project_state(project, source_digest, updated)
+        metadata = _project_state_projection(project, state)
+        receipt = {'authorization_id': authorization_id, 'previous_state': grant['previous_state'],
+                   'state': state, 'revision': metadata['revision'], 'reconciled': reconciled}
+        Event.objects.create(project=project, kind='project-state-transition-recorded', data=receipt)
+        return receipt

@@ -1,5 +1,11 @@
 # Historique des versions
 
+## 3.94.0 - 2026-12-07-15-03 - Publié
+
+    - 2026-12-07-15-03 - reevaluate-and-transition-project-state
+        * Réévaluer l’état du projet aux jalons documentaires, spécificatifs et opérationnels, y compris si PROJECT_STATE est déjà déclaré.
+        * Autoriser puis appliquer une transition CAB–LLM liée au projet, au codeur et à la révision des preuves, avec écriture conditionnelle et reçu vérifié.
+
 ## 3.93.0 - 2026-12-07-14-30 - Publié
 
     - 2026-12-07-14-30 - add-project-intention-prompt-and-orientation

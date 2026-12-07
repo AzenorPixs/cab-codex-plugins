@@ -4,7 +4,9 @@
 
 Le parcours d’un projet va de l’intention jusqu’au retrait. Le protocole CAB
 définit les jalons, les preuves et la détermination conjointe CAB–LLM de
-`PROJECT_STATE` lorsque la variable manque.
+`PROJECT_STATE`. Les diagnostics réévaluent le jalon même si la variable
+existe. Une transition exige des preuves concordantes et une autorisation
+liée au projet et à la révision.
 Le catalogue Actions expose la formalisation de l’intention, la spécification
 initiale, ses compléments et la première déclaration des changes. DOP et DOPP
 orientent ces travaux à partir de l’état corroboré du projet.

@@ -778,6 +778,9 @@ est archivé et suivi dans le RUN `SCM-ACTION-CATALOG-20261130`. Attribution ult
 
 ## Parcours du projet — code non attribué
 
+[reevaluate-and-transition-project-state](changes/archive/2026-12-07-reevaluate-and-transition-project-state/),
+code non attribué. Change archivé sur la réévaluation et la transition autorisée de l’état du projet.
+
 [add-project-intention-prompt-and-orientation](changes/archive/2026-12-07-add-project-intention-prompt-and-orientation/),
 code non attribué. Change archivé sur les prompts des jalons et l’orientation DOP/DOPP.
 

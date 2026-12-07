@@ -1,6 +1,6 @@
 # Noyau du protocole CAB
 
-Version : 1.15
+Version : 1.16
 
 Le service système est l’autorité transactionnelle. Vérifier cab_status puis
 cab_contract. Direct : aucun orchestrateur fictif. Piloté : cadrage initial et
@@ -32,16 +32,37 @@ fait foi. CAB projette le code anglais dans PostgreSQL puis via Electric.
 | `decommissioning` | En retrait | Décision validée de fin d’exploitation et retrait engagé. |
 | `retired` | Retiré | Fin effective d’exploitation et retrait achevé. |
 
-Si la clé manque, appeler `project_state_observe`. CAB retourne les observations
-concernant le projet, les candidats compatibles et leur révision. Le LLM établit
-le périmètre, motive le choix à partir des sources validées et vérifie que les
-faits décrivent réellement le projet. Un nom de fichier ou un change ouvert
-seul ne démontre ni la maturité, ni la couverture du périmètre initial.
-En présence d’un accord et du mandat d’écriture applicable, soumettre le code
-et la révision via `project_state_initialize`. CAB revérifie les observations,
-protège la révision de `project.env`, ajoute la clé absente et resynchronise.
-Si les preuves manquent ou divergent, conserver « À déterminer ». Toute valeur
-présente est conservée pendant ce parcours d’initialisation.
+Appeler `project_state_observe` lors d’une réévaluation, que la clé existe ou
+non. Distinguer l’état déclaré, l’état proposé et leurs preuves. CAB retourne
+les constats et les candidats compatibles avec leur révision. Le LLM établit
+le périmètre et motive le jalon à partir des sources validées. Un nom de fichier
+ou un change ouvert seul ne démontre ni la maturité ni la couverture.
+Si les preuves concordent et que le jalon reste identique, restituer la
+confirmation en lecture seule. Si elles divergent ou restent insuffisantes,
+restituer l’écart, conserver l’état déclaré ou « À déterminer ».
+
+| Point de réévaluation | Preuve attendue |
+|---|---|
+| DOP et DOPP, à la restitution | Comparer l’état déclaré et le jalon proposé en lecture seule. |
+| IDP, après validation de la fiche | Confirmer l’intention. Le début effectif du cadrage permet de réévaluer `framing`. |
+| EDP et mandat documentaire consécutif | Donner un avis à la restitution EDP, puis réévaluer après application et contrôle dans le mandat documentaire. La maturité exige le cadrage complet et validé. |
+| SIP/SIPP et CSP/CSPP | Vérifier le référentiel validé et sa couverture. |
+| DIC/DICP et GSCM/GSCMP | Vérifier une couverture nouvelle ou rétablie du périmètre initial par les changes préparés. |
+| SCM/SCMP et CISM/CISMP | Observer le début effectif de la première implémentation et réévaluer quand un fait nouveau concerne le projet. |
+| Publication, exploitation ou retrait | Réévaluer à partir des reçus vérifiés et des preuves d’usage, d’archivage du périmètre initial ou de retrait. Le suivi d’un CABU automatique poursuit ce contrôle après clôture. |
+
+Si la clé est absente, `project_state_initialize` ajoute la valeur avec le
+mandat d’écriture applicable. Pour une valeur déjà déclarée, présenter le
+départ, l’arrivée et les preuves concordantes. Avec une autorisation explicite
+existante, un administrateur CAB enregistre via
+`project_state_authorize_transition` l’identifiant d’autorisation, la
+référence du mandat, le codeur, la valeur proposée et la révision observée.
+Le codeur appelle `project_state_transition` avec cet identifiant. CAB
+revérifie les constats et l’empreinte de `project.env`, remplace l’affectation
+et contrôle la projection. Une révision dépassée impose une nouvelle
+observation et un mandat rattaché à la nouvelle proposition. Relire le même
+reçu pour une transition déjà constatée. Les diagnostics en lecture seule
+s’arrêtent à la recommandation.
 
 Un projet en exploitation peut spécifier une nouvelle évolution sans perdre
 le jalon atteint. DOP et DOPP appliquent la table d’orientation de DOP aux

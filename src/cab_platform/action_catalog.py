@@ -61,6 +61,7 @@ DISTRIBUTED_PREVIOUS_DOCUMENTS = {
             '8bed164135905d7d8292a1a5f66c994a9fbbb1891a9c82bfd37635c71a2e4066',
         ),
         'DOP.md': (
+            'bdd7860bb85f560e2411d59929eaf93dfaccbc9b7af07d27f9000694210c0755',
             '010ab717709a2c062bcb94970c0bf47f7eddf167c853fc63bb87102718a76e03',
             '270c124edc30dc29b7369ef26f2dab8c2c9557c0c6e8852f9075e607909b87c1',
             '55d1eaa5208a79e7a2aedf6aff405b9763ac6b458559df237394d7d6e29c87d1',
@@ -70,6 +71,7 @@ DISTRIBUTED_PREVIOUS_DOCUMENTS = {
             'a2f9ef3cea5a4f37aef477ff6ab1c069eab98ffbd972345b7d7ab057a5d7022a',
         ),
         'DOPP.md': (
+            '8063ec21e318afa981edca43b1ccb4bb70a85beb0d90629a73511845d3ae430d',
             '8138f7900c56858e196f3059458282167c675a98a215fdecc5cc79c6ffb31d60',
             '47f0975680759d90135d7d5f736a7af652b0fb5cf36366b2d3c3b7aa0f138861',
             'fd54c396f407bc747d7f0cd43b76b3866a2ec1f97525eb205595ba4af485c56e',
@@ -79,11 +81,13 @@ DISTRIBUTED_PREVIOUS_DOCUMENTS = {
             '35216d66a4f26f7239484783e28459b678b3d75f8c73f24952dd05cba6086060',
         ),
         'EDP.md': (
+            '53e99cb73345b52b72ae65fb5db1937a61d5343341d6b9370bc00dd2a77e2111',
             '124d0a1a1dab369e9563506fa26ea3bf56db67b2a7f184e25bd8da41122b43aa',
             '2de2835fb5918f4aac55bf6a7b5b448dbf08ceb610604bae73883723ad6cc2db',
             '16d84fc32c0f4afacb99b6dc144acddd10564de11e3ba1f6ed60ea17856585f0',
         ),
         'GSCM.md': (
+            '2080200c632e8b6e6f3f4521fc1e644e9ba84241429bc12d55b0f878f14cf9df',
             'f499a73c8f6d2c120fe9422f395b7b43da7227c4a9eda1dc100993b0be9e288f',
             '73f6cb3fe4fffbc017b8c42b1b52bd076089c62d5c39bad280302a3f2589d0cf',
             '314c09eb26aa2f34888becac41a933dd72fb9757e5f42addeb02eb5bade23599',
@@ -92,6 +96,18 @@ DISTRIBUTED_PREVIOUS_DOCUMENTS = {
             'c5913c55509153c32858f74369dbbcebb39da3be9f33524cd64944f766437b9d',
             'b33bb459cd48ec82cb374bb580971e8832f2230e635ff94d76cfc2fc7ac92923',
             '07df803ffb2eb8409c40890e294459a0cef1c0b881cf7ade3973807d226a21c4',
+        ),
+        'IDP.md': (
+            'f973e79077b4ce177d019932fa5568a43c4a2714b77242f314efce5e56e3e201',
+        ),
+        'SIP.md': (
+            'f99d4392269c5b077ba4e226c2d124d88975001995b54549000cf9c93f775c49',
+        ),
+        'CSP.md': (
+            '6846ac5377074392a36debb0f695550cee585a23acbdf6cee2c8ed6603a508e1',
+        ),
+        'DIC.md': (
+            '17835f9d7156301977d4e87af725034055960b8f8cfe9d6c9ed69aaabf1cc482',
         ),
         'INDEX.md': (
             '4767ce49405a795c4aa57a1b1b5432fb302061c77d42a6f8056a1aad4c51064d',

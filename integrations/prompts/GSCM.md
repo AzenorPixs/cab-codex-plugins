@@ -1,6 +1,6 @@
 # specifications-and-changes-generation-model
 
-Version : 0.0.4
+Version : 0.0.5
 
 ## Commits sur demande explicite uniquement
 
@@ -333,6 +333,11 @@ sur référentiel mature. Après cette déclaration, GSCM couvre les changes
 manquants démontrés, y compris aux états ultérieurs. Le mode couverture s’y
 applique par défaut. Le mode référentiel répond au besoin explicitement
 demandé d’écrire aussi les spécifications canoniques.
+
+À la restitution de GSCM ou GSCMP, réévaluer le jalon avec CAB si les changes
+validés modifient la couverture réelle du périmètre initial. La préparation
+d’une évolution ultérieure ne change pas à elle seule le jalon du projet.
+L’enregistrement d’une transition suit le mandat du protocole CAB.
 
 Réaliser successivement :
 

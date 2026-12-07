@@ -90,12 +90,21 @@ def project_register(root:str)->dict:
     return client().command('project.register',{'root':root})
 @public_tool()
 def project_state_observe(project_id: str) -> dict:
-    """Observe le parcours du projet et retourne les preuves de CAB et leur révision."""
+    """Réévalue le parcours en lecture seule, y compris si PROJECT_STATE est déclaré."""
     return client().command('project.state.observe', {'project_id': project_id})
 @public_tool()
 def project_state_initialize(project_id: str, state: str, revision: str) -> dict:
     """Soumet la décision motivée du LLM pour initialiser PROJECT_STATE si CAB la corrobore."""
     return client().command('project.state.initialize', {'project_id': project_id, 'state': state, 'revision': revision})
+@public_tool()
+def project_state_authorize_transition(project_id: str, authorization_id: str, coder_id: str,
+                                       state: str, revision: str, authorization: str) -> dict:
+    """Enregistre le mandat explicite de transition, avec un compte CAB administrateur."""
+    return client().command('project.state.transition.authorize', locals())
+@public_tool()
+def project_state_transition(project_id: str, authorization_id: str) -> dict:
+    """Enregistre la transition autorisée et corroborée ou relit le même reçu."""
+    return client().command('project.state.transition', locals())
 @public_tool()
 def run_begin(project_id:str,run_id:str,session_id:str,change:str,mode:str,paths:list[str],criteria:list[str],decisions:list[str],resources:list[str]|None=None,orchestrator_id:str='',coder_id:str='',external_profiles:list[dict]|None=None,runtime_roots:list[str]|None=None,model:dict|None=None,finalization:dict|None=None,replaces_run_id:str='',mandates:list[str]|None=None,action_prompts:list[str]|None=None,archive_retirements:dict[str,str|list[str]]|None=None)->dict:
     """Cadre un RUN. Piloté : autorité orchestrateur requise, choix résolus avant codage."""

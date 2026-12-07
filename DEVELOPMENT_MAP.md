@@ -2182,6 +2182,11 @@ via Electric et l’éditeur du Markdown intégral. La qualification du 30 novem
 
 ## Parcours et état du projet
 
+[reevaluate-and-transition-project-state](openspec/changes/archive/2026-12-07-reevaluate-and-transition-project-state/),
+code non attribué. Archivage du 7 décembre 2026 après qualification des
+transitions sous PostgreSQL et des révisions de prompts. Le RUN
+`SCM-PROJECT-STATE-TRANSITIONS-20261207` porte les reçus de livraison et d’activation.
+
 [add-project-intention-prompt-and-orientation](openspec/changes/archive/2026-12-07-add-project-intention-prompt-and-orientation/),
 code non attribué. Archivage du 7 décembre 2026 après qualification des sept
 prompts et de la mise à jour des catalogues. Le RUN

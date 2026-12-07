@@ -1,6 +1,6 @@
 # project-diagnostic-orientation-model
 
-Version : 0.0.8
+Version : 0.0.9
 
 ## Commits sur demande explicite uniquement
 
@@ -609,6 +609,12 @@ La restitution ne crée aucune conversation enfant et ne lance aucun autre
 prompt automatiquement.
 
 ## 5. Barrière de terminaison
+
+Avant la restitution finale, réévaluer `PROJECT_STATE` avec
+`project_state_observe`, y compris quand une valeur existe déjà. Restituer
+l’état déclaré, le jalon proposé et les preuves concordantes ou divergentes
+selon le protocole CAB. Une transition proposée reste à enregistrer sous le
+mandat d’écriture applicable.
 
 Avant de terminer, confirmer qu’aucun fichier, change, archive, validation à
 effet de bord, test, commande système mutante ou accès réseau n’a été exécuté.

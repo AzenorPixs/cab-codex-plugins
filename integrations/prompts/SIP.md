@@ -1,6 +1,6 @@
 # Spécification initiale complète du projet
 
-Version : 0.1.0
+Version : 0.1.1
 
 ## Applicabilité
 
@@ -36,5 +36,9 @@ applicable. Toute couverture partielle reste identifiée comme telle. Aucun
 change d’implémentation, code, test exécutable, commit, archivage ou mise à jour
 de `PROJECT_STATE` n’est créé par cette procédure. Si la sortie complète est
 établie, propose `DIC` ou `DICP` pour la première déclaration des changes.
+
+À la restitution, SIP et SIPP réévaluent le jalon avec CAB à partir de la
+couverture et des validations observées. L’écriture de la transition, si
+applicable, suit le mandat du protocole CAB.
 
 Exécute SIP directement. SIPP adapte les acteurs et preuves du même contrat.

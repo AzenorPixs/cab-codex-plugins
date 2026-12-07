@@ -1,6 +1,6 @@
 # project-explore
 
-Version : 0.0.4
+Version : 0.0.5
 
 ## Commits sur demande explicite uniquement
 
@@ -373,6 +373,12 @@ distinct. EDP ne passe pas automatiquement de l’exploration à l’édition,
 même lorsqu’un lot reçoit un avis favorable. Une validation documentaire
 n’autorise ni implémentation, ni création ou modification OpenSpec, ni
 archivage ou changement Git.
+
+À la restitution, consulter `project_state_observe` et donner un avis sur le
+jalon réellement constaté, même si `PROJECT_STATE` existe. Après application
+et validation des modifications, le mandat documentaire réévalue le jalon
+sur preuves selon le protocole CAB. La transition se traite alors sous
+l’autorisation d’écriture applicable.
 
 Si une suite est nécessaire pour une divergence entre sources établies,
 recommander `CGP`. Si l’intention reste à formaliser, orienter vers `IDP` en

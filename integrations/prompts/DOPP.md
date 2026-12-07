@@ -1,6 +1,6 @@
 # orchestrated-project-diagnostic-orientation-model
 
-Version : 0.0.8
+Version : 0.0.9
 
 ## Commits sur demande explicite uniquement
 
@@ -686,6 +686,10 @@ mutante, aucun test à effet de bord et aucune modification des sources n’ont
 autorisé.
 
 ## Verrou terminal de restitution
+
+Avant restitution finale, appliquer la réévaluation en lecture seule de DOP,
+même si `PROJECT_STATE` est déjà déclaré. L’orchestrateur restitue l’état
+déclaré, le jalon proposé et les preuves du codeur recoupées avec CAB.
 
 Avant toute restitution finale, l'orchestrateur vérifie dans le tour courant
 l'état terminal autorisé par ce prompt, les critères métier, les validations,

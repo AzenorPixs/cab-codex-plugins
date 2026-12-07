@@ -1,6 +1,6 @@
 # Déclaration initiale des changes du projet
 
-Version : 0.1.0
+Version : 0.1.1
 
 ## Applicabilité
 
@@ -33,3 +33,7 @@ réalisation entièrement déclarée, même avec des dépendances ouvertes.
 La procédure prépare les changes. Elle ne modifie pas le référentiel
 canonique, ne code pas, n’archive pas, ne publie pas et n’écrit pas
 `PROJECT_STATE`. Propose ensuite `CISM` ou `CISMP` pour une unité admissible.
+
+À la restitution, DIC et DICP réévaluent le jalon avec CAB. La couverture
+complète, vérifiée, du périmètre initial justifie le jalon proposé. L’écriture
+d’une transition suit le mandat du protocole.

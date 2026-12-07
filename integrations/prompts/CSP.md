@@ -1,6 +1,6 @@
 # Complément des spécifications du projet
 
-Version : 0.1.0
+Version : 0.1.1
 
 ## Applicabilité
 
@@ -30,3 +30,7 @@ contrôles documentaires. Les changes d’implémentation, le code, l’archivag
 Git et `PROJECT_STATE` restent hors de ce mandat. En cas de besoin combiné de
 compléter le canon et de préparer des changes, recommande `GSCM` en mode
 référentiel explicitement demandé.
+
+À la restitution, CSP et CSPP réévaluent le jalon avec CAB à partir des
+compléments effectivement validés. Un projet déjà en exploitation peut
+conserver son jalon. L’écriture d’une transition suit le mandat du protocole.

@@ -1,6 +1,6 @@
 # Intention du projet
 
-Version : 0.1.0
+Version : 0.1.1
 
 ## Mode direct et entrée
 
@@ -33,5 +33,7 @@ les éléments à confirmer, puis arrête cette invocation.
 
 Cette procédure ne démarre ni RUN piloté, ni OpenCode. Aucun autre fichier,
 spécification, change, état du projet, commit ou effet externe n’est modifié.
-La fiche validée documente `intention`. Propose `EDP` si le développeur veut
-ouvrir effectivement le cadrage.
+La fiche validée documente `intention`. Réévalue le jalon avec CAB après
+relecture, même avec une valeur déjà déclarée, et restitue la concordance.
+Propose `EDP` si le développeur veut ouvrir effectivement le cadrage. Toute
+écriture d’état suit séparément le mandat applicable du protocole CAB.
