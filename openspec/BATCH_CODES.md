@@ -778,6 +778,9 @@ est archivé et suivi dans le RUN `SCM-ACTION-CATALOG-20261130`. Attribution ult
 
 ## Parcours du projet — code non attribué
 
+[ship-project-overview-counters-in-cab-package](changes/archive/2026-12-07-ship-project-overview-counters-in-cab-package/),
+code non attribué. Change archivé sur la livraison Debian de l’Overview.
+
 [show-project-state-overview-counters](changes/archive/2026-12-07-show-project-state-overview-counters/),
 code non attribué. Change archivé sur l’affichage des compteurs dans l’Overview.
 

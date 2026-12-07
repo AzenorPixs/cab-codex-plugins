@@ -1,5 +1,10 @@
 # Historique des versions
 
+## 3.96.0 - 2026-12-07-20-40 - Publié
+
+    - 2026-12-07-20-40 - ship-project-overview-counters-in-cab-package
+        * Embarquer l’Overview des compteurs et sa projection dans le paquet Debian CAB.
+
     - 2026-12-07-19-56 - show-project-state-overview-counters
         * Afficher les publications Docker et de paquets ainsi que les changes ouverts et archivés dans l’Overview de l’état du projet.
 
