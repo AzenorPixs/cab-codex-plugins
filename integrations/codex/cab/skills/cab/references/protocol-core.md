@@ -1,6 +1,6 @@
 # Noyau du protocole CAB
 
-Version : 1.13
+Version : 1.14
 
 Le service système est l’autorité transactionnelle. Vérifier cab_status puis
 cab_contract. Direct : aucun orchestrateur fictif. Piloté : cadrage initial et
@@ -12,6 +12,41 @@ filtré au projet. Les reçus lient request_id, SID/RUN, génération et sources
 Après une réponse perdue, consulter ; ne jamais rejouer un effet UNKNOWN.
 La revue finale accepte les preuves de tests sur la source inchangée avant
 publication. Un autre projet ou une décision imprévue exige l’exception cadrée.
+
+## Parcours du projet
+
+`PROJECT_STATE` décrit le projet dans son ensemble. Le fichier `project.env`
+fait foi. CAB projette le code anglais dans PostgreSQL puis via Electric.
+
+| Code | État du projet | Preuve attendue |
+|---|---|---|
+| `intention` | Intention | Besoin ou opportunité identifié et recueilli. |
+| `framing` | En cadrage | Objectifs, périmètre et décisions dont le cadrage a commencé. |
+| `framing_complete` | Cadrage mature | Cadrages applicables validés et rédaction spécificative encore à démarrer. |
+| `specifying` | En spécification | Référentiel ou deltas en rédaction, avec couverture ou validation partielle. |
+| `specification_complete` | Spécifications matures | Couverture complète du cadrage et validation du référentiel. |
+| `changes_declared` | Changes déclarés | Changes créés qui couvrent la première réalisation retenue. |
+| `in_development` | En réalisation | Implémentation engagée sur le périmètre de la première réalisation. |
+| `released` | Livré | Reçu vérifié de première mise à disposition. |
+| `operational` | En exploitation | Usage effectif observé sur une cible prévue. |
+| `decommissioning` | En retrait | Décision validée de fin d’exploitation et retrait engagé. |
+| `retired` | Retiré | Fin effective d’exploitation et retrait achevé. |
+
+Si la clé manque, appeler `project_state_observe`. CAB retourne les observations
+concernant le projet, les candidats compatibles et leur révision. Le LLM établit
+le périmètre, motive le choix à partir des sources validées et vérifie que les
+faits décrivent réellement le projet. Un nom de fichier ou un change ouvert
+seul ne démontre ni la maturité, ni la couverture du périmètre initial.
+En présence d’un accord et du mandat d’écriture applicable, soumettre le code
+et la révision via `project_state_initialize`. CAB revérifie les observations,
+protège la révision de `project.env`, ajoute la clé absente et resynchronise.
+Si les preuves manquent ou divergent, conserver « À déterminer ». Toute valeur
+présente est conservée pendant ce parcours d’initialisation.
+
+Un projet en exploitation peut spécifier une nouvelle évolution. Distinguer
+la version exploitée, la maturité documentaire et l’avancement des changes
+ou des RUN. Une livraison ou la clôture d’une session ne déclenche aucune
+transition automatique de `PROJECT_STATE`.
 
 Les écritures d’un test restent dans l’atelier privé du RUN sous /tmp/cab.
 Les sources et le déploiement TED sont lus en lecture seule. La Publication

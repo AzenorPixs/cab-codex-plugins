@@ -1,3 +1,5 @@
+import {useState} from 'react'
+import {ForgeActionOverview} from './ForgeActionOverview'
 import javaLogo from './java-logo.svg'
 import tanstackLogo from './tanstack-logo.svg'
 // Logo Java : Devicon, licence MIT.
@@ -53,7 +55,23 @@ function IconLink({icon}:{icon:Icon}){
 function TextIcon(){
   return <span className="project-metadata-icon" role="img" aria-label="Text" title="Text"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M6 3h13l6 6v18a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z" fill="#edf6fd" stroke="#5e94bd" strokeWidth="1.5" strokeLinejoin="round"/><path d="M19 3v6h6" fill="#c3e0f3" stroke="#5e94bd" strokeWidth="1.5" strokeLinejoin="round"/><path d="M8 12h12M8 16h10M8 20h7" fill="none" stroke="#7ba8c8" strokeWidth="1.7" strokeLinecap="round"/><path d="M17 23l7.7-7.7 3 3L20 26l-4 1z" fill="#ffbd43" stroke="#9a6b20" strokeWidth="1" strokeLinejoin="round"/><path d="M24.7 15.3l1-1a2.1 2.1 0 0 1 3 3l-1 1z" fill="#e96868" stroke="#9a4c4c" strokeWidth="1"/><path d="M17 23l3 3-4 1z" fill="#425463"/></svg></span>
 }
+const projectStates = [
+  {code:'intention',label:'Intention',description:'Le besoin ou l’opportunité est identifié. Le cadrage reste à établir.'},
+  {code:'framing',label:'En cadrage',description:'Les objectifs, le périmètre et les décisions structurantes sont en cours de définition ou de validation.'},
+  {code:'framing_complete',label:'Cadrage mature',description:'Le cadrage est validé. La rédaction des spécifications reste à démarrer.'},
+  {code:'specifying',label:'En spécification',description:'La traduction du cadrage dans le référentiel a commencé. Sa couverture ou sa validation reste partielle.'},
+  {code:'specification_complete',label:'Spécifications matures',description:'Le référentiel validé couvre l’intégralité du cadrage applicable.'},
+  {code:'changes_declared',label:'Changes déclarés',description:'Les changes créés couvrent le périmètre retenu pour la première réalisation.'},
+  {code:'in_development',label:'En réalisation',description:'La construction du projet a commencé. La première livraison reste à atteindre.'},
+  {code:'released',label:'Livré',description:'Une première version a été mise à disposition de ses destinataires.'},
+  {code:'operational',label:'En exploitation',description:'L’usage effectif est établi sur une cible prévue.'},
+  {code:'decommissioning',label:'En retrait',description:'La fin d’exploitation est décidée et le retrait est en cours.'},
+  {code:'retired',label:'Retiré',description:'L’exploitation a cessé et le retrait est achevé.'},
+]
+
 export function ProjectConfiguration({values,projectPath}:{values:Record<string,string>;projectPath:string}){
+  const [showStateOverview,setShowStateOverview]=useState(false)
+  const currentState=projectStates.find(state=>state.code===values.PROJECT_STATE)
   const languagesInOrder=(values.PROJECT_LANGUAGES??values.PROJECT_TYPE??'').split(',').map(value=>value.trim()).filter(Boolean)
   const frameworks=(values.PROJECT_FRAMEWORKS||'').split(',').map(value=>value.trim()).filter(Boolean)
   const databases=(values.PROJECT_DB||'').split(',').map(value=>value.trim()).filter(Boolean)
@@ -79,5 +97,18 @@ export function ProjectConfiguration({values,projectPath}:{values:Record<string,
     </span></dd></div>
     <div><dt>Publication</dt><dd><span className="project-metadata-icons">{enabled.length?enabled.map(icon=><IconLink key={icon.name} icon={icon}/>):'—'}</span></dd></div>
     <div><dt>Version</dt><dd>{values.PROJECT_VERSION||'—'}</dd></div>
+    <div><dt>État</dt><dd>
+      <button type="button" className="project-variable-label" aria-haspopup="dialog" onClick={()=>setShowStateOverview(true)}>
+        {currentState?.label??'À déterminer'}
+      </button>
+      {showStateOverview&&<ForgeActionOverview title="Overview · État du projet" close={()=>setShowStateOverview(false)}>
+        <table className="project-state-overview">
+          <thead><tr><th scope="col">Code</th><th scope="col">Description</th></tr></thead>
+          <tbody>{projectStates.map(state=><tr key={state.code} aria-current={state===currentState?'true':undefined}>
+            <th scope="row"><code lang="en">{state.code}</code></th><td>{state.description}</td>
+          </tr>)}</tbody>
+        </table>
+      </ForgeActionOverview>}
+    </dd></div>
   </dl>
 }

@@ -160,6 +160,7 @@ class Project(models.Model):
     owner_gid=models.PositiveIntegerField(null=True,blank=True)
     configuration=models.JSONField(default=dict)
     public_metadata=models.JSONField(default=dict)
+    project_state=models.CharField(max_length=32,null=True,blank=True)
     creation_state=models.CharField(max_length=16,default='READY')
     creation_request_id=models.CharField(max_length=36,blank=True,null=True,unique=True)
     created=models.DateTimeField(auto_now_add=True)

@@ -89,6 +89,14 @@ def project_register(root:str)->dict:
     """Rattache un projet canonique autorisé au compte effectif."""
     return client().command('project.register',{'root':root})
 @public_tool()
+def project_state_observe(project_id: str) -> dict:
+    """Observe le parcours du projet et retourne les preuves de CAB et leur révision."""
+    return client().command('project.state.observe', {'project_id': project_id})
+@public_tool()
+def project_state_initialize(project_id: str, state: str, revision: str) -> dict:
+    """Soumet la décision motivée du LLM pour initialiser PROJECT_STATE si CAB la corrobore."""
+    return client().command('project.state.initialize', {'project_id': project_id, 'state': state, 'revision': revision})
+@public_tool()
 def run_begin(project_id:str,run_id:str,session_id:str,change:str,mode:str,paths:list[str],criteria:list[str],decisions:list[str],resources:list[str]|None=None,orchestrator_id:str='',coder_id:str='',external_profiles:list[dict]|None=None,runtime_roots:list[str]|None=None,model:dict|None=None,finalization:dict|None=None,replaces_run_id:str='',mandates:list[str]|None=None,action_prompts:list[str]|None=None,archive_retirements:dict[str,str|list[str]]|None=None)->dict:
     """Cadre un RUN. Piloté : autorité orchestrateur requise, choix résolus avant codage."""
     return client().command('run.begin',{'project_id':project_id,'run_id':run_id,'session_id':session_id,'change':change,'mode':mode,'paths':paths,'criteria':criteria,'decisions':decisions,'decisions_resolved':True,'resources':resources or [],'orchestrator_id':orchestrator_id,'coder_id':coder_id,'external_profiles':external_profiles or [],'runtime_roots':runtime_roots or [],'model':model,'finalization':finalization,**({'replaces_run_id':replaces_run_id} if replaces_run_id else {}),**({'mandates':mandates} if mandates is not None else {}),**({'action_prompts':action_prompts} if action_prompts is not None else {}),**({'archive_retirements':archive_retirements} if archive_retirements is not None else {})})

@@ -2180,6 +2180,13 @@ via Electric et l’éditeur du Markdown intégral. La qualification du 30 novem
 2026 couvre PostgreSQL, Electric, Chromium et Firefox. Le RUN
 `SCM-ACTION-CATALOG-20261130` porte les reçus de publication et d’activation.
 
+## Parcours et état du projet
+
+[add-project-lifecycle-state](openspec/changes/archive/2026-12-07-add-project-lifecycle-state/),
+code non attribué. Change archivé le 7 décembre 2026 après qualification
+PostgreSQL, Electric et Chromium. Le RUN `SCM-PROJECT-STATE-20261207` porte
+les reçus de publication et d’activation.
+
 ## Distribution des modèles de projet
 
 [distribute-project-templates](openspec/changes/archive/2026-12-03-distribute-project-templates/), code non attribué. Change archivé le 3 décembre 2026 après validation de la recette Debian et de l’identité des quatre modèles du projet `template` dans `/usr/share/cab/templates/`.

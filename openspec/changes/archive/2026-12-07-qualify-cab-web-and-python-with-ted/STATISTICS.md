@@ -8,14 +8,14 @@ Change : `qualify-cab-web-and-python-with-ted` · état local : `archived`. Les 
 
 | Mesure | Valeur | Preuve ou limite |
 | --- | --- | --- |
-| Durée globale | 1183.373074 | Bornes serveur et union des périodes fermées. |
-| Durée hors pauses et attentes | 1183.373074 | Bornes serveur et union des périodes fermées. |
-| Tokens d’entrée | 33148429 | Périodes CAB : bornes et empreintes de l’export. |
-| Tokens de sortie | 43795 | Périodes CAB : bornes et empreintes de l’export. |
-| Tokens de raisonnement | 15136 | Périodes CAB : bornes et empreintes de l’export. |
-| Tokens de cache lus | 33102976 | Périodes CAB : bornes et empreintes de l’export. |
+| Durée globale | 1417.662128 | Bornes serveur et union des périodes fermées. |
+| Durée hors pauses et attentes | 1417.662128 | Bornes serveur et union des périodes fermées. |
+| Tokens d’entrée | 45750848 | Périodes CAB : bornes et empreintes de l’export. |
+| Tokens de sortie | 51187 | Périodes CAB : bornes et empreintes de l’export. |
+| Tokens de raisonnement | 17875 | Périodes CAB : bornes et empreintes de l’export. |
+| Tokens de cache lus | 45695360 | Périodes CAB : bornes et empreintes de l’export. |
 | Tokens de cache écrits | 0 | Périodes CAB : bornes et empreintes de l’export. |
-| Total natif des tokens | 33192224 | Périodes CAB : bornes et empreintes de l’export. |
+| Total natif des tokens | 45802035 | Périodes CAB : bornes et empreintes de l’export. |
 | Compactions achevées | N/A | Mesure absente ou périmètre exhaustif non identifiable |
 | Demandes d’autorisation distinctes | N/A | Mesure absente ou périmètre exhaustif non identifiable |
 | Demandes approuvées | N/A | Mesure absente ou périmètre exhaustif non identifiable |
@@ -29,11 +29,12 @@ Change : `qualify-cab-web-and-python-with-ted` · état local : `archived`. Les 
 | coder | codex | N/A | N/A |
 
 
-Provenance : change-periods:6fbd24b433360e563794a1983b9f231a78c537b3eeca32246a8da7879efc2d09
+Provenance : change-periods:6b6ed6721a67a89ec09c59a386eb8da7f399b48da45213de1900fd822e705242
 
 | RUN | Rôle | Session | Fin native | Travail (s) | Entrants | Sortants | Cache lu | Cache écrit |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | SCM-TED-WEB-CAB-20261207-R2 | coder | 01a24f78-1794-7423-92c0-ae2086090533 | 2026-12-07T10:34:54.261000+00:00 | 726.987978 | 22937843 | 25154 | 22911104 | 0 |
+| SCM-TED-WEB-CAB-20261207 | coder | 01a24f78-1794-7423-92c0-ae2086090533 | 2026-12-07T13:11:59.345000+00:00 | 5357.710652000001 | 117072231 | 132909 | 116889472 | 0 |
 
 
 ## 2. Messages et outils
@@ -97,4 +98,4 @@ Provenance : change-periods:6fbd24b433360e563794a1983b9f231a78c537b3eeca32246a8d
 
 
 <!-- CAB_STATISTICS_CURRENT_END -->
-<!-- CAB_STATISTICS_DOCUMENT_V1 {"content_sha256": "9d957ca0f42ee1714771ae9a80b81a1abec6c18ba635cf04d4120de84400d38e", "generated_at": "2026-12-07T10:35:09.150168+00:00", "revision": "9d957ca0f42ee1714771ae9a80b81a1abec6c18ba635cf04d4120de84400d38e", "scope": "change"} -->
+<!-- CAB_STATISTICS_DOCUMENT_V1 {"content_sha256": "2ef5df7db389ebdaba32519edcc450f7212998d396b28db57f15a14ef057a303", "generated_at": "2026-12-07T13:12:13.239494+00:00", "revision": "2ef5df7db389ebdaba32519edcc450f7212998d396b28db57f15a14ef057a303", "scope": "change"} -->

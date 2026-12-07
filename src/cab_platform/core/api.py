@@ -1771,6 +1771,9 @@ def command(request,body:Command):
         p=commands.register_project(actor,data['root'])
         from cab_platform.session_delivery import ensure_delivery_producer
         return {'project_id':p.pk,'root':p.root,'delivery_producer':ensure_delivery_producer(p)}
+    if name in ('project.state.observe', 'project.state.initialize'):
+        from cab_platform.project_metadata import project_state_decision
+        return project_state_decision(actor, data, initialize=name=='project.state.initialize')
     if name=='actor.enroll':
         principal(request,admin=True)
         uid=int(data['uid']);role=data.get('role','coder');commands.require(role in ('coder','orchestrator','collector','admin'),'actor-role-invalid',400)

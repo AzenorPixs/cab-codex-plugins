@@ -1,5 +1,11 @@
 # Historique des versions
 
+## 3.92.0 - 2026-12-07-13-48 - Publié
+
+    - 2026-12-07-13-48 - add-project-lifecycle-state
+        * Définir les onze états du parcours du projet dans le protocole CAB et initialiser PROJECT_STATE sur preuves concordantes entre CAB et le LLM.
+        * Synchroniser l’état déclaré dans PostgreSQL et Electric. Afficher l’état après la version et le mettre en évidence dans l’Overview bilingue.
+
 ## 3.91.4 - 2026-12-07-13-03 - Publié
 
     - 2026-12-07-13-03 - resume-blocked-runs-after-delivered-recovery

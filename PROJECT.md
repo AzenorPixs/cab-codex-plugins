@@ -1,5 +1,11 @@
 # PROJECT.md — Codex Approval Bridge (CAB)
 
+## Parcours du projet
+
+Le parcours d’un projet va de l’intention jusqu’au retrait. Le protocole CAB
+définit les jalons, les preuves et la détermination conjointe CAB–LLM de
+`PROJECT_STATE` lorsque la variable manque.
+
 ## Catalogue OpenSpec des projets
 
 La page Changes expose les changes ouverts et archivés du projet autorisé.

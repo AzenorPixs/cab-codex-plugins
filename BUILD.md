@@ -8,6 +8,11 @@ les effets UNKNOWN restent protégés. Voir docs/platform-operations.md.
 
 # BUILD.md — Codex Approval Bridge (CAB)
 
+La migration additive `0078_project_state` ajoute la colonne nullable
+`projects.project_state`. La synchronisation normale lit la déclaration
+publique de `project.env`. La migration inverse retire la colonne dérivée
+et conserve la déclaration locale.
+
 La migration additive `0052_run_cycle_summary` ajoute une synthèse dérivée JSON
 sur les RUN. Sauvegarder avant migration ; le retour retire uniquement ce champ
 et ne supprime aucune itération ni preuve temporelle. Le producteur temporel

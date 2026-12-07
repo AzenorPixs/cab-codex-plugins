@@ -1,6 +1,7 @@
 """Instantané public de project.env : liste fermée, aucune évaluation shell."""
 import base64
 import hashlib
+import hmac
 import os
 from pathlib import Path
 import re
@@ -15,10 +16,16 @@ LANGUAGES = 'PROJECT_LANGUAGES'
 FRAMEWORKS = 'PROJECT_FRAMEWORKS'
 DATABASES = 'PROJECT_DB'
 SPECIFICATIONS = 'PROJECT_SPECIFICATIONS'
+PROJECT_STATE = 'PROJECT_STATE'
+PROJECT_STATES = (
+    'intention', 'framing', 'framing_complete', 'specifying',
+    'specification_complete', 'changes_declared', 'in_development',
+    'released', 'operational', 'decommissioning', 'retired',
+)
 DEFAULT_SPECIFICATIONS = 'OpenSpec'
 LEGACY_LANGUAGES = 'PROJECT_TYPE'
 SUFFIXES=('BASE_URL','OWNER','REPOSITORY','NAME','BRANCH')
-KEYS={DEBIAN_RETENTION,DOCKER_RETENTION,LANGUAGES,FRAMEWORKS,DATABASES,SPECIFICATIONS,'PROJECT_ID','PROJECT_NAME','PROJECT_VERSION','PROJECT_VERSION_POLICY','PROJECT_DOCKERED','PROJECT_DEBIAN_PACKAGE','REMOTE_GITLAB_REGISTRY','GIT_USER_NAME','GIT_USER_EMAIL','LOCAL_DEFAULT_BRANCH'}|{f'REMOTE_{forge}_{suffix}' for forge in FORGES for suffix in SUFFIXES}
+KEYS={DEBIAN_RETENTION,DOCKER_RETENTION,LANGUAGES,FRAMEWORKS,DATABASES,SPECIFICATIONS,PROJECT_STATE,'PROJECT_ID','PROJECT_NAME','PROJECT_VERSION','PROJECT_VERSION_POLICY','PROJECT_DOCKERED','PROJECT_DEBIAN_PACKAGE','REMOTE_GITLAB_REGISTRY','GIT_USER_NAME','GIT_USER_EMAIL','LOCAL_DEFAULT_BRANCH'}|{f'REMOTE_{forge}_{suffix}' for forge in FORGES for suffix in SUFFIXES}
 ASSIGNMENT=re.compile(r'''\s*([A-Z][A-Z0-9_]*)\s*=\s*(?:'([^'\r\n]*)'|"([^"\r\n]*)"|([^'"\r\n]*?))\s*(?:\s+\#.*)?''')
 SCALAR_KEY = re.compile(r'\s*(?:export\s+)?([A-Z][A-Z0-9_]*)\s*=')
 REGISTRY = re.compile(r'[a-zA-Z0-9](?:[a-zA-Z0-9.-]*[a-zA-Z0-9])?(?::[0-9]{1,5})?')
@@ -52,6 +59,8 @@ def public_value(key,value):
         return all(re.fullmatch(r'[\w .+#()/-]+',item.strip()) for item in value.split(','))
     if key==SPECIFICATIONS:
         return bool(re.fullmatch(r'[\w .+#()/-]+',value))
+    if key==PROJECT_STATE:
+        return value in PROJECT_STATES
     if key=='PROJECT_VERSION':
         from .versioning import canonical_version,VersionError
         try:canonical_version(value);return True
@@ -173,7 +182,7 @@ def read_metadata(root, *, keys=KEYS, diagnostic=False, project=None, with_diges
             raw=stream.read(1024*1024+1)
             if len(raw)>1024*1024:return result('unsafe')
         source = raw.decode('utf-8')
-        if LEGACY_LANGUAGES in source:
+        if LANGUAGES in keys and LEGACY_LANGUAGES in source:
             try:
                 changed = rename_project_languages(source)
                 if changed != source:
@@ -195,7 +204,9 @@ def read_metadata(root, *, keys=KEYS, diagnostic=False, project=None, with_diges
                 issues.append({'key':key,'line':number,'reason':'duplicate' if key in seen else 'invalid-syntax'})
                 values.pop(key,None);seen.add(key);continue
             seen.add(key);value=next(part for part in match.groups()[1:] if part is not None).strip()
-            if not value:continue
+            if not value:
+                if key==PROJECT_STATE:issues.append({'key':key,'line':number,'reason':'invalid-value'})
+                continue
             if key=='PROJECT_VERSION':
                 from .versioning import historical_version,VersionError
                 try:value=historical_version(value)
@@ -292,11 +303,19 @@ def synchronize(project_id,include_forges=True,include_git=True,verify_source=Fa
         cached=previous.get('forge_repositories',{})
         snapshot['forge_repositories']={forge:value for forge,value in cached.items() if forge in FORGES and isinstance(value,dict) and records.get(forge,{}).get('observed_signature')==identity(project,snapshot.get('values',{}),forge)}
         errors=('language_migration_error','version_policy_error')
+        updated_fields=[]
+        project_state=snapshot['values'].get(PROJECT_STATE)
+        if project.project_state!=project_state:
+            project.project_state=project_state
+            updated_fields.append('project_state')
         if (tokens_changed or 'git_version' in previous
                 or any(previous.get(key)!=value for key,value in snapshot.items())
                 or any(key in previous and key not in snapshot for key in errors)):
             snapshot['revision']=int(previous.get('revision',0))+1
-            project.public_metadata=snapshot;project.save(update_fields=['public_metadata'])
+            project.public_metadata=snapshot
+            updated_fields.append('public_metadata')
+        if updated_fields:
+            project.save(update_fields=updated_fields)
         projection,created=ProjectMetadataProjection.objects.get_or_create(pk=project.pk,defaults={'public_metadata':project.public_metadata})
         if not created and projection.public_metadata!=project.public_metadata:
             projection.public_metadata=project.public_metadata;projection.save(update_fields=['public_metadata'])
@@ -305,3 +324,144 @@ def synchronize(project_id,include_forges=True,include_git=True,verify_source=Fa
                       and not snapshot.get('version_policy_error'))
             return project.public_metadata,complete
         return (project.public_metadata,source_digest,source_issues) if verify_source else project.public_metadata
+
+
+def _project_state_files(root):
+    """Empreintes des seules sources publiques utilisées comme observations."""
+    framing = ('PROJECT.md', 'TECHNICAL.md', 'BUILD.md')
+    candidates = [root / name for name in (*framing, 'DEVELOPMENT_MAP.md')]
+    for folder, filename in (('specs', 'spec.md'), ('changes', 'proposal.md')):
+        directory = root / 'openspec' / folder
+        if directory.resolve() == directory and directory.is_dir():
+            candidates.extend(
+                child / filename for child in directory.iterdir()
+                if not child.name.startswith('.') and child.name != 'archive'
+            )
+    observations = {}
+    for path in sorted(candidates):
+        if path.resolve() != path or not path.is_file():
+            continue
+        with path.open('rb') as source:
+            raw = source.read(1024 * 1024 + 1)
+        if raw.strip() and len(raw) <= 1024 * 1024:
+            observations[str(path.relative_to(root))] = hashlib.sha256(raw).hexdigest()
+    return observations
+
+
+def _project_state_observations(project, source_digest):
+    from . import __version__
+    from .core.commands import Refused, digest
+    from .core.models import ChangeStageIteration, Event, GitDelivery, RunEvidence, SystemUpdate
+
+    try:
+        files = _project_state_files(Path(project.root))
+    except (OSError, RuntimeError) as error:
+        raise Refused('project-state-observation-unavailable', 409) from error
+    development = ChangeStageIteration.objects.filter(
+        run__project=project, stage__key='implementation', started_at__isnull=False,
+    ).order_by('-started_at', '-pk').values_list('pk', flat=True).first()
+    delivery = GitDelivery.objects.filter(
+        project=project, state='COMPLETED', steps__key__startswith='verify:',
+        steps__state='COMPLETED', steps__receipt__verified=True,
+    ).order_by('-updated', '-pk').values_list('pk', flat=True).first()
+    lifecycle = {}
+    for kind in ('publication', 'availability', 'service_end'):
+        evidence = RunEvidence.objects.filter(
+            run__project=project, payload__kind=kind,
+        ).order_by('-created', '-pk').values('pk', 'payload__result').first()
+        if evidence and evidence['payload__result'] == 'passed':
+            lifecycle[kind] = evidence['pk']
+    activation = Event.objects.filter(
+        project=project, kind='post-close-cabu-queued', data__version=__version__,
+    ).order_by('-created', '-pk').values_list('data', flat=True).first()
+    if activation and SystemUpdate.objects.filter(
+        pk=activation['request_id'], state='OK', result__verified=True,
+        result__version=__version__, result__package_sha256=activation['package_sha256'],
+    ).exists():
+        lifecycle['cab_activation'] = activation['request_id']
+    observations = {'files': files, 'development': development,
+                    'delivery': delivery, 'lifecycle': lifecycle}
+    return observations, digest([project.pk, project.root, source_digest, observations])
+
+
+def _corroborated_states(observations, framework):
+    files = observations['files']
+    lifecycle = observations['lifecycle']
+    if lifecycle.get('service_end', 0) > lifecycle.get('availability', 0):
+        return ['retired']
+    if 'availability' in lifecycle or 'cab_activation' in lifecycle:
+        return ['operational', 'decommissioning'] if 'PROJECT.md' in files else ['operational']
+    if observations['delivery'] or 'publication' in lifecycle:
+        return ['released']
+    if observations['development']:
+        return ['in_development']
+    if framework.casefold() != 'openspec':
+        return []
+    specifications = any(path.startswith('openspec/specs/') for path in files)
+    changes = any(path.startswith('openspec/changes/') for path in files)
+    framed = all(path in files for path in ('PROJECT.md', 'TECHNICAL.md', 'BUILD.md'))
+    if framed and specifications:
+        return ['specifying', 'specification_complete', 'changes_declared'] if changes else [
+            'specifying', 'specification_complete',
+        ]
+    if not specifications and not changes and framed:
+        return ['framing', 'framing_complete']
+    if not specifications and not changes and 'PROJECT.md' in files:
+        return ['intention', 'framing']
+    return []
+
+
+def project_state_decision(actor, data, *, initialize=False):
+    """Expose les constats de CAB et enregistre une proposition corroborée."""
+    from django.db import transaction
+    from .core.commands import Refused, require, scope
+    from .core.models import Event, Project
+    from .forge_settings import file_operation
+
+    with transaction.atomic():
+        project = Project.objects.select_for_update().get(pk=data['project_id'])
+        scope(actor, project)
+        snapshot = read_metadata(
+            project.root, keys={PROJECT_STATE, SPECIFICATIONS},
+            diagnostic=True, with_digest=True,
+        )
+        current = snapshot['values'].get(PROJECT_STATE)
+        available = snapshot['state'] in ('ready', 'partial')
+        valid = not snapshot['issues'] and not snapshot.get('language_migration_error')
+        if not available or not valid or current:
+            require(not initialize, 'project-state-initialization-unavailable', 409)
+            return {'state': current, 'candidates': [], 'revision': None}
+
+        observations, revision = _project_state_observations(project, snapshot['source_digest'])
+        candidates = _corroborated_states(
+            observations, snapshot['values'].get(SPECIFICATIONS, DEFAULT_SPECIFICATIONS),
+        )
+        if not initialize:
+            return {'state': None, 'candidates': candidates, 'revision': revision,
+                    'observations': observations}
+
+        state = data.get('state')
+        stated_revision = data.get('revision')
+        require(actor.role in ('coder', 'orchestrator', 'admin'), 'project-state-write-forbidden', 403)
+        require(isinstance(stated_revision, str) and hmac.compare_digest(stated_revision, revision),
+                'project-state-observation-changed', 409)
+        require(state in candidates, 'project-state-not-corroborated', 409)
+        current_file = file_operation(project, {'op': 'env-read'})
+        require(current_file['digest'] == snapshot['source_digest'], 'project-state-source-changed', 409)
+        content = base64.b64decode(current_file['content'], validate=True)
+        prefix = b'\n' if content and not content.endswith(b'\n') else b''
+        updated = content + prefix + f'{PROJECT_STATE}={state}\n'.encode('ascii')
+        expected = hashlib.sha256(updated).hexdigest()
+        try:
+            file_operation(project, {'op': 'env-write', 'digest': current_file['digest'],
+                                     'content': base64.b64encode(updated).decode('ascii')})
+        except Refused:
+            # L’écriture peut avoir abouti malgré une réponse perdue.
+            pass
+        require(file_operation(project, {'op': 'env-read'})['digest'] == expected,
+                'project-state-write-unconfirmed', 409)
+        metadata = synchronize(project.pk, include_forges=False, include_git=False)
+        require(metadata['values'].get(PROJECT_STATE) == state, 'project-state-source-changed', 409)
+        Event.objects.create(project=project, kind='project-state-initialized',
+                             data={'actor': actor.pk, 'state': state, 'observation': revision})
+        return {'state': state, 'initialized': True}

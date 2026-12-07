@@ -1,5 +1,14 @@
 # TECHNICAL.md — Codex Approval Bridge (CAB)
 
+## Projection de l’état du projet
+
+`PROJECT_STATE` est une métadonnée publique littérale de `project.env`.
+La synchronisation CAB met à jour `projects.project_state` et les métadonnées
+publiques du projet dans la même transaction, puis Electric expose la valeur
+selon le filtrage existant. L’initialisation compare la révision des observations
+et utilise l’écriture conditionnelle du fichier. La projection reste nullable
+pour les projets sans état déterminé.
+
 ## Baux de ressources
 
 TED reconnaît le manifeste officiel du paquet CAB et vérifie l’empreinte

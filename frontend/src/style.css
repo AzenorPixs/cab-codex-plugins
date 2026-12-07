@@ -73,6 +73,12 @@ header{position:var(--ui-top-bar-scroll,sticky);top:0;z-index:30;padding-inline:
 .project-configuration-fields input,.project-policy-field > select{line-height:1.25;block-size:calc(1.25em + 26px)}
 .project-configuration-fields .project-path-field{grid-column:1/-1}
 .project-variable-label{display:block;padding:0;background:transparent;color:var(--accent-text);font-weight:600;text-align:left;overflow-wrap:anywhere}
+.project-state-overview{width:100%;border-collapse:collapse;table-layout:fixed}
+.project-state-overview :is(th,td){padding:.55rem .85rem;text-align:left;vertical-align:top;overflow-wrap:anywhere}
+.project-state-overview th:first-child{width:36%}
+.project-state-overview tbody th{font-weight:400}
+.project-state-overview tr[aria-current=true]{background:var(--soft-accent);color:var(--text);font-weight:700}
+.project-state-overview tr[aria-current=true] th{font-weight:inherit}
 .project-variable-label:hover,.project-variable-label:focus-visible{text-decoration:underline}
 .project-policy-field{margin:.25rem 0 0;padding:0;border:0;min-width:0}
 .project-policy-field>select{width:100%;margin-top:0}

@@ -776,6 +776,12 @@ est archivé et suivi dans le RUN `SCM-ACTION-CATALOG-20261130`. Attribution ult
 
 [distribute-project-templates](changes/archive/2026-12-03-distribute-project-templates/), code non attribué. Attribution ultérieure par ACL.
 
+## Parcours du projet — code non attribué
+
+[add-project-lifecycle-state](changes/archive/2026-12-07-add-project-lifecycle-state/),
+code non attribué. Change archivé sur le parcours du projet et sa projection
+PostgreSQL/Electric.
+
 ## Navigation Modèles — code non attribué
 
 [show-template-section-headings](changes/archive/2026-12-03-show-template-section-headings/), code non attribué. Change archivé. Attribution ultérieure par ACL.
