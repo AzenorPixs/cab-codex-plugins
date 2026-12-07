@@ -1,6 +1,6 @@
 # Noyau du protocole CAB
 
-Version : 1.16
+Version : 1.17
 
 Le service système est l’autorité transactionnelle. Vérifier cab_status puis
 cab_contract. Direct : aucun orchestrateur fictif. Piloté : cadrage initial et
@@ -27,8 +27,8 @@ fait foi. CAB projette le code anglais dans PostgreSQL puis via Electric.
 | `specification_complete` | Spécifications matures | Couverture complète du cadrage et validation du référentiel. |
 | `changes_declared` | Changes déclarés | Changes créés qui couvrent la première réalisation retenue. |
 | `in_development` | En réalisation | Implémentation engagée sur le périmètre de la première réalisation. |
-| `released` | Livré | Reçu vérifié de première mise à disposition. |
-| `operational` | En exploitation | Usage effectif sur une cible prévue et changes du premier périmètre livré archivés. |
+| `released` | Livré | Au moins une publication d’image ou de paquet vérifiée et au moins un change ouvert. |
+| `operational` | En exploitation | Au moins une publication vérifiée et zéro change ouvert observé. L’usage effectif se vérifie séparément. |
 | `decommissioning` | En retrait | Décision validée de fin d’exploitation et retrait engagé. |
 | `retired` | Retiré | Fin effective d’exploitation et retrait achevé. |
 
@@ -40,6 +40,19 @@ ou un change ouvert seul ne démontre ni la maturité ni la couverture.
 Si les preuves concordent et que le jalon reste identique, restituer la
 confirmation en lecture seule. Si elles divergent ou restent insuffisantes,
 restituer l’écart, conserver l’état déclaré ou « À déterminer ».
+
+CAB recalcule automatiquement les compteurs lors de la convergence du
+catalogue des changes et des observations de publication. Les valeurs
+calculées et leur couverture sont projetées dans PostgreSQL. Une source
+indisponible donne une inconnue. Une publication vérifiée suffit à établir
+le seuil, même quand son décompte exhaustif reste indisponible.
+
+Les preuves d’implémentation ou d’archivage placent un projet sans publication
+en réalisation. Un premier change déclaré sans réalisation observée relève
+de `changes_declared`. Sans change ouvert ni archive, le LLM apprécie la
+couverture du référentiel puis, si les spécifications restent à engager,
+la maturité du cadrage. Les squelettes sans contenu substantiel ne déclenchent
+pas le cadrage.
 
 | Point de réévaluation | Preuve attendue |
 |---|---|
@@ -64,12 +77,14 @@ observation et un mandat rattaché à la nouvelle proposition. Relire le même
 reçu pour une transition déjà constatée. Les diagnostics en lecture seule
 s’arrêtent à la recommandation.
 
-Un projet en exploitation peut spécifier une nouvelle évolution sans perdre
-le jalon atteint. DOP et DOPP appliquent la table d’orientation de DOP aux
-faits observés et au périmètre concerné. Distinguer
-la version exploitée, la maturité documentaire et l’avancement des changes
-ou des RUN. Une livraison ou la clôture d’une session ne déclenche aucune
-transition automatique de `PROJECT_STATE`.
+Un jalon atteint reste acquis en cas de réouverture d’un change ou de
+révision documentaire. CAB écrit automatiquement les seules progressions
+déterministes corroborées et compare la révision du fichier avant de les
+appliquer. Une valeur saisie dans `project.env` devient le point de départ.
+Les faits déjà observés ne supplantent pas cette correction manuelle.
+L’examen de jalons inférieurs requiert une demande explicite via
+`project_state_observe` avec `include_lower=true`. Toute transition déléguée
+vers un niveau inférieur reste soumise à une autorisation explicite.
 
 Les écritures d’un test restent dans l’atelier privé du RUN sous /tmp/cab.
 Les sources et le déploiement TED sont lus en lecture seule. La Publication

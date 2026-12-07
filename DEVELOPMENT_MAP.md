@@ -2182,6 +2182,11 @@ via Electric et l’éditeur du Markdown intégral. La qualification du 30 novem
 
 ## Parcours et état du projet
 
+[derive-monotonic-project-state](openspec/changes/archive/2026-12-07-derive-monotonic-project-state/),
+code non attribué. Archivage du 7 décembre 2026 après qualification des
+compteurs et de la non-régression sous PostgreSQL. Le RUN
+`SCM-PROJECT-STATE-PROGRESSION-20261207` porte la livraison et l’activation.
+
 [reevaluate-and-transition-project-state](openspec/changes/archive/2026-12-07-reevaluate-and-transition-project-state/),
 code non attribué. Archivage du 7 décembre 2026 après qualification des
 transitions sous PostgreSQL et des révisions de prompts. Le RUN

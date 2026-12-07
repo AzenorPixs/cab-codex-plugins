@@ -1,6 +1,6 @@
 # orchestrated-project-diagnostic-orientation-model
 
-Version : 0.0.9
+Version : 0.0.10
 
 ## Commits sur demande explicite uniquement
 
@@ -690,6 +690,9 @@ autorisé.
 Avant restitution finale, appliquer la réévaluation en lecture seule de DOP,
 même si `PROJECT_STATE` est déjà déclaré. L’orchestrateur restitue l’état
 déclaré, le jalon proposé et les preuves du codeur recoupées avec CAB.
+Restituer les compteurs automatiques et leur couverture. Préserver le
+jalon déclaré dans `project.env`. L’examen des niveaux inférieurs est
+réservé à la demande explicite du développeur.
 
 Avant toute restitution finale, l'orchestrateur vérifie dans le tour courant
 l'état terminal autorisé par ce prompt, les critères métier, les validations,

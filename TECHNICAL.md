@@ -16,6 +16,12 @@ avant écriture et du résultat attendu dans le journal du projet. Le reçu
 permet la reprise idempotente et la projection ne déclenche pas d’autre
 migration du fichier.
 
+La convergence du catalogue calcule les quatre compteurs de publication et
+de changes du projet. Elle conserve la révision, la couverture et les
+identités vérifiables en PostgreSQL. La progression automatique compare le
+jalon et l’empreinte de `project.env`. Une déclaration manuelle remplace le
+point de départ sans écriture sur la même observation.
+
 ## Baux de ressources
 
 TED reconnaît le manifeste officiel du paquet CAB et vérifie l’empreinte

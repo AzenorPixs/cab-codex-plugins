@@ -778,6 +778,9 @@ est archivé et suivi dans le RUN `SCM-ACTION-CATALOG-20261130`. Attribution ult
 
 ## Parcours du projet — code non attribué
 
+[derive-monotonic-project-state](changes/archive/2026-12-07-derive-monotonic-project-state/),
+code non attribué. Change archivé sur les compteurs et la progression non régressive du jalon du projet.
+
 [reevaluate-and-transition-project-state](changes/archive/2026-12-07-reevaluate-and-transition-project-state/),
 code non attribué. Change archivé sur la réévaluation et la transition autorisée de l’état du projet.
 

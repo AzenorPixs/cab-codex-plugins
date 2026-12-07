@@ -1,0 +1,211 @@
+"""Faits CAB et progression du jalon déclaré dans project.env."""
+
+import logging
+import re
+import stat
+from pathlib import Path
+
+from django.db import transaction
+from django.utils import timezone
+
+from .core.commands import Refused, digest
+from .core.models import Event, GitDeliveryStep, Project, ProjectForgeArtifact, ProjectForgeArtifactPublication
+
+COUNT_FIELDS = ('docker_publication_count', 'package_publication_count',
+                'open_change_count', 'archived_change_count')
+log = logging.getLogger(__name__)
+CHANGE_NAME = re.compile(r'[A-Za-z0-9][A-Za-z0-9_.:-]{0,199}')
+ARCHIVE_NAME = re.compile(r'\d{4}-\d{2}-\d{2}-[A-Za-z0-9][A-Za-z0-9_.:-]{0,199}')
+
+
+def _change_paths(root, framework):
+    if framework.casefold() != 'openspec':
+        return None
+    active = root / 'openspec' / 'changes'
+    groups = []
+    try:
+        if root.resolve() != root or not stat.S_ISDIR(root.stat().st_mode):
+            return None
+        for folder, pattern in ((active, CHANGE_NAME), (active / 'archive', ARCHIVE_NAME)):
+            if folder.resolve() != folder:
+                return None
+            try:
+                entries = sorted(folder.iterdir())
+            except FileNotFoundError:
+                entries = []
+            names = []
+            for entry in entries:
+                if entry.name == 'archive' or not pattern.fullmatch(entry.name):
+                    continue
+                mode = entry.lstat().st_mode
+                if stat.S_ISLNK(mode):
+                    return None
+                if stat.S_ISDIR(mode):
+                    names.append(entry.name)
+            groups.append(names)
+    except (OSError, RuntimeError):
+        return None
+    return groups
+
+
+def _verified_receipts(project):
+    checks = {'docker': 'docker-confirm', 'debian': 'debian-release'}
+    result = {kind: False for kind in checks}
+    histories = (
+        GitDeliveryStep.objects.filter(delivery__project=project, key__startswith='release:', state='COMPLETED'),
+        ProjectForgeArtifactPublication.objects.filter(project=project, state='COMPLETED'),
+    )
+    for history in histories:
+        for receipt in history.values_list('receipt', flat=True).iterator():
+            completed = {step.get('key') for step in receipt.get('progress', {}).get('steps', ())
+                         if step.get('state') == 'COMPLETED'}
+            for kind, step in checks.items():
+                result[kind] |= step in completed
+    return result
+
+
+def _publications(project, values):
+    from .forge_artifacts import source
+    from .project_artifacts import enabled
+    from .project_metadata import FORGES
+
+    previous = project.project_state_facts.get('observations', {}).get('publications', {})
+    keys = {kind: {tuple(item) for item in previous.get(kind, {}).get('identities', ())}
+            for kind in ('docker', 'debian')}
+    snapshots = {row.forge: row for row in ProjectForgeArtifact.objects.filter(project=project)}
+    receipts = _verified_receipts(project)
+    result = {}
+    for kind in keys:
+        active = enabled(values, kind)
+        coverage = {}
+        visible = False
+        for forge in FORGES:
+            target = source(values, forge)
+            snapshot = snapshots.get(forge)
+            if active and any(target):
+                coverage[forge] = False
+            if snapshot is None or snapshot.source != target:
+                continue
+            item = snapshot.artifacts.get(kind, {})
+            visible |= bool(item.get('items') or item.get('latest'))
+            if forge in coverage:
+                coverage[forge] = bool(item.get('available') and item.get('publications_complete'))
+            target_key = digest([forge, *target])
+            keys[kind].update((target_key, *parts) for parts in item.get('publications', ()))
+        if kind == 'docker':
+            by_digest = {}
+            for entry in sorted(keys[kind]):
+                target_key, image, _, fingerprint = entry
+                by_digest.setdefault((target_key, image, fingerprint), entry)
+            keys[kind] = set(by_digest.values())
+        positive = visible or receipts[kind] or bool(keys[kind])
+        complete = (all(coverage.values()) if coverage else not active) and (not positive or bool(keys[kind]))
+        result[kind] = {'count': len(keys[kind]) if complete else None, 'identities': sorted(keys[kind]),
+                        'verified': True if positive else False if complete else None,
+                        'coverage': coverage, 'confirmed_receipt': receipts[kind]}
+    return result
+
+
+def facts(project, values, development):
+    from .project_metadata import DEFAULT_SPECIFICATIONS, SPECIFICATIONS
+
+    changes = _change_paths(Path(project.root), values.get(SPECIFICATIONS, DEFAULT_SPECIFICATIONS))
+    publications = _publications(project, values)
+    return {
+        'open_change_count': len(changes[0]) if changes is not None else None,
+        'archived_change_count': len(changes[1]) if changes is not None else None,
+        'docker_publication_count': publications['docker']['count'],
+        'package_publication_count': publications['debian']['count'],
+        'changes_revision': digest(changes) if changes is not None else None,
+        'implementation': development,
+        'publications': publications,
+    }
+
+
+def deterministic_state(observations):
+    opened, archived = observations['open_change_count'], observations['archived_change_count']
+    if opened is None or archived is None:
+        return None
+    publications = [item['verified'] for item in observations['publications'].values()]
+    if True in publications:
+        return 'released' if opened else 'operational'
+    if None in publications:
+        return None
+    if archived or observations['implementation']:
+        return 'in_development'
+    if opened:
+        return 'changes_declared'
+    return None
+
+
+def _save_facts(project, observed, state, evaluated_revision, pending=False):
+    values = {key: observed[key] for key in COUNT_FIELDS}
+    record = {'state': state, 'revision': digest(observed), 'observations': observed,
+              'evaluated_revision': evaluated_revision, 'pending_manual_baseline': pending}
+    # La sérialisation JSON transforme les identités en listes.
+    if any(project.project_state_facts.get(key) != record[key]
+           for key in ('revision', 'state', 'evaluated_revision', 'pending_manual_baseline')):
+        values['project_state_facts'] = {**record, 'observed_at': timezone.now().isoformat()}
+    fields = [key for key, value in values.items() if getattr(project, key) != value]
+    for key in fields:
+        setattr(project, key, values[key])
+    if fields:
+        project.save(update_fields=fields)
+
+
+def refresh(project_id):
+    from .project_metadata import (
+        PROJECT_STATE, PROJECT_STATES, _implementation_evidence, _project_state_edit,
+        _project_state_projection, _read_project_state, _write_project_state, synchronize,
+    )
+
+    with transaction.atomic():
+        project = Project.objects.select_for_update().get(pk=project_id)
+        snapshot = _read_project_state(project)
+        previous = project.project_state_facts
+        if snapshot['state'] not in ('ready', 'partial'):
+            history = previous.get('observations', {}).get('publications', {})
+            _save_facts(project, {**dict.fromkeys(COUNT_FIELDS), 'source': snapshot['state'],
+                                  'publications': history},
+                        previous.get('state'), previous.get('evaluated_revision'),
+                        previous.get('pending_manual_baseline', False))
+            return
+        current = snapshot['values'].get(PROJECT_STATE)
+        observed = facts(project, snapshot['values'], _implementation_evidence(project))
+        candidate = deterministic_state(observed)
+        signature = digest(observed)
+        evaluated_revision = previous.get('evaluated_revision')
+        # Une valeur écrite par le développeur devient le point de départ.
+        manual_change = bool(previous) and previous.get('state') != current
+        wait_for_baseline = previous.get('pending_manual_baseline', False)
+        if (not snapshot['issues'] and current and candidate and not manual_change and not wait_for_baseline
+                and evaluated_revision != signature
+                and PROJECT_STATES.index(candidate) > PROJECT_STATES.index(current)):
+            source_digest = snapshot['source_digest']
+            try:
+                edited = _project_state_edit(project, source_digest, current, candidate)
+                _write_project_state(project, source_digest, edited)
+            except Refused:
+                synchronize(project.pk, include_forges=False, include_git=False, migrate_source=False)
+                return
+            _project_state_projection(project, candidate)
+            Event.objects.create(project=project, kind='project-state-advanced',
+                                 data={'previous_state':current, 'state':candidate, 'facts':signature})
+            current = candidate
+        elif project.project_state != current:
+            synchronize(project.pk, include_forges=False, include_git=False, migrate_source=False)
+        if candidate:
+            evaluated_revision = signature
+        pending = (manual_change or wait_for_baseline) and not candidate
+        _save_facts(project, observed, current, evaluated_revision, bool(pending))
+
+
+def refresh_projects(project_ids=None):
+    projects = Project.objects.filter(creation_state='READY')
+    if project_ids is not None:
+        projects = projects.filter(pk__in=project_ids)
+    for project_id in projects.values_list('pk',flat=True).iterator():
+        try:
+            refresh(project_id)
+        except (Project.DoesNotExist, Refused, OSError, ValueError) as error:
+            log.warning('Progression du projet indisponible', extra={'project_id':project_id,'code':type(error).__name__})

@@ -138,10 +138,12 @@ def background_projections(collect_metrics, project_ids):
     from django.db import close_old_connections
     from .collectors import collect
     from .core.monitor import refresh_changes
+    from .project_progression import refresh_projects
 
     try:
         if project_ids is None or project_ids:
             refresh_changes(project_ids)
+            refresh_projects(project_ids)
         if collect_metrics:
             collect()
     finally:close_old_connections()

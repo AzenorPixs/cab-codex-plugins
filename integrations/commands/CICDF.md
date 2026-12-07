@@ -1,6 +1,6 @@
 ---
 description: Livrer tous les changements du projet par CAB
-version: 3.94.0
+version: 3.95.0
 ---
 
 Répondre en français. Charger le skill `cicdf` du plugin `CICDF`.

@@ -106,7 +106,18 @@ def debian(client, read, root, forge, known=None):
             candidates.append((date,{'name':name,'tags':[tag]}))
         if files and not items:
             items=[{'name':name,'tags':[tag]} for name in sorted(files)]
-    return chronology(items,candidates)
+    result = chronology(items,candidates)
+    publications = set()
+    complete = True
+    for _, item in candidates:
+        try:
+            version = historical_version(item['tags'][0])
+        except ValueError:
+            complete = False
+            continue
+        publications.add((item['name'].removesuffix('.deb').split('_', 1)[0], version))
+    result.update(publications=sorted(publications), publications_complete=complete)
+    return result
 
 def tag_rank(tag):
     try:
@@ -208,6 +219,7 @@ def docker(client, read, root, api, forge, owner, repo, info):
     endpoint, rows = docker_versions(client, read, root, api, forge, owner, repo, info, exhaustive=True)
     dated = []
     historical = set()
+    github_digests = {}
     for row in rows:
         if forge == 'GITHUB':
             tags = github_version_tags(row) or []
@@ -216,6 +228,8 @@ def docker(client, read, root, api, forge, owner, repo, info):
         tags = sorted({tag for tag in tags if isinstance(tag, str) and TAG.fullmatch(tag)}, key=tag_rank, reverse=True)
         if not tags:
             continue
+        if forge == 'GITHUB':
+            github_digests.update(dict.fromkeys(tags, row.get('name')))
         historical.update(tags)
         date = publication_date(row.get('published_at') or (None if forge == 'GITLAB' else row.get('created_at')))
         dated.append((date, tags))
@@ -233,6 +247,29 @@ def docker(client, read, root, api, forge, owner, repo, info):
     now = timezone.now()
     result = chronology(items, [(date if date and date <= now else None, {'name': repo, 'tags': tags})
                                 for date, tags in dated])
+    publications = {}
+    complete = True
+    forgejo_digests = {}
+    for name in tags:
+        try:
+            version = historical_version(name)
+        except ValueError:
+            continue
+        if forge == 'FORGEJO':
+            fingerprint = forgejo_manifest(client, read, endpoint, name)
+            forgejo_digests[name] = fingerprint
+            digest = 'sha256:'+fingerprint if fingerprint else None
+        elif forge == 'GITLAB':
+            digest = dates.get(name, {}).get('digest')
+        else:
+            digest = github_digests.get(name)
+        if not isinstance(digest,str) or not re.fullmatch(r'sha256:[a-f0-9]{64}',digest):
+            complete = False
+            continue
+        # Le tag de version précède ses alias selon l’ordre de tag_rank.
+        publications.setdefault(digest, (repo, version, digest))
+    result.update(publications=sorted(publications.values()),
+                  publications_complete=complete and (not tags or bool(publications)))
     latest = result['latest']
     if latest is None:
         if 'latest' not in historical:
@@ -245,10 +282,12 @@ def docker(client, read, root, api, forge, owner, repo, info):
         if isinstance(digest, str) and re.fullmatch(r'sha256:[a-f0-9]{64}', digest):
             latest['tags'] = [name for name in tags if dates[name].get('digest') == digest]
     elif forge == 'FORGEJO' and 'latest' in historical:
-        reference = forgejo_manifest(client, read, endpoint, tag)
+        reference = forgejo_digests[tag] if tag in forgejo_digests else forgejo_manifest(client, read, endpoint, tag)
         if reference:
             candidates = (name for name in tags if name != 'latest') if tag == 'latest' else ('latest',)
-            alias = next((name for name in candidates if forgejo_manifest(client, read, endpoint, name) == reference), None)
+            alias = next((name for name in candidates if
+                          (forgejo_digests[name] if name in forgejo_digests else
+                           forgejo_manifest(client, read, endpoint, name)) == reference), None)
             if alias:
                 latest['tags'] = sorted((tag, alias), key=tag_rank, reverse=True)
     return result

@@ -13,6 +13,10 @@ La migration additive `0078_project_state` ajoute la colonne nullable
 publique de `project.env`. La migration inverse retire la colonne dérivée
 et conserve la déclaration locale.
 
+La migration additive `0079_project_progression` ajoute quatre compteurs
+nullables et les preuves de progression dérivées dans `projects`. La
+convergence CAB les renseigne à partir des sources observables.
+
 La migration additive `0052_run_cycle_summary` ajoute une synthèse dérivée JSON
 sur les RUN. Sauvegarder avant migration ; le retour retire uniquement ce champ
 et ne supprime aucune itération ni preuve temporelle. Le producteur temporel

@@ -89,16 +89,17 @@ def project_register(root:str)->dict:
     """Rattache un projet canonique autorisé au compte effectif."""
     return client().command('project.register',{'root':root})
 @public_tool()
-def project_state_observe(project_id: str) -> dict:
+def project_state_observe(project_id: str, include_lower: bool = False) -> dict:
     """Réévalue le parcours en lecture seule, y compris si PROJECT_STATE est déclaré."""
-    return client().command('project.state.observe', {'project_id': project_id})
+    return client().command('project.state.observe', {'project_id': project_id, 'include_lower': include_lower})
 @public_tool()
 def project_state_initialize(project_id: str, state: str, revision: str) -> dict:
     """Soumet la décision motivée du LLM pour initialiser PROJECT_STATE si CAB la corrobore."""
     return client().command('project.state.initialize', {'project_id': project_id, 'state': state, 'revision': revision})
 @public_tool()
 def project_state_authorize_transition(project_id: str, authorization_id: str, coder_id: str,
-                                       state: str, revision: str, authorization: str) -> dict:
+                                       state: str, revision: str, authorization: str,
+                                       include_lower: bool = False) -> dict:
     """Enregistre le mandat explicite de transition, avec un compte CAB administrateur."""
     return client().command('project.state.transition.authorize', locals())
 @public_tool()

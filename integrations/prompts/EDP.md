@@ -1,6 +1,6 @@
 # project-explore
 
-Version : 0.0.5
+Version : 0.0.6
 
 ## Commits sur demande explicite uniquement
 
@@ -379,6 +379,10 @@ jalon réellement constaté, même si `PROJECT_STATE` existe. Après application
 et validation des modifications, le mandat documentaire réévalue le jalon
 sur preuves selon le protocole CAB. La transition se traite alors sous
 l’autorisation d’écriture applicable.
+
+Le cadrage révisé ne rétrograde pas le jalon acquis. Au contrôle du mandat
+documentaire, examiner une progression possible et motiver les preuves de
+maturité à la révision observée. La valeur de `project.env` fait foi.
 
 Si une suite est nécessaire pour une divergence entre sources établies,
 recommander `CGP`. Si l’intention reste à formaliser, orienter vers `IDP` en

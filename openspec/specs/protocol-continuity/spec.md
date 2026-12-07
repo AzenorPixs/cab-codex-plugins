@@ -145,14 +145,16 @@ contenu existant et utiliser la révision du fichier observé.
 
 ### Requirement: Frontière initiale entre livraison et exploitation du projet
 
-Le passage initial à `operational` MUST s’appuyer sur l’usage effectif sur
-une cible prévue et sur l’archivage des changes du périmètre livré. CAB MUST
-NOT annuler le jalon déjà établi à l’ouverture d’un change d’évolution ultérieur.
+Une publication de paquet ou d’image vérifiée avec des changes ouverts MUST
+permettre le calcul de `released`. Avec zéro change ouvert observé, elle MUST
+permettre le calcul de `operational`. CAB MUST conserver séparément la preuve
+éventuelle de l’usage effectif. Un jalon déjà atteint MUST NOT régresser
+automatiquement.
 
 #### Scenario: Projet en exploitation et évolution ultérieure
-- **GIVEN** une première version exploitée et tous ses changes archivés
-- **WHEN** un change d’une nouvelle évolution est ouvert
-- **THEN** le projet demeure `operational` tant que l’exploitation reste établie.
+- **GIVEN** une publication vérifiée et zéro change ouvert
+- **WHEN** la dernière archive est constatée puis un change est rouvert
+- **THEN** CAB calcule `operational` et maintient ce jalon lors de la réouverture.
 
 ### Requirement: Réévaluation de l’état déclaré d’un projet
 
@@ -184,3 +186,20 @@ et resynchroniser sa projection depuis `project.env`.
 - **WHEN** la source ou les observations changent avant l’écriture
 - **THEN** CAB MUST refuser l’écriture et permettre une nouvelle observation.
 - **AND** le même identifiant MUST restituer la transition déjà constatée sans réécrire le fichier.
+
+### Requirement: Calcul non régressif du parcours du projet
+
+CAB MUST distinguer faits déterministes et maturité documentaire. Sans
+publication, des changes déclarés et aucune réalisation prouvée donnent
+`changes_declared`. Une preuve de réalisation ou une archive donne
+`in_development`. Sans change actif ni archive, le LLM motive la maturité du
+référentiel ou du cadrage. L’intention suppose zéro cadrage exploitable.
+
+#### Scenario: Projet réalisé en attente de première publication
+- **GIVEN** une archive, zéro change ouvert et aucune publication vérifiée
+- **THEN** CAB retient `in_development` si la couverture des observations permet cette conclusion.
+
+#### Scenario: Modification manuelle concurrente ou souveraine
+- **WHEN** le développeur change la valeur dans `project.env`
+- **THEN** CAB projette cette valeur, rejette les écritures fondées sur l’ancienne révision et ne réapplique pas automatiquement les mêmes faits pour l’écraser.
+- **AND** un examen des jalons inférieurs requiert une demande explicite.

@@ -1,6 +1,6 @@
 # project-diagnostic-orientation-model
 
-Version : 0.0.9
+Version : 0.0.10
 
 ## Commits sur demande explicite uniquement
 
@@ -334,8 +334,8 @@ orientation. Conserver et justifier les autres diagnostics applicables.
 | `specification_complete` | `DIC` ou `DICP` pour tous les changes du périmètre initial quand le référentiel est mature et qu’aucun change initial n’a encore été déclaré. |
 | `changes_declared` | `GSCM` ou `GSCMP` sur des changes manquants démontrés, en mode couverture. Ce rattrapage reste applicable aux états ultérieurs. Le mode référentiel exige aussi un besoin d’écrire le canon et une demande explicite. |
 | `in_development` | `CISM` ou `CISMP` si des changes sont ouverts. Identifier les unités réalisables et détailler les blocages. |
-| `released` | `CISM` ou `CISMP` seulement si des changes restent ouverts et qu’une première version publiée est démontrée. Si les changes sont archivés, vérifier l’exploitation effective. |
-| `operational` | Avec exploitation observée et changes du premier périmètre livré archivés, `SCM` ou `SCMP` pour une demande explicite de correction ou d’évolution. Si une évolution ultérieure a des changes ouverts, adapter le cycle à leur périmètre. |
+| `released` | `CISM` ou `CISMP` si des changes restent ouverts après une publication vérifiée. Le dernier archivage permet la progression vers `operational`. |
+| `operational` | `SCM` ou `SCMP` pour une demande explicite de correction ou d’évolution. Une évolution ouverte ultérieurement conduit au cycle adapté sans rétrograder le jalon. |
 | `decommissioning` | Diagnostiquer les actions et dépendances du retrait en cours. |
 | `retired` | Traiter un besoin résiduel établi. Les archives seules ne déclenchent pas une session de codage. |
 
@@ -615,6 +615,11 @@ Avant la restitution finale, réévaluer `PROJECT_STATE` avec
 l’état déclaré, le jalon proposé et les preuves concordantes ou divergentes
 selon le protocole CAB. Une transition proposée reste à enregistrer sous le
 mandat d’écriture applicable.
+
+Restituer les compteurs et leur couverture. Examiner une progression
+éventuelle. L’examen d’un niveau inférieur requiert une demande explicite et
+une observation avec `include_lower=true`. Le fichier `project.env` fait
+foi, y compris si le développeur y a corrigé le jalon.
 
 Avant de terminer, confirmer qu’aucun fichier, change, archive, validation à
 effet de bord, test, commande système mutante ou accès réseau n’a été exécuté.

@@ -1,5 +1,11 @@
 # Historique des versions
 
+## 3.95.0 - 2026-12-07-15-28 - Publié
+
+    - 2026-12-07-15-28 - derive-monotonic-project-state
+        * Calculer les compteurs vérifiables des publications et des changes ouverts ou archivés, avec couverture et révision dans PostgreSQL.
+        * Faire progresser le jalon du projet sur preuve, céder à toute correction manuelle de project.env et adapter DOP, DOPP et EDP.
+
 ## 3.94.0 - 2026-12-07-15-03 - Publié
 
     - 2026-12-07-15-03 - reevaluate-and-transition-project-state

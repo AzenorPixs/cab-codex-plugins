@@ -343,23 +343,36 @@ def _project_state_files(root):
             continue
         with path.open('rb') as source:
             raw = source.read(1024 * 1024 + 1)
-        if raw.strip() and len(raw) <= 1024 * 1024:
+        content = raw.decode('utf-8')
+        substantive = any(line.strip() and not line.lstrip().startswith('#') for line in content.splitlines())
+        if substantive and len(raw) <= 1024 * 1024:
             observations[str(path.relative_to(root))] = hashlib.sha256(raw).hexdigest()
     return observations
 
 
-def _project_state_observations(project, source_digest):
+def _implementation_evidence(project):
+    from django.db.models import Exists, OuterRef, Q
+    from .core.models import ChangeStageIteration, Event
+
+    written = Event.objects.filter(run_id=OuterRef('run_id'), kind='git-writes-finished',
+                                   created__gte=OuterRef('started_at'))
+    return ChangeStageIteration.objects.filter(
+        run__project=project, stage__key='implementation', started_at__isnull=False,
+    ).filter(Q(state='COMPLETED') | (Q(ended_at__isnull=True) & Exists(written))
+             ).order_by('started_at', 'pk').values_list('pk', flat=True).first()
+
+
+def _project_state_observations(project, snapshot, inspect_documents):
     from . import __version__
     from .core.commands import Refused, digest
-    from .core.models import ChangeStageIteration, Event, GitDelivery, RunEvidence, SystemUpdate
+    from .core.models import Event, GitDelivery, RunEvidence, SystemUpdate
+    from .project_progression import facts
 
     try:
-        files = _project_state_files(Path(project.root))
-    except (OSError, RuntimeError) as error:
+        files = _project_state_files(Path(project.root)) if inspect_documents else {}
+    except (OSError, RuntimeError, UnicodeError) as error:
         raise Refused('project-state-observation-unavailable', 409) from error
-    development = ChangeStageIteration.objects.filter(
-        run__project=project, stage__key='implementation', started_at__isnull=False,
-    ).order_by('-started_at', '-pk').values_list('pk', flat=True).first()
+    development = _implementation_evidence(project)
     delivery = GitDelivery.objects.filter(
         project=project, state='COMPLETED', steps__key__startswith='verify:',
         steps__state='COMPLETED', steps__receipt__verified=True,
@@ -379,51 +392,60 @@ def _project_state_observations(project, source_digest):
         result__version=__version__, result__package_sha256=activation['package_sha256'],
     ).exists():
         lifecycle['cab_activation'] = activation['request_id']
-    observations = {'files': files, 'development': development,
-                    'delivery': delivery, 'lifecycle': lifecycle}
-    return observations, digest([project.pk, project.root, source_digest, observations])
+    observations = {'files': files, 'development': development, 'delivery': delivery,
+                    'lifecycle': lifecycle, 'facts': facts(project, snapshot['values'], development)}
+    return observations, digest([project.pk, project.root, snapshot['source_digest'], observations])
 
 
 def _corroborated_states(observations, framework):
+    from .project_progression import deterministic_state
+
     files = observations['files']
     lifecycle = observations['lifecycle']
     if lifecycle.get('service_end', 0) > lifecycle.get('availability', 0):
         return ['retired']
-    if 'availability' in lifecycle or 'cab_activation' in lifecycle:
-        return ['operational', 'decommissioning'] if 'PROJECT.md' in files else ['operational']
-    if observations['delivery'] or 'publication' in lifecycle:
-        return ['released']
-    if observations['development']:
-        return ['in_development']
+    if state := deterministic_state(observations['facts']):
+        if state == 'operational' and 'PROJECT.md' in files and ('availability' in lifecycle or 'cab_activation' in lifecycle):
+            return [state, 'decommissioning']
+        return [state]
     if framework.casefold() != 'openspec':
+        return []
+    if any(observations['facts'][key] != 0 for key in ('open_change_count', 'archived_change_count')):
+        return []
+    if any(item['verified'] is None for item in observations['facts']['publications'].values()):
         return []
     specifications = any(path.startswith('openspec/specs/') for path in files)
     changes = any(path.startswith('openspec/changes/') for path in files)
     framed = all(path in files for path in ('PROJECT.md', 'TECHNICAL.md', 'BUILD.md'))
-    if framed and specifications:
-        return ['specifying', 'specification_complete', 'changes_declared'] if changes else [
-            'specifying', 'specification_complete',
-        ]
+    if specifications:
+        return ['specifying', 'specification_complete'] if framed else ['specifying']
     if not specifications and not changes and framed:
         return ['framing', 'framing_complete']
-    if not specifications and not changes and 'PROJECT.md' in files:
-        return ['intention', 'framing']
+    if not specifications and not changes and files.keys() & {'PROJECT.md', 'TECHNICAL.md', 'BUILD.md'}:
+        return ['framing']
+    if not specifications and not changes and not files.keys() & {'PROJECT.md', 'TECHNICAL.md', 'BUILD.md'}:
+        return ['intention']
     return []
 
 
 def _read_project_state(project):
-    return read_metadata(project.root, keys={PROJECT_STATE, SPECIFICATIONS},
+    observed_keys = {PROJECT_STATE, SPECIFICATIONS, 'PROJECT_DOCKERED', 'PROJECT_DEBIAN_PACKAGE'}
+    observed_keys.update(f'REMOTE_{forge}_{suffix}' for forge in FORGES for suffix in SUFFIXES[:3])
+    return read_metadata(project.root, keys=observed_keys,
                          diagnostic=True, with_digest=True)
 
 
-def _observe_project_state(project, snapshot):
+def _observe_project_state(project, snapshot, include_lower=False):
     current = snapshot['values'].get(PROJECT_STATE)
     if snapshot['state'] not in ('ready', 'partial') or snapshot['issues']:
         return {'state': current, 'candidates': [], 'revision': None}
-    observations, revision = _project_state_observations(project, snapshot['source_digest'])
+    document_phase = not current or PROJECT_STATES.index(current) < PROJECT_STATES.index('changes_declared')
+    observations, revision = _project_state_observations(project, snapshot, document_phase or include_lower)
     candidates = _corroborated_states(
         observations, snapshot['values'].get(SPECIFICATIONS, DEFAULT_SPECIFICATIONS),
     )
+    if current and not include_lower:
+        candidates = [state for state in candidates if PROJECT_STATES.index(state) >= PROJECT_STATES.index(current)]
     return {'state': current, 'candidates': candidates, 'revision': revision,
             'observations': observations}
 
@@ -500,7 +522,8 @@ def project_state_decision(actor, data, *, initialize=False):
     if not initialize:
         project = Project.objects.get(pk=data['project_id'])
         scope(actor, project)
-        return _observe_project_state(project, _read_project_state(project))
+        require(type(data.get('include_lower', False)) is bool, 'project-state-observation-options-invalid', 400)
+        return _observe_project_state(project, _read_project_state(project), data.get('include_lower', False))
 
     with transaction.atomic():
         project = Project.objects.select_for_update().get(pk=data['project_id'])
@@ -529,7 +552,9 @@ def project_state_transition(actor, data, *, authorize=False):
     fields = {'project_id', 'authorization_id'}
     if authorize:
         fields |= {'coder_id', 'state', 'revision', 'authorization'}
-    require(set(data) == fields, 'project-state-transition-fields-invalid', 400)
+    optional = {'include_lower'} if authorize else set()
+    require(fields <= set(data) <= fields | optional and type(data.get('include_lower', False)) is bool,
+            'project-state-transition-fields-invalid', 400)
     authorization_id = identifier(data['authorization_id'])
     with transaction.atomic():
         project = Project.objects.select_for_update().get(pk=data['project_id'])
@@ -541,16 +566,18 @@ def project_state_transition(actor, data, *, authorize=False):
             authorization = identifier(data['authorization'])
             request = {'authorization_id': authorization_id, 'coder': identifier(data['coder_id']),
                        'approver': actor.pk, 'state': data['state'],
-                       'revision': data['revision'], 'authorization': authorization}
+                       'revision': data['revision'], 'authorization': authorization,
+                       'include_lower': data.get('include_lower', False)}
             if prior:
-                require(all(prior.data[key] == value for key, value in request.items()),
+                require(all(prior.data.get(key, False if key == 'include_lower' else None) == value
+                            for key, value in request.items()),
                         'project-state-transition-authorization-conflict', 409)
                 return {'authorization_id': authorization_id, 'authorized': True}
             coder = Actor.objects.filter(pk=request['coder'], role__in=('coder', 'orchestrator', 'admin')).first()
             require(coder is not None, 'project-state-write-forbidden', 403)
             scope(coder, project)
             snapshot = _read_project_state(project)
-            observed = _observe_project_state(project, snapshot)
+            observed = _observe_project_state(project, snapshot, data.get('include_lower', False))
             previous = observed['state']
             require(previous and previous != request['state'], 'project-state-transition-required', 409)
             _require_project_state_proposal(observed, request['state'], request['revision'])
@@ -575,7 +602,7 @@ def project_state_transition(actor, data, *, authorize=False):
         reconciled = source_digest == grant['target_digest'] and snapshot['values'].get(PROJECT_STATE) == state
         if not reconciled:
             require(source_digest == grant['source_digest'], 'project-state-source-changed', 409)
-            observed = _observe_project_state(project, snapshot)
+            observed = _observe_project_state(project, snapshot, grant.get('include_lower', False))
             require(observed['state'] == grant['previous_state'], 'project-state-source-changed', 409)
             _require_project_state_proposal(observed, state, grant['revision'])
             updated = _project_state_edit(project, source_digest, grant['previous_state'], state)
