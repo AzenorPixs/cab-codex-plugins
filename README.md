@@ -12,6 +12,10 @@ modifier et les ressources exclusives dès son ouverture. CAB restitue
 ces baux sans notification au changement d’étape et à la clôture.
 La lecture seule des fichiers reste libre.
 
+CAB renouvelle les baux de fichier d’une écriture suivie dont le processus est
+vérifié. Si un bail expire, le statut de l’étape indique les chemins à
+réserver de nouveau pour poursuivre le même RUN, à la même étape.
+
 
 CAB prend officiellement en charge PostgreSQL17 et18 (Debian Trixie/Forky).
 La référence est conservée sous /etc/cab ; voir [le parcours PostgreSQL](docs/postgresql.md).

@@ -29,6 +29,15 @@ hors restitution de frontière. Le passage sortant est journalisé même si le
 lot entrant reste indisponible. Le scellement de Clôture et la restitution
 du lot de l’étape 12 partagent la même transaction.
 
+Le balayage d’échéance conserve une observation signée par le contexte Git
+du RUN avant de restituer un fichier de la tentative. La reprise compare
+l’empreinte du fichier, le HEAD, l’index de session et l’entrée de l’index
+commun sous les verrous CAB. Une différence identifie le chemin à
+réconcilier. Les écritures suivies par un processus vérifié renouvellent
+seulement les chemins qu’elles utilisent. Pour un ancien blocage compatible,
+l’inspection et la reprise administratives portent un même digest et le reçu
+BLOQUÉ initial reste dans l’audit.
+
 L’aperçu de fichier s’exécute sous l’UID du propriétaire du bail, borne la
 lecture UTF-8 et exige un bail courant et une empreinte de contenu inchangée
 pour une écriture.

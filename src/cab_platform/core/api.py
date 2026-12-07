@@ -1794,6 +1794,9 @@ def command(request,body:Command):
     if name=='run.link_recovery':
         from .run_replacement import link_recovery
         return link_recovery(actor,data)
+    if name in ('run.inspect_expired_write_recovery', 'run.resume_expired_write_recovery'):
+        from .run_replacement import recover_expired_write
+        return recover_expired_write(actor, data, resume=name.startswith('run.resume_'))
     if name=='run.progress':return commands.progress(actor,data)
     if name=='run.mandates.add':
         from cab_platform.stage_actions import add_mandates

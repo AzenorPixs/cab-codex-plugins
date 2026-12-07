@@ -57892,20 +57892,20 @@ Correctif CLI qualifié sur chemin canonique et lien symbolique avec effet uniqu
 
 <!-- CAB_STATISTICS_CURRENT_V1 -->
 
-Change : `qualify-cab-web-and-python-with-ted` · état local : `working`. Les valeurs absentes restent N/A.
+Change : `qualify-cab-web-and-python-with-ted` · état local : `archived`. Les valeurs absentes restent N/A.
 
 ## 1. Statistiques générales et décisions
 
 | Mesure | Valeur | Preuve ou limite |
 | --- | --- | --- |
-| Durée globale | 466.903242 | Bornes serveur et union des périodes fermées. |
-| Durée hors pauses et attentes | 466.903242 | Bornes serveur et union des périodes fermées. |
-| Tokens d’entrée | 10655815 | Périodes CAB : bornes et empreintes de l’export. |
-| Tokens de sortie | 19011 | Périodes CAB : bornes et empreintes de l’export. |
-| Tokens de raisonnement | 6295 | Périodes CAB : bornes et empreintes de l’export. |
-| Tokens de cache lus | 10636416 | Périodes CAB : bornes et empreintes de l’export. |
+| Durée globale | 1183.373074 | Bornes serveur et union des périodes fermées. |
+| Durée hors pauses et attentes | 1183.373074 | Bornes serveur et union des périodes fermées. |
+| Tokens d’entrée | 33148429 | Périodes CAB : bornes et empreintes de l’export. |
+| Tokens de sortie | 43795 | Périodes CAB : bornes et empreintes de l’export. |
+| Tokens de raisonnement | 15136 | Périodes CAB : bornes et empreintes de l’export. |
+| Tokens de cache lus | 33102976 | Périodes CAB : bornes et empreintes de l’export. |
 | Tokens de cache écrits | 0 | Périodes CAB : bornes et empreintes de l’export. |
-| Total natif des tokens | 10674826 | Périodes CAB : bornes et empreintes de l’export. |
+| Total natif des tokens | 33192224 | Périodes CAB : bornes et empreintes de l’export. |
 | Compactions achevées | N/A | Mesure absente ou périmètre exhaustif non identifiable |
 | Demandes d’autorisation distinctes | N/A | Mesure absente ou périmètre exhaustif non identifiable |
 | Demandes approuvées | N/A | Mesure absente ou périmètre exhaustif non identifiable |
@@ -57919,7 +57919,12 @@ Change : `qualify-cab-web-and-python-with-ted` · état local : `working`. Les v
 | coder | codex | N/A | N/A |
 
 
-Provenance : change-periods:c48ee8cc2e63be5ec984e9b35a471184ec62787059a6e362a4737d5f156aaa48
+Provenance : change-periods:6fbd24b433360e563794a1983b9f231a78c537b3eeca32246a8da7879efc2d09
+
+| RUN | Rôle | Session | Fin native | Travail (s) | Entrants | Sortants | Cache lu | Cache écrit |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| SCM-TED-WEB-CAB-20261207-R2 | coder | 01a24f78-1794-7423-92c0-ae2086090533 | 2026-12-07T10:34:54.261000+00:00 | 726.987978 | 22937843 | 25154 | 22911104 | 0 |
+
 
 ## 2. Messages et outils
 
@@ -57957,7 +57962,7 @@ Provenance : change-periods:c48ee8cc2e63be5ec984e9b35a471184ec62787059a6e362a473
 | Validations OpenSpec standard échouées | N/A | Mesure absente ou périmètre exhaustif non identifiable |
 | Validations OpenSpec strictes réussies | N/A | Mesure absente ou périmètre exhaustif non identifiable |
 | Validations OpenSpec strictes échouées | N/A | Mesure absente ou périmètre exhaustif non identifiable |
-| Tâches OpenSpec prouvées et terminées | 0 | Cases locales de tasks.md ; ne valent pas validation du RUN. |
+| Tâches OpenSpec prouvées et terminées | 6 | Cases locales de tasks.md ; ne valent pas validation du RUN. |
 
 
 ## 5. Accès web
@@ -57982,7 +57987,7 @@ Provenance : change-periods:c48ee8cc2e63be5ec984e9b35a471184ec62787059a6e362a473
 
 
 <!-- CAB_STATISTICS_CURRENT_END -->
-<!-- CAB_STATISTICS_DOCUMENT_V1 {"content_sha256": "d5e0bd01dce4a63a17285f42ca9551a7ac4b0459ad1f69ccd04fbe1f817e8d29", "generated_at": "2026-12-07T10:22:17.444761+00:00", "revision": "d5e0bd01dce4a63a17285f42ca9551a7ac4b0459ad1f69ccd04fbe1f817e8d29", "scope": "change"} -->
+<!-- CAB_STATISTICS_DOCUMENT_V1 {"content_sha256": "9d957ca0f42ee1714771ae9a80b81a1abec6c18ba635cf04d4120de84400d38e", "generated_at": "2026-12-07T10:35:09.150168+00:00", "revision": "9d957ca0f42ee1714771ae9a80b81a1abec6c18ba635cf04d4120de84400d38e", "scope": "change"} -->
 
 
 ## Change `qualify-debian-cab-runtime-with-ted` — openspec/changes/archive/2026-12-05-qualify-debian-cab-runtime-with-ted/STATISTICS.md
@@ -68344,6 +68349,12 @@ Provenance : change-periods:5ad85d05130a4be2e62c47db50d62b970267cd685a8a71ce0074
 
 <!-- CAB_STATISTICS_CURRENT_END -->
 <!-- CAB_STATISTICS_DOCUMENT_V1 {"content_sha256": "164e19c5331d1fe44c30c4d746980adff76503e64a701a92924f5d0701e2951f", "generated_at": "2026-11-21T17:22:12.386061+00:00", "revision": "164e19c5331d1fe44c30c4d746980adff76503e64a701a92924f5d0701e2951f", "scope": "change"} -->
+
+
+## Change `recover-stage-writes-after-reservation-expiry` — openspec/changes/archive/2026-12-07-recover-stage-writes-after-reservation-expiry/STATISTICS.md
+
+
+STATISTICS.md missing ; aucune donnée inventée.
 
 
 ## Change `recover-uncertain-publication-admission` — openspec/changes/archive/2026-11-26-recover-uncertain-publication-admission/STATISTICS.md
@@ -91618,4 +91629,4 @@ ambigus/étrangers, ACK manquant, effets supplémentaires et frontières actives
 restent protégés. Les défauts optionnels ne sont pas normalisés rétroactivement.
 L’input d’une nouvelle proposition edit omet replaceAll faux par défaut.
 Le transfert SID C12 et l’exclusion Syncthing sont des sujets séparés.
-<!-- CAB_STATISTICS_DOCUMENT_V1 {"content_sha256": "9169113ab3fbb4037a3f4c6d581b8351d745c1a8999d296acf48ac316b73df59", "generated_at": "2026-12-07T10:28:39.923076+00:00", "revision": "9169113ab3fbb4037a3f4c6d581b8351d745c1a8999d296acf48ac316b73df59", "scope": "project"} -->
+<!-- CAB_STATISTICS_DOCUMENT_V1 {"content_sha256": "705908d6c341ab7cc9ab78a48f515804854342fcd9bbdcd9c47bc3a70f0961d2", "generated_at": "2026-12-07T11:39:18.270634+00:00", "revision": "705908d6c341ab7cc9ab78a48f515804854342fcd9bbdcd9c47bc3a70f0961d2", "scope": "project"} -->

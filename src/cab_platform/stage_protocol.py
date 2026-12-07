@@ -227,6 +227,7 @@ def _begin(actor, data):
     previous = protocol.get('current')
     restart=data.get('restart',False)
     c.require(type(restart) is bool and (not restart or previous and previous['stage']==stage),'stage-restart-invalid',400)
+    stage_reservations.check_retry(run, previous, stage, restart, reservation_plan)
     revalidation=run.configuration.get('archive_revalidation') is True
     again = transition(previous,stage,restart=restart,revalidation=revalidation)
     if name == 'publication' and previous and previous['stage'] == 10 and keys[9] == 'cleanup':
@@ -461,6 +462,18 @@ def _validate(actor, data):
     current=protocol.get('current')
     c.require(current and type(data['attempt']) is int and current['attempt']==data['attempt']
               and not current['validated'],'stage-attempt-not-current')
+    from . import stage_reservations
+    paths = current.get('reservations', {}).get('write_paths', [])
+    if stage_reservations.enabled(run) and paths:
+        from .resource_reservations import resource_guard, return_idle_files
+        resource_guard()
+        return_idle_files(timezone.now(), run.project, paths)
+        recovery = stage_reservations.recovery_status(run, current)
+        if recovery:
+            return {'validated':False,'stage':current['stage'],'attempt':current['attempt'],
+                    'missing':['stage-write-retry-required' if recovery['state']=='RETRY_REQUIRED'
+                               else 'stage-write-recovery-protected'],
+                    'write_recovery':recovery,'reports':reports(run)}
     name=keys_for(run)[current['stage']-1]
     from .stage_telemetry import confirmation_roles, confirmed_roles, tracking_view
     roles = confirmation_roles(run)
@@ -563,6 +576,10 @@ def view(run):
     protocol=run.configuration[KEY]
     current = protocol.get('current')
     result = {'current':current,'reports':reports(run)}
+    from .stage_reservations import recovery_status
+    recovery = recovery_status(run, current)
+    if recovery:
+        result['write_recovery'] = recovery
     if protocol.get('waiting_reservations'):
         result['waiting_reservations'] = protocol['waiting_reservations']['result']
     from .stage_telemetry import confirmation_roles, confirmed_roles, tracking_view

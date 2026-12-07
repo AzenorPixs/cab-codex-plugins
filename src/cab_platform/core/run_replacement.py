@@ -143,3 +143,112 @@ def closed_recovery(run):
                                   state='CLOSED', review__closure__receipt_id=link['closure_receipt']).exists():
         return {'run_id': link['run_id'], 'closure_receipt': link['closure_receipt']}
     return None
+
+
+def expired_write_recovery_plan(run):
+    """Inspecte un ancien blocage avant une reprise administrative sur preuves."""
+    from pathlib import Path
+    from cab_platform.stage_reservations import current, enabled, expired_writes, expiry_only, write_snapshot
+    from cab_platform.statistics_documents import read_source, sha
+    from .models import Event, GitFileReservation
+    from .run_lifecycle import active_change
+
+    entry = current(run)
+    review = run.review
+    closure = review.get('closure', {})
+    c.require(run.mode == 'direct' and run.state == 'BLOCKED' and not run.suspension
+              and enabled(run) and entry.get('stage') == run.stage and set(review) == {'closure'}
+              and closure.get('branch') == 'BLOQUÉ' and not run.configuration.get('closed_recovery')
+              and not run.mandate.get('native_frozen_at') and not run.mandate.get('legacy_snapshot_id'),
+              'stage-write-recovery-run-protected')
+    c.require(c.no_pending(run) and not Lease.objects.filter(run=run, state='HELD').exists()
+              and not SessionArchive.objects.filter(run=run).exists()
+              and not GitDelivery.objects.filter(run=run).exists()
+              and not TerminalGitCommit.objects.filter(run=run).exists()
+              and not MeasurementPeriod.objects.filter(run=run, ended__isnull=True).exists(),
+              'stage-write-recovery-effects-protected')
+    c.require(run.change_record_id and run.coding_session_id, 'stage-write-recovery-source-divergent')
+    other = Run.objects.filter(change_record_id=run.change_record_id).exclude(pk=run.pk)
+    c.require(not other.exclude(state__in=TERMINAL).exists()
+              and not GitDelivery.objects.filter(run__in=other, state='COMPLETED', run__created__gte=run.created).exists(),
+              'stage-write-recovery-successor-protected')
+    audit = Event.objects.filter(run=run, kind='run-closed', data=closure).first()
+    c.require(audit is not None, 'stage-write-recovery-receipt-missing')
+    active = active_change(run)
+    blocker = closure.get('blockers', {})
+    root = Path(run.project.root)
+    path = active/'BLOCKERS.md'
+    c.require(active.is_dir() and blocker.get('path') == str(path.relative_to(root)),
+              'stage-write-recovery-source-divergent')
+    try:
+        raw, _ = read_source(root, path, 1024*1024)
+        dependencies = [line[2:] for line in raw.decode('utf-8').splitlines() if line.startswith('- ')]
+    except (OSError, UnicodeError, ValueError) as error:
+        raise c.Refused('stage-write-recovery-receipt-missing') from error
+    c.require(sha(raw) == blocker.get('sha256') and expiry_only(dependencies),
+              'stage-write-recovery-receipt-divergent')
+    index = GitSessionIndex.objects.select_for_update().filter(
+        change_id=run.change_record_id, session_id=run.coding_session_id,
+    ).first()
+    c.require(index is not None and index.state in ('PENDING','OPEN'),
+              'stage-write-recovery-index-protected')
+    paths = sorted(entry.get('reservations', {}).get('initial', {}))
+    reservations = GitFileReservation.objects.filter(git_index=index, stage_run=run,
+                                                      stage_attempt=entry['attempt'])
+    c.require(paths and set(paths) <= set(reservations.filter(active=False).values_list('path', flat=True))
+              and not GitFileReservation.objects.filter(project=run.project, path__in=paths, active=True).exists(),
+              'stage-write-recovery-reservation-protected')
+    proofs = {path: write_snapshot(run, index, path) for path in paths}
+    previous = expired_writes(run, entry)
+    c.require(all(proofs.get(path) == proof for path, proof in previous.items()),
+              'stage-write-retry-divergent')
+    result = {'project_id':run.project_id, 'run_id':run.run_id, 'session_id':run.session_id,
+              'generation':run.generation, 'stage':entry['stage'], 'attempt':entry['attempt'],
+              'closure_receipt':closure['receipt_id'], 'closure_event':audit.pk,
+              'framing_digest':run.mandate['framing_digest'], 'proofs':proofs}
+    return {**result, 'evidence_digest':c.digest(result)}
+
+
+@transaction.atomic
+def recover_expired_write(actor, data, *, resume=False):
+    from cab_platform.resource_reservations import git_guard, resource_guard
+    from cab_platform.stage_reservations import EXPIRED_WRITE, current, expired_writes
+    from .models import Event
+
+    c.require(actor.active and actor.role == 'admin' and actor.uid == 0,
+              'stage-write-recovery-admin-required', 403)
+    fields = {'project_id','run_id'}
+    if resume:
+        fields |= {'request_id','evidence_digest','authorization'}
+    c.require(set(data) == fields, 'stage-write-recovery-fields-invalid', 400)
+    git_guard()
+    resource_guard()
+    run = c.run_scope(actor,data['run_id'],data['project_id'],lock=True,owner=False)
+    if not resume:
+        return expired_write_recovery_plan(run)
+    request = c.identifier(data['request_id'])
+    request_digest = c.digest(data)
+    prior = Event.objects.filter(run=run, kind='stage-write-blockage-resumed', data__request_id=request).first()
+    if prior:
+        c.require(prior.data['request_digest'] == request_digest, 'stage-write-recovery-request-conflict')
+        return prior.data['receipt']
+    c.require(isinstance(data['authorization'], str) and 20 <= len(data['authorization'].strip()) <= 2000,
+              'stage-write-recovery-authorization-required', 400)
+    proof = expired_write_recovery_plan(run)
+    c.require(proof['evidence_digest'] == data['evidence_digest'], 'stage-write-recovery-evidence-stale')
+    previous = expired_writes(run, current(run))
+    for path, snapshot in proof['proofs'].items():
+        if path not in previous:
+            c.event(run, EXPIRED_WRITE, {'attempt':proof['attempt'], 'origin':'legacy-admin-review', 'proof':snapshot})
+    original = run.review['closure']
+    run.configuration = {**run.configuration,'recovered_blocked_receipt':original['receipt_id']}
+    run.configuration.pop('blocked_closure', None)
+    run.review = {}
+    run.state = 'WORKING'
+    run.save(update_fields=['state','review','configuration','updated'])
+    receipt = {'state':run.state,'run_id':run.run_id,'stage':run.stage,'attempt':proof['attempt'],
+               'restart':True,'paths':sorted(proof['proofs']),'original_closure':original['receipt_id']}
+    c.event(run,'stage-write-blockage-resumed',{'request_id':request,'request_digest':request_digest,
+        'authority':actor.pk,'authorization':data['authorization'],'evidence':proof,
+        'original_closure':original,'receipt':receipt})
+    return receipt

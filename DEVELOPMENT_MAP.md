@@ -387,6 +387,11 @@ La publication et l’activation sont suivies sur les reçus CICDF et CABU.
 
 ## Réservations de ressources
 
+[`recover-stage-writes-after-reservation-expiry`](openspec/changes/archive/2026-12-07-recover-stage-writes-after-reservation-expiry/),
+code non attribué. La recette PostgreSQL du 7 décembre 2026 vérifie la
+reprise de l’implémentation au même RUN après expiration, la conservation de
+l’ancien reçu et les refus sur fichier divergent, bail étranger et effet inconnu.
+
 [`scope-resource-reservations-to-stage-attempts`](openspec/changes/archive/2026-12-05-scope-resource-reservations-to-stage-attempts/),
 code non attribué. Lot d’une tentative acquis à l’entrée, lecture sans
 réservation et restitution silencieuse aux passages et à la clôture. Les

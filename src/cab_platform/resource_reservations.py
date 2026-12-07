@@ -7,7 +7,7 @@ from django.db.models import Exists, OuterRef, Q
 from django.utils import timezone
 
 from .core import commands as c
-from .core.models import Event, GitFileReservation, Lease, McpConnector, ResourceReservation, Run
+from .core.models import Event, GitFileReservation, Lease, McpConnector, Operation, ResourceReservation, Run
 
 LIFETIME = timedelta(seconds=300)
 RENEW_AFTER = timedelta(seconds=240)
@@ -116,9 +116,11 @@ def return_unused_banks(now, resource=None):
 
 
 def return_idle_files(now, project=None, paths=None):
+    from .stage_reservations import observe_expired_write
+
     current = ResourceReservation.objects.filter(source='git', source_id=OuterRef('pk'), expires__gt=now)
     expired = (GitFileReservation.objects.filter(active=True)
-               .filter(~Exists(current)).select_related('git_index__initial_run').order_by('pk'))
+               .filter(~Exists(current)).select_related('git_index__initial_run', 'project', 'stage_run').order_by('pk'))
     if project is not None:
         expired = expired.filter(project=project, path__in=paths)
     checked = {}
@@ -136,8 +138,48 @@ def return_idle_files(now, project=None, paths=None):
                 state__in=('INTENT', 'RUNNING', 'UNKNOWN'),
             ).exists())
         if checked[index.pk]:
+            if item.stage_run_id is not None and not observe_expired_write(item):
+                continue
             releasable.append(item.pk)
     GitFileReservation.objects.filter(pk__in=releasable).update(active=False, released=now)
+
+
+def renew_observed_writes(now):
+    """Seul un processus d’écriture du RUN, encore vivant, prolonge ses chemins."""
+    from .connector_process import alive
+    from .stage_reservations import current
+
+    due = (ResourceReservation.objects.select_for_update().filter(
+        source='git', expires__gt=now, expires__lte=now + LIFETIME - RENEW_AFTER,
+        run__state__in=ACTIVE_STATES, run__suspension='',
+    ).select_related('run', 'run__project'))
+    by_run = {}
+    for row in due:
+        by_run.setdefault(row.run_id, []).append(row)
+    for rows in by_run.values():
+        run = rows[0].run
+        entry = current(run)
+        if not entry or entry.get('validated'):
+            continue
+        operations = Operation.objects.filter(run=run, state='RUNNING',
+                                             request__kind='local', request__phase='write')
+        paths = set()
+        for operation in operations:
+            owner = Event.objects.filter(run=run, kind='operation-process-started',
+                                         data__operation_id=operation.pk).order_by('-pk').first()
+            if owner and owner.data.get('executor') and alive(owner.data['executor']):
+                paths.update(operation.request.get('write_paths', ()))
+        if not paths:
+            continue
+        sources = set(GitFileReservation.objects.filter(
+            pk__in=[row.source_id for row in rows], stage_run=run,
+            stage_attempt=entry['attempt'], active=True, path__in=paths,
+        ).values_list('pk', flat=True))
+        selected = [row for row in rows if row.source_id in sources]
+        if selected:
+            renew_rows(selected, now)
+            c.event(run, 'reservation-renewed-while-writing',
+                    {'attempt': entry['attempt'], 'ids': [row.pk for row in selected]})
 
 
 @transaction.atomic
@@ -145,6 +187,7 @@ def sweep(now=None):
     git_guard()
     resource_guard()
     now = now or timezone.now()
+    renew_observed_writes(now)
     upcoming = list(ResourceReservation.objects.select_for_update().filter(
         Q(kind='file', expires__lte=now + FILE_WARNING)
         | (~Q(kind='file') & Q(expires__lte=now + WARNING)),

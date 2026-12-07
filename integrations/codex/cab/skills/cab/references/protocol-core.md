@@ -1,6 +1,6 @@
 # Noyau du protocole CAB
 
-Version : 1.11
+Version : 1.12
 
 Le service système est l’autorité transactionnelle. Vérifier cab_status puis
 cab_contract. Direct : aucun orchestrateur fictif. Piloté : cadrage initial et
@@ -91,6 +91,23 @@ Sur le profil par tentative, l’ouverture prend en bloc les fichiers écrits et
 les ressources exclusives. La lecture seule reste libre. CAB restitue le lot
 sortant sans notification à chaque changement de tentative et au scellement
 de l’étape 12. Un effet actif ou indéterminé retient sa protection.
+
+Une écriture locale suivie par CAB renouvelle uniquement ses baux de fichier
+tant que son processus observé vit. Pour les écritures hors de cet exécuteur,
+renouveler explicitement avant l’échéance. À l’expiration, CAB observe les
+empreintes avant la restitution et expose `write_recovery` dans le statut.
+Avec `RETRY_REQUIRED`, ouvrir la même étape dans le même RUN avec
+`restart=true` et les chemins indiqués dans `write_paths`. Contrôler et
+indexer les écritures sur cette tentative. Un état `PROTECTED` ou un fichier
+divergent exige la réconciliation du diagnostic précis. L’expiration seule
+appelle cette reprise, et le RUN poursuit ses étapes normales.
+
+Pour un ancien RUN clôturé BLOQUÉ uniquement à cause de cette expiration,
+l’administrateur local peut appeler `run.inspect_expired_write_recovery`,
+puis `run.resume_expired_write_recovery` avec l’empreinte d’inspection,
+un `request_id` stable et la référence d’autorisation du développeur.
+Ce parcours conserve le reçu initial et exige un change actif sans livraison
+ni reprise concurrente.
 
 Le service capture l'état Git initial du change dans git_changes ; une reprise
 conserve cette capture. Les réservations portent sur des chemins littéraux du

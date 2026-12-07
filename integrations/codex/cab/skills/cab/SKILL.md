@@ -103,6 +103,11 @@ CAB adresse l’avis de restitution à la session de codage encore active et
 conserve l’avis dans son registre si la remise native n’est pas disponible.
 Une échéance retire le bail du registre courant. Un effet actif ou indéterminé
 conserve sa protection jusqu’à réconciliation.
+Si le statut de passage expose `write_recovery=RETRY_REQUIRED` (champ
+`state`), garder le RUN, le SID et l’étape. Ouvrir une nouvelle tentative avec
+`restart=true` et les chemins indiqués. Reprendre ensuite les contrôles
+normaux. Une divergence ou un état `PROTECTED` indique le chemin à
+réconcilier avant toute nouvelle écriture.
 
 Dans un RUN direct, le propriétaire peut inspecter puis admettre les
 préexistants du mandat avec `session.git.inspect_preexisting` et

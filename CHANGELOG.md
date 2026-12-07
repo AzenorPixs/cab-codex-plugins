@@ -1,5 +1,11 @@
 # Historique des versions
 
+## 3.91.3 - 2026-12-07-11-39 - Publié
+
+    - 2026-12-07-11-39 - recover-stage-writes-after-reservation-expiry
+        * Conserver les preuves d’écriture à l’expiration d’un bail et reprendre la même étape sur le même RUN.
+        * Renouveler les réservations utilisées par une écriture vérifiée et permettre la reprise administrative d’un ancien blocage compatible.
+
 ## 3.91.2 - 2026-12-07-10-29 - Publié
 
     - 2026-12-07-10-29 - qualify-cab-web-and-python-with-ted

@@ -48,6 +48,16 @@ def close_normal(actor,data,*,automatic=False):
             commands.require(active.is_dir(),'blockers-active-change-required')
             relative=str((active/'BLOCKERS.md').relative_to(candidate.project.root))
             commands.safe_path(Path(candidate.project.root),relative,exists=False)
+            from cab_platform import stage_reservations
+            entry = stage_reservations.current(candidate)
+            if stage_reservations.enabled(candidate) and entry.get('reservations', {}).get('write_paths'):
+                dependencies = data.get('dependencies')
+                if dependencies is None and (active/'BLOCKERS.md').is_file():
+                    from cab_platform.statistics_documents import read_source
+                    content, _ = read_source(Path(candidate.project.root), active/'BLOCKERS.md', 1024*1024)
+                    dependencies = [line[2:] for line in content.decode('utf-8').splitlines() if line.startswith('- ')]
+                commands.require(not stage_reservations.expiry_only(dependencies),
+                                 'stage-write-retry-required')
             from .models import GitFileReservation
             commands.require(not GitFileReservation.objects.filter(project=candidate.project,path=relative,active=True)
                              .exclude(git_index__session_id=candidate.coding_session_id).exists(),'closure-document-reserved')

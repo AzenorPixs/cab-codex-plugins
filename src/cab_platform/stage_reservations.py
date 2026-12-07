@@ -3,12 +3,13 @@ from django.db import connection, transaction
 from django.utils import timezone
 
 from .core import commands as c
-from .core.models import Event, GitFileReservation, Lease, Resource, ResourceReservation
+from .core.models import Event, GitFileReservation, GitSessionIndex, Lease, Resource, ResourceReservation
 from .resource_reservations import overlaps, resource_guard, return_unused_banks
 
 
 PROFILE = 'stage_reservations'
 CONTENTION = {'bank-held', 'session-git-reserved', 'session-git-resource-protected', 'stage-resource-held'}
+EXPIRED_WRITE = 'stage-write-lease-expired'
 
 
 def enabled(run):
@@ -110,6 +111,117 @@ def require_uses(run, paths=(), resources=(), *, allow_validated=False):
         c.require(set(resources) <= set(leases.values_list('resource_id', flat=True)), 'reservation-expired', 409)
 
 
+def write_snapshot(run, index, path):
+    """L’empreinte est une observation de la frontière, sans validation du code."""
+    from .git_commit_remove import context
+    from .session_delivery import _head, _index_digest
+    from .session_git import _written_fingerprint, shared_scope_digest
+
+    c.require(index.state in ('PENDING', 'OPEN'), 'stage-write-recovery-index-protected', 409)
+    options, env = context(run.project)
+    branch, head = _head(run.project, options, env)
+    return {'path': path, 'file': _written_fingerprint(run.project, path), 'index_id': index.pk,
+            'branch': branch, 'head': head, 'base_head': index.base_head,
+            'index_sha256': _index_digest(index.index_path, run.project.owner_uid) if index.state == 'OPEN' else None,
+            'shared_index_digest': shared_scope_digest(run.project, options, env, [path])}
+
+
+def observe_expired_write(reservation):
+    run = reservation.stage_run
+    entry = current(run)
+    if not enabled(run) or entry.get('attempt') != reservation.stage_attempt:
+        return True
+    if run.state in ('BLOCKED', 'CLOSED', 'CLOSURE_INVALID', 'CANCELLED_BEFORE_START'):
+        return True
+    if not c.no_pending(run):
+        return False
+    prior = Event.objects.filter(run=run, kind=EXPIRED_WRITE, data__reservation=reservation.pk)
+    if prior.exists():
+        return True
+    try:
+        from .publication_changelog import PATH
+        from .session_git import _written_fingerprint
+        if entry['stage'] == 11 and reservation.path == PATH and _published_changelog_matches(
+                run, entry, reservation.git_index, _written_fingerprint(run.project, reservation.path)):
+            return True
+        proof = write_snapshot(run, reservation.git_index, reservation.path)
+    except (OSError, c.Refused) as error:
+        refusals = Event.objects.filter(run=run, kind='stage-write-expiry-protected',
+                                        data__reservation=reservation.pk)
+        if not refusals.exists():
+            Event.objects.create(project=run.project, run=run, kind='stage-write-expiry-protected',
+                data={'attempt': reservation.stage_attempt, 'reservation': reservation.pk,
+                      'path': reservation.path, 'reason': getattr(error, 'code', 'file-proof-unavailable')})
+        return False
+    Event.objects.create(project=run.project, run=run, kind=EXPIRED_WRITE,
+        data={'attempt': reservation.stage_attempt, 'reservation': reservation.pk, 'proof': proof,
+              'origin': 'expiry-observation'})
+    return True
+
+
+def expired_writes(run, entry):
+    if not enabled(run) or not entry:
+        return {}
+    events = Event.objects.filter(run=run, kind=EXPIRED_WRITE,
+                                 data__attempt=entry['attempt']).order_by('pk')
+    return {event.data['proof']['path']: event.data['proof'] for event in events}
+
+
+def expiry_only(dependencies):
+    if not isinstance(dependencies, list) or not dependencies:
+        return False
+    return all(isinstance(item, str) and (
+        'stage-file-proof-unavailable' in item or 'reservation-expired' in item
+        or ('expir' in item.casefold() and ('réservation' in item.casefold() or 'bail' in item.casefold()))
+    ) for item in dependencies)
+
+
+def recovery_status(run, entry):
+    if not enabled(run) or not entry:
+        return None
+    paths = set(expired_writes(run, entry))
+    live = ResourceReservation.objects.filter(run=run,source='git',expires__gt=timezone.now())
+    waiting = GitFileReservation.objects.filter(stage_run=run,stage_attempt=entry['attempt'],active=True)
+    waiting = set(waiting.exclude(pk__in=live.values('source_id')).values_list('path',flat=True)) - paths
+    protected = set(Event.objects.filter(run=run, kind='stage-write-expiry-protected',
+                    data__attempt=entry['attempt']).values_list('data__path', flat=True)) - paths
+    protected |= waiting
+    if protected:
+        return {'state': 'PROTECTED', 'stage': entry['stage'], 'attempt': entry['attempt'],
+                'paths': sorted(protected), 'observed_paths': sorted(paths)}
+    if paths:
+        return {'state': 'RETRY_REQUIRED', 'stage': entry['stage'], 'attempt': entry['attempt'],
+                'paths': sorted(paths), 'restart': True}
+    return None
+
+
+def check_retry(run, previous, stage, restart, plan):
+    if not enabled(run) or not previous:
+        return
+    from .resource_reservations import return_idle_files
+
+    resource_guard()
+    paths = previous.get('reservations', {}).get('write_paths', [])
+    if paths:
+        return_idle_files(timezone.now(), run.project, paths)
+    status = recovery_status(run, previous)
+    c.require(not status or status['state'] != 'PROTECTED', 'stage-write-recovery-protected', 409,
+              details=status)
+    current_proof = expired_writes(run, previous)
+    if not current_proof:
+        return
+    c.require(restart and stage == previous['stage'] and set(current_proof) <= set(plan['write_paths']),
+              'stage-write-retry-required', 409, details={'paths': sorted(current_proof)})
+    index = GitSessionIndex.objects.select_for_update().get(change_id=run.change_record_id,
+                                                            session_id=run.coding_session_id)
+    for path, expected in sorted(current_proof.items()):
+        c.require(not GitFileReservation.objects.filter(project=run.project, path=path, active=True)
+                  .exclude(stage_run=run, stage_attempt=previous['attempt']).exists(),
+                  'stage-write-retry-reserved', 409, details={'path': path})
+        c.require(write_snapshot(run, index, path) == expected, 'stage-write-retry-divergent', 409,
+                  details={'path': path})
+
+
 def held_resources(run, attempt):
     return Lease.objects.filter(run=run, stage_attempt=attempt, state='HELD',
                                 operation__isnull=True).order_by('pk')
@@ -182,6 +294,7 @@ def release(run, entry, *, closing=False):
         proven = index.origin.get('finished_writes', {})
         staged = set(index.origin.get('staged_sources', []))
         snapshots = {}
+        expired = expired_writes(run, entry)
         for path, before in initial.items():
             fingerprint = _written_fingerprint(run.project, path)
             if fingerprint == before:
@@ -197,7 +310,8 @@ def release(run, entry, *, closing=False):
             if path == changelog_path and _published_changelog_matches(run, entry, index, fingerprint):
                 continue
             c.require(files.filter(path=path, active=True).exists() or
-                      path in proven and proven[path] == fingerprint, 'stage-file-proof-unavailable')
+                      path in proven and proven[path] == fingerprint or
+                      path in expired and expired[path]['file'] == fingerprint, 'stage-file-proof-unavailable')
             snapshots[path] = fingerprint
         if snapshots:
             index.origin = {**index.origin, 'finished_writes': {**proven, **snapshots}}
