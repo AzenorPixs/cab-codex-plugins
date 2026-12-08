@@ -1,5 +1,11 @@
 # Historique des versions
 
+## 3.97.6 - 2026-12-08-10-44 - Publié
+
+    - 2026-12-08-10-44 - replay-qualified-publication-with-verified-coverage
+        * Permettre au RUN d’origine de reprendre sur les chemins expirés déjà vérifiés.
+        * Vérifier la révision qualifiée et les reçus de la livraison projet avant la validation des passages restants.
+
 ## 3.97.5 - 2026-12-08-10-34 - Publié
 
     - 2026-12-08-10-34 - preserve-archive-provenance-before-factorization-retirement

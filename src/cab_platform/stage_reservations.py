@@ -197,7 +197,7 @@ def recovery_status(run, entry):
     return None
 
 
-def check_retry(run, previous, stage, restart, plan):
+def check_retry(run, previous, stage, restart, plan, *, recovered=None):
     if not enabled(run) or not previous:
         return
     from .resource_reservations import return_idle_files
@@ -212,6 +212,14 @@ def check_retry(run, previous, stage, restart, plan):
     current_proof = expired_writes(run, previous)
     if not current_proof:
         return
+    if recovered is not None:
+        c.require(restart and stage == previous['stage'] and not plan['write_paths']
+                  and set(current_proof) <= set(recovered.get('recovered_paths', {})),
+                  'stage-write-retry-required', 409)
+        c.require(not GitFileReservation.objects.filter(project=run.project,
+                  path__in=current_proof, active=True).exists(), 'stage-write-retry-reserved', 409)
+        return list(Event.objects.filter(run=run, kind=EXPIRED_WRITE, data__attempt=previous['attempt'])
+                    .order_by('pk').values_list('pk', flat=True))
     c.require(restart and stage == previous['stage'] and set(current_proof) <= set(plan['write_paths']),
               'stage-write-retry-required', 409, details={'paths': sorted(current_proof)})
     index = GitSessionIndex.objects.select_for_update().get(change_id=run.change_record_id,

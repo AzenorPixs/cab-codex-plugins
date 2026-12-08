@@ -36,14 +36,23 @@ def dossier(run,plan,*,allow_terminal_git=False):
         missing.append(getattr(error,'code','finalization-archive-unavailable'))
         boundary=False
     if run.configuration.get('host_completion') and GitFileReservation.objects.filter(git_index__change_id=run.change_record_id,git_index__session_id=run.coding_session_id,active=True).exists():missing.append('session-git-reservations-active')
-    current=c.revision(run);revisions={current}
-    frozen_boundary=run.configuration.get('publication_boundary',{})
-    if frozen_boundary.get('state')=='FROZEN':revisions.add(frozen_boundary['source_revision'])
-    if archive:revisions.add(c.revision(run,{'openspec/changes/'+run.change:archive}))
     groups={}
     from .recovery_replay import KEY as REPLAY, SOURCE as REUSED_DELIVERY
     recovered = run.configuration.get(REPLAY, {}).get('admission', {}).get('delivery')
     publication = run.configuration.get('stage_protocol', {}).get('active', {}).get('11', {}).get('cab', {})
+    historical_revision = (recovered.get('qualification_revision') if recovered
+                           and publication.get('reused_delivery') == recovered else None)
+    if historical_revision:
+        current = historical_revision
+        revisions = {current}
+    else:
+        current = c.revision(run)
+        revisions = {current}
+        frozen_boundary = run.configuration.get('publication_boundary', {})
+        if frozen_boundary.get('state') == 'FROZEN':
+            revisions.add(frozen_boundary['source_revision'])
+        if archive:
+            revisions.add(c.revision(run, {'openspec/changes/' + run.change: archive}))
     for rule in plan.policy['checks']+plan.policy['requirements']:
         source='cab-operation' if 'argv' in rule else 'cab-update' if rule['producer']=='cab-update' else 'producer:'+rule['producer']
         if 'argv' not in rule and rule['kind']=='publication' and recovered:
@@ -54,6 +63,9 @@ def dossier(run,plan,*,allow_terminal_git=False):
         elif row.digest!=c.digest(row.payload):reason='integrity'
         elif row.payload.get('scope')!=evidence.identity(run):reason='scope'
         elif source=='cab-operation' and row.payload.get('check_revision',1)!=plan.check_revisions.get(rule['id'],1):reason='check-revised'
+        elif historical_revision and source=='cab-operation' and not any(
+                row.payload.get('operation_id') == item['id'] and row.payload.get('receipt_digest') == item['receipt_digest']
+                for item in recovered['qualifications']):reason='recovery-qualification-divergent'
         elif row.payload.get('result')!='passed':reason='not-passed'
         elif row.payload.get('source_revision') not in revisions:reason='source-stale'
         elif source==REUSED_DELIVERY:

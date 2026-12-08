@@ -1,6 +1,6 @@
 # Noyau du protocole CAB
 
-Version : 1.21
+Version : 1.22
 
 Le service système est l’autorité transactionnelle. Vérifier cab_status puis
 cab_contract. Direct : aucun orchestrateur fictif. Piloté : cadrage initial et
@@ -187,7 +187,11 @@ Si une reprise liée a déjà livré le change, l’administrateur local utilise
 `run.inspect_replay_after_delivery`, puis `run.resume_replay_after_delivery`
 avec le RUN d’origine, le RUN de reprise, l’empreinte d’inspection et
 l’autorisation du développeur. Le RUN repart de son étape arrêtée et
-valide chaque passage, avec ses propres contrôles. À Publication, CAB
+valide chaque passage, avec ses propres contrôles. Les expirations restent
+tracées et peuvent être reprises sans écriture sur des chemins vérifiés.
+Pour une tentative arrêtée à Publication, CAB peut vérifier la couverture
+par une livraison projet déjà liée à son reçu de blocage. Il rapproche le
+commit, la qualification propre au RUN et les artefacts attendus. À Publication, CAB
 rattache le reçu existant avec sa provenance. La Clôture produit le reçu
 du RUN d’origine et conserve le reçu BLOQUÉ dans l’audit.
 
