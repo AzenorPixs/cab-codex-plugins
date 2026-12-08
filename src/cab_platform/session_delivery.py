@@ -772,7 +772,7 @@ def commit_session(actor, data, *, full=None,tag_mode='create',expected_tag='',m
     from .core.commands import digest,event,identifier,run_scope,working
     from .core.models import GitFileReservation,GitSessionEffect,GitSessionIndex
     from .git_commit_remove import context
-    from .project_git import _refresh_status
+    from .project_git import _refresh_status, change_commit_message
     require(not connection.in_atomic_block,'session-delivery-transaction-invalid',409)
     require({'project_id','run_id','request_id','version'}<=set(data)<= {'project_id','run_id','request_id','version','expected_index_digest'},'session-git-fields-invalid',400)
     request_id=identifier(data['request_id']);version=data['version']
@@ -812,7 +812,8 @@ def commit_session(actor, data, *, full=None,tag_mode='create',expected_tag='',m
             project=current.project
             event(current,'git-session-commit-started',{'request_id':request_id,'version':version})
         report_options={'publication_reports':publication_reports} if publication_reports is not None else {}
-        plan=prepare_commit(project,index,version,reservations,full=full,tag_mode=tag_mode,expected_tag=expected_tag,message=message,separate_reports=separate_reports,**report_options)
+        plan=prepare_commit(project,index,version,reservations,full=full,tag_mode=tag_mode,expected_tag=expected_tag,message=change_commit_message(message, current.change),
+                            separate_reports=separate_reports, **report_options)
         options,env=context(project)
         shared=_prepare_shared_index(project,options,env,plan)
         with transaction.atomic():

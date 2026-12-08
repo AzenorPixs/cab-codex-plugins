@@ -6,6 +6,7 @@ from .core import commands as c
 from .core.models import Event
 from .preexisting_git import git_guard
 from .git_commit_remove import context
+from .project_git import change_commit_message
 from . import session_delivery as git
 
 
@@ -44,7 +45,8 @@ def commit(run,paths,request_id,*,expected_hashes):
                 values=run.project.public_metadata.get('values',{})
                 identity={**own,'GIT_AUTHOR_NAME':values.get('GIT_USER_NAME',''),'GIT_AUTHOR_EMAIL':values.get('GIT_USER_EMAIL',''),'GIT_COMMITTER_NAME':values.get('GIT_USER_NAME',''),'GIT_COMMITTER_EMAIL':values.get('GIT_USER_EMAIL','')}
                 c.require(identity['GIT_AUTHOR_NAME'] and identity['GIT_AUTHOR_EMAIL'],'project-git-identity-missing')
-                value=git._git(run.project,options,identity,'commit-tree',tree.stdout.decode().strip(),'-p',head,'-m','Statistiques CAB du change '+run.change)
+                value=git._git(run.project,options,identity,'commit-tree',tree.stdout.decode().strip(),'-p', head, '-m',
+                               change_commit_message('Statistiques CAB du change ' + run.change, run.change))
                 c.require(value.returncode==0,'report-commit-unavailable');commit_id=value.stdout.decode().strip()
                 plan={'branch':branch,'head':head,'commit':commit_id,'paths':changed,'gitdir':str(git._gitdir(run.project,options,env)),'report_only':True}
                 shared=git._prepare_shared_index(run.project,options,env,plan)
