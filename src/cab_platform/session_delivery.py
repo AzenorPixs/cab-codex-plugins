@@ -777,6 +777,8 @@ def commit_session(actor, data, *, full=None,tag_mode='create',expected_tag='',m
                 require(prior.request_digest==fingerprint,'session-git-request-conflict',409)
                 require(prior.state=='COMPLETED','session-git-effect-unresolved',409)
                 return prior.receipt
+            from .stage_protocol import require_git_publication_stage
+            require_git_publication_stage(current)
             from .version_skill import preserved_version, rule
             if rule(current)['mode'] == 'preserve':
                 require(tag_mode == 'none' and version == preserved_version(current),
@@ -1264,8 +1266,9 @@ def start_delivery(actor, run, version, connector_id, *, complete=False, stage_a
     from .preexisting_git import git_guard
     from .version_skill import require_versioned
 
-    from .stage_protocol import enabled
+    from .stage_protocol import enabled, require_git_publication_stage
     require(not enabled(run) or stage_authorized,'stage-use-publication-begin')
+    require_git_publication_stage(run)
     scope = 'project' if complete else 'change'
     contract = FinalizationPlan.objects.filter(run=run).first()
     require(contract is not None and contract.policy.get('nature') == 'delivery', 'session-delivery-not-authorized', 403)

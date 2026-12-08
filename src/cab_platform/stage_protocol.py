@@ -18,6 +18,13 @@ def enabled(run):
     return run.configuration.get(KEY, {}).get('version') in (LEGACY_VERSION, VERSION)
 
 
+def require_git_publication_stage(run):
+    if run.configuration.get('git_at_publication'):
+        passage = run.configuration.get(KEY, {}).get('current') or {}
+        c.require(passage.get('stage') == 11 and not passage.get('validated'),
+                  'stage-git-publication-required', 409)
+
+
 def authority(actor, run):
     return actor.pk == (run.mandate.get('orchestrator_id') if run.mode == 'piloted' else run.actor_id)
 
@@ -603,6 +610,9 @@ def view(run):
     recovery = recovery_status(run, current)
     if recovery:
         result['write_recovery'] = recovery
+    if run.configuration.get('git_at_publication') and current and current['stage'] == 11:
+        from .session_git import pending_publication_paths
+        result['publication_index_paths'] = pending_publication_paths(run)
     if protocol.get('waiting_reservations'):
         result['waiting_reservations'] = protocol['waiting_reservations']['result']
     from .stage_telemetry import confirmation_roles, confirmed_roles, tracking_view
@@ -796,6 +806,10 @@ def start_queued_publication(run_id):
         step=run.configuration[KEY].get('active',{}).get('11')
         if not step or step['cab'].get('state')!='QUEUED' or not c.no_pending(run):
             return
+        if run.configuration.get('git_at_publication'):
+            from .session_git import pending_publication_paths
+            if pending_publication_paths(run):
+                return
         cab=step['cab']
         if cab.get('retry_after',0)>timezone.now().timestamp():
             return

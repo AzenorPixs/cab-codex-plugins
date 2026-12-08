@@ -303,6 +303,7 @@ def begin_run(actor,data,*,stage_protocol=False):
         configuration[KEY]={'version':VERSION,'active':{},'mandate_confirmation':True,'automatic_telemetry':True}
         configuration['statistics_at_closure']=True
         configuration['cleanup_at_stage_10']=True
+        configuration['git_at_publication']=True
         if data.get('archive_retirements'):
             configuration['archive_retirement_cleanup']=True
     if 'action_prompts' in data:

@@ -1,5 +1,11 @@
 # Historique des versions
 
+## 3.97.1 - 2026-12-08-07-53 - Publié
+
+    - 2026-12-08-07-53 - confine-session-git-to-publication-stage
+        * Réserver l’indexation de livraison, le commit et la publication Git à l’étape 11.
+        * Conserver les preuves d’écriture et qualifier les chemins archivés avant de préparer l’index.
+
 ## 3.97.0 - 2026-12-08-07-11 - Publié
 
     - 2026-12-08-07-11 - show-distinct-publications-by-project-logos

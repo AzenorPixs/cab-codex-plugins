@@ -1,10 +1,11 @@
 # GITF — Publication Git
 
-Version : 0.0.1
+Version : 0.0.2
 
 Autoriser la publication Git pour les fichiers admissibles modifiés ou indexés du projet. Cadrer un
 RUN de livraison avec une preuve de publication du producteur CAB portant
-sur Git. À l'étape Publication, indiquer `scope="project"` et suivre le même
+sur Git. À l’étape 11 Publication, indiquer `scope="project"`, préparer l’index
+qualifié puis suivre le même
 reçu jusqu'à la confirmation sur les forges.
 
 CAB applique le versionnage du RUN. Si NV est effectif, conserver la version

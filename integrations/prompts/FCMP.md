@@ -1,6 +1,6 @@
 # Factorisation contrôlée pilotée des changes OpenSpec archivés
 
-Version : 0.0.1
+Version : 0.0.2
 
 Résoudre `FCM` dans le catalogue actif et appliquer intégralement son
 contrat métier. Charger le protocole CAB actif, le mandat CAB et
@@ -16,6 +16,8 @@ chemins exacts, leur justification et leurs effets.
 
 Pour chaque remplacement approuvé, ouvrir un change et vérifier les
 preuves de ses 12 étapes dans son RUN CAB, jusqu’à son `STATISTICS.md`.
+Le codeur conserve les empreintes avant Publication et indexe les chemins
+archivés à l’étape 11. Le commit et l’envoi relèvent du même passage.
 Consigner l’avancement des lots dans le change dédié de factorisation.
 Assigner au codeur le retrait approuvé dans le RUN distinct prévu par
 FCM, uniquement après la clôture des remplacements. À l’étape 10,

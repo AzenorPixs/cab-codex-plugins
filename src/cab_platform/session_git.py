@@ -45,6 +45,29 @@ def git_write_changed(index, path, final):
     return before is None or _git_content(before['file']) != _git_content(final)
 
 
+def pending_publication_paths(current, index=None):
+    from .core.models import GitSessionIndex
+
+    if index is None:
+        index = GitSessionIndex.objects.filter(change_id=current.change_record_id,
+            session_id=current.coding_session_id, state__in=('PENDING', 'OPEN', 'STAGING')).first()
+    if index is None:
+        return []
+    captured = index.origin.get('git_write_capture', {})
+    paths, missing = [], []
+    for path, final in index.origin.get('finished_writes', {}).items():
+        if test_file(path) or path in captured and not git_write_changed(index, path, final):
+            continue
+        (paths if final is not None else missing).append(path)
+    if missing and index.base_head:
+        options, env = context(current.project)
+        tracked = run(current.project, options, {**env, 'GIT_LITERAL_PATHSPECS': '1'},
+                      'ls-tree', '-r', '-z', '--name-only', index.base_head, '--', *missing)
+        require(tracked.returncode == 0, 'session-delivery-index-invalid', 409)
+        paths.extend(path.decode('utf-8', 'strict') for path in tracked.stdout.split(b'\0') if path)
+    return sorted(paths)
+
+
 def require_git_writes_staged(index):
     captured = index.origin.get('git_write_capture', {})
     pending = index.origin.get('finished_writes', {})
@@ -536,6 +559,8 @@ def _stage_files_locked(actor, data, connector_id=None):
             require(prior.request_digest == fingerprint, 'session-git-request-conflict', 409)
             require(prior.state == 'COMPLETED', 'session-git-effect-unresolved', 409)
             return prior.receipt
+        from .stage_protocol import require_git_publication_stage
+        require_git_publication_stage(current)
         index = GitSessionIndex.objects.select_for_update().filter(change_id=current.change_record_id, session_id=current.coding_session_id).first()
         require(index is not None and index.state in ('PENDING', 'OPEN'), 'session-git-index-unavailable', 409)
         from .requested_effects import active_deliveries,pending

@@ -1,6 +1,6 @@
 # Noyau du protocole CAB
 
-Version : 1.17
+Version : 1.18
 
 Le service système est l’autorité transactionnelle. Vérifier cab_status puis
 cab_contract. Direct : aucun orchestrateur fictif. Piloté : cadrage initial et
@@ -170,8 +170,9 @@ tant que son processus observé vit. Pour les écritures hors de cet exécuteur,
 renouveler explicitement avant l’échéance. À l’expiration, CAB observe les
 empreintes avant la restitution et expose `write_recovery` dans le statut.
 Avec `RETRY_REQUIRED`, ouvrir la même étape dans le même RUN avec
-`restart=true` et les chemins indiqués dans `write_paths`. Contrôler et
-indexer les écritures sur cette tentative. Un état `PROTECTED` ou un fichier
+`restart=true` et les chemins indiqués dans `write_paths`. Contrôler les
+écritures et conserver leurs empreintes. L’indexation attend l’étape 11.
+Un état `PROTECTED` ou un fichier
 divergent exige la réconciliation du diagnostic précis. L’expiration seule
 appelle cette reprise, et le RUN poursuit ses étapes normales.
 
@@ -195,16 +196,17 @@ conserve cette capture. Les réservations portent sur des chemins littéraux du
 mandat, avant modification. Elles sont coopératives : un éditeur extérieur au
 protocole peut les contourner. Les réservations étrangères restent protégées.
 Sous GIT, le mandat du RUN autorise l’inclusion du fichier admissible complet
-dès que le RUN prouve son écriture et l’indexe après qualification. Cette règle
+dès que le RUN prouve son écriture et l’indexe à l’étape 11 après qualification. Cette règle
 couvre les fichiers déjà modifiés ou indexés avant le RUN. CAB conserve
 l’état avant écriture et l’empreinte de l’entrée de l’index commun pour
 refuser les divergences au prévol et au commit. Toute écriture effective
-encore à indexer doit être traitée avant la publication. Les chemins
-intacts gardent leur état, même s’ils étaient déjà modifiés ou indexés.
-Les appels sont groupés pour limiter
-les échanges : réserve avant l'étape, indexe après sa validation, consulte le
-reçu en cas d'interruption. L'index isolé et ses références internes restent
-conservés après archivage jusqu'à la livraison confirmée.
+encore à indexer est présentée à l’étape 11 dans `publication_index_paths`.
+Les chemins intacts gardent leur état, même s’ils étaient déjà modifiés ou
+indexés. Les étapes 1 à 10 réservent les chemins, constatent les écritures et
+qualifient les sources. Après l’archivage, conserver les preuves aux chemins
+finaux. Ouvrir l’étape 11 avant d’indexer les fichiers qualifiés. Le moteur
+attend l’index avant d’admettre le commit et l’envoi. Relire le même reçu en
+cas d’interruption. La Clôture produit ses rapports locaux.
 
 Une session native peut intervenir sur un autre projet uniquement par une
 autorisation administrative persistée, révocable et bornée au RUN, à son projet
@@ -311,8 +313,9 @@ les sources consultées lors de la validation. En cas de refus, relire
 `changelog_review` dans le statut de la tentative et resoumettre le
 document complet sur cette même Action.
 
-Dans la même tentative, appeler `session_git_finish_write` puis
-`session_git_stage` pour ce fichier. Déclarer ensuite l’action `changelog`
+Dans la même tentative de l’étape 11, appeler `session_git_finish_write`
+pour ce fichier, puis `session_git_stage` avec le journal et les chemins
+finaux qualifiés qui attendent leur indexation. Déclarer ensuite l’action `changelog`
 avec `run_stage_action` depuis la session de codage. CAB contrôle le
 squelette, la preuve d’indexation et l’empreinte au moment d’admettre la
 publication. En cas de refus, corriger la seule Action avant de poursuivre

@@ -239,6 +239,9 @@ def validate_mode(run,data,row):
 
 def observe(run,data):
     from .change_stage_metrics import statistics_at_closure
+    from .stage_protocol import require_git_publication_stage
+    if data['kind'] in ('commit', 'resume') or data['kind'].startswith('publish:'):
+        require_git_publication_stage(run)
     base_guard(run)
     deferred=statistics_at_closure(run)
     row=GitDelivery.objects.filter(pk=data.get('delivery_id'),run=run).first() if data.get('delivery_id') else None

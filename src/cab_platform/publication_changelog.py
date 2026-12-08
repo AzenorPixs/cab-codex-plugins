@@ -127,11 +127,13 @@ def _changed_sources(run, scope):
     from .delivery_scope import capture_full
     from .git_commit_remove import context
     from .session_delivery import _changed_paths, _gitdir
-    from .session_git import git_snapshot
+    from .session_git import git_snapshot, pending_publication_paths
 
+    stage_only = run.configuration.get('git_at_publication') is True
+    states = ('OPEN', 'RELEASED', 'PENDING') if stage_only else ('OPEN', 'RELEASED')
     index = GitSessionIndex.objects.filter(change_id=run.change_record_id,
                                            session_id=run.coding_session_id,
-                                           state__in=('OPEN', 'RELEASED')).first()
+                                           state__in=states).first()
     if scope == 'project':
         head = git_snapshot(run.project)['head']
         c.require(head and index, 'session-delivery-index-invalid')
@@ -145,9 +147,12 @@ def _changed_sources(run, scope):
         return _source_paths(full['paths'])
     if index is None:
         return []
-    options, env = context(run.project)
-    return _source_paths(_changed_paths(run.project, options, {**env, 'GIT_INDEX_FILE': index.index_path},
-                                        index.base_head))
+    changed = pending_publication_paths(run, index) if stage_only else []
+    if index.state != 'PENDING':
+        options, env = context(run.project)
+        changed.extend(_changed_paths(run.project, options, {**env, 'GIT_INDEX_FILE': index.index_path},
+                                      index.base_head))
+    return _source_paths(set(changed))
 
 
 def plan(run, scope, version, current_version, *, previous=None, artifact_publication=False):

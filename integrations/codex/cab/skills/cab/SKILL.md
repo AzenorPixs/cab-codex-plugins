@@ -73,8 +73,10 @@ rattachement natif, `session_git_context` identifie le RUN courant et
 avant toute édition, avec `run_stage_begin` pour le profil par tentative
 ou `session_git_reserve` pour le profil historique. Un refus de réservation
 interdit de modifier le fichier concerné. Dès l’écriture achevée, appeler
-`session_git_finish_write`. Après validation, appeler `session_git_stage` avec
-les seuls chemins couverts par les preuves d’écriture et un request_id stable.
+`session_git_finish_write` pour conserver les empreintes. Dans le profil
+courant, attendre l’ouverture de l’étape 11 Publication pour appeler
+`session_git_stage` sur les chemins finaux qualifiés, avec un request_id
+stable. L’indexation de livraison, le commit et l’envoi relèvent de ce passage.
 `session_git_status` relit le reçu ; ne pas rejouer un effet UNKNOWN. CAB possède
 l'index isolé et les références internes qui conservent ses objets jusqu'à la
 livraison confirmée. L'archive OpenSpec ne retire pas cet index. Le global
@@ -126,8 +128,9 @@ et les réservations des autres sessions. Un ancien dirty réellement propre
 à HEAD est reconnu automatiquement.
 
 Pour un travail demandé sans CI/CD ni livraison, après les derniers contrôles,
-le report source et leur indexation, appeler `session_git_release` avant de
-rendre la main. CAB exige que les fichiers correspondent à l'index validé et
+et le report source, respecter l’ordre des étapes. Si le parcours exige une
+indexation locale, la réaliser à l’étape 11, puis appeler `session_git_release`
+avant de rendre la main. CAB exige que les fichiers correspondent à l'index validé et
 ne libère que les réservations du RUN. L'index isolé et ses objets restent
 conservés en état RELEASED ; aucun commit, tag ou push n'est créé. Un effet
 incertain ou une livraison commencée interdit cette libération. Une reprise
@@ -396,7 +399,8 @@ version retenue et un request_id stable. CAB aligne ses versions publiques,
 réserve les chemins nécessaires et exige une nouvelle qualification. Le prévol
 refuse une version désalignée avant commit, tag ou envoi.
 
-Pour une opération ponctuelle, `session_effect(action="authorize")` enregistre
+Pour un RUN du profil courant, tout commit ou envoi ponctuel passe par
+l’étape 11. `session_effect(action="authorize")` enregistre
 l'autorisation explicite du développeur et la nature exacte : `commit`,
 `build:debian`, `build:docker` ou `publish:FORGEJO`/`publish:GITHUB`/`publish:GITLAB`.
 En direct, le propriétaire la porte ; en piloté, l'orchestrateur l'enregistre et

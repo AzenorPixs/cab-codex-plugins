@@ -1,6 +1,6 @@
 # Factorisation contrôlée des changes OpenSpec archivés
 
-Version : 0.0.1
+Version : 0.0.2
 
 ## 1. Inventaire en lecture seule
 
@@ -45,7 +45,9 @@ des 12 étapes. Archiver à l’étape 9 puis obtenir la clôture du RUN à
 l’étape 12 et vérifier son `STATISTICS.md` produit par SGS, avec son
 empreinte. Conserver les preuves d’origine durant cette phase. Appliquer
 les mandats SCM et de livraison seulement dans la portée autorisée.
-Tout essai écrit exclusivement dans l’atelier CAB sous `/tmp`. Vérifier
+Tout essai écrit exclusivement dans l’atelier CAB sous `/tmp`. À l’étape 9, réconcilier les chemins archivés et
+qualifier leurs empreintes. Indexer les chemins finaux après ouverture de
+l’étape 11, puis suivre le commit et la publication autorisés. Vérifier
 le nettoyage obligatoire à l’étape 10, y compris pour les essais TED.
 
 ## 4. Retrait et réconciliation du rapport global

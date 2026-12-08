@@ -1,6 +1,6 @@
 # GIT — Publication Git
 
-Version : 0.0.2
+Version : 0.0.3
 
 Autoriser la publication Git pour le change qualifié et indexé de la session. Cadrer un
 RUN de livraison avec une preuve de publication du producteur CAB portant
@@ -9,7 +9,8 @@ reçu jusqu'à la confirmation sur les forges.
 
 Le mandat GIT s’applique à tout RUN qui le porte. Pour chaque chemin admissible
 du périmètre que la session modifie effectivement, réserver le chemin avant
-l’écriture, constater l’écriture puis indexer le contenu final validé. Le
+l’écriture et constater l’écriture. À l’étape 11, indexer le contenu final
+qualifié sous son chemin archivé lorsque le change a été déplacé. Le
 mandat autorise le contenu complet du fichier, y compris les changements
 présents avant le RUN dans le dossier de travail ou dans l’index commun.
 L’état préexistant seul ne demande aucune autorisation supplémentaire. Un

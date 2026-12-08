@@ -1,6 +1,6 @@
 # coding-session-model
 
-Version : 0.1.7
+Version : 0.1.8
 
 ## CAB obligatoire et coordination autonome
 
@@ -450,9 +450,10 @@ CAB seulement si elle est autorisée. Appliquer « Déploiement SCM/SCMP par CAB
 
 CAB porte les opérations Git. Au démarrage, CAB enregistre l’état Git et
 rattache le RUN. Réserver les chemins du mandat avec `session_git_reserve`
-avant de les modifier. Après chaque étape vérifiée, transmettre seulement les
-fichiers modifiés par cette session à `session_git_stage`, dans son index
-isolé. Une réservation étrangère ou un fichier préexistant non autorisé
+avant de les modifier. Après chaque écriture, appeler `session_git_finish_write`
+pour conserver ses empreintes. À l’étape 11 Publication, transmettre à
+`session_git_stage` les chemins finaux modifiés par cette session et qualifiés
+après l’archivage. L’indexation, le commit et l’envoi interviennent à ce passage. Une réservation étrangère ou un fichier préexistant non autorisé
 impose de conserver les travaux et de résoudre la protection signalée par CAB.
 
 Le protocole CAB prend en charge le versionnage et la publication autorisée.
