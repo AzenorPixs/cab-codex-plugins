@@ -1,0 +1,2 @@
+- [x] Rapprocher les fichiers d’archive du plan Git de la livraison vérifiée.
+- [x] Vérifier une révision requalifiée et les refus sur fichier hors plan ou empreinte divergente.

@@ -43,6 +43,11 @@ des seules données publiques du projet autorisé.
 - **THEN** CAB vérifie la déclaration OpenSpec dans le répertoire d’écriture du RUN et enregistre le chemin relatif du document.
 - **AND** la réservation des fichiers publics vérifie le contenu et le mode Git dans le répertoire où le RUN les modifie.
 
+#### Scenario: Tâches d’une archive vérifiée après requalification
+- **WHEN** la révision globale du RUN a changé après l’archivage, mais que l’archive est attestée et sélectionnée dans la livraison Git vérifiée
+- **THEN** CAB projette les tâches dont le fichier et l’empreinte concordent dans le commit livré
+- **AND** CAB refuse la projection de secours si les tâches sont absentes du plan Git, si leur fichier a divergé ou si aucune tâche n’est déclarée.
+
 ### Requirement: Empreintes des fichiers et actualisation ciblée
 CAB MUST comparer les hashes par fichier pour proposal.md, design.md,
 tasks.md, .openspec.yaml, les spécifications du change et STATISTICS.md

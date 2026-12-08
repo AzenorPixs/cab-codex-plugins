@@ -44,7 +44,7 @@ def published_archives(project, *, identifier=None, local=()):
         if not forges or not forges <= verified:
             continue
         records = delivery.run.mandate.get('archive_reconciliations', ())
-        if len(records) != 1 or records[0]['source_revision'] != delivery.plan.get('source_revision'):
+        if len(records) != 1:
             continue
         archive = records[0]['archive_path']
         pattern = r'openspec/changes/archive/(\d{4}-\d{2}-\d{2})-' + re.escape(slug)
@@ -53,12 +53,14 @@ def published_archives(project, *, identifier=None, local=()):
             continue
         archived_at = date.fromisoformat(date_match[1]).isoformat()
         moves = delivery.git_index.origin.get('archive_publication_moves', {})
-        if not all(archive + '/' + name in moves for name in ('proposal.md', 'tasks.md')):
+        selected = set(delivery.plan.get('git', {}).get('paths', ()))
+        required = {archive + '/proposal.md', archive + '/tasks.md'}
+        if not required <= selected.intersection(moves):
             continue
         options, env = context(project)
         manifest, documents = {}, {}
         for path, proof in sorted(moves.items()):
-            if not path.startswith(archive + '/') or path not in records[0]['paths'].values():
+            if path not in selected or not path.startswith(archive + '/') or path not in records[0]['paths'].values():
                 continue
             name = path.removeprefix(archive + '/')
             if not re.fullmatch(r'proposal\.md|design\.md|tasks\.md|\.openspec\.yaml|specs/[A-Za-z0-9_.-]+/spec\.md', name):
@@ -83,6 +85,8 @@ def published_archives(project, *, identifier=None, local=()):
         if not {'proposal.md', 'tasks.md'} <= documents.keys():
             continue
         tasks = parse_tasks(documents['tasks.md'])
+        if not tasks:
+            raise ValueError('published-change-tasks-empty')
         title = re.search(r'^#\s+([^\n]+)', documents['proposal.md'].decode('utf-8'), re.MULTILINE)
         item = {
             'identifier': slug, 'path': archive, 'archived': True, 'archived_at': archived_at,
