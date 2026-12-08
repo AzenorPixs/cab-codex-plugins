@@ -1,5 +1,11 @@
 # Historique des versions
 
+## 3.97.8 - 2026-12-08-14-55 - Publié
+
+    - 2026-12-08-14-55 - reconcile-ted-queued-before-dispatch
+        * Enregistrer un échec de prévol lorsqu’une opération TED en file perd sa réservation avant lancement.
+        * Reprendre un candidat TED sous NV après une mise à jour commune de l’hôte et des sources, avec ses empreintes vérifiées.
+
 ## 3.97.7 - 2026-12-08-11-20 - Publié
 
     - 2026-12-08-11-20 - authorize-codex-project-prompt-access

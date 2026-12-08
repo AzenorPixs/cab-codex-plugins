@@ -502,6 +502,30 @@ def operation_write_paths(run,request):
         require(target.is_file() and target.stat().st_nlink==1,'operation-write-file-required',400)
     return paths
 
+def refuse_ted_before_dispatch(op, error):
+    from .run_evidence import operation_completed
+
+    receipt = {
+        'request_id': op.request_id,
+        'input_digest': op.input_digest,
+        'source_revision': op.source_revision,
+        'state': 'PREFLIGHT_FAILED',
+        'exit_code': None,
+        'dispatched': False,
+        'error': error.code,
+        'finished': timezone.now().isoformat(),
+    }
+    op.state = receipt['state']
+    op.receipt = receipt
+    op.receipt_digest = digest(receipt)
+    op.save(update_fields=['state', 'receipt', 'receipt_digest', 'updated'])
+    operation_completed(op)
+    event(op.run, 'operation-terminal', {
+        'request_id': op.request_id, 'state': op.state,
+        'exit_code': None, 'error': error.code,
+    })
+
+
 @transaction.atomic
 def claim_operation(operation_id):
     try:op=Operation.objects.select_for_update(of=('self',),no_key=True).select_related('run__project','run__actor').get(pk=operation_id,state='WAITING')
@@ -515,12 +539,23 @@ def claim_operation(operation_id):
     if op.request['kind']=='external':
         bank_keys=[r.mandate['external_adapters'][op.request['adapter_id']]['resource_key']]
     resources=[key for key in op.request.get('resources',[]) if not key.startswith('file:')]
-    from cab_platform.stage_reservations import deployment_key, require_uses
+    from cab_platform.stage_reservations import deployment_key, enabled, require_uses
     exclusive = resources + bank_keys
-    if 'ted_environment' in op.request:
+    ted_key = None
+    if 'ted_environment' in op.request and enabled(r):
         from cab_platform.ted_host import state
-        exclusive.append(deployment_key(state(r)))
-    require_uses(r, paths=write_paths, resources=exclusive)
+        ted_key = deployment_key(state(r))
+        exclusive.append(ted_key)
+    try:
+        require_uses(r, paths=write_paths, resources=exclusive)
+    except Refused as error:
+        if ted_key and error.code in {'stage-reservation-required', 'reservation-expired'}:
+            require(not op.dispatched, 'operation-dispatch-already-issued')
+            refuse_ted_before_dispatch(op, error)
+            return None
+        raise
+    if ted_key:
+        resources.append(ted_key)
     keys=sorted(set(file_keys+bank_keys+resources))
     if not keys:
         op.state='INTENT';op.save();event(r,'operation-intent',{'request_id':op.request_id});return op
@@ -530,7 +565,7 @@ def claim_operation(operation_id):
     require(len(keys)<=128 and all(isinstance(k,str) and len(k)<=1800 for k in keys),'resources-invalid',400)
     allowed=r.mandate.get('resources',[])
     for key in keys:
-        require(key in allowed or key.startswith('file:'+r.project.root+'/') and any(key=='file:'+r.project.root+'/'+p or key.startswith('file:'+r.project.root+'/'+p+'/') for p in r.mandate['paths']),'resource-outside-mandate',403)
+        require(key == ted_key or key in allowed or key.startswith('file:'+r.project.root+'/') and any(key=='file:'+r.project.root+'/'+p or key.startswith('file:'+r.project.root+'/'+p+'/') for p in r.mandate['paths']),'resource-outside-mandate',403)
         Resource.objects.get_or_create(pk=key)
     resources=list(Resource.objects.select_for_update().filter(pk__in=keys).order_by('pk'))
     for held in Lease.objects.filter(state='HELD'):
