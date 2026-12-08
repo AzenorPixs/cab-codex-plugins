@@ -1,5 +1,9 @@
 # DEVELOPMENT_MAP.md - Codex Approval Bridge
 
+## Résilience des RUNs et worktrees Git
+
+[add-resilient-run-recovery-and-isolate-git-worktrees](openspec/changes/archive/2026-12-08-add-resilient-run-recovery-and-isolate-git-worktrees/), code non attribué. Recette PostgreSQL/Git et OpenSpec strict réussis le 8 décembre 2026. Cible CAB 4.0.0. Publication et activation suivent leurs reçus CAB.
+
 ## Conventions ACL des prompts OpenSpec
 
 [align-openspec-prompts-with-acl](openspec/changes/archive/2026-12-08-align-openspec-prompts-with-acl/), code non attribué. Change archivé le 8 décembre 2026 après qualification des 33 révisions du catalogue CAB, du maintien des repères historiques et de la reprise documentaire RCF. Les reçus CAB attestent séparément le report TED et la publication Git.

@@ -38,19 +38,22 @@ def describe(run,profile):
 
 def _local_prepare(op, *, deployment=None):
     r=op.run
+    from .git_workspaces import source_project
+    workspace = source_project(r).root
     writes=commands.operation_write_paths(r,op.request)
     testing=not writes
     p=workshop(r,testing=testing)
-    args={'request_id':op.request_id,'run_id':r.run_id,'reservation_version':r.generation,'session_id':r.session_id,'change_id':r.change,'directory':r.project.root,'argv':op.request['argv'],'timeout_ms':op.request.get('timeout_ms',120000)}
+    args={'request_id':op.request_id,'run_id':r.run_id,'reservation_version':r.generation,'session_id':r.session_id,'change_id':r.change,'directory':workspace,'argv':op.request['argv'],'timeout_ms':op.request.get('timeout_ms',120000)}
     return _sandbox_for(r, args, p, writes, deployment=deployment),p
 
 
 def _sandbox_for(r, args, p, writes, *, deployment=None):
     roots=r.mandate.get('runtime_roots',[])
-    grant={'status':'AUTHORIZED_ATELIER','directory':r.project.root,'atelier':str(p),'runtimeRoots':roots}
+    directory = args['directory']
+    grant={'status':'AUTHORIZED_ATELIER','directory':directory,'atelier':str(p),'runtimeRoots':roots}
     if writes:
         grant['autonomy']={'protocol':'autonomous-change-v1','mandateId':r.mandate.get('mandate_id',r.run_id),
-                           'paths':[str(Path(r.project.root)/path) for path in writes]}
+                           'paths':[str(Path(directory)/path) for path in writes]}
     else:
         grant.update(projectReadOnly=True,testWorkspace=True)
     if deployment:

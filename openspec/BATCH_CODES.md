@@ -1,5 +1,7 @@
 # Registre des codes de lot — Codex Approval Bridge
 
+[add-resilient-run-recovery-and-isolate-git-worktrees](changes/archive/2026-12-08-add-resilient-run-recovery-and-isolate-git-worktrees/), code non attribué. Change archivé, cible CAB 4.0.0. Attribution ultérieure par ACL.
+
 [align-openspec-prompts-with-acl](changes/archive/2026-12-08-align-openspec-prompts-with-acl/), code non attribué. Change archivé. Attribution ultérieure par ACL.
 
 [retire-openspec-archive-and-refresh-statistics](changes/archive/2026-12-01-retire-openspec-archive-and-refresh-statistics/), code non attribué. Attribution ultérieure par ACL.

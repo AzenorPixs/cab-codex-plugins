@@ -1484,6 +1484,13 @@ La plateforme surveille les dossiers des projets enregistrés, y compris après 
 
 ## Git des sessions et CI/CD
 
+Pour les nouveaux RUN de change avec GIT ou CICD, CAB réserve un worktree
+privé avant le codage. Chaque RUN vérifie l’identité native et la racine
+de ses écritures. La publication compare la branche cible à la révision
+qualifiée et conserve les reçus de reprise. Une reprise appuyée par les
+preuves du RUN passe par les commandes CAB d’inspection, d’aperçu,
+d’application et de suivi.
+
 CAB conserve l'instantané Git initial des nouveaux changes, les réservations
 coopératives des fichiers et les index isolés des sessions. Les agents demandent
 les opérations au service ; Git et la mise à jour PROJECT_VERSION appartiennent

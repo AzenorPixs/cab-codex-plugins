@@ -1,6 +1,7 @@
 """Réservations exclusives liées à une tentative du cycle de codage."""
 from django.db import connection, transaction
 from django.utils import timezone
+from .git_workspaces import source_project
 
 from .core import commands as c
 from .core.models import Event, GitFileReservation, GitSessionIndex, Lease, Resource, ResourceReservation
@@ -83,7 +84,7 @@ def acquire(run, attempt, plan, request_id, *, changelog=False):
         resource.fencing += 1
         resource.save(update_fields=['fencing'])
         Lease.objects.create(run=run, resource=resource, fencing=resource.fencing, stage_attempt=attempt)
-    return {**plan, 'initial': {path: _written_fingerprint(run.project, path)
+    return {**plan, 'initial': {path: _written_fingerprint(source_project(run), path)
                                for path in plan['write_paths']}}
 
 
@@ -120,7 +121,7 @@ def write_snapshot(run, index, path):
     c.require(index.state in ('PENDING', 'OPEN'), 'stage-write-recovery-index-protected', 409)
     options, env = context(run.project)
     branch, head = _head(run.project, options, env)
-    return {'path': path, 'file': _written_fingerprint(run.project, path), 'index_id': index.pk,
+    return {'path': path, 'file': _written_fingerprint(source_project(run), path), 'index_id': index.pk,
             'branch': branch, 'head': head, 'base_head': index.base_head,
             'index_sha256': _index_digest(index.index_path, run.project.owner_uid) if index.state == 'OPEN' else None,
             'shared_index_digest': shared_scope_digest(run.project, options, env, [path])}
@@ -142,7 +143,7 @@ def observe_expired_write(reservation):
         from .publication_changelog import PATH
         from .session_git import _written_fingerprint
         if entry['stage'] == 11 and reservation.path == PATH and _published_changelog_matches(
-                run, entry, reservation.git_index, _written_fingerprint(run.project, reservation.path)):
+                run, entry, reservation.git_index, _written_fingerprint(source_project(run), reservation.path)):
             return True
         proof = write_snapshot(run, reservation.git_index, reservation.path)
     except (OSError, c.Refused) as error:
@@ -188,6 +189,10 @@ def recovery_status(run, entry):
     protected = set(Event.objects.filter(run=run, kind='stage-write-expiry-protected',
                     data__attempt=entry['attempt']).values_list('data__path', flat=True)) - paths
     protected |= waiting
+    from .publication_changelog import PATH
+    if PATH in paths | protected and published_journal_proof(run, entry):
+        paths.discard(PATH)
+        protected.discard(PATH)
     if protected:
         return {'state': 'PROTECTED', 'stage': entry['stage'], 'attempt': entry['attempt'],
                 'paths': sorted(protected), 'observed_paths': sorted(paths)}
@@ -209,7 +214,10 @@ def check_retry(run, previous, stage, restart, plan, *, recovered=None):
     status = recovery_status(run, previous)
     c.require(not status or status['state'] != 'PROTECTED', 'stage-write-recovery-protected', 409,
               details=status)
-    current_proof = expired_writes(run, previous)
+    current_proof = {
+        path: proof for path, proof in expired_writes(run, previous).items()
+        if status and path in status['paths']
+    }
     if not current_proof:
         return
     if recovered is not None:
@@ -250,6 +258,22 @@ def check_resource_release(run, attempt):
         resource_proof(lease)
 
 
+def published_journal_proof(run, entry):
+    from .core.models import GitSessionIndex
+    from .publication_changelog import PATH
+    from .session_git import _written_fingerprint
+
+    if (entry.get('stage') != 11 or entry.get('changelog', {}).get('state') != 'COMPLETED'
+            or not c.no_pending(run)):
+        return False
+    index = GitSessionIndex.objects.filter(
+        change_id=run.change_record_id, session_id=run.coding_session_id, state='RETIRED',
+    ).first()
+    return index is not None and _published_changelog_matches(
+        run, entry, index, _written_fingerprint(source_project(run), PATH)
+    )
+
+
 def _published_changelog_matches(run, entry, index, fingerprint):
     """Le commit attesté reste vérifiable après le retrait de l’index."""
     import hashlib
@@ -261,7 +285,7 @@ def _published_changelog_matches(run, entry, index, fingerprint):
 
     proof = entry.get('changelog', {})
     expected = proof.get('sha256')
-    if not (managed_changelog(run) and entry['stage'] == 11 and entry['validated']
+    if not (managed_changelog(run) and entry['stage'] == 11
             and index.state == 'RETIRED' and proof.get('state') == 'COMPLETED'
             and expected and fingerprint and fingerprint['sha256'] == expected):
         return False
@@ -326,12 +350,13 @@ def release(run, entry, *, closing=False):
         snapshots = {}
         expired = expired_writes(run, entry)
         for path, before in initial.items():
-            fingerprint = _written_fingerprint(run.project, path)
+            workspace = source_project(run)
+            fingerprint = _written_fingerprint(workspace, path)
             if fingerprint == before:
                 continue
             if path in staged and path not in proven and index.state == 'OPEN':
                 try:
-                    verify_releasable_index(run.project, index.index_path, [path])
+                    verify_releasable_index(workspace, index.index_path, [path])
                 except c.Refused as error:
                     if error.code != 'session-git-release-unstaged':
                         raise

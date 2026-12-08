@@ -10,7 +10,8 @@ from cab_platform.statistics_documents import read_source
 
 def active_change(run):
     c.identifier(run.change)
-    return c.safe_path(Path(run.project.root),'openspec/changes/'+run.change,exists=False)
+    from cab_platform.git_workspaces import source_root
+    return c.safe_path(source_root(run),'openspec/changes/'+run.change,exists=False)
 
 
 def require_closed_change(run):
@@ -19,7 +20,9 @@ def require_closed_change(run):
 
 
 def archive_state(run):
-    root=Path(run.project.root);active=active_change(run)
+    from cab_platform.git_workspaces import source_project
+    project = source_project(run)
+    root=Path(project.root);active=active_change(run)
     c.require(not active.exists(),'change-still-open')
     candidates=list((root/'openspec/changes/archive').glob('????-??-??-'+run.change))
     c.require(len(candidates)==1,'archive-missing-or-ambiguous')
@@ -28,7 +31,7 @@ def archive_state(run):
     except ValueError:raise c.Refused('archive-date-invalid') from None
     proposal,_=read_source(root,path/'proposal.md',1024*1024)
     c.require(proposal.strip(),'archive-proposal-missing')
-    observed=monitor.observe_tasks(SimpleNamespace(project=run.project,identifier=run.change,source_path=str(path.relative_to(root))+'/tasks.md'))
+    observed=monitor.observe_tasks(SimpleNamespace(project=project,identifier=run.change,source_path=str(path.relative_to(root))+'/tasks.md'))
     if run.configuration.get('archive_revalidation'):
         tasks=c.safe_path(root,str(path.relative_to(root))+'/tasks.md')
         c.require(tasks.is_file(),'archive-tasks-missing')

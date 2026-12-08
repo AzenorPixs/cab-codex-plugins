@@ -2559,6 +2559,14 @@ Un effet non résolu ou un résultat de nettoyage manquant bloque le passage.
 
 ## Git par session — CAB 3.2.16
 
+À partir de CAB 4.0.0, les RUN de change sous GIT ou CICD enregistrent
+l’identité physique de leur worktree, la branche privée et la tête
+cible. Les chemins de réservation sont propres à la copie d’écriture.
+Une avance de la branche cible exige un candidat requalifié. Les
+preuves d’archivage désignent les chemins de départ et d’arrivée et
+les empreintes vérifiées avant commit. Le rapprochement du journal
+publié permet de dépasser une expiration de bail attestée sans rejeu.
+
 Les migrations 0030 à 0036 créent git_changes, les index et réservations de
 session, les effets idempotents, les liaisons MCP/RUN et les étapes de livraison.
 Les références internes refs/cab/session-index et refs/cab/session-base

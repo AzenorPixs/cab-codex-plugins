@@ -1758,6 +1758,25 @@ def command(request,body:Command):
     if name=='operation.reconcile_stopped':
         from .operation_recovery import reconcile_stopped
         return reconcile_stopped(actor,data)
+    if name.startswith('run.recovery.'):
+        from cab_platform.run_recovery import command as run_recovery
+        action = name.removeprefix('run.recovery.')
+        if action == 'apply':
+            target = commands.run_scope(actor, data.get('run_id'), data.get('project_id'), owner=False)
+            if target.mode == 'direct':
+                from .connectors import current_worker_run
+                current_worker_run(actor, getattr(request, 'cab_peer', None), native_thread=native_thread,
+                                   project_id=target.project_id, run_id=target.run_id)
+        return run_recovery(actor, action, data)
+    if name in ('run.worktree.inspect', 'run.worktree.prepare'):
+        from cab_platform.git_workspaces import prepare, view
+        if name.endswith('.prepare'):
+            from .connectors import current_worker_run
+            current_worker_run(actor, getattr(request, 'cab_peer', None), native_thread=native_thread,
+                               project_id=data.get('project_id'), run_id=data.get('run_id'))
+            return prepare(actor, data)
+        current = commands.run_scope(actor, data.get('run_id'), data.get('project_id'))
+        return view(current)
     if name=='session.retire_technical':
         from .session_cleanup import retire_technical
         return retire_technical(actor,data)
@@ -1952,7 +1971,9 @@ def command(request,body:Command):
         from cab_platform.version_skill import status as version_skill_status
         return {'project_id':current.project_id,'run_id':current.run_id,'change':current.change,
                 'session_id':current.session_id,'cycle_steps':current.cycle_steps,
-                'version_policy':version_policy(current),'version_skill':version_skill_status(current)}
+                'version_policy':version_policy(current),'version_skill':version_skill_status(current),
+                'worktree':current.configuration.get('git_worktree'),
+                'worktree_required':current.configuration.get('worktree_required', False)}
     if name in ('session.reservations', 'session.reservations.renew'):
         from .connectors import current_worker_run, worker_connector
         from cab_platform.resource_reservations import session_reservations

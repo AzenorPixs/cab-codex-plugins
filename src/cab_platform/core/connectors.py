@@ -143,6 +143,30 @@ def lock_worker_binding(actor,connector_id,run):
               'session-connector-run-divergent',403)
 
 
+def publication_connectors(run):
+    """Repère les connecteurs admissibles avant le contrôle sous verrou."""
+    from .models import McpRunBinding, McpThreadBinding
+
+    bindings = [
+        *McpThreadBinding.objects.filter(run=run, thread=run.session_id).select_related('connector'),
+        *McpRunBinding.objects.filter(run=run).select_related('connector'),
+    ]
+    if run.mode == 'direct' and run.configuration.get('direct_parallel'):
+        scope = {'run__actor_id': run.actor_id, 'run__session_id': run.session_id}
+        candidates = [
+            *McpThreadBinding.objects.filter(thread=run.session_id, **scope).select_related('connector', 'run'),
+            *McpRunBinding.objects.filter(**scope).select_related('connector', 'run'),
+        ]
+        bindings.extend(binding for binding in candidates if same_direct_scope(binding.run, run))
+    return {
+        binding.connector_id: binding.connector
+        for binding in bindings
+        if binding.connector.actor_id == run.actor_id
+        and binding.connector.state in ('READY', 'BUSY')
+        and alive(binding.connector.process) and alive(binding.connector.worker)
+    }
+
+
 def current_worker_run(actor,peer,*,read_only=False,native_thread=None,project_id='',run_id=''):
     from .models import McpRunBinding,McpThreadBinding,Run
     from .run_replacement import TERMINAL

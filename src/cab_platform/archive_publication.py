@@ -1,0 +1,91 @@
+"""Preuves de déplacement OpenSpec pour le candidat de publication."""
+from pathlib import Path
+
+from .core import commands as c
+
+
+def managed_change_files(project, directory):
+    from .delivery_scope import publication_report
+    from .session_git import _written_fingerprint, test_file
+
+    root = Path(project.root)
+    if not directory.exists():
+        return {}
+    found = {}
+    for path in sorted(directory.rglob('*')):
+        relative = str(path.relative_to(root))
+        if publication_report(relative) or test_file(relative):
+            continue
+        c.safe_path(root, relative)
+        if path.is_file():
+            found[str(path.relative_to(directory))] = _written_fingerprint(project, relative)
+    return found
+
+
+def inspect_source(run):
+    from .git_workspaces import source_project
+
+    project = source_project(run)
+    root = Path(project.root)
+    source = 'openspec/changes/' + run.change
+    directory = c.safe_path(root, source, exists=False)
+    files = managed_change_files(project, directory)
+    if not files:
+        return {}
+    for name in files:
+        path = source + '/' + name
+        c.require(any(path == base or path.startswith(base + '/') for base in run.mandate['paths']),
+                  'archive-publication-source-outside-mandate')
+    c.require({'proposal.md', 'tasks.md'} <= files.keys(), 'archive-publication-proofs-required')
+    return {'source': source, 'files': files}
+
+
+def record_moves(run, proof, archive):
+    from .core.models import Event, GitSessionIndex
+    from .session_git import _written_fingerprint
+    from .git_workspaces import source_project
+
+    if not proof:
+        return
+    project = source_project(run)
+    root = Path(project.root)
+    source = proof['source']
+    c.require(not c.safe_path(root, source, exists=False).exists(),
+              'archive-publication-active-source-present')
+    directory = c.safe_path(root, archive)
+    files = managed_change_files(project, directory)
+    def content(values):
+        return {name: (value['sha256'], value['mode'], value['size'])
+                for name, value in values.items()}
+
+    c.require(content(files) == content(proof['files']),
+              'archive-publication-files-divergent')
+    index = GitSessionIndex.objects.select_for_update().filter(
+        change_id=run.change_record_id, session_id=run.coding_session_id, state__in=('OPEN', 'PENDING'),
+    ).first()
+    c.require(index is not None, 'archive-publication-index-required')
+    identifier = c.digest({'source': source, 'archive': archive, 'files': files})
+    if Event.objects.filter(run=run, kind='archive-publication-moves-recorded',
+                            data__digest=identifier).exists():
+        return
+    moved = {archive + '/' + name: fingerprint for name, fingerprint in files.items()}
+    for path, fingerprint in moved.items():
+        c.require(_written_fingerprint(project, path) == fingerprint,
+                  'archive-publication-files-divergent')
+    index.origin = {
+        **index.origin, 'archive_publication_moves': moved,
+        'finished_writes': {
+            **index.origin.get('finished_writes', {}),
+            **{source + '/' + name: None for name in files},
+            **moved,
+        },
+    }
+    index.save(update_fields=['origin', 'updated'])
+    c.event(run, 'archive-publication-moves-recorded',
+            {'source': source, 'archive': archive, 'files': moved, 'digest': identifier})
+
+
+def require_staged(index, names):
+    moves = index.origin.get('archive_publication_moves', {})
+    missing = sorted(set(moves) - set(names))
+    c.require(not missing, 'archive-publication-files-not-staged', details={'paths': missing})
