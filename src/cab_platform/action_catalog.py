@@ -89,6 +89,14 @@ DISTRIBUTED_PREVIOUS_DOCUMENTS = {
             '2de2835fb5918f4aac55bf6a7b5b448dbf08ceb610604bae73883723ad6cc2db',
             '16d84fc32c0f4afacb99b6dc144acddd10564de11e3ba1f6ed60ea17856585f0',
         ),
+        'FCM.md': (
+            'a7394ac36da9fe0c61d899035313368035e27a25f92195a94e790c5001481405',
+            '4333d3c016a56b740efe7b6c133efd903259da9ce8df85bfb11f2e325ef74b60',
+        ),
+        'FCMP.md': (
+            '3d39c9a8228fc0a64c55b4c52d64f46e9d6bdfe929fdf65cca0fdd25805b4e50',
+            '9cba34fadf27fcfa324c091b1781c031e3e420ef77e92ffc9071d410cc21497f',
+        ),
         'GSCM.md': (
             '2080200c632e8b6e6f3f4521fc1e644e9ba84241429bc12d55b0f878f14cf9df',
             'f499a73c8f6d2c120fe9422f395b7b43da7227c4a9eda1dc100993b0be9e288f',

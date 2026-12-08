@@ -1,5 +1,11 @@
 # Historique des versions
 
+## 3.97.5 - 2026-12-08-10-34 - Publié
+
+    - 2026-12-08-10-34 - preserve-archive-provenance-before-factorization-retirement
+        * Préserver les preuves de provenance et résoudre les liens entrants avant le retrait des archives sous FCM et FCMP.
+        * Indiquer que le tableau des sessions contient les RUN non archivés, y compris les blocages terminaux.
+
     - 2026-12-08-10-09 - consolidate-project-state-overview-counters
         * Finaliser la factorisation de l’Overview et consigner la publication Git sous NV avec les preuves des quatre archives d’origine.
 

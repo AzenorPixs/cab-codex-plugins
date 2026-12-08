@@ -1,6 +1,6 @@
 # Factorisation contrôlée des changes OpenSpec archivés
 
-Version : 0.0.2
+Version : 0.0.3
 
 ## 1. Inventaire en lecture seule
 
@@ -8,9 +8,12 @@ Résoudre les références dans le catalogue actif. Vérifier la racine du
 projet et appliquer son cadrage, le protocole et le mandat CAB actifs.
 Inventorier intégralement la configuration et les spécifications
 canoniques OpenSpec, les changes ouverts et les archives. Examiner les
-deltas, tâches, preuves, rapports SGS, liens et dépendances. Vérifier
-les usages dans les cadrages et le code lorsque nécessaire. Signaler
-les lectures impossibles et respecter les exclusions du projet.
+deltas, tâches, rapports SGS et autres pièces de provenance, notamment les
+revues, décisions, reçus et rapports de blocage. Relever les liens entrants
+vers chaque archive et ses fichiers dans les cadrages, la cartographie, les
+spécifications et les autres documents concernés. Vérifier les usages dans
+le code lorsque nécessaire. Signaler les lectures impossibles et respecter
+les exclusions du projet.
 
 ## 2. Proposition de factorisation
 
@@ -27,8 +30,10 @@ validées ou ouvertes, décisions, preuves et contributions SGS.
 Identifier les exigences supersédées avec leur justification et leur
 provenance. Une preuve absente ou un critère modifié exige une nouvelle
 validation. Reporter la provenance et les preuves sans simuler
-d’exécution ni cocher de tâche encore ouverte. Indiquer les liens
-entrants à mettre à jour et les chemins dont le retrait sera demandé.
+d’exécution ni cocher de tâche encore ouverte. Pour chaque pièce utile,
+consigner le chemin d’origine, sa destination et la preuve d’intégrité.
+Présenter les liens à rediriger vers un document ou une section équivalente,
+ainsi que les chemins dont le retrait sera demandé.
 
 ## 3. Réalisation par lots approuvés
 
@@ -45,10 +50,18 @@ des 12 étapes. Archiver à l’étape 9 puis obtenir la clôture du RUN à
 l’étape 12 et vérifier son `STATISTICS.md` produit par SGS, avec son
 empreinte. Conserver les preuves d’origine durant cette phase. Appliquer
 les mandats SCM et de livraison seulement dans la portée autorisée.
-Tout essai écrit exclusivement dans l’atelier CAB sous `/tmp`. À l’étape 9, réconcilier les chemins archivés et
-qualifier leurs empreintes. Indexer les chemins finaux après ouverture de
-l’étape 11, puis suivre le commit et la publication autorisés. Vérifier
-le nettoyage obligatoire à l’étape 10, y compris pour les essais TED.
+Conserver les pièces de provenance dans le remplacement. Quand la pièce
+est une preuve d’origine, conserver ses octets et son empreinte, ainsi que
+le RUN et le reçu qui lui correspondent. Réécrire les liens entrants dans
+les documents concernés dès que leur destination est connue. Vérifier que
+les cibles et ancres existent sous les chemins finaux avant la clôture du
+remplacement. Si une référence reste à réparer ou une pièce à conserver,
+consigner le point et maintenir l’archive source.
+
+Tout essai écrit exclusivement dans l’atelier CAB sous `/tmp`. À l’étape 9,
+réconcilier les chemins archivés et qualifier leurs empreintes. Vérifier
+le nettoyage à l’étape 10, y compris pour les essais TED. Indexer les
+chemins finaux à l’étape 11 et suivre la publication autorisée.
 
 ## 4. Retrait et réconciliation du rapport global
 
@@ -56,8 +69,11 @@ Avant le retrait, présenter les chemins exacts, leurs remplacements,
 les preuves de couverture et les effets Git et SGS. Attendre la
 validation explicite du développeur pour chaque lot de retrait. Relire
 la version effective des documents et vérifier la couverture complète,
-les reçus de clôture et les rapports des remplacements. Si l’un des
-éléments manque ou diverge, maintenir l’archive et signaler la cause.
+les reçus de clôture, le SGS et les preuves hors SGS. Contrôler que les
+liens actifs ne dépendent plus des chemins à retirer. Les mentions
+historiques des chemins et des reçus restent conservées dans la provenance.
+Si l’un des éléments manque ou diverge, maintenir l’archive et signaler la
+cause, même si l’aperçu CAB du retrait réussit.
 
 Utiliser un RUN de retrait distinct des RUNs des remplacements. Déclarer
 les correspondances exactes avec `archive_retirements`. Appliquer le
@@ -78,5 +94,7 @@ source active et l’absence de son ancienne rubrique de change
 autonome dans le `STATISTICS.md` global. Les mesures historiques
 apparaissent une seule fois sous le change d’accueil, avec leur
 provenance. Vérifier l’empreinte du global régénéré par CAB. Ne
-modifier aucun rapport SGS à la main. Restituer les lots traités,
-les archives conservées et les reçus correspondants.
+modifier aucun rapport SGS à la main. Vérifier de nouveau les cibles des
+liens après retrait. Restituer les lots traités, les archives conservées,
+les liens vérifiés et les reçus. Un RUN bloqué conserve son état et les
+reçus de sa tentative. La réussite d’un autre RUN garde sa propre provenance.

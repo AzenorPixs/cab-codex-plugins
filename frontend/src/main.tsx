@@ -96,7 +96,7 @@ function SessionList({project,projects=[]}:{project?:Project;projects?:Project[]
   const {rows:visible,current,pages}=tablePage(matching,navigation.page,pageSize)
   const groups=available.map(value=>({project:value,rows:visible.filter(item=>item.project.id===value.id).map(item=>item.row)})).filter(value=>value.rows.length)
   useEffect(()=>navigation.setPage(1),[project?.id])
-  return <><div className="section-heading"><div><p className="eyebrow">SESSIONS DE CODAGE EN COURS</p></div>{status&&<p role="status" className="live">{status}</p>}</div><div className="table-wrap"><table className="monitor-table"><SessionTableHeader showProject={!project}/><tbody>{groups.map(group=><SessionRows key={group.project.id} project={group.project} rows={group.rows} showProject={!project}/>)}
+  return <><div className="section-heading"><div><p className="eyebrow">SESSIONS NON ARCHIVÉES</p></div>{status&&<p role="status" className="live">{status}</p>}</div><div className="table-wrap"><table className="monitor-table"><SessionTableHeader showProject={!project}/><tbody>{groups.map(group=><SessionRows key={group.project.id} project={group.project} rows={group.rows} showProject={!project}/>)}
     <TableFiller count={visible.length} columns={project?10:11} empty={navigation.query.trim()?'Aucun résultat.':project?'Aucune session pour ce projet.':'Aucune session pour les projets accessibles.'}/>
     </tbody></table></div>
     <TableNavigation {...navigation} label="Pagination des sessions" searchLabel="Rechercher dans les sessions"

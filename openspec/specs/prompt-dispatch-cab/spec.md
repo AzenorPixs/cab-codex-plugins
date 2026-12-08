@@ -89,7 +89,7 @@ les limites de l’échantillon avant de proposer NCP ou NCPP.
 - **THEN** DOP MUST orienter vers NCP et DOPP vers NCPP, en préservant leur phase d’analyse en lecture seule
 
 ### Requirement: Factorisation contrôlée d’archives OpenSpec
-FCM et FCMP MUST inventorier tout le référentiel applicable et proposer des regroupements par périmètre avec une correspondance des exigences, tâches, preuves et contributions statistiques. Un change dédié MUST permettre la reprise de lots de factorisation. Chaque change de remplacement MUST être ouvert, passer les douze étapes de son propre RUN et disposer du rapport SGS vérifié avant tout retrait.
+FCM et FCMP MUST inventorier le référentiel et justifier les regroupements. La correspondance MUST couvrir exigences, tâches, preuves et contributions SGS. Un change dédié MUST tracer les lots et leur reprise. Chaque remplacement MUST passer les douze étapes de son RUN et fournir un rapport SGS vérifié. Les preuves utiles et leurs références MUST être conservées avant le retrait.
 
 #### Scenario: Nouveau change de remplacement
 - **WHEN** un remplacement est approuvé
@@ -101,6 +101,10 @@ Les chemins exacts MUST être approuvés par le développeur avant retrait par l
 #### Scenario: Un remplacement ou une reprise est incomplet
 - **WHEN** une exigence, une tâche, une preuve, un rapport SGS de remplacement ou une validation manque
 - **THEN** le prompt maintient l’archive et explique le point à résoudre
+
+#### Scenario: Une référence ou une preuve de provenance reste à traiter
+- **WHEN** la couverture des tâches et les rapports SGS sont confirmés mais qu’une référence ou une preuve de provenance n’est pas encore vérifiée
+- **THEN** FCM et FCMP MUST indiquer le point restant à traiter et conserver l’archive.
 
 ### Requirement: Orientation vers la factorisation OpenSpec
 DOP et DOPP MUST évaluer rapidement la pertinence d’un regroupement à partir du référentiel OpenSpec. DOP et GSCM MUST orienter vers FCM si le diagnostic le justifie. DOPP et GSCMP MUST alors orienter vers FCMP.
