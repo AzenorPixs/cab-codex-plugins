@@ -382,7 +382,17 @@ def _reserve_files_locked(actor, data, connector_id=None, *, stage_attempt=None,
                 if relocated:relocated_paths.append(path)
                 if granted:preexisting_authorizations.append(granted)
                 if clean:clean_initial_paths.append(path)
-            if git_scope and path not in git_capture:
+            refreshed_changelog = False
+            if git_scope and changelog and is_changelog and path in git_capture:
+                retry = Event.objects.filter(run=current, kind='publication-expiry-reconciled',
+                                             data__receipt__state='RETRY_ALLOWED',
+                                             data__receipt__head=snapshot['head']).order_by('-pk').first()
+                if retry:
+                    observed = _written_fingerprint(project, path)
+                    refreshed_changelog = (observed is not None
+                        and observed['sha256'] == retry.data['receipt']['changelog_sha256']
+                        and shared_entry_matches(project, options, env, path, commit=snapshot['head']))
+            if git_scope and (path not in git_capture or refreshed_changelog):
                 git_capture[path] = {
                     'file': _written_fingerprint(project, path),
                     'shared_index_digest': shared_scope_digest(project, options, env, [path]),
@@ -449,11 +459,33 @@ def shared_scope_digest(project,options,env,paths):
     return hashlib.sha256(selected.stdout).hexdigest()
 
 
-def shared_index_allowed(project,options,env,names,staged,adoption=None,git_capture=None):
+def shared_entry_matches(project, options, env, path, *, index_path=None, commit=None):
+    """Compare l’objet et le mode de l’entrée Git exacte sous garde d’index."""
+    env = {**env, 'GIT_LITERAL_PATHSPECS': '1'}
+    shared = run(project, options, env, 'ls-files', '--stage', '-z', '--', path)
+    if index_path is not None:
+        candidate = run(project, options, {**env, 'GIT_INDEX_FILE': index_path},
+                        'ls-files', '--stage', '-z', '--', path)
+        return shared.returncode == candidate.returncode == 0 and shared.stdout == candidate.stdout
+    if commit is None:
+        return False
+    candidate = run(project, options, env, 'ls-tree', '-z', commit, '--', path)
+    if shared.returncode != 0 or candidate.returncode != 0:
+        return False
+    row, separator, literal = candidate.stdout.partition(b'\t')
+    if not separator:
+        return not candidate.stdout and not shared.stdout
+    fields = row.split()
+    if len(fields) != 3 or fields[1] != b'blob' or literal != path.encode() + b'\0':
+        return False
+    return shared.stdout == fields[0] + b' ' + fields[2] + b' 0\t' + literal
+
+
+def shared_index_allowed(project,options,env,names,staged,adoption=None,git_capture=None,*,equivalent=None):
     overlap=set(names)&set(staged)
     captured=set(names)&set(git_capture or {})
     if any(shared_scope_digest(project,options,env,[path])!=git_capture[path]['shared_index_digest']
-           for path in captured):
+           and (equivalent is None or not equivalent(path)) for path in captured):
         return False
     overlap-=captured
     if not overlap:return True

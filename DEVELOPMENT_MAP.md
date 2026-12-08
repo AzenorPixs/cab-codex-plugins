@@ -387,6 +387,16 @@ La publication et l’activation sont suivies sur les reçus CICDF et CABU.
 
 ## Réservations de ressources
 
+[`recover-stage-writes-after-reservation-expiry`](openspec/changes/archive/2026-12-07-recover-stage-writes-after-reservation-expiry/),
+code non attribué. La recette PostgreSQL du 7 décembre 2026 vérifie la
+reprise de l’implémentation au même RUN après expiration, la conservation de
+l’ancien reçu et les refus sur fichier divergent, bail étranger et effet inconnu.
+
+[`resume-blocked-runs-after-delivered-recovery`](openspec/changes/archive/2026-12-07-resume-blocked-runs-after-delivered-recovery/),
+code non attribué. La recette PostgreSQL fait reprendre le RUN d’origine à
+6/12, vérifie ses propres contrôles et clôture à 12/12 à partir d’une
+livraison liée dont le reçu n’est utilisé qu’à Publication.
+
 [`scope-resource-reservations-to-stage-attempts`](openspec/changes/archive/2026-12-05-scope-resource-reservations-to-stage-attempts/),
 code non attribué. Lot d’une tentative acquis à l’entrée, lecture sans
 réservation et restitution silencieuse aux passages et à la clôture. Les
@@ -438,6 +448,13 @@ projets autorisés. Voir le
 La qualification du 7 décembre 2026 couvre la coche de résolution, les largeurs
 et la troncature des deux registres ainsi que les liens de l’overview vers le
 projet et la session sous Chromium et Firefox.
+
+## Publication des fichiers retouchés sous mandat GIT
+
+[`include-edited-preexisting-files-in-git`](openspec/changes/archive/2026-12-07-include-edited-preexisting-files-in-git/), code non attribué.
+La qualification du 7 décembre 2026 vérifie sur dépôt et forge de test
+la publication intégrale des fichiers retouchés sous GIT, la préservation des
+autres entrées de l’index commun et le maintien des tags sous NV.
 
 ## CCAB — fichiers préexistants autorisés, 19 novembre2026
 
@@ -602,6 +619,12 @@ la publication et l’installation se vérifient sur les reçus CAB.
 [`qualify-debian-cab-runtime-with-ted`](openspec/changes/archive/2026-12-05-qualify-debian-cab-runtime-with-ted/),
 code non attribué. Qualification du manifeste et du runtime Python du
 paquet CAB, copie privée et validation du prévol après CABU.
+
+[`qualify-cab-web-and-python-with-ted`](openspec/changes/archive/2026-12-07-qualify-cab-web-and-python-with-ted/),
+code non attribué. Le profil du paquet admet désormais les modifications
+frontales et mixtes. La recette Chromium du 7 décembre 2026 lie le
+frontend compilé, le module Python des incidents et le rendu consultable sur
+l’hôte. L’activation générale suit le reçu CABU.
 
 ## Atelier et permissions de groupe — SCM
 
@@ -2156,6 +2179,62 @@ code non attribué. Le change archivé ajoute les compteurs PostgreSQL actualis�
 via Electric et l’éditeur du Markdown intégral. La qualification du 30 novembre
 2026 couvre PostgreSQL, Electric, Chromium et Firefox. Le RUN
 `SCM-ACTION-CATALOG-20261130` porte les reçus de publication et d’activation.
+
+## Parcours et état du projet
+
+[show-distinct-publications-by-project-logos](openspec/changes/archive/2026-12-08-show-distinct-publications-by-project-logos/),
+code non attribué. Change archivé après qualification de l’inventaire courant
+dédupliqué et du rendu près des logos. Le RUN
+`SCM-PUBLICATION-LOGO-COUNTS-20261208` porte la livraison et l’activation.
+
+[count-distinct-package-versions-across-forges](openspec/changes/archive/2026-12-08-count-distinct-package-versions-across-forges/),
+code non attribué. Change archivé après qualification du comptage des
+paquets distincts. Le RUN `SCM-UNIQUE-PACKAGE-COUNTS-20261208` porte la
+livraison et l’activation.
+
+[ship-project-overview-counters-in-cab-package](openspec/changes/archive/2026-12-07-ship-project-overview-counters-in-cab-package/),
+code non attribué. Change archivé après qualification du paquet à livrer.
+Le RUN `CICDF-PACKAGE-PROJECT-OVERVIEW-20261207` porte publication,
+activation et vérification.
+
+[show-project-state-overview-counters](openspec/changes/archive/2026-12-07-show-project-state-overview-counters/),
+code non attribué. Change archivé après qualification dans Chromium.
+Le RUN `TED-PROJECT-STATE-COUNTERS-20261207` porte la publication Git.
+
+[bind-historical-github-package-targets](openspec/changes/archive/2026-12-07-bind-historical-github-package-targets/),
+code non attribué. Change archivé après qualification du rattachement
+historique. Le RUN `SCM-HISTORICAL-GITHUB-PACKAGE-TARGET-20261207` porte la
+livraison et l’activation.
+
+[bind-package-receipts-to-forge-branch](openspec/changes/archive/2026-12-07-bind-package-receipts-to-forge-branch/),
+code non attribué. Change archivé après qualification de la lecture de la
+branche. Le RUN `SCM-PACKAGE-RECEIPT-BRANCH-20261207` porte la livraison et
+l’activation.
+
+[count-verified-package-publication-receipts](openspec/changes/archive/2026-12-07-count-verified-package-publication-receipts/),
+code non attribué. Archivage du 7 décembre 2026 après qualification des reçus
+et des inventaires des forges. Le RUN `SCM-PACKAGE-RECEIPT-COUNTS-20261207`
+porte les reçus de livraison et d’activation.
+
+[derive-monotonic-project-state](openspec/changes/archive/2026-12-07-derive-monotonic-project-state/),
+code non attribué. Archivage du 7 décembre 2026 après qualification des
+compteurs et de la non-régression sous PostgreSQL. Le RUN
+`SCM-PROJECT-STATE-PROGRESSION-20261207` porte la livraison et l’activation.
+
+[reevaluate-and-transition-project-state](openspec/changes/archive/2026-12-07-reevaluate-and-transition-project-state/),
+code non attribué. Archivage du 7 décembre 2026 après qualification des
+transitions sous PostgreSQL et des révisions de prompts. Le RUN
+`SCM-PROJECT-STATE-TRANSITIONS-20261207` porte les reçus de livraison et d’activation.
+
+[add-project-intention-prompt-and-orientation](openspec/changes/archive/2026-12-07-add-project-intention-prompt-and-orientation/),
+code non attribué. Archivage du 7 décembre 2026 après qualification des sept
+prompts et de la mise à jour des catalogues. Le RUN
+`SCM-PROJECT-LIFECYCLE-PROMPTS-20261207` porte les reçus de livraison et d’activation.
+
+[add-project-lifecycle-state](openspec/changes/archive/2026-12-07-add-project-lifecycle-state/),
+code non attribué. Change archivé le 7 décembre 2026 après qualification
+PostgreSQL, Electric et Chromium. Le RUN `SCM-PROJECT-STATE-20261207` porte
+les reçus de publication et d’activation.
 
 ## Distribution des modèles de projet
 

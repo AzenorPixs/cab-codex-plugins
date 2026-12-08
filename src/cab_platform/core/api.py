@@ -1761,6 +1761,10 @@ def command(request,body:Command):
     if name=='session.cleanup':
         from .session_cleanup import terminal_cleanup
         return terminal_cleanup(actor,data)
+    if name in ('publication.expiry.inspect', 'publication.expiry.reconcile'):
+        from cab_platform.publication_history import reconcile_expired
+        return reconcile_expired(principal(request, admin=True), data,
+                                 apply=name.endswith('.reconcile'))
     if name in ('publication.history.inspect', 'publication.history.reconcile'):
         from cab_platform.publication_history import command as publication_history
         return publication_history(principal(request, admin=True), data,

@@ -1,6 +1,6 @@
 # Noyau du protocole CAB
 
-Version : 1.19
+Version : 1.20
 
 Le service système est l’autorité transactionnelle. Vérifier cab_status puis
 cab_contract. Direct : aucun orchestrateur fictif. Piloté : cadrage initial et
@@ -323,7 +323,13 @@ avec `run_stage_action` depuis la session de codage. CAB contrôle le
 squelette, la preuve d’indexation et l’empreinte au moment d’admettre la
 publication. En cas de refus, corriger la seule Action avant de poursuivre
 et relire son reçu. Un effet de publication incertain conserve ses
-protections et son reçu. Une reprise avant livraison ferme la tentative
+protections et son reçu. Une expiration récupérable reprend la même étape
+avec le bail Changelog réservé par CAB. Si une livraison a déjà préservé le
+journal, `publication.expiry.inspect` vérifie les preuves et
+`publication.expiry.reconcile` peut libérer la reprise. Le classement d’une
+tentative sans effet conserve son étape et son reçu de blocage. Une entrée
+d’index commune identique par objet et mode à la révision qualifiée reste
+admissible. Une reprise avant livraison ferme la tentative
 remplacée et son Changelog. Les opérations sont rattachées à la référence de
 passage du reçu de livraison. Sur un RUN clôturé, l’administrateur peut
 consulter `publication.history.inspect` et confirmer la réconciliation de

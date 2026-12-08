@@ -234,7 +234,6 @@ def _begin(actor, data):
     previous = protocol.get('current')
     restart=data.get('restart',False)
     c.require(type(restart) is bool and (not restart or previous and previous['stage']==stage),'stage-restart-invalid',400)
-    stage_reservations.check_retry(run, previous, stage, restart, reservation_plan)
     from .core import recovery_replay
     replay = run.configuration.get(recovery_replay.KEY)
     recovered_sources = None
@@ -295,6 +294,7 @@ def _begin(actor, data):
         changelog = _reuse_changelog_draft(run, changelog, previous_changelog)
         if changelog['state'] == 'PENDING':
             reservation_plan = {**reservation_plan, 'write_paths': [journal.PATH]}
+    stage_reservations.check_retry(run, previous, stage, restart, reservation_plan)
     attempt = protocol.get('sequence',0)+1
     if reservation_plan is not None:
         stage_reservations.release(run, previous)

@@ -164,7 +164,9 @@ def expired_writes(run, entry):
         return {}
     events = Event.objects.filter(run=run, kind=EXPIRED_WRITE,
                                  data__attempt=entry['attempt']).order_by('pk')
-    return {event.data['proof']['path']: event.data['proof'] for event in events}
+    resolved = set(Event.objects.filter(run=run, kind='publication-expiry-reconciled',
+                                         data__attempt=entry['attempt']).values_list('data__expiry_event', flat=True))
+    return {event.data['proof']['path']: event.data['proof'] for event in events if event.pk not in resolved}
 
 
 def expiry_only(dependencies):

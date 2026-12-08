@@ -1,5 +1,14 @@
 # Historique des versions
 
+## 3.97.3 - 2026-12-08-09-26 - Publié
+
+    - 2026-12-08-09-26 - recover-publication-after-expired-changelog
+        * Reprendre la réservation du Changelog sur preuve et constater la fin d’une tentative devenue sans objet.
+        * Admettre les entrées Git concordantes lors de la reprise du commit.
+
+    - 2026-12-08-09-12 - consolidate-project-state-overview-counters
+        * Réunir les exigences et les preuves des quatre archives de l’Overview et du bloc Projet.
+
 ## 3.97.2 - 2026-12-08-08-52 - Publié
 
     - 2026-12-08-08-52 - deliver-publication-reconciliation-cab
