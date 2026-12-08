@@ -521,7 +521,7 @@ def command(actor, run, action, args):
     c.working(run)
     c.require(c.no_pending(run), 'ted-effects-protected')
     resource_guard()
-    if action in ('edit', 'review', 'restore', 'report', 'build', 'preview') and record.get('state') in OPEN:
+    if action in ('edit', 'review', 'restore', 'report', 'build', 'preview', 'rebase') and record.get('state') in OPEN:
         require_uses(run, resources=[deployment_key(record)])
     if action == 'preflight':
         c.require(authority(actor, run) and not record and run.stage == 1
@@ -533,6 +533,9 @@ def command(actor, run, action, args):
             if isinstance(args.get('deployment'), dict) and args['deployment'].get('root') == str(ted_package.ROOT):
                 from . import __version__
                 record['installed_version'] = __version__
+    elif action == 'rebase':
+        c.require(authority(actor, run) and run.stage < 7, 'ted-rebase-protected')
+        record = rebase_version(run, record, args)
     elif action == 'edit':
         c.require(actor.pk == run.actor_id and record.get('state') == 'ACTIVE', 'ted-write-protected')
         inspect_deployment(run, record)
@@ -608,6 +611,29 @@ def effective_host_version(run, record):
         marker = Path(record['version_root']) / record['version_file']
         return catalogue_version(run, record['root'], marker)
     return version_marker(run, record['root'], record['version_file'])
+
+
+def rebase_version(run, record, args):
+    from .session_delivery import delivery_version_order
+    from .version_skill import preserved_version, rule
+
+    c.require(record.get('state') == 'ACTIVE' and record.get('effective_versioning')
+              and record.get('profile') != ted_package.PROFILE
+              and rule(run)['mode'] == 'preserve', 'ted-rebase-protected')
+    previous_digest = inspect_deployment(run, record)
+    c.require(set(args) == {'digest'} and args['digest'] == previous_digest,
+              'ted-rebase-stale')
+    target = preserved_version(run)
+    host, marker = effective_host_version(run, record)
+    c.require(target and target == host == source_version(run)
+              and delivery_version_order(target) > delivery_version_order(record['version']),
+              'ted-rebase-version-divergent')
+    updated = {**record, 'version': target, 'marker_digest': marker}
+    c.event(run, 'ted-version-rebased', {
+        'previous_version': record['version'], 'version': target,
+        'previous_digest': previous_digest, 'deployment_digest': deployment_digest(updated),
+    })
+    return updated
 
 
 def align_version(run, record, target, *, allow_source_write):
