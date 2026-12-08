@@ -93715,6 +93715,12 @@ Agent coder : Codex, modèle N/A, raisonnement N/A.
 STATISTICS.md missing ; aucune donnée inventée.
 
 
+## Change `validate-publication-changelog-in-run-workspace` — openspec/changes/validate-publication-changelog-in-run-workspace/STATISTICS.md
+
+
+STATISTICS.md missing ; aucune donnée inventée.
+
+
 ## Change `verify-archive-retirement-at-cleanup` — openspec/changes/archive/2026-12-02-verify-archive-retirement-at-cleanup/STATISTICS.md
 
 
@@ -94340,4 +94346,10 @@ ambigus/étrangers, ACK manquant, effets supplémentaires et frontières actives
 restent protégés. Les défauts optionnels ne sont pas normalisés rétroactivement.
 L’input d’une nouvelle proposition edit omet replaceAll faux par défaut.
 Le transfert SID C12 et l’exclusion Syncthing sont des sujets séparés.
-<!-- CAB_STATISTICS_DOCUMENT_V1 {"content_sha256": "4fe148da9027344317ccd41d9a41343a8e273f9d7880fdd9dff36030df8936ef", "generated_at": "2026-12-08T16:57:14.304914+00:00", "revision": "4fe148da9027344317ccd41d9a41343a8e273f9d7880fdd9dff36030df8936ef", "scope": "project"} -->
+
+
+## Change `record-change-in-git-commits · RUN SCM-RECORD-CHANGE-GIT-COMMITS-20261208-01` — statistics/runs/3b2a0c75e3c937e2d25e5d3f708a5f53249355b2fbe4d4344b830c0cf7fac40f/STATISTICS.md
+
+
+STATISTICS.md missing ; aucune donnée inventée.
+<!-- CAB_STATISTICS_DOCUMENT_V1 {"content_sha256": "acc81f4b3a9da4243ff4acb1f470ce3e04027d224fcf5e422cd75121471b0b6d", "generated_at": "2026-12-08T21:22:21.357386+00:00", "revision": "acc81f4b3a9da4243ff4acb1f470ce3e04027d224fcf5e422cd75121471b0b6d", "scope": "project"} -->

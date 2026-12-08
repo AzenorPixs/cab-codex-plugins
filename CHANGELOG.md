@@ -1,5 +1,12 @@
 # Historique des versions
 
+## 4.0.1 - 2026-12-08-21-14 - Publié
+
+    - 2026-12-08-21-14 - project-published-worktree-change-tasks
+        * Afficher les tâches d’une archive OpenSpec depuis le commit vérifié quand le worktree publié n’a pas été projeté.
+        * Vérifier la spécification, les fichiers de version et le Changelog dans le worktree qui porte le RUN.
+        * Construire et publier avec la version qualifiée du worktree sans modifier le project.env ni projeter l’arbre dans la copie principale.
+
     - 2026-12-08-18-30 - record-change-in-git-commits
         * Inscrire l’identifiant OpenSpec dans les commits CAB associés à un change, avec ou sans tag.
         * Permettre de choisir un change lors d’un commit manuel et de retrouver son identifiant dans l’historique Git local.

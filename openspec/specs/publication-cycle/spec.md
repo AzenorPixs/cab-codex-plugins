@@ -1032,3 +1032,24 @@ CAB MUST vérifier les différences d’index au regard du résultat à publier.
 #### Scenario: Entrée Git identique
 - **WHEN** l’index commun a évolué mais contient la même entrée que la révision qualifiée
 - **THEN** CAB MUST admettre cette concordance et conserver les autres entrées.
+
+### Requirement: Versionnage CICD isolé dans le worktree
+CAB MUST qualifier la version d’une livraison CICD isolée dans son worktree et transmettre la version attestée aux opérations de construction et de publication du paquet. CAB MUST protéger le project.env de la copie principale et refuser une divergence de sa configuration.
+
+#### Scenario: Livraison depuis un worktree
+- **WHEN** une livraison CICD a préparé ses versions publiques dans un worktree et utilise un commit gelé pour construire ses artefacts
+- **THEN** CAB vérifie le reçu de préparation et utilise cette version pour construire et publier
+- **AND** CAB ne modifie pas le project.env et ne projette pas l’arbre publié dans la copie principale.
+
+#### Scenario: Contrôle du Changelog isolé
+- **WHEN** le Changelog est réservé et indexé pour l’Action de Publication d’un RUN isolé
+- **THEN** CAB rapproche le Changelog de l’index du RUN dans son worktree.
+
+#### Scenario: Reprise de la sélection de version
+- **WHEN** la prochaine livraison CICD isolée sélectionne une version
+- **THEN** CAB tient compte des versions déjà livrées par ce parcours.
+
+#### Scenario: Interruption du contrôle de projection avant commit
+- **WHEN** la version isolée est attestée et que CAB a prouvé l’absence de commit, de tag et d’effet de livraison en aval
+- **THEN** CAB conserve le reçu initial et permet une reprise administrative autorisée après requalification du même RUN
+- **AND** CAB reprend uniquement les étapes qui n’ont pas été lancées et protège la copie principale.
