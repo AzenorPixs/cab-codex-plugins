@@ -1,5 +1,8 @@
 # Historique des versions
 
+    - 2026-12-08-10-09 - consolidate-project-state-overview-counters
+        * Finaliser la factorisation de l’Overview et consigner la publication Git sous NV avec les preuves des quatre archives d’origine.
+
 ## 3.97.4 - 2026-12-08-10-04 - Publié
 
     - 2026-12-08-10-04 - honor-reconciled-changelog-on-stage-release

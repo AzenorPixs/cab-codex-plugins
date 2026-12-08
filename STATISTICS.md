@@ -48689,14 +48689,14 @@ Provenance : change-periods:faa8f029618f8061d1df8b3b871fa94e9e5949985ff655a2fc72
 <!-- CAB_STATISTICS_DOCUMENT_V1 {"content_sha256": "c279766fc5981c22c00f7dc8346debac5f9e36d882346dad0239df828356f1fa", "generated_at": "2026-11-23T10:58:15.798045+00:00", "revision": "c279766fc5981c22c00f7dc8346debac5f9e36d882346dad0239df828356f1fa", "scope": "change"} -->
 
 
-## Change `honor-reconciled-changelog-on-stage-release` — openspec/changes/honor-reconciled-changelog-on-stage-release/STATISTICS.md
+## Change `honor-reconciled-changelog-on-stage-release` — openspec/changes/archive/2026-12-08-honor-reconciled-changelog-on-stage-release/STATISTICS.md
 
 
 # Statistiques du change — honor-reconciled-changelog-on-stage-release
 
 <!-- CAB_STATISTICS_CURRENT_V1 -->
 
-Change : `honor-reconciled-changelog-on-stage-release` · état local : `working`. Les valeurs absentes restent N/A.
+Change : `honor-reconciled-changelog-on-stage-release` · état local : `archived`. Les valeurs absentes restent N/A.
 
 ## 1. Statistiques générales et décisions
 
@@ -48723,6 +48723,11 @@ Change : `honor-reconciled-changelog-on-stage-release` · état local : `working
 
 
 Provenance : change-periods:4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945
+
+| RUN | Rôle | Session | Fin native | Travail (s) | Entrants | Sortants | Cache lu | Cache écrit |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| SCM-CHANGELOG-RELEASE-PROOF-RECOVERY-20261208 | coder | 01a2509d-ba3f-7e81-9f5b-8f2a224d70f4 | 2026-12-08T10:07:15.363000+00:00 | 294.140529 | 9416472 | 8776 | 9409024 | 0 |
+
 
 ## 2. Messages et outils
 
@@ -48785,7 +48790,7 @@ Provenance : change-periods:4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f
 
 
 <!-- CAB_STATISTICS_CURRENT_END -->
-<!-- CAB_STATISTICS_DOCUMENT_V1 {"content_sha256": "c3c1a549a5ce6c507c60d7884ddde2c4041237185b71763b4c4dddcfd759de06", "generated_at": "2026-12-08T10:02:02.993009+00:00", "revision": "c3c1a549a5ce6c507c60d7884ddde2c4041237185b71763b4c4dddcfd759de06", "scope": "change"} -->
+<!-- CAB_STATISTICS_DOCUMENT_V1 {"content_sha256": "4428a764a3dd8c0885eb2c1eab66f0bd6cb830322976e2b407a3ebbdd0fa5f35", "generated_at": "2026-12-08T10:07:31.047730+00:00", "revision": "4428a764a3dd8c0885eb2c1eab66f0bd6cb830322976e2b407a3ebbdd0fa5f35", "scope": "change"} -->
 
 
 ## Change `include-edited-preexisting-files-in-git` — openspec/changes/archive/2026-12-07-include-edited-preexisting-files-in-git/STATISTICS.md
@@ -93401,4 +93406,4 @@ ambigus/étrangers, ACK manquant, effets supplémentaires et frontières actives
 restent protégés. Les défauts optionnels ne sont pas normalisés rétroactivement.
 L’input d’une nouvelle proposition edit omet replaceAll faux par défaut.
 Le transfert SID C12 et l’exclusion Syncthing sont des sujets séparés.
-<!-- CAB_STATISTICS_DOCUMENT_V1 {"content_sha256": "de345dddeef60ba136abcdc9833f75487cd937b8bd4b2635534fd969dae725d8", "generated_at": "2026-12-08T10:02:04.994183+00:00", "revision": "de345dddeef60ba136abcdc9833f75487cd937b8bd4b2635534fd969dae725d8", "scope": "project"} -->
+<!-- CAB_STATISTICS_DOCUMENT_V1 {"content_sha256": "024677fcdefd90030afe6776caeffdb97b3d2bae893312376fc11e494270418b", "generated_at": "2026-12-08T10:07:34.056178+00:00", "revision": "024677fcdefd90030afe6776caeffdb97b3d2bae893312376fc11e494270418b", "scope": "project"} -->

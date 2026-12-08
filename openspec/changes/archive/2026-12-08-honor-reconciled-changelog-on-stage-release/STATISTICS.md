@@ -2,7 +2,7 @@
 
 <!-- CAB_STATISTICS_CURRENT_V1 -->
 
-Change : `honor-reconciled-changelog-on-stage-release` · état local : `working`. Les valeurs absentes restent N/A.
+Change : `honor-reconciled-changelog-on-stage-release` · état local : `archived`. Les valeurs absentes restent N/A.
 
 ## 1. Statistiques générales et décisions
 
@@ -29,6 +29,11 @@ Change : `honor-reconciled-changelog-on-stage-release` · état local : `working
 
 
 Provenance : change-periods:4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945
+
+| RUN | Rôle | Session | Fin native | Travail (s) | Entrants | Sortants | Cache lu | Cache écrit |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| SCM-CHANGELOG-RELEASE-PROOF-RECOVERY-20261208 | coder | 01a2509d-ba3f-7e81-9f5b-8f2a224d70f4 | 2026-12-08T10:07:15.363000+00:00 | 294.140529 | 9416472 | 8776 | 9409024 | 0 |
+
 
 ## 2. Messages et outils
 
@@ -91,4 +96,4 @@ Provenance : change-periods:4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f
 
 
 <!-- CAB_STATISTICS_CURRENT_END -->
-<!-- CAB_STATISTICS_DOCUMENT_V1 {"content_sha256": "c3c1a549a5ce6c507c60d7884ddde2c4041237185b71763b4c4dddcfd759de06", "generated_at": "2026-12-08T10:02:02.993009+00:00", "revision": "c3c1a549a5ce6c507c60d7884ddde2c4041237185b71763b4c4dddcfd759de06", "scope": "change"} -->
+<!-- CAB_STATISTICS_DOCUMENT_V1 {"content_sha256": "4428a764a3dd8c0885eb2c1eab66f0bd6cb830322976e2b407a3ebbdd0fa5f35", "generated_at": "2026-12-08T10:07:31.047730+00:00", "revision": "4428a764a3dd8c0885eb2c1eab66f0bd6cb830322976e2b407a3ebbdd0fa5f35", "scope": "change"} -->
