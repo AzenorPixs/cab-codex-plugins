@@ -20,6 +20,8 @@ La convergence du catalogue calcule les quatre compteurs de publication et
 de changes du projet. Elle conserve la révision, la couverture et les
 identités vérifiables en PostgreSQL. Les reçus Debian vérifiés par SHA-256
 alimentent le même inventaire par cible, paquet et version. L’observation
+compte chaque couple paquet et version une seule fois, toutes forges confondues.
+Les identités par dépôt restent disponibles pour l’audit. Elle
 expose le minimum `verified_count` et le nombre de preuves historiques sans
 cible corroborée `unbound_receipt_count`.
 Un total incomplet reste inconnu. La progression automatique compare le

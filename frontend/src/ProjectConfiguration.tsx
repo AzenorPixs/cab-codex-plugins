@@ -72,7 +72,7 @@ const projectStates = [
 
 const stateCounters: {key:keyof ProjectCounters;label:string}[] = [
   {key:'docker_publication_count',label:'Publications Docker'},
-  {key:'package_publication_count',label:'Publications de paquets'},
+  {key:'package_publication_count',label:'Paquets publiés distincts'},
   {key:'open_change_count',label:'Changes ouverts'},
   {key:'archived_change_count',label:'Changes archivés'},
 ]

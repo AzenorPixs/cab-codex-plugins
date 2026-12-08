@@ -171,13 +171,15 @@ def _publications(project, values):
             keys[kind] = set(by_digest.values())
         else:
             keys[kind].update(package_receipts)
+        verified_count = (len({(package, version) for _, package, version in keys[kind]})
+                          if kind == 'debian' else len(keys[kind]))
         unmatched = sum((receipt_targets.get(forge), package, version) not in keys[kind]
                         for forge, package, version in unbound_receipts) if kind == 'debian' else 0
         confirmed_receipt = receipts[kind] or (kind == 'debian' and bool(package_receipts or unbound_receipts))
         positive = visible or confirmed_receipt or bool(keys[kind])
         complete = (all(coverage.values()) if coverage else not active) and (not positive or bool(keys[kind])) and not unmatched
-        result[kind] = {'count': len(keys[kind]) if complete else None, 'identities': sorted(keys[kind]),
-                        'verified_count': len(keys[kind]), 'unbound_receipt_count': unmatched,
+        result[kind] = {'count': verified_count if complete else None, 'identities': sorted(keys[kind]),
+                        'verified_count': verified_count, 'unbound_receipt_count': unmatched,
                         'verified': True if positive else False if complete else None,
                         'coverage': coverage, 'confirmed_receipt': confirmed_receipt}
     return result

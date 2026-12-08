@@ -778,6 +778,9 @@ est archivé et suivi dans le RUN `SCM-ACTION-CATALOG-20261130`. Attribution ult
 
 ## Parcours du projet — code non attribué
 
+[count-distinct-package-versions-across-forges](changes/archive/2026-12-08-count-distinct-package-versions-across-forges/),
+code non attribué. Change archivé sur la déduplication des paquets.
+
 [ship-project-overview-counters-in-cab-package](changes/archive/2026-12-07-ship-project-overview-counters-in-cab-package/),
 code non attribué. Change archivé sur la livraison Debian de l’Overview.
 

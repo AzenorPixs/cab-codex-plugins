@@ -2182,6 +2182,11 @@ via Electric et l’éditeur du Markdown intégral. La qualification du 30 novem
 
 ## Parcours et état du projet
 
+[count-distinct-package-versions-across-forges](openspec/changes/archive/2026-12-08-count-distinct-package-versions-across-forges/),
+code non attribué. Change archivé après qualification du comptage des
+paquets distincts. Le RUN `SCM-UNIQUE-PACKAGE-COUNTS-20261208` porte la
+livraison et l’activation.
+
 [ship-project-overview-counters-in-cab-package](openspec/changes/archive/2026-12-07-ship-project-overview-counters-in-cab-package/),
 code non attribué. Change archivé après qualification du paquet à livrer.
 Le RUN `CICDF-PACKAGE-PROJECT-OVERVIEW-20261207` porte publication,
