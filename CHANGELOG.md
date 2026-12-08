@@ -1,5 +1,10 @@
 # Historique des versions
 
+## 3.97.4 - 2026-12-08-10-04 - Publié
+
+    - 2026-12-08-10-04 - honor-reconciled-changelog-on-stage-release
+        * Utiliser le reçu de réconciliation pour restituer un passage Publication et vérifier le journal sur le commit courant.
+
 ## 3.97.3 - 2026-12-08-09-26 - Publié
 
     - 2026-12-08-09-26 - recover-publication-after-expired-changelog

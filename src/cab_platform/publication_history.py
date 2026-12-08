@@ -132,7 +132,7 @@ def _expired_snapshot(run, version_receipt, action):
     from .git_commit_remove import context
     from .publication_changelog import PATH
     from .session_delivery import _git, _head
-    from .stage_reservations import EXPIRED_WRITE, current, expired_writes
+    from .stage_reservations import EXPIRED_WRITE, current
 
     c.working(run)
     entry = current(run)
@@ -143,9 +143,10 @@ def _expired_snapshot(run, version_receipt, action):
               and not GitFileReservation.objects.filter(stage_run=run, active=True).exists()
               and not Lease.objects.filter(run=run, state='HELD').exists(),
               'publication-expiry-effects-protected')
-    c.require(set(expired_writes(run, entry)) == {PATH}, 'publication-expiry-proof-required')
-    expiry = Event.objects.filter(run=run, kind=EXPIRED_WRITE, data__attempt=entry['attempt'],
-                                  data__proof__path=PATH).latest('pk')
+    observations = Event.objects.filter(run=run, kind=EXPIRED_WRITE, data__attempt=entry['attempt'])
+    c.require(set(observations.values_list('data__proof__path', flat=True)) == {PATH},
+              'publication-expiry-proof-required')
+    expiry = observations.latest('pk')
     initial = entry['reservations']['initial'].get(PATH)
     written = expiry.data['proof'].get('file')
     c.require(initial and written, 'publication-expiry-proof-required')

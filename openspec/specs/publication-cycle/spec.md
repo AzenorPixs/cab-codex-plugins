@@ -1021,6 +1021,10 @@ CAB MUST permettre de reprendre une publication interrompue en préservant les �
 - **WHEN** une livraison vérifiée couvre une tentative interrompue
 - **THEN** CAB MUST permettre de classer cette tentative sur preuves sans lui attribuer la livraison ni une validation manquante.
 
+#### Scenario: Restitution après réconciliation
+- **WHEN** une reprise quitte un passage dont le journal a déjà été réconcilié
+- **THEN** CAB MUST restituer ce passage sur la preuve concordante du journal courant.
+
 ### Requirement: Concordance Git à la reprise de Publication
 
 CAB MUST vérifier les différences d’index au regard du résultat à publier. Toute divergence qui pourrait écraser un changement concurrent MUST rester protégée.

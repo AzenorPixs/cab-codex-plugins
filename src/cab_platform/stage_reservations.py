@@ -270,6 +270,26 @@ def _published_changelog_matches(run, entry, index, fingerprint):
     return blob.returncode == 0 and hashlib.sha256(blob.stdout).hexdigest() == expected
 
 
+def _reconciled_changelog_matches(run, entry, fingerprint):
+    """Reconnaît la preuve de réconciliation pour la restitution du passage."""
+    from hashlib import sha256
+    from .git_commit_remove import context
+    from .publication_changelog import PATH
+    from .session_delivery import _git, _head
+
+    if entry.get('stage') != 11 or fingerprint is None:
+        return False
+    options, env = context(run.project)
+    _, head = _head(run.project, options, env)
+    proof = Event.objects.filter(run=run, kind='publication-expiry-reconciled',
+        data__attempt=entry['attempt'], data__receipt__state='RETRY_ALLOWED',
+        data__receipt__head=head, data__receipt__changelog_sha256=fingerprint['sha256']).first()
+    if proof is None:
+        return False
+    published = _git(run.project, options, env, 'show', head + ':' + PATH)
+    return published.returncode == 0 and sha256(published.stdout).hexdigest() == fingerprint['sha256']
+
+
 def release(run, entry, *, closing=False):
     """Fige les preuves puis libère sans créer les avis des triggers historiques."""
     from .core.models import GitSessionIndex
@@ -309,7 +329,8 @@ def release(run, entry, *, closing=False):
                         raise
                 else:
                     continue
-            if path == changelog_path and _published_changelog_matches(run, entry, index, fingerprint):
+            if path == changelog_path and (_published_changelog_matches(run, entry, index, fingerprint)
+                                           or _reconciled_changelog_matches(run, entry, fingerprint)):
                 continue
             c.require(files.filter(path=path, active=True).exists() or
                       path in proven and proven[path] == fingerprint or
