@@ -1,6 +1,6 @@
 # orchestrated-coding-session-model
 
-Version : 0.1.9
+Version : 0.1.10
 
 ## CAB obligatoire et coordination autonome
 
@@ -171,6 +171,22 @@ localement », « intégration en attente » et « validation finale en attente 
 avec leur portée exacte et les solutions examinées. Les décisions terminales
 propres au prompt restent applicables après cet examen. Cette règle ne donne
 aucun droit supplémentaire d'implémentation aux mandats d'analyse ou de préparation.
+
+## Worktree privé et reprise sur preuves
+
+Si le contexte CAB indique `worktree_required`, le codeur appelle
+`run_worktree_prepare` au Prévol, lit la racine retournée et utilise
+cette racine pour toutes les écritures et validations du change.
+Les opérations de publication restent dans CAB sous le mandat du RUN.
+En mode piloté, transmettre cette racine et son identité au codeur dans
+le cadrage sans élargir le périmètre des chemins.
+
+En cas de blocage, consulter `run_recovery_inspect` et prévisualiser
+l’action admissible avec `run_recovery_preview`. Appliquer le seul aperçu
+encore valide que l’autorité du RUN couvre, puis suivre son reçu avec
+`run_recovery_status`. Pour une résolution explicite de conflit, un
+changement de cible ou une extension du périmètre, présenter d'abord au
+développeur les effets précis qui l’engagent.
 
 ## Development Map et registre des codes de lot
 

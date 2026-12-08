@@ -239,6 +239,30 @@ def run_status(project_id:str,run_id:str)->dict:
     """Lit le mandat, la revue et les reçus ; aucune reprise implicite."""
     return client().get('run',project_id=project_id,run_id=run_id)
 @public_tool()
+def run_recovery_inspect(project_id:str,run_id:str)->dict:
+    """Liste les reprises actuellement prouvées pour ce RUN."""
+    return client().command('run.recovery.inspect',locals())
+@public_tool()
+def run_recovery_preview(project_id:str,run_id:str,recovery:str,operation_request_id:str='')->dict:
+    """Prépare une reprise sans effet et retourne l’empreinte à confirmer."""
+    return client().command('run.recovery.preview',{key:value for key,value in locals().items() if value})
+@public_tool()
+def run_recovery_apply(project_id:str,run_id:str,recovery:str,digest:str,request_id:str,operation_request_id:str='')->dict:
+    """Applique une reprise admissible après relecture de l’empreinte."""
+    return client().command('run.recovery.apply',{key:value for key,value in locals().items() if value})
+@public_tool()
+def run_recovery_status(project_id:str,run_id:str,request_id:str)->dict:
+    """Consulte le reçu stable de la reprise, sans réémission."""
+    return client().command('run.recovery.status',locals())
+@public_tool()
+def run_worktree_prepare(project_id:str,run_id:str)->dict:
+    """Prépare le worktree privé autorisé avant les écritures du change."""
+    return client().command('run.worktree.prepare',locals())
+@public_tool()
+def run_worktree_inspect(project_id:str,run_id:str)->dict:
+    """Lit l’identité vérifiée de l’arborescence d’écriture du RUN."""
+    return client().command('run.worktree.inspect',locals())
+@public_tool()
 def run_progress(project_id:str,run_id:str,stage:int,phase:str='WORK',description:str|None=None)->dict:
     """Déclare la position du cycle. CAB calcule les durées et conserve la description facultative."""
     try:return client().command('run.progress',locals())

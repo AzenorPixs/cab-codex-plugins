@@ -1,5 +1,12 @@
 # Historique des versions
 
+## 4.0.0 - 2026-12-08-16-52 - Publié
+
+    - 2026-12-08-16-52 - add-resilient-run-recovery-and-isolate-git-worktrees
+        * Reprendre les RUNs sur leurs preuves et leurs reçus, même après un refus avant lancement ou une publication partielle.
+        * Isoler les changes GIT et CICD dans des worktrees et rapprocher la cible avant publication.
+        * Qualifier le déplacement des fichiers OpenSpec et vérifier la couverture de leur archive avant le commit.
+
     - 2026-12-08-15-10 - align-openspec-prompts-with-acl
         * Appliquer les conventions ACL aux prompts qui écrivent dans OpenSpec ou préparent un remplacement.
         * Conserver les codes et sous-lots historiques et requalifier les changes repris sans remise à zéro.

@@ -377,6 +377,7 @@ def preflight_commit(project,index,version,reservations,*,complete=False,existin
     from pathlib import Path
     from .git_commit_remove import context
     from .session_git import git_snapshot,test_file
+    from .git_workspaces import source_project
     if not without_tag:
         version_tuple(version)
     require(index.state=='OPEN' and index.base_head,'session-delivery-index-invalid',409)
@@ -400,12 +401,20 @@ def preflight_commit(project,index,version,reservations,*,complete=False,existin
     if complete:
         from .delivery_scope import capture_full
         selected=capture_full(project,index,options,env,head,gitdir,exclude_reports=separate_reports)
+        from .archive_publication import require_staged
+        require_staged(index, selected['paths'])
         return {'head':head,'branch':branch,'index_digest':index_digest,'paths':selected['paths'],'full':selected,**reports}
-    snap=git_snapshot(project,expected)
+    workspace = source_project(index.initial_run) if index.initial_run_id else project
+    snap=git_snapshot(workspace,expected)
+    if workspace.root != project.root:
+        require(head == index.base_head, 'git-worktree-requalification-required',
+                details={'base': index.base_head, 'target': head})
     dirty=unstaged_code_paths(snap)
     if include_reports:dirty={path for path in dirty if not publication_report(path)}
     require(not (dirty & set(reservations)),'session-delivery-unstaged-session-files',409)
     names=_changed_paths(project,options,{**env,'GIT_INDEX_FILE':expected},index.base_head)
+    from .archive_publication import require_staged
+    require_staged(index, names)
     require(names and set(names).issubset(set(reservations)),'session-delivery-index-invalid',409)
     require(not any(test_file(path) for path in names),'session-git-test-file-excluded',409)
     if separate_reports:
@@ -461,9 +470,11 @@ def prepare_commit(project, index, version, reservations, *, full=None,tag_mode=
     from .git_commit_remove import context
     from .session_git import _index_path,git_snapshot,require_git_writes_staged
     from .package_versions import require_aligned
+    from .git_workspaces import source_project
+    workspace = source_project(index.initial_run) if index.initial_run_id else project
     if version is not None or tag_mode != 'none':
         version_tuple(version)
-        require_aligned(project.root,version)
+        require_aligned(workspace.root,version)
     require(index.state in ('OPEN','COMMITTING') and index.base_head, 'session-delivery-index-invalid',409)
     options,env=context(project)
     expected=_index_path(project,index,options,env)
@@ -473,7 +484,7 @@ def prepare_commit(project, index, version, reservations, *, full=None,tag_mode=
     index_digest=_index_digest(expected,project.owner_uid)
     if full is None:
         require_git_writes_staged(index)
-        dirty=unstaged_code_paths(git_snapshot(project,expected))
+        dirty=unstaged_code_paths(git_snapshot(workspace,expected))
         if publication_reports is not None:
             from .delivery_scope import publication_report
             dirty={path for path in dirty if not publication_report(path)}
@@ -897,6 +908,9 @@ def push_version(project, forge, version, expected_commit, expected_tag, before_
     require(head==expected_commit or allow_reports and reports_only_between(project,options,env,expected_commit,head),'session-delivery-head-changed',409)
     remote,tags,_=refs(project,forge,owner,group,options,env,url,branch)
     require(remote==expected_remote,'session-delivery-remote-changed',409)
+    if remote:
+        ancestor = _git(project, options, env, 'merge-base', '--is-ancestor', remote, expected_commit)
+        require(ancestor.returncode == 0, 'session-delivery-remote-not-ancestor', 409)
     branch_ref='refs/heads/'+branch
     leases = ['--force-with-lease='+branch_ref+':'+remote]
     refspecs = [expected_commit+':'+branch_ref]
@@ -929,6 +943,8 @@ def execute_native_build(project,kind,version,before_execute,*,reference=None):
             'session-delivery-build-config-changed',409)
     started=False
     receipt={'kind':kind,'source_mode':'frozen-tree' if reference else 'isolated-working-copy','version':version,'builder':'cab'}
+    if reference:
+        receipt['source_commit'] = reference
 
     def mark(value):
         nonlocal started
@@ -1184,7 +1200,7 @@ def _delivery_keys(plan):
 
 
 def _delivery_view(delivery):
-    public={'error','commit','branch','tag','version','exit_code','verified','reason','source_mode','executed','kind','builder','publisher','progress','details'}
+    public={'error','commit','branch','tag','version','exit_code','verified','reason','source_mode','source_commit','executed','kind','builder','publisher','progress','details'}
     return {'version':delivery.version or None,'state':delivery.state,'scope':delivery.plan.get('scope','change'),'commit':delivery.commit_oid or None,
             'git_only':delivery.plan.get('git_only',False),'preserve_version':delivery.plan.get('preserve_version',False),
             'steps':[{'key':step.key,'state':step.state,'receipt':{key:value for key,value in step.receipt.items() if key in public}} for step in delivery.steps.order_by('pk')]}
@@ -1290,7 +1306,8 @@ def start_delivery(actor, run, version, connector_id, *, complete=False, stage_a
     require_reported_sources(run, ted_state(run).get('files', ()))
     from .package_versions import require_aligned
     if version:
-        require_aligned(run.project.root, version)
+        from .git_workspaces import source_root
+        require_aligned(source_root(run), version)
     if preserve:
         selection = {'version': version or None, 'selected_by': 'NV'}
     else:
@@ -1591,6 +1608,16 @@ def _continue_after_commit(delivery_id,receipt):
     from django.db import transaction
     delivery=GitDelivery.objects.select_related('project','run').get(pk=delivery_id)
     project=delivery.project;run=delivery.run;version=delivery.version;plan=delivery.plan
+    if 'workspace_projection' not in plan:
+        from .git_workspaces import project_published_tree
+        projection = project_published_tree(run, receipt['commit'])
+        if projection is not None:
+            with transaction.atomic():
+                completed = GitDelivery.objects.select_for_update().get(pk=delivery_id)
+                completed.plan = {**completed.plan, 'workspace_projection': projection}
+                completed.save(update_fields=['plan', 'updated'])
+                from .core.commands import event
+                event(run, 'git-worktree-projection-observed', projection)
     failures=[]
     for target in plan['forges']:
         key='forge:'+target['name']

@@ -339,11 +339,17 @@ def _begin(actor, data):
         if rule(run)['mode'] == 'preserve':
             entry['cab'] = {'state': 'COMPLETED', 'retained_version': preserve(run)}
     elif name == 'verification':
+        from .git_workspaces import refresh_baseline
+        refresh_baseline(run)
         ids = _start_checks(run,attempt)
         if ids:
             entry['cab']={'state':'ADMITTED','operations':ids}
     elif name == 'archival' and _plan(run).get('checks'):
         entry['cab']={'state':'ARCHIVE_WAITING'}
+        if _requires_delivery(run):
+            from .archive_publication import inspect_source
+            previous_archive = protocol.get('active', {}).get('9', {})
+            entry['archive_source'] = inspect_source(run) or previous_archive.get('archive_source', {})
     elif name == 'cleanup':
         entry['cab'] = _cleanup(run, attempt)
     elif name == 'statistics':
@@ -530,6 +536,11 @@ def _validate(actor, data):
     if name=='initialization':
         from .ted_host import require_preflight
         require_preflight(run)
+        if run.configuration.get('worktree_required'):
+            from .git_workspaces import view
+            if view(run)['state'] != 'PREPARED':
+                return {'validated':False,'stage':1,'attempt':current['attempt'],
+                        'missing':['stage:1:git-worktree-required'],'reports':reports(run)}
     if name=='review':
         from .ted_host import require_report
         require_report(run)
@@ -774,6 +785,9 @@ def _archive_checks(run):
         archive, _ = archive_state(run)
     except c.Refused:
         return
+    if current.get('archive_source'):
+        from .archive_publication import record_moves
+        record_moves(run, current['archive_source'], archive)
     old='openspec/changes/'+run.change
     paths = set(run.mandate['paths'])
     old_paths = {path for path in paths if path == old or path.startswith(old+'/')}
@@ -797,8 +811,9 @@ def _archive_checks(run):
 
 
 def start_queued_publication(run_id):
-    from .connector_process import alive, identity
-    from .core.models import McpRunBinding, McpThreadBinding, Maintenance
+    from .connector_process import identity
+    from .core.connectors import publication_connectors
+    from .core.models import Maintenance
     from .preexisting_git import git_guard
     from .session_delivery import start_delivery
 
@@ -829,10 +844,7 @@ def start_queued_publication(run_id):
             return
         if not Operation.objects.filter(run=run,state='COMPLETED',source_revision=revision,receipt__exit_code=0).exists():
             return
-        bindings=[*McpThreadBinding.objects.filter(run=run,thread=run.session_id).select_related('connector'),
-                  *McpRunBinding.objects.filter(run=run).select_related('connector')]
-        usable={b.connector_id:b.connector for b in bindings if b.connector.actor_id==run.actor_id
-                and b.connector.state in ('READY','BUSY') and alive(b.connector.process) and alive(b.connector.worker)}
+        usable = publication_connectors(run)
         if len(usable)!=1:
             return
         if run.actor.agent in ('codex','codex-cli'):

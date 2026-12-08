@@ -42,6 +42,9 @@ def _git_content(fingerprint):
 
 def git_write_changed(index, path, final):
     before = index.origin.get('git_write_capture', {}).get(path)
+    archived = index.origin.get('archive_publication_moves', {}).get(path)
+    if archived is not None:
+        return _git_content(archived) == _git_content(final)
     return before is None or _git_content(before['file']) != _git_content(final)
 
 
@@ -131,6 +134,7 @@ def finish_writes(actor,data,connector_id=None):
     from .core import commands as c
     from .core.models import Event,GitFileReservation,GitSessionIndex,ResourceReservation
     from .preexisting_git import git_guard,validate_paths
+    from .git_workspaces import source_project
 
     require(set(data)=={'project_id','run_id','request_id','paths'},'session-git-fields-invalid',400)
     paths=validate_paths(data['paths'])
@@ -157,7 +161,8 @@ def finish_writes(actor,data,connector_id=None):
         require_uses(current, paths=paths)
         from .publication_changelog import require_access
         require_access(current, paths)
-        snapshots={path:_written_fingerprint(current.project,path) for path in paths}
+        workspace = source_project(current)
+        snapshots={path:_written_fingerprint(workspace,path) for path in paths}
         index.origin={**index.origin,'finished_writes':{**index.origin.get('finished_writes',{}),**snapshots}}
         index.save(update_fields=['origin','updated'])
         scoped = stage_scoped(current)
@@ -280,6 +285,7 @@ def _reserve_files_locked(actor, data, connector_id=None, *, stage_attempt=None,
     from django.db import transaction
     from .core.commands import digest, event, identifier, run_scope, safe_path, working
     from .core.models import Event, GitDelivery, GitFileReservation, GitSessionIndex, Project
+    from .git_workspaces import reservation_digest, source_project
 
     require(set(data) == {'project_id', 'run_id', 'request_id', 'paths'}, 'session-git-fields-invalid', 400)
     request_id = identifier(data['request_id'])
@@ -304,11 +310,12 @@ def _reserve_files_locked(actor, data, connector_id=None, *, stage_attempt=None,
         _require_cleanup_reservation(current, paths, stage_attempt, changelog)
         require(current.change_record_id is not None and current.coding_session_id is not None, 'session-git-change-unavailable', 409)
         project = Project.objects.get(pk=current.project_id)
+        workspace = source_project(current)
         change = Change.objects.select_for_update().get(pk=current.change_record_id)
         baseline = GitChange.objects.filter(change=change).first()
         require(baseline is not None and baseline.baseline.get('available') is True, 'session-git-baseline-unavailable', 409)
         framed = current.mandate.get('paths', [])
-        root = Path(project.root)
+        root = Path(workspace.root)
         options, env = context(project)
         from .publication_changelog import PATH as changelog_path, enabled as managed_changelog
         for path in paths:
@@ -322,10 +329,10 @@ def _reserve_files_locked(actor, data, connector_id=None, *, stage_attempt=None,
                     'session-git-outside-mandate', 403)
             target = safe_path(root, path, exists=False)
             require(not target.is_dir() and _visible_entry('?', path) is not None, 'session-git-path-invalid', 400)
-            ignored = run(project, options, env, 'check-ignore', '--quiet', '--', './' + path)
+            ignored = run(workspace, options, env, 'check-ignore', '--quiet', '--', './' + path)
             require(ignored.returncode in (0, 1), 'session-git-unavailable', 409)
             require(ignored.returncode == 1, 'session-git-ignored', 409)
-        snapshot = git_snapshot(project)
+        snapshot = git_snapshot(workspace)
         require(snapshot['available'] and snapshot['branch'] != '(detached)', 'session-git-unavailable', 409)
         index, created = GitSessionIndex.objects.get_or_create(change=change, session_id=current.coding_session_id, defaults={'initial_run': current, 'base_head': snapshot['head'] or '', 'index_path': '', 'state': 'PENDING', **_origin_if_supported(GitSessionIndex,current,session=True)})
         require(index.state in ('PENDING', 'OPEN', 'RELEASED'), 'session-git-index-unavailable', 409)
@@ -354,7 +361,7 @@ def _reserve_files_locked(actor, data, connector_id=None, *, stage_attempt=None,
         require(not any(overlaps('file:'+str(root/path), key) for key in other_effects for path in paths),
                 'session-git-resource-protected', 409)
         for path in sorted(paths):
-            key = hashlib.sha256(path.encode('utf-8')).hexdigest()
+            key = reservation_digest(current, path)
             existing = GitFileReservation.objects.select_for_update().filter(project=project, path_digest=key, active=True).first()
             if existing is not None:
                 require(existing.path == path and existing.git_index_id == index.pk, 'session-git-reserved', 409)
@@ -375,7 +382,7 @@ def _reserve_files_locked(actor, data, connector_id=None, *, stage_attempt=None,
                     and not clean and not granted and not relocated
                 )
                 proven = index.origin.get('finished_writes', {})
-                stage_owned = stage_attempt is not None and path in proven and _written_fingerprint(project,path)==proven[path]
+                stage_owned = stage_attempt is not None and path in proven and _written_fingerprint(workspace,path)==proven[path]
                 require(git_authorized or direct or clean or granted or relocated or stage_owned or any(item.path==path and released_index_matches(project,item.git_index,path) for item in candidates),'session-git-file-preexisting',409)
                 if git_authorized:git_preexisting_paths.append(path)
                 elif direct:direct_preexisting_paths.append(path)
@@ -388,13 +395,13 @@ def _reserve_files_locked(actor, data, connector_id=None, *, stage_attempt=None,
                                              data__receipt__state='RETRY_ALLOWED',
                                              data__receipt__head=snapshot['head']).order_by('-pk').first()
                 if retry:
-                    observed = _written_fingerprint(project, path)
+                    observed = _written_fingerprint(workspace, path)
                     refreshed_changelog = (observed is not None
                         and observed['sha256'] == retry.data['receipt']['changelog_sha256']
                         and shared_entry_matches(project, options, env, path, commit=snapshot['head']))
             if git_scope and (path not in git_capture or refreshed_changelog):
                 git_capture[path] = {
-                    'file': _written_fingerprint(project, path),
+                    'file': _written_fingerprint(workspace, path),
                     'shared_index_digest': shared_scope_digest(project, options, env, [path]),
                 }
             GitFileReservation.objects.create(project=project, git_index=index, path=path, path_digest=key,
@@ -620,6 +627,7 @@ def _stage_files_locked(actor, data, connector_id=None):
     from django.db import transaction
     from .core.commands import digest, event, identifier, revision, run_scope, safe_path, working
     from .core.models import GitDelivery, GitFileReservation, GitSessionEffect, GitSessionIndex, Operation
+    from .git_workspaces import reservation_digest, source_project
 
     require(not connection.in_atomic_block, 'session-git-transaction-invalid', 409)
     require(set(data) == {'project_id', 'run_id', 'request_id', 'paths'}, 'session-git-fields-invalid', 400)
@@ -631,6 +639,7 @@ def _stage_files_locked(actor, data, connector_id=None):
         with connection.cursor() as cursor:
             cursor.execute('SELECT id FROM projects WHERE id=%s FOR KEY SHARE', [data['project_id']])
         current = run_scope(actor, data['run_id'], data['project_id'], lock=True)
+        workspace = source_project(current)
         working(current)
         if connector_id is not None:
             from .core.connectors import lock_worker_binding
@@ -657,7 +666,7 @@ def _stage_files_locked(actor, data, connector_id=None):
         completed=index.origin.get('finished_writes',{})
         unchanged = set()
         for name in set(paths) & set(index.origin.get('git_write_capture', {})):
-            require(name in completed and _written_fingerprint(current.project, name) == completed[name],
+            require(name in completed and _written_fingerprint(workspace, name) == completed[name],
                     'session-git-finished-write-changed', 409)
             if not git_write_changed(index, name, completed[name]):
                 unchanged.add(name)
@@ -669,9 +678,10 @@ def _stage_files_locked(actor, data, connector_id=None):
                     'session-git-no-session-write', 409)
         finished=set(paths)-recorded
         require(finished.issubset(completed),'session-git-reservation-required',409)
-        require(not GitFileReservation.objects.filter(project=current.project,path__in=finished,active=True).exists(),
+        digests = [reservation_digest(current, path) for path in finished]
+        require(not GitFileReservation.objects.filter(project=current.project,path_digest__in=digests,active=True).exists(),
                 'session-git-reserved',409)
-        require(all(_written_fingerprint(current.project,path)==completed[path] for path in finished),
+        require(all(_written_fingerprint(workspace,path)==completed[path] for path in finished),
                 'session-git-finished-write-changed',409)
         from .publication_changelog import PATH as changelog_path, require_access, validate_source
         require_access(current, paths)
@@ -718,9 +728,9 @@ def _stage_files_locked(actor, data, connector_id=None):
         info = os.lstat(path)
         require(stat.S_ISREG(info.st_mode) and info.st_uid == project.owner_uid and info.st_nlink == 1, 'session-git-index-unavailable', 409)
         mutated=True
-        staged = subprocess.run(['/usr/bin/git', '-C', project.root, '-c', 'core.fsmonitor=false', 'add', '--all', '--pathspec-from-file=-', '--pathspec-file-nul'], input=b'\0'.join(path.encode('utf-8') for path in paths) + b'\0', cwd='/', env={**env, 'GIT_INDEX_FILE':path, 'GIT_LITERAL_PATHSPECS':'1'}, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=120, **options)
+        staged = subprocess.run(['/usr/bin/git', '-C', workspace.root, '-c', 'core.fsmonitor=false', 'add', '--all', '--pathspec-from-file=-', '--pathspec-file-nul'], input=b'\0'.join(path.encode('utf-8') for path in paths) + b'\0', cwd='/', env={**env, 'GIT_INDEX_FILE':path, 'GIT_LITERAL_PATHSPECS':'1'}, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=120, **options)
         require(staged.returncode == 0, 'session-git-effect-unresolved', 409)
-        require(all(_written_fingerprint(project,name)==completed[name] for name in finished),
+        require(all(_written_fingerprint(workspace,name)==completed[name] for name in finished),
                 'session-git-finished-write-changed',409)
         tree=run(project,options,{**env,'GIT_INDEX_FILE':path},'write-tree')
         require(tree.returncode==0,'session-git-effect-unresolved',409)

@@ -107,7 +107,8 @@ def validate(raw: bytes, plan: dict, *, baseline=None) -> None:
 
 
 def _source(run):
-    target = c.safe_path(Path(run.project.root), PATH, exists=False)
+    from .git_workspaces import source_root
+    target = c.safe_path(source_root(run), PATH, exists=False)
     if not target.exists():
         return None
     c.require(target.is_file() and target.stat().st_size <= 4 * 1024 * 1024, 'changelog-file-invalid')
@@ -202,7 +203,8 @@ def plan(run, scope, version, current_version, *, previous=None, artifact_public
 
 def initialize(run):
     """Créer uniquement le squelette du fichier absent, sous le bail du codeur."""
-    path = c.safe_path(Path(run.project.root), PATH, exists=False)
+    from .git_workspaces import source_root
+    path = c.safe_path(source_root(run), PATH, exists=False)
     try:
         fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY | os.O_NOFOLLOW, 0o660)
     except FileExistsError:

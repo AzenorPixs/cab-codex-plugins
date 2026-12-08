@@ -67,6 +67,8 @@ def safe_path(root,value,*,exists=True):
 def revision(run,relocations=None):
     roots=run.mandate.get('paths',[]);require(roots,'mandate-paths-required',400)
     from cab_platform.publication_changelog import PATH as changelog_path, enabled as managed_changelog
+    from cab_platform.git_workspaces import source_root
+    root = source_root(run)
     journal_separate = managed_changelog(run)
     entries=[];total=0
     for name in sorted(roots):
@@ -75,16 +77,16 @@ def revision(run,relocations=None):
         actual=name
         for old,new in (relocations or {}).items():
             if name==old or name.startswith(old+'/'):actual=new+name[len(old):]
-        p=safe_path(Path(run.project.root),actual,exists=False)
+        p=safe_path(root,actual,exists=False)
         if not p.exists():
             entries.append([name,'missing']);continue
         files=sorted(p.rglob('*')) if p.is_dir() else [p]
         for f in files:
-            rel=str(f.relative_to(run.project.root))
+            rel=str(f.relative_to(root))
             if journal_separate and rel == changelog_path:continue
             if f.name in ('STATISTICS.md','BLOCKERS.md') and (rel=='STATISTICS.md' or rel.startswith('openspec/changes/')):continue
-            if any(part in PROTECTED or part=='.cab-tests' for part in f.relative_to(run.project.root).parts):continue
-            f=safe_path(Path(run.project.root),rel);info=f.stat()
+            if any(part in PROTECTED or part=='.cab-tests' for part in f.relative_to(root).parts):continue
+            f=safe_path(root,rel);info=f.stat()
             if f.is_file():
                 total+=info.st_size;require(total<=512*1024*1024 and len(entries)<100000,'source-limit',400)
                 for old,new in (relocations or {}).items():
@@ -319,8 +321,10 @@ def begin_run(actor,data,*,stage_protocol=False):
     change_refactoring.check_admission(project, change, refactoring)
     revalidation = bool(prompts & {'RCAM','RCAMP'})
     if stage_protocol and not revalidation and not refactoring:
+        from cab_platform.git_workspaces import requires_worktree
         configuration['stage_reservations'] = True
         configuration['publication_changelog'] = True
+        configuration['worktree_required'] = requires_worktree(data.get('mandates') or [])
     if revalidation:
         expected = 'RCAM' if mode=='direct' else 'RCAMP'
         require(stage_protocol and expected in prompts and
@@ -401,7 +405,8 @@ def reconcile_archive(actor,data):
     require(r.mandate.get('framing_digest')==expected,'framing-stale')
     require(no_pending(r) and not Lease.objects.filter(run=r,state='HELD').exists(),'archive-effects-protected')
     working(r)
-    root=Path(r.project.root);old='openspec/changes/'+r.change
+    from cab_platform.git_workspaces import source_root
+    root=source_root(r);old='openspec/changes/'+r.change
     source=safe_path(root,old,exists=False)
     require(not source.exists(),'archive-source-still-present')
     target=safe_path(root,archive);require(target.is_dir(),'archive-path-invalid',400)
@@ -417,7 +422,7 @@ def reconcile_archive(actor,data):
         relocated = list(dict.fromkeys(relocated))
     updated={**r.mandate,'paths':relocated}
     require(len(set(updated['paths']))==len(updated['paths']),'archive-path-conflict')
-    current=revision(SimpleNamespace(project=r.project, mandate=updated, configuration=r.configuration))
+    current=revision(SimpleNamespace(project=r.project, actor=r.actor, mandate=updated, configuration=r.configuration))
     updated['framing_digest']=digest({key:value for key,value in updated.items() if key not in ('framing_digest','native_source','native_frozen_at','native_source_home','native_source_history')})
     record={'archive_path':archive,'previous_framing_digest':expected,'framing_digest':updated['framing_digest'],'source_revision':current,'paths':replacements,'at':timezone.now().isoformat()}
     updated['archive_reconciliations']=[record]
@@ -494,17 +499,20 @@ def operation_write_paths(run,request):
     require(request.get('kind')=='local' and request.get('phase')=='write' and not request.get('host_authorization'),
             'operation-write-phase-required',400)
     from cab_platform.session_git import test_file
+    from cab_platform.git_workspaces import source_root
+    root = source_root(run)
     for path in paths:
         require(path==str(Path(path)) and not test_file(path)
                 and any(path==scope or path.startswith(scope+'/') for scope in run.mandate['paths']),
                 'operation-write-path-outside-project',403)
-        target=safe_path(Path(run.project.root),path)
+        target=safe_path(root,path)
         require(target.is_file() and target.stat().st_nlink==1,'operation-write-file-required',400)
     return paths
 
-def refuse_ted_before_dispatch(op, error):
+def refuse_before_dispatch(op, error):
     from .run_evidence import operation_completed
 
+    require(op.state == 'WAITING' and not op.dispatched, 'operation-dispatch-already-issued')
     receipt = {
         'request_id': op.request_id,
         'input_digest': op.input_digest,
@@ -526,6 +534,22 @@ def refuse_ted_before_dispatch(op, error):
     })
 
 
+def operation_reservations(run, request):
+    from cab_platform.stage_reservations import deployment_key, enabled, require_uses
+
+    write_paths = operation_write_paths(run, request)
+    exclusive = [key for key in request.get('resources', []) if not key.startswith('file:')]
+    if request['kind'] == 'external':
+        exclusive.append(run.mandate['external_adapters'][request['adapter_id']]['resource_key'])
+    ted_key = None
+    if 'ted_environment' in request and enabled(run):
+        from cab_platform.ted_host import state
+        ted_key = deployment_key(state(run))
+        exclusive.append(ted_key)
+    require_uses(run, paths=write_paths, resources=exclusive)
+    return write_paths, exclusive, ted_key
+
+
 @transaction.atomic
 def claim_operation(operation_id):
     try:op=Operation.objects.select_for_update(of=('self',),no_key=True).select_related('run__project','run__actor').get(pk=operation_id,state='WAITING')
@@ -533,30 +557,17 @@ def claim_operation(operation_id):
     r=Run.objects.select_for_update(no_key=True).get(pk=op.run_id)
     working(r)
     # Un effet incertain conserve sa ressource. Pas de blocage des autres RUN.
-    write_paths = operation_write_paths(r,op.request)
-    file_keys=['file:'+r.project.root+'/'+path for path in write_paths]
-    bank_keys=[]
-    if op.request['kind']=='external':
-        bank_keys=[r.mandate['external_adapters'][op.request['adapter_id']]['resource_key']]
-    resources=[key for key in op.request.get('resources',[]) if not key.startswith('file:')]
-    from cab_platform.stage_reservations import deployment_key, enabled, require_uses
-    exclusive = resources + bank_keys
-    ted_key = None
-    if 'ted_environment' in op.request and enabled(r):
-        from cab_platform.ted_host import state
-        ted_key = deployment_key(state(r))
-        exclusive.append(ted_key)
     try:
-        require_uses(r, paths=write_paths, resources=exclusive)
+        write_paths, exclusive, ted_key = operation_reservations(r, op.request)
     except Refused as error:
-        if ted_key and error.code in {'stage-reservation-required', 'reservation-expired'}:
-            require(not op.dispatched, 'operation-dispatch-already-issued')
-            refuse_ted_before_dispatch(op, error)
+        if error.code in {'stage-reservation-required', 'reservation-expired'}:
+            refuse_before_dispatch(op, error)
             return None
         raise
-    if ted_key:
-        resources.append(ted_key)
-    keys=sorted(set(file_keys+bank_keys+resources))
+    from cab_platform.git_workspaces import source_root
+    source = str(source_root(r))
+    file_keys = ['file:' + source + '/' + path for path in write_paths]
+    keys = sorted(set(file_keys + exclusive))
     if not keys:
         op.state='INTENT';op.save();event(r,'operation-intent',{'request_id':op.request_id});return op
     from cab_platform.resource_reservations import overlaps, resource_guard
@@ -565,7 +576,7 @@ def claim_operation(operation_id):
     require(len(keys)<=128 and all(isinstance(k,str) and len(k)<=1800 for k in keys),'resources-invalid',400)
     allowed=r.mandate.get('resources',[])
     for key in keys:
-        require(key == ted_key or key in allowed or key.startswith('file:'+r.project.root+'/') and any(key=='file:'+r.project.root+'/'+p or key.startswith('file:'+r.project.root+'/'+p+'/') for p in r.mandate['paths']),'resource-outside-mandate',403)
+        require(key == ted_key or key in allowed or key in file_keys, 'resource-outside-mandate',403)
         Resource.objects.get_or_create(pk=key)
     resources=list(Resource.objects.select_for_update().filter(pk__in=keys).order_by('pk'))
     for held in Lease.objects.filter(state='HELD'):

@@ -31,3 +31,73 @@ validation de la révision figée, de l’archive et de l’index isolé.
 
 - **WHEN** les preuves du refus manquent, un effet est indéterminé ou l’état vérifié a changé
 - **THEN** CAB MUST refuser la reprise et préserver les données du RUN.
+
+### Requirement: Worktree Git isolé par change
+
+Pour un nouveau change sous GIT ou CICD, CAB MUST préparer un worktree enregistré et une branche privée avant les écritures. Il MUST lier le worktree au projet, au change, à son propriétaire, au commit de base et à la branche cible. Les preuves MUST identifier l’arborescence effectivement utilisée.
+
+#### Scenario: Deux changes modifient le même chemin
+- **WHEN** deux RUNs admissibles travaillent dans des worktrees distincts du dépôt commun
+- **THEN** chaque écriture et chaque indexation portent sur la copie du change concerné
+- **AND** les ressources réellement partagées restent soumises à leurs réservations
+
+#### Scenario: Reprise du même change
+- **WHEN** CAB vérifie le dépôt commun, le worktree, la base, les preuves et l’absence de propriétaire concurrent
+- **THEN** il rattache le RUN autorisé au worktree existant sans remplacer les identifiants historiques
+
+#### Scenario: Ajout tardif d’un mandat de publication
+- **WHEN** un RUN a déjà écrit dans l’arborescence commune avant l’ajout de GIT ou de CICD
+- **THEN** CAB présente les chemins, états, empreintes et preuves à transférer avant tout transfert approuvé
+
+### Requirement: Réconciliation des branches avant publication du change
+
+CAB MUST préparer la réconciliation dans un candidat isolé à partir du travail qualifié et de la tête observée de la cible. Il MUST requalifier les preuves affectées et vérifier les références attendues avant publication. La branche de travail privée ne fait partie des références publiées que sur mandat explicite.
+
+#### Scenario: La cible a avancé sans conflit de contenu
+- **WHEN** les modifications du change et la tête observée se réconcilient de manière compatible
+- **THEN** CAB prépare le candidat dans le mandat et n’admet la publication qu’après les contrôles affectés
+
+#### Scenario: Conflit de contenu ou tête devenue obsolète
+- **WHEN** un conflit demeure ou la cible avance après l’aperçu
+- **THEN** CAB présente un nouvel aperçu de la réconciliation et exige l’approbation du diff exact en cas de conflit réel
+
+#### Scenario: Copie principale contenant du travail local
+- **WHEN** la mise à jour de la copie principale compromettrait ses fichiers ou son index local
+- **THEN** CAB conserve le travail local et indique les chemins qui attendent une synchronisation
+
+### Requirement: Couverture OpenSpec du candidat à publier
+
+CAB MUST tracer les chemins et empreintes de l’archivage avant de publier le change. Il MUST vérifier la présence des pièces qualifiées de l’archive et des amendements documentaires du plan. Si une pièce manque à l’index, CAB MUST suspendre le commit et présenter le delta de reprise.
+
+#### Scenario: Fichier d’archive qualifié absent de l’index candidat
+- **WHEN** le commit est encore non émis et que CAB vérifie l’archive unique, la provenance, la réservation d’écriture et l’empreinte du fichier manquant
+- **THEN** CAB peut ajouter uniquement ce fichier au candidat du même RUN et de la même livraison après aperçu et revérification
+- **AND** CAB conserve le plan et le reçu antérieurs avec les preuves de l’extension
+
+#### Scenario: Fichier sans preuve ou hors mandat
+- **WHEN** la provenance, les empreintes ou le périmètre ne concordent pas
+- **THEN** CAB laisse le commit en attente et signale les pièces à arbitrer
+
+### Requirement: Reprise par forge sur le même reçu
+
+CAB MUST vérifier les références attendues de chaque forge et corréler les preuves au commit de la livraison. Seul un envoi dont l’absence est établie MAY reprendre si ses préconditions sont conservées. Les références déjà confirmées restent la preuve de leur envoi initial.
+
+#### Scenario: Une première forge a confirmé l’envoi
+- **WHEN** une forge confirme l’envoi et qu’une autre n’a reçu aucun effet selon les preuves disponibles
+- **THEN** CAB poursuit uniquement sur la forge restante avec le même commit, les mêmes références autorisées et le même reçu
+
+#### Scenario: Référence distante divergente ou effet indéterminé
+- **WHEN** la référence distante ne correspond plus à l’état attendu ou l’issue de l’envoi reste indéterminée
+- **THEN** CAB conserve la protection, demande la preuve nécessaire et refuse l’envoi forcé
+
+### Requirement: Restitution sûre du worktree d’un change
+
+CAB MUST conserver le worktree privé et ses références tant qu’un travail à reprendre, une publication, une réconciliation ou un effet indéterminé subsiste. CAB MUST vérifier l’identité du worktree et la couverture de sa restitution avant de le retirer.
+
+#### Scenario: Atelier de test nettoyé avant publication
+- **WHEN** le passage Nettoyage retire l’atelier de test sous /tmp
+- **THEN** le worktree du change reste disponible pour la réconciliation et la publication
+
+#### Scenario: Clôture et restitution
+- **WHEN** les résultats et la restitution sont prouvés pour le seul worktree concerné
+- **THEN** CAB clôture et retire le worktree selon le profil applicable, avec un reçu et sans modifier les copies des autres changes

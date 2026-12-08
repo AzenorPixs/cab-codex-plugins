@@ -104,6 +104,9 @@ def capture_full(project, own, options, env, head, gitdir,*,exclude_reports=Fals
             current_head[path] = mode, oid
     isolated = GitSessionIndex.objects.filter(change__project=project, state__in=('OPEN', 'COMMITTING'))
     for index in isolated.select_related('initial_run__project').order_by('pk'):
+        if (index.pk != own.pk and index.initial_run_id is not None
+                and index.initial_run.configuration.get('git_worktree')):
+            continue
         token = hashlib.sha256((str(index.change_id)+':'+str(index.session_id)).encode()).hexdigest()
         source = gitdir / 'cab-session-index' / (token + '.index')
         require(str(source) == index.index_path, 'session-delivery-index-invalid', 409)

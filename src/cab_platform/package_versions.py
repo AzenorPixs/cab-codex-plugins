@@ -81,6 +81,7 @@ def prepare(actor,data):
 def _prepare_locked(actor,data):
     from .core.models import GitFileReservation,Event
     from django.db import transaction
+    from .git_workspaces import source_root
     c.require(set(data)=={'project_id','run_id','request_id','version'},'package-version-fields-invalid',400)
     key=c.identifier(data['request_id']);fingerprint=c.digest(data)
     with transaction.atomic():
@@ -95,7 +96,8 @@ def _prepare_locked(actor,data):
         require_versioned(run, data['version'])
         c.require(not Event.objects.filter(run=run,kind='package-version-preparing',data__request_id=key).exists(),'package-version-outcome-unknown')
         c.require(c.no_pending(run),'package-version-effect-protected')
-        plan=inspect(run.project.root,data['version']);changes={}
+        root=source_root(run)
+        plan=inspect(root,data['version']);changes={}
         extra=[path for path in plan['mismatches'] if not any(path==base or path.startswith(base+'/') for base in run.mandate['paths'])]
         if extra:
             c.require(run.mode=='direct','package-version-orchestrator-framing-required',403)
@@ -109,15 +111,15 @@ def _prepare_locked(actor,data):
     with transaction.atomic():
         for path in plan['mismatches']:
             c.require(GitFileReservation.objects.filter(project=run.project,path=path,active=True,git_index__change_id=run.change_record_id,git_index__session_id=run.coding_session_id).exists(),'package-version-reservation-required')
-            target=c.safe_path(Path(run.project.root),path);raw=target.read_bytes();changes[path]=(raw,rewritten(raw,path,data['version']))
+            target=c.safe_path(root,path);raw=target.read_bytes();changes[path]=(raw,rewritten(raw,path,data['version']))
         before={path:c.digest(raw.hex()) for path,(raw,_) in changes.items()}
         # L'intention est conservée hors transaction avant la première écriture.
     c.event(run,'package-version-preparing',{'request_id':key,'fingerprint':fingerprint,'before':before})
     for path,(raw,updated) in changes.items():
-        target=c.safe_path(Path(run.project.root),path)
+        target=c.safe_path(root,path)
         c.require(target.read_bytes()==raw,'package-version-source-changed')
         with target.open('r+b') as stream:stream.write(updated);stream.truncate();stream.flush();__import__('os').fsync(stream.fileno())
-    receipt={'version':data['version'],'updated_paths':list(changes),'aligned':not inspect(run.project.root,data['version'])['mismatches']}
+    receipt={'version':data['version'],'updated_paths':list(changes),'aligned':not inspect(root,data['version'])['mismatches']}
     c.require(receipt['aligned'],'package-version-source-changed')
     with transaction.atomic():
         c.event(run,'package-version-prepared',{'request_id':key,'fingerprint':fingerprint,'receipt':receipt})

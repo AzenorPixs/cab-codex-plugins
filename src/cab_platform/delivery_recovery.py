@@ -16,6 +16,7 @@ from .connector_process import identity
 VERSION=r'(?:0|[1-9][0-9]*)(?:\.(?:0|[1-9][0-9]*)){0,6}'
 ACTIONS={'inspect_precommit','resume_precommit','status_precommit'}
 _MANUAL=ContextVar('cab_precommit_manual_resolutions',default=None)
+_ARCHIVE_ADDITIONS=ContextVar('cab_precommit_archive_additions',default=None)
 
 def metadata(raw,path):
     """Normalisation comparatrice seulement ; aucun octet de fichier n'est réécrit."""
@@ -93,6 +94,73 @@ def validate_resolutions(project,options,source_env,head,names,resolutions):
         checked[path]=item
     return checked
 
+def archive_additions(current, options, env, source_env, head, names):
+    """Sélectionne les seules additions d'archive déjà qualifiées et non indexées."""
+    from pathlib import Path
+    from .core.run_lifecycle import archive_state
+    from .core.models import GitFileReservation
+    from .delivery_scope import publication_report
+    from .session_git import _written_fingerprint, test_file
+
+    run, index = current.run, current.git_index
+    if not (current.plan.get('git_only') and current.plan.get('scope') == 'change'
+            and index.base_head != head):
+        return {}
+    archived, _ = archive_state(run)
+    origin = 'openspec/changes/' + run.change
+    archival = run.configuration.get('stage_protocol', {}).get('active', {}).get('9', {})
+    if not archival.get('validated'):
+        return {}
+    finished = index.origin.get('finished_writes', {})
+    found = {}
+    for path, fingerprint in sorted(finished.items()):
+        if not (path.startswith(archived + '/') and fingerprint and path not in names
+                and not test_file(path) and not publication_report(path)):
+            continue
+        old = origin + path[len(archived):]
+        if old not in finished or finished[old] is not None:
+            continue
+        c.require(not c.safe_path(Path(run.project.root), old, exists=False).exists(),
+                  'precommit-archive-source-present')
+        c.require(
+            GitFileReservation.objects.filter(git_index=index, stage_run=run, path=old).exists()
+            and GitFileReservation.objects.filter(
+                git_index=index, stage_run=run, stage_attempt=archival['attempt'], path=path, active=False,
+            ).exists(), 'precommit-archive-reservation-unproven')
+        captured = index.origin.get('git_write_capture', {}).get(path, {}).get('file')
+        c.require(captured == fingerprint == _written_fingerprint(run.project, path),
+                  'precommit-archive-source-changed')
+        c.require(not any((entry(run.project, options, env, ref, path)
+                           for ref in (index.base_head, head, ':')))
+                  and entry(run.project, options, source_env, ':', path) is None,
+                  'precommit-archive-path-already-tracked')
+        found[path] = {'sha256': fingerprint['sha256'],
+                       'mode': '100755' if fingerprint['mode'] & 0o111 else '100644'}
+    return found
+
+
+def add_archived_paths(project, options, env, names, additions):
+    from pathlib import Path
+    from .statistics_documents import read_source
+    from hashlib import sha256
+
+    for path, expected in sorted(additions.items()):
+        target = c.safe_path(Path(project.root), path)
+        raw, _ = read_source(Path(project.root), target, 8 * 1024 * 1024)
+        mode = '100755' if target.stat().st_mode & 0o111 else '100644'
+        c.require(sha256(raw).hexdigest() == expected['sha256'] and mode == expected['mode'],
+                  'precommit-archive-source-changed')
+        blob = delivery._git(project, options, env, 'hash-object', '-w', '--stdin', data=raw)
+        c.require(blob.returncode == 0, 'precommit-archive-blob-failed')
+        oid = blob.stdout.decode('ascii').strip()
+        from .git_commit_remove import OID
+        c.require(OID.fullmatch(oid), 'precommit-archive-blob-failed')
+        staged = delivery._git(project, options, env, 'update-index', '--add',
+                               '--cacheinfo', mode + ',' + oid + ',' + path)
+        c.require(staged.returncode == 0, 'precommit-archive-stage-failed')
+        names.append(path)
+
+
 def rebase_index(project,options,env,source_env,own_env,base,head,names,version,manual=None):
     selected=overlays(project,options,source_env,head,names,version)
     manual=validate_resolutions(project,options,source_env,head,names,manual if manual is not None else _MANUAL.get() or {})
@@ -111,6 +179,7 @@ def rebase_index(project,options,env,source_env,own_env,base,head,names,version,
     c.require(changed.issubset(set(names)),'session-delivery-rebase-conflict')
     for path in set(names)-changed:
         c.require(entry(project,options,source_env,':',path)==entry(project,options,env,head,path),'session-delivery-rebase-conflict')
+    add_archived_paths(project, options, own_env, names, _ARCHIVE_ADDITIONS.get() or {})
     return selected
 
 
@@ -242,7 +311,8 @@ def snapshot(current,admission=None,resolutions=None):
         resolved=validate_resolutions(current.project,options,source_env,head,names,resolutions or {})
         chosen=overlays(current.project,options,source_env,head,names,version)
         c.require(not set(resolved)&set(chosen),'precommit-resolution-ambiguous')
-    return {'delivery_id':current.pk,'project_id':current.project_id,'project_root':current.project.root,'owner_uid':current.project.owner_uid,'owner_gid':current.project.owner_gid,'run_id':run.run_id,'session_id':run.session_id,'actor_id':run.actor_id,'generation':run.generation,'run_state':run.state,'version':version,'policy_digest':run.finalization_plan.digest,'framing_digest':run.mandate['framing_digest'],'source_revision':current.plan['source_revision'],'plan_digest':c.digest(current.plan),'native_source':native,'validations':[{'id':op.pk,'receipt_digest':op.receipt_digest} for op in validations],'head':head,'branch':branch,'base_head':index.base_head,'index_id':index.pk,'index_path':index.index_path,'index_digest':digest,'reservations':reservations,'shared_digest':shared_scope_digest(current.project,options,env,names),'version_file_sha256':env_sha,'steps':[next(item for item in admission.data['original_failed_state']['steps'] if item['key']=='commit') if admission and s.key=='commit' else {'id':s.pk,'key':s.key,'state':s.state,'receipt':s.receipt} for s in steps],'original_effect':{'id':failed.pk,'state':failed.state,'receipt':failed.receipt,'request_id':failed.request_id,'request_digest':failed.request_digest},'metadata_overlays':chosen,'resolutions':resolved,'mutation_dispatched':False,**full_recovery}
+    additions = archive_additions(current, options, env, source_env, head, names)
+    return {'archive_additions':additions,'delivery_id':current.pk,'project_id':current.project_id,'project_root':current.project.root,'owner_uid':current.project.owner_uid,'owner_gid':current.project.owner_gid,'run_id':run.run_id,'session_id':run.session_id,'actor_id':run.actor_id,'generation':run.generation,'run_state':run.state,'version':version,'policy_digest':run.finalization_plan.digest,'framing_digest':run.mandate['framing_digest'],'source_revision':current.plan['source_revision'],'plan_digest':c.digest(current.plan),'native_source':native,'validations':[{'id':op.pk,'receipt_digest':op.receipt_digest} for op in validations],'head':head,'branch':branch,'base_head':index.base_head,'index_id':index.pk,'index_path':index.index_path,'index_digest':digest,'reservations':reservations,'shared_digest':shared_scope_digest(current.project,options,env,list(names)+list(additions)),'version_file_sha256':env_sha,'steps':[next(item for item in admission.data['original_failed_state']['steps'] if item['key']=='commit') if admission and s.key=='commit' else {'id':s.pk,'key':s.key,'state':s.state,'receipt':s.receipt} for s in steps],'original_effect':{'id':failed.pk,'state':failed.state,'receipt':failed.receipt,'request_id':failed.request_id,'request_digest':failed.request_digest},'metadata_overlays':chosen,'resolutions':resolved,'mutation_dispatched':False,**full_recovery}
 
 def _worker(delivery_id,event_id,request_id):
     from django.db import close_old_connections
@@ -253,12 +323,14 @@ def _worker(delivery_id,event_id,request_id):
     try:
         with connection.cursor() as cursor:cursor.execute('SELECT pg_advisory_lock(%s,%s)',[7348501,7348502])
         token=None
+        archive_token=None
         try:
             current=GitDelivery.objects.select_related('run__actor','run__project','project','git_index').get(pk=delivery_id)
             admission=Event.objects.get(pk=event_id,run=current.run,kind='precommit-recovery-admitted')
             observed=snapshot(current,admission)
             c.require(c.digest(observed)==admission.data['receipt']['expected_state_digest'],'precommit-cas-changed')
             token=_MANUAL.set(observed['resolutions'])
+            archive_token=_ARCHIVE_ADDITIONS.set(observed.get('archive_additions'))
             scope = {'full':observed['full']} if 'full' in observed else {}
             if 'publication_reports' in current.plan['git']:
                 scope['publication_reports']=current.plan['git']['publication_reports']
@@ -270,6 +342,7 @@ def _worker(delivery_id,event_id,request_id):
             delivery._set_step(delivery_id,'commit','UNKNOWN' if uncertain else 'FAILED',{'error':error.code,'recovery_event':event_id,'attempt_request_id':request_id})
             delivery._set_delivery_state(delivery_id,'UNKNOWN' if uncertain else 'PARTIAL');return
         finally:
+            if archive_token is not None:_ARCHIVE_ADDITIONS.reset(archive_token)
             if token is not None:_MANUAL.reset(token)
             with connection.cursor() as cursor:cursor.execute('SELECT pg_advisory_unlock(%s,%s)',[7348501,7348502])
         with transaction.atomic():
@@ -287,6 +360,10 @@ def _worker(delivery_id,event_id,request_id):
                        'previous_publication_ref': original_reference})
                 row.plan = {**row.plan, 'publication_ref': reference, 'recovery_intent': event_id}
                 fields.append('plan')
+            if observed.get('archive_additions'):
+                row.plan = {**row.plan, 'precommit_archive_additions': observed['archive_additions']}
+                if 'plan' not in fields:
+                    fields.append('plan')
             row.save(update_fields=fields)
         delivery._set_step(delivery_id,'commit','COMPLETED',{**receipt,'recovery_event':event_id,'attempt_request_id':request_id})
         delivery._continue_after_commit(delivery_id,receipt)
@@ -329,8 +406,10 @@ def dispatch(actor,data):
             if action=='inspect_precommit':return {'expected_state':observed,'effects_issued':False}
             c.require(c.digest(observed)==c.digest(data['expected_state']),'precommit-cas-changed')
             approval=data.get('resolution_approval')
-            if observed['resolutions']:
-                c.require(isinstance(approval,dict) and set(approval)=={'paths_digest','owner_reference','reviewer_reference'} and approval['paths_digest']==c.digest(observed['resolutions']) and all(isinstance(approval[k],str) and 10<=len(approval[k])<=4000 for k in ('owner_reference','reviewer_reference')),'precommit-resolution-approval-required')
+            if observed['resolutions'] or observed.get('archive_additions'):
+                approved_paths = ({'resolutions': observed['resolutions'], 'archive_additions': observed['archive_additions']}
+                                  if observed.get('archive_additions') else observed['resolutions'])
+                c.require(isinstance(approval,dict) and set(approval)=={'paths_digest','owner_reference','reviewer_reference'} and approval['paths_digest']==c.digest(approved_paths) and all(isinstance(approval[k],str) and 10<=len(approval[k])<=4000 for k in ('owner_reference','reviewer_reference')),'precommit-resolution-approval-required')
             else:c.require(approval is None,'precommit-resolution-approval-invalid')
             request_id='RECOVER-'+c.digest([current.pk,data['request_id'],observed])[:64]
             receipt={'delivery_id':current.pk,'request_id':data['request_id'],'attempt_request_id':request_id,'original_effect_id':observed['original_effect']['id'],'expected_state_digest':c.digest(observed),'version_replayed':False,'version_projection_replayed':False}

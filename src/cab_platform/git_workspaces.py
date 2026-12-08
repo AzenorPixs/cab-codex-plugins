@@ -1,0 +1,325 @@
+"""Identité et préparation d'un worktree privé, avant toute écriture du RUN."""
+import os
+from copy import copy
+import hashlib
+import shutil
+from pathlib import Path
+
+from django.db import transaction
+
+from .core import commands as c
+
+
+KEY = 'git_worktree'
+
+
+def requires_worktree(mandates):
+    normalized = {item.upper() for item in mandates}
+    return bool(normalized & {'GIT', 'CICD'}) and not normalized & {'GITF', 'CICDF'}
+
+
+def admitted(run):
+    from .stage_actions import mandates_for
+
+    return requires_worktree(mandates_for(run))
+
+
+def identity(run, directory):
+    from .native_sources import same_git_worktree
+
+    path = Path(directory)
+    if not same_git_worktree(run.actor.uid, run.project.root, str(path)):
+        return None
+    try:
+        info = path.stat()
+    except OSError:
+        return None
+    return {'device': info.st_dev, 'inode': info.st_ino}
+
+
+def view(run):
+    workspace = getattr(run, 'configuration', {}).get(KEY)
+    if workspace is None:
+        return {'state': 'UNPREPARED', 'eligible': admitted(run)}
+    if workspace.get('state') in ('RETIRED', 'TRANSFERRED'):
+        return workspace
+    observed = identity(run, workspace['root'])
+    c.require(observed == workspace['identity'], 'git-worktree-identity-changed')
+    return {'state': 'PREPARED', **workspace}
+
+
+def source_project(run):
+    """Conserve l'identité du projet et sélectionne sa copie d'écriture."""
+    project = run.project
+    workspace = getattr(run, 'configuration', {}).get(KEY)
+    if not workspace or workspace.get('state') in ('RETIRED', 'TRANSFERRED'):
+        return project
+    c.require(identity(run, workspace['root']) == workspace['identity'],
+              'git-worktree-identity-changed')
+    isolated = copy(project)
+    isolated.root = workspace['root']
+    return isolated
+
+
+def source_root(run):
+    return Path(source_project(run).root)
+
+
+def reservation_digest(run, path):
+    workspace = getattr(run, 'configuration', {}).get(KEY)
+    identity = workspace['root'] + '\0' + path if workspace else path
+    return hashlib.sha256(identity.encode('utf-8')).hexdigest()
+
+
+def initial_files(run):
+    """Observe uniquement les préexistants qui entrent dans le mandat."""
+    from .session_git import _written_fingerprint, git_snapshot, test_file
+
+    snapshot = git_snapshot(run.project)
+    c.require(snapshot['available'], 'git-worktree-baseline-unavailable')
+    paths = {}
+    for entry in snapshot['entries']:
+        path = entry['path']
+        if test_file(path) or not any(path == base or path.startswith(base + '/') for base in run.mandate['paths']):
+            continue
+        prefix = 'openspec/changes/'
+        if path.startswith(prefix) and not path.startswith(prefix + run.change + '/'):
+            continue
+        c.require(entry['status'] in {'.M', ' M', 'M.', 'M ', 'A.', 'A ', '??'}
+                  and not entry.get('previous'), 'git-worktree-preexisting-review-required',
+                  details={'path': path, 'status': entry['status']})
+        observed = _written_fingerprint(run.project, path)
+        c.require(observed is not None, 'git-worktree-preexisting-source-changed', details={'path': path})
+        paths[path] = observed
+    return paths
+
+
+def import_initial_files(project, root, paths):
+    from .session_git import _written_fingerprint
+
+    group = root.stat().st_gid
+    for path, fingerprint in paths.items():
+        c.require(_written_fingerprint(project, path) == fingerprint,
+                  'git-worktree-preexisting-source-changed', details={'path': path})
+        source = c.safe_path(Path(project.root), path)
+        destination = c.safe_path(root, path, exists=False)
+        missing = [parent for parent in destination.parents
+                   if parent.is_relative_to(root) and parent != root and not parent.exists()]
+        for parent in reversed(missing):
+            parent.mkdir(mode=0o770)
+            if os.geteuid() == 0:
+                os.chown(parent, project.owner_uid, group)
+        shutil.copyfile(source, destination, follow_symlinks=False)
+        if os.geteuid() == 0:
+            os.chown(destination, project.owner_uid, group)
+        destination.chmod(fingerprint['mode'] & 0o777)
+        c.require(hashlib.sha256(destination.read_bytes()).hexdigest() == fingerprint['sha256']
+                  and _written_fingerprint(project, path) == fingerprint,
+                  'git-worktree-preexisting-source-changed', details={'path': path})
+
+
+@transaction.atomic
+def prepare(actor, data):
+    from .git_commit_remove import context, run as git
+    from .session_delivery import _head
+
+    run = c.run_scope(actor, data['run_id'], data['project_id'], lock=True)
+    c.working(run)
+    c.require(admitted(run), 'git-worktree-mandate-invalid')
+    c.require(set(data) == {'project_id', 'run_id'}, 'git-worktree-fields-invalid', 400)
+    if KEY in run.configuration:
+        return view(run)
+    c.require(run.stage == 1 and c.no_pending(run)
+              and not run.operation_set.exclude(request__kind='native').exists()
+              and not run.change_record.git_indexes.filter(session_id=run.coding_session_id).exists(),
+              'git-worktree-already-started')
+    adopted = adopt_blocked_worktree(run)
+    if adopted:
+        return adopted
+    project = run.project
+    options, env = context(project)
+    target, base = _head(project, options, env)
+    imported = initial_files(run)
+    raw = git(project, options, env, 'rev-parse', '--path-format=absolute', '--git-common-dir')
+    c.require(raw.returncode == 0, 'git-worktree-common-dir-unavailable')
+    common = Path(raw.stdout.decode('utf-8', 'strict').strip())
+    c.require(common.is_absolute() and common.resolve() == common and common.is_dir(),
+              'git-worktree-common-dir-invalid')
+    key = c.digest([project.pk, run.change_record_id, run.run_id])[:32]
+    parent = common / 'cab-change-worktrees'
+    common_info = common.stat()
+    shared = bool(common_info.st_mode & 0o020)
+    created = False
+    try:
+        parent.mkdir(mode=0o770 if shared else 0o700)
+        created = True
+    except FileExistsError:
+        pass
+    c.require(parent.resolve() == parent and parent.is_dir(), 'git-worktree-parent-invalid')
+    if created:
+        if os.geteuid() == 0:
+            os.chown(parent, project.owner_uid, common_info.st_gid)
+        parent.chmod(0o2770 if shared else 0o700)
+    info = parent.stat()
+    c.require(info.st_uid == project.owner_uid and info.st_gid == common_info.st_gid
+              and not info.st_mode & 0o007, 'git-worktree-parent-owner-invalid')
+    c.require(c.writable(actor, parent), 'git-worktree-coder-access-required')
+    root = parent / key
+    c.require(not root.exists() and not root.is_symlink(), 'git-worktree-path-occupied')
+    branch = 'cab/change/' + key
+    options = {**options, 'umask': 0o007 if shared else 0o077}
+    result = git(project, options, env, '-c', 'core.hooksPath=/dev/null', 'worktree', 'add',
+                 '-b', branch, str(root), base)
+    c.require(result.returncode == 0, 'git-worktree-create-failed')
+    import_initial_files(project, root, imported)
+    c.require(c.writable(actor, root), 'git-worktree-coder-access-required')
+    observed = identity(run, root)
+    c.require(observed is not None, 'git-worktree-identity-invalid')
+    workspace = {'root': str(root), 'identity': observed, 'branch': branch,
+                 'base': base, 'target': target, 'run_id': run.run_id,
+                 'initial_files': imported}
+    run.configuration = {**run.configuration, KEY: workspace}
+    run.save(update_fields=['configuration', 'updated'])
+    c.event(run, 'git-worktree-prepared', workspace)
+    return {'state': 'PREPARED', **workspace}
+
+
+def adopt_blocked_worktree(run):
+    from .core.models import Run
+
+    related = Run.objects.select_for_update().filter(
+        project_id=run.project_id, change_record_id=run.change_record_id,
+        configuration__has_key=KEY,
+    ).exclude(pk=run.pk)
+    candidates = [candidate for candidate in related
+                  if candidate.configuration[KEY].get('state') not in ('RETIRED', 'TRANSFERRED')]
+    if not candidates:
+        return None
+    c.require(len(candidates) == 1, 'git-worktree-ownership-ambiguous')
+    previous = candidates[0]
+    c.require(previous.actor_id == run.actor_id and previous.state == 'BLOCKED'
+              and not previous.suspension and c.no_pending(previous), 'git-worktree-owner-active')
+    workspace = previous.configuration[KEY]
+    c.require(identity(run, workspace['root']) == workspace['identity'],
+              'git-worktree-identity-changed')
+    inherited = {**workspace, 'run_id': run.run_id}
+    previous.configuration = {**previous.configuration, KEY: {
+        **workspace, 'state': 'TRANSFERRED', 'destination_run': run.run_id,
+    }}
+    previous.save(update_fields=['configuration', 'updated'])
+    run.configuration = {**run.configuration, KEY: inherited}
+    run.save(update_fields=['configuration', 'updated'])
+    c.event(run, 'git-worktree-adopted', {**inherited, 'previous_run': previous.run_id})
+    return {'state': 'PREPARED', **inherited}
+
+
+def project_published_tree(run, commit):
+    """Applique le delta publié à la copie principale seulement si Git le permet."""
+    from .git_commit_remove import context
+    from .preexisting_git import git_guard
+    from .session_delivery import _git, _gitdir, _head, _temp_index
+
+    if KEY not in run.configuration:
+        return None
+    project = run.project
+    options, env = context(project)
+    with git_guard():
+        branch, head = _head(project, options, env)
+        if head != commit or branch != run.configuration[KEY]['target']:
+            return {'state': 'PENDING', 'reason': 'git-worktree-target-changed', 'commit': commit}
+        parent = _git(project, options, env, 'rev-parse', '--verify', commit + '^')
+        c.require(parent.returncode == 0, 'git-worktree-published-parent-unavailable')
+        previous = parent.stdout.decode('ascii', 'strict').strip()
+        temporary = _temp_index(str(_gitdir(project, options, env)), project)
+        os.unlink(temporary)
+        isolated = {**env, 'GIT_INDEX_FILE': temporary}
+        try:
+            baseline = _git(project, options, isolated, 'read-tree', previous)
+            c.require(baseline.returncode == 0, 'git-worktree-projection-baseline-failed')
+            applied = _git(project, options, isolated, 'read-tree', '-m', '-u', previous, commit)
+            return {'state': 'SYNCHRONIZED' if applied.returncode == 0 else 'PENDING',
+                    'reason': None if applied.returncode == 0 else 'git-worktree-local-edits-protected',
+                    'commit': commit, 'parent': previous}
+        finally:
+            Path(temporary).unlink(missing_ok=True)
+
+
+def refresh_baseline(run):
+    """Amène le worktree à la cible courante avant une nouvelle qualification."""
+    from .core.models import GitSessionIndex
+    from .git_commit_remove import context
+    from .session_delivery import _git, _head
+
+    workspace = run.configuration.get(KEY)
+    if not workspace:
+        return
+    options, env = context(run.project)
+    target, head = _head(run.project, options, env)
+    c.require(target == workspace['target'], 'git-worktree-target-changed')
+    if head == workspace['base']:
+        return
+    c.require(c.no_pending(run), 'git-worktree-reconciliation-effects-protected')
+    index = GitSessionIndex.objects.select_for_update().filter(
+        change_id=run.change_record_id, session_id=run.coding_session_id,
+    ).first()
+    c.require(index is None or index.state == 'PENDING' and index.base_head == workspace['base'],
+              'git-worktree-index-already-frozen')
+    source = source_project(run)
+    branch, previous = _head(source, options, env)
+    c.require(branch == 'refs/heads/' + workspace['branch'] and previous == workspace['base'],
+              'git-worktree-branch-changed')
+    ancestor = _git(run.project, options, env, 'merge-base', '--is-ancestor', previous, head)
+    c.require(ancestor.returncode == 0, 'git-worktree-target-divergent')
+    updated = _git(source, options, env, 'read-tree', '-m', '-u', previous, head)
+    c.require(updated.returncode == 0, 'git-worktree-content-conflict',
+              details={'previous': previous, 'target': head})
+    moved = _git(source, options, env, 'update-ref', branch, head, previous)
+    c.require(moved.returncode == 0, 'git-worktree-reconciliation-unconfirmed')
+    if index is not None:
+        index.base_head = head
+        index.save(update_fields=['base_head', 'updated'])
+    run.configuration = {**run.configuration, KEY: {**workspace, 'base': head}}
+    run.save(update_fields=['configuration', 'updated'])
+    c.event(run, 'git-worktree-baseline-refreshed', {'previous': previous, 'target': head})
+
+
+def retire_closed(run_id):
+    """Retire une copie publiée seulement si son contenu est intégralement repris."""
+    from .core.models import GitDelivery, Run
+    from .git_commit_remove import context
+    from .preexisting_git import git_guard
+    from .session_delivery import _git, _head
+
+    with git_guard(), transaction.atomic():
+        run = Run.objects.select_for_update().get(pk=run_id)
+        workspace = run.configuration.get(KEY)
+        if not workspace or workspace.get('state') == 'RETIRED':
+            return
+        if run.state != 'CLOSED' or not c.no_pending(run):
+            return
+        delivery = GitDelivery.objects.filter(run=run, state='COMPLETED').first()
+        if delivery is None or delivery.plan.get('workspace_projection', {}).get('state') != 'SYNCHRONIZED':
+            return
+        project = run.project
+        source = source_project(run)
+        options, env = context(project)
+        branch, _ = _head(source, options, env)
+        if branch != 'refs/heads/' + workspace['branch']:
+            return
+        # L'index de travail peut encore pointer sur la base de départ.
+        # Le reset mixed n'écrit aucun fichier de cette arborescence.
+        synchronized = _git(source, options, env, 'reset', '--mixed', delivery.commit_oid)
+        if synchronized.returncode != 0:
+            return
+        status = _git(source, options, env, 'status', '--porcelain', '-z', '--untracked-files=all', '--ignored')
+        if status.returncode != 0 or status.stdout:
+            c.event(run, 'git-worktree-retained', {'reason': 'local-content', 'commit': delivery.commit_oid})
+            return
+        removed = _git(project, options, env, 'worktree', 'remove', workspace['root'])
+        if removed.returncode != 0:
+            c.event(run, 'git-worktree-retained', {'reason': 'worktree-remove-refused', 'commit': delivery.commit_oid})
+            return
+        retired = {**workspace, 'state': 'RETIRED', 'commit': delivery.commit_oid}
+        run.configuration = {**run.configuration, KEY: retired}
+        run.save(update_fields=['configuration', 'updated'])
+        c.event(run, 'git-worktree-retired', retired)

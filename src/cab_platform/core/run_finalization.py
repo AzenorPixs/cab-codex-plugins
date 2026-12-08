@@ -267,6 +267,9 @@ def process(run_id):
         plan.receipt=receipt;plan.phase='CLOSED';plan.missing=[];plan.save()
         run.review={**run.review,'closure':receipt};run.state='CLOSED';run.stage=run.cycle_steps;run.phase='CLOSED';run.save(update_fields=['review','state','stage','phase','updated'])
         c.event(run,'run-closed',receipt)
+        if run.configuration.get('git_worktree'):
+            from cab_platform.git_workspaces import retire_closed
+            transaction.on_commit(lambda: retire_closed(run_id), robust=True)
         from .run_replacement import link_recovery_on_close
         try:
             link_recovery_on_close(run)

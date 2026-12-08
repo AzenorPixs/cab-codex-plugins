@@ -1681,6 +1681,13 @@ La surveillance Git utilise inotify et le paquet `inotify-tools` déclaré au ma
 
 ## Clôture Git 3.2.17
 
+Les nouveaux RUN de change GIT ou CICD de CAB 4.0.0 conservent leur
+worktree pendant Nettoyage, Publication et réconciliation. Pour la
+livraison CICD, le reçu de construction identifie le commit utilisé
+comme source immuable. Le nettoyage de l’atelier ne retire que les
+fichiers d’essai, et la restitution du worktree attend le résultat
+confirmé et l’absence de modifications propres à conserver.
+
 La migration additive 0037 crée le journal terminal sans modifier les données
 existantes. Elle utilise le rôle migrateur CAB ; le compte applicatif ne reçoit
 pas de permission de création de schéma. Après les builds et publications Git,
