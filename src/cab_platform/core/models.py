@@ -255,6 +255,19 @@ class Actor(models.Model):
     native=models.JSONField(default=dict)
     active=models.BooleanField(default=True)
 
+
+class CodexProjectReadGrant(models.Model):
+    account = models.ForeignKey(Actor, on_delete=models.CASCADE)
+    project = models.ForeignKey(Project, on_delete=models.CASCADE, related_name='codex_read_grants')
+    granted_by = models.ForeignKey(Actor, on_delete=models.PROTECT, related_name='+')
+    created = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=['account', 'project'], name='codex_project_read_grant_unique'),
+        ]
+
+
 class SystemUpdate(models.Model):
     request_id=models.CharField(primary_key=True,max_length=200)
     actor=models.ForeignKey(Actor,on_delete=models.PROTECT)

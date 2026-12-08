@@ -37,12 +37,14 @@ def public_tool():
             @wraps(function)
             async def wrapped(*args,**kwargs):
                 try:return await function(*args,**kwargs)
-                except ClientError as error:raise ToolError(str(error)) from error
+                except ClientError as error:
+                    raise ToolError(f'{error}. {error.remediation}' if error.remediation else str(error)) from error
         else:
             @wraps(function)
             def wrapped(*args,**kwargs):
                 try:return function(*args,**kwargs)
-                except ClientError as error:raise ToolError(str(error)) from error
+                except ClientError as error:
+                    raise ToolError(f'{error}. {error.remediation}' if error.remediation else str(error)) from error
         return server.tool()(wrapped)
     return decorate
 
@@ -88,6 +90,11 @@ def native_control(project_id:str,run_id:str,session_id:str,generation:int,reque
 def project_register(root:str)->dict:
     """Rattache un projet canonique autorisé au compte effectif."""
     return client().command('project.register',{'root':root})
+
+@public_tool()
+def project_read(project_id: str) -> dict:
+    """Consulte les métadonnées autorisées d’un projet prêt sans lancer de RUN."""
+    return client().command('project.read', {'project_id': project_id})
 @public_tool()
 def project_state_observe(project_id: str, include_lower: bool = False) -> dict:
     """Réévalue le parcours en lecture seule, y compris si PROJECT_STATE est déclaré."""

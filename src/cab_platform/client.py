@@ -7,7 +7,10 @@ import socket
 import stat
 from urllib.parse import urlencode
 
-class ClientError(Exception):pass
+class ClientError(Exception):
+    def __init__(self, code, *, remediation=''):
+        super().__init__(code)
+        self.remediation = remediation
 class UnixConnection(http.client.HTTPConnection):
     def __init__(self,path):super().__init__('localhost',timeout=75);self.path=path
     def connect(self):self.sock=socket.socket(socket.AF_UNIX,socket.SOCK_STREAM);self.sock.settimeout(self.timeout);self.sock.connect(self.path)
@@ -45,7 +48,10 @@ class Client:
             if len(raw)>response_limit:raise ClientError('api-response-too-large')
             try:data=json.loads(raw)
             except ValueError:raise ClientError('api-response-invalid') from None
-            if response.status>=400:raise ClientError(str(data.get('error','api-request-failed')))
+            if response.status >= 400:
+                details = data.get('details')
+                remediation = details.get('remediation', '') if isinstance(details, dict) else ''
+                raise ClientError(str(data.get('error', 'api-request-failed')), remediation=remediation)
             return data
         except (OSError,http.client.HTTPException):raise ClientError('cab-unavailable') from None
         finally:conn.close()
