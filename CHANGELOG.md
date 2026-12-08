@@ -1,5 +1,11 @@
 # Historique des versions
 
+## 4.0.2 - 2026-12-08-21-54 - Publié
+
+    - 2026-12-08-21-54 - retain-verified-archive-tasks-after-requalification
+        * Conserver les tâches d’une archive publiée après requalification du RUN lorsque les fichiers attestés concordent avec le commit livré.
+        * Refuser le secours par Git lorsque le plan n’inclut pas les tâches, que leur empreinte diverge ou que le fichier ne déclare aucune tâche.
+
 ## 4.0.1 - 2026-12-08-21-14 - Publié
 
     - 2026-12-08-21-14 - project-published-worktree-change-tasks
