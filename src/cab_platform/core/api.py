@@ -1761,6 +1761,10 @@ def command(request,body:Command):
     if name=='session.cleanup':
         from .session_cleanup import terminal_cleanup
         return terminal_cleanup(actor,data)
+    if name in ('publication.history.inspect', 'publication.history.reconcile'):
+        from cab_platform.publication_history import command as publication_history
+        return publication_history(principal(request, admin=True), data,
+                                   apply=name.endswith('.reconcile'))
     if name in ('run.reevaluate','session.archive'):
         from . import run_lifecycle
         return run_lifecycle.recheck(actor,data) if name=='run.reevaluate' else run_lifecycle.archive_session(actor,data)

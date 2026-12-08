@@ -6,7 +6,9 @@ from .core.commands import Refused, require
 from .core.models import GitSessionEffect, GitSessionIndex
 from .git_commit_remove import OID
 from .artifact_paths import HISTORICAL_TEST_ROOTS, test_artifact_path
-from .session_git import _visible_entry, git_snapshot, shared_scope_digest, test_file
+from .session_git import (
+    _visible_entry, git_snapshot, obsolete_archive_index_paths, shared_scope_digest, test_file,
+)
 
 
 def index_entries(git, project, options, env, paths):
@@ -101,7 +103,7 @@ def capture_full(project, own, options, env, head, gitdir,*,exclude_reports=Fals
             mode, _kind, oid = fields.decode('ascii').split()
             current_head[path] = mode, oid
     isolated = GitSessionIndex.objects.filter(change__project=project, state__in=('OPEN', 'COMMITTING'))
-    for index in isolated.order_by('pk'):
+    for index in isolated.select_related('initial_run__project').order_by('pk'):
         token = hashlib.sha256((str(index.change_id)+':'+str(index.session_id)).encode()).hexdigest()
         source = gitdir / 'cab-session-index' / (token + '.index')
         require(str(source) == index.index_path, 'session-delivery-index-invalid', 409)
@@ -109,6 +111,8 @@ def capture_full(project, own, options, env, head, gitdir,*,exclude_reports=Fals
         private = {**env, 'GIT_INDEX_FILE': str(source)}
         changed = {path for path in _changed_paths(project, options, private, index.base_head)
                    if _visible_entry('M.', path) is not None and not test_file(path)} - work
+        if index.initial_run_id is not None:
+            changed -= obsolete_archive_index_paths(index.initial_run, index, changed, options, env)
         if reports_only:changed={p for p in changed if publication_report(p)}
         if exclude_reports:changed={p for p in changed if not report_path(p)}
         blobs = index_entries(_git, project, options, private, changed)

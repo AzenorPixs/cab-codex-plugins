@@ -261,9 +261,9 @@ def _begin(actor, data):
         c.require(not any(step['cab'].get('state')=='DISPATCHING' for step in active.values()),'stage-cab-dispatch-in-flight')
         publication=active.get('11',{}).get('cab',{})
         c.require(stage>11 or publication.get('state')!='UNKNOWN','stage-return-effects-protected')
-        if stage<=11 and publication.get('state')=='QUEUED':
-            from .stage_substeps import phase
-            phase(run,'publication',publication['reference'],'CANCELLED',{'reason':'agent-return'})
+        if stage <= 11 and publication.get('state') in ('QUEUED', 'CHANGELOG_WAITING'):
+            from .stage_substeps import cancel_publication_attempt
+            cancel_publication_attempt(run, active['11']['attempt'])
         kept = {index:value for index,value in active.items() if int(index) < stage}
         if frozen(run) and stage <= (11 if statistics_at_closure(run) else number_for(run,'statistics')):
             from .phase_statistics import result_for

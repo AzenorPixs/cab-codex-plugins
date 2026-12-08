@@ -1,6 +1,6 @@
 # Noyau du protocole CAB
 
-Version : 1.18
+Version : 1.19
 
 Le service système est l’autorité transactionnelle. Vérifier cab_status puis
 cab_contract. Direct : aucun orchestrateur fictif. Piloté : cadrage initial et
@@ -200,7 +200,10 @@ dès que le RUN prouve son écriture et l’indexe à l’étape 11 après quali
 couvre les fichiers déjà modifiés ou indexés avant le RUN. CAB conserve
 l’état avant écriture et l’empreinte de l’entrée de l’index commun pour
 refuser les divergences au prévol et au commit. Toute écriture effective
-encore à indexer est présentée à l’étape 11 dans `publication_index_paths`.
+encore à indexer est présentée à l’étape 11 dans `publication_index_paths`. Un chemin inexistant déjà indexé
+peut être retiré de l’index isolé à Publication si CAB relie sa relocalisation
+à l’archive et y retrouve le même contenu. Les chemins obsolètes prouvés
+sont exclus des captures CICDF des autres sessions.
 Les chemins intacts gardent leur état, même s’ils étaient déjà modifiés ou
 indexés. Les étapes 1 à 10 réservent les chemins, constatent les écritures et
 qualifient les sources. Après l’archivage, conserver les preuves aux chemins
@@ -320,7 +323,12 @@ avec `run_stage_action` depuis la session de codage. CAB contrôle le
 squelette, la preuve d’indexation et l’empreinte au moment d’admettre la
 publication. En cas de refus, corriger la seule Action avant de poursuivre
 et relire son reçu. Un effet de publication incertain conserve ses
-protections et son reçu.
+protections et son reçu. Une reprise avant livraison ferme la tentative
+remplacée et son Changelog. Les opérations sont rattachées à la référence de
+passage du reçu de livraison. Sur un RUN clôturé, l’administrateur peut
+consulter `publication.history.inspect` et confirmer la réconciliation de
+chronologie via `publication.history.reconcile`, sur l’empreinte de l’aperçu
+et avec un identifiant de demande stable. Ce parcours conserve les reçus.
 
 
 ## Autonomie et priorité du profil courant

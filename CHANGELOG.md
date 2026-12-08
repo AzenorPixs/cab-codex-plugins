@@ -1,5 +1,11 @@
 # Historique des versions
 
+## 3.97.2 - 2026-12-08-08-52 - Publié
+
+    - 2026-12-08-08-52 - deliver-publication-reconciliation-cab
+        * Réconcilier la chronologie des tentatives de Publication à partir des reçus CAB.
+        * Identifier les anciens chemins d’index corroborés par une archive et protéger leur reprise.
+
 ## 3.97.1 - 2026-12-08-07-53 - Publié
 
     - 2026-12-08-07-53 - confine-session-git-to-publication-stage

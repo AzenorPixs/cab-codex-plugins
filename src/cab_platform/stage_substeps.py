@@ -7,7 +7,8 @@ from .change_stage_metrics import PROFILE,observe,finish_iteration,refresh_total
 
 
 @transaction.atomic
-def update(run,key,reference,state,description='',receipt=None,source='cab',phase=None,at=None):
+def update(run,key,reference,state,description='',receipt=None,source='cab',phase=None,at=None,
+           phase_reference=None):
     if run.configuration.get('cycle_profile')!=PROFILE:return None
     run=Run.objects.select_for_update().get(pk=run.pk)
     reference=c.digest([run.pk,reference]);now=at or timezone.now()
@@ -17,6 +18,8 @@ def update(run,key,reference,state,description='',receipt=None,source='cab',phas
         observe(run,now)
         parents=ChangeStageIteration.objects.filter(run=run,parent__isnull=True,ended_at__isnull=True)
         parents=parents.filter(stage__key=phase,asynchronous=True) if phase else parents.filter(asynchronous=False)
+        if phase_reference is not None:
+            parents = parents.filter(reference=c.digest([run.pk, 'phase', phase_reference]))
         parent=parents.select_related('stage').first()
         c.require(parent is not None,'stage-parent-not-observed')
         stage_key=parent.stage.key+'.'+key
@@ -45,7 +48,8 @@ def delivery_step(delivery,key,state,receipt):
         if prefix not in names:return None
         group,label=names[prefix];kind=group+'.'+target;label+=' '+target
     attempt=delivery.plan.get('recovery_intent','initial')
-    return update(delivery.run,kind,'delivery:'+str(delivery.pk)+':'+key+':'+str(attempt),state,label,receipt,phase='publication')
+    return update(delivery.run,kind,'delivery:'+str(delivery.pk)+':'+key+':'+str(attempt),state,label,receipt,
+                  phase='publication',phase_reference=delivery.plan['publication_ref'])
 
 
 @transaction.atomic
@@ -71,6 +75,22 @@ def phase(run,key,reference,state,receipt=None):
     else:refresh_total(row.stage_id)
     Run.objects.filter(pk=run.pk).update(updated=now)
     return row
+
+
+def cancel_publication_attempt(run, attempt):
+    from .core.models import GitDelivery
+
+    reference = f'publication-stage-{attempt}'
+    c.require(not GitDelivery.objects.filter(run=run, plan__publication_ref=reference).exists(),
+              'stage-return-effects-protected')
+    parent = ChangeStageIteration.objects.select_for_update().filter(
+        run=run, reference=c.digest([run.pk, 'phase', reference]), ended_at__isnull=True).first()
+    if parent is None:
+        return
+    now = timezone.now()
+    for child in parent.children.filter(ended_at__isnull=True, stage__key='publication.action-changelog'):
+        finish_iteration(child, now, 'agent-return', 'CANCELLED')
+    finish_iteration(parent, now, 'agent-return', 'CANCELLED')
 
 
 def command(actor,data):

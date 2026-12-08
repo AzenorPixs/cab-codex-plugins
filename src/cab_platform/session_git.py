@@ -45,6 +45,55 @@ def git_write_changed(index, path, final):
     return before is None or _git_content(before['file']) != _git_content(final)
 
 
+def obsolete_archive_index_paths(current, index, candidates, options, env):
+    """Reconnaît les seules additions isolées déjà déplacées sur preuve CAB."""
+    from pathlib import Path
+    from .core.commands import safe_path
+    from .core.models import Event
+    from .delivery_scope import index_entries
+    from .session_delivery import _git
+
+    source = f'openspec/changes/{current.change}'
+    candidates = {path for path in candidates if path.startswith(source + '/')}
+    relocations = current.mandate.get('archive_reconciliations', [])
+    if not candidates or index.state != 'OPEN' or len(relocations) != 1:
+        return set()
+    proof, = relocations
+    archive = proof.get('archive_path', '')
+    mapping = proof.get('paths', {})
+    if not archive.startswith('openspec/changes/archive/'):
+        return set()
+    candidates = {path for path in candidates if mapping.get(source) == archive
+                  or mapping.get(path) == archive + path[len(source):]}
+    if not candidates or not index.base_head:
+        return set()
+    if not Event.objects.filter(run=current, kind='mandate-archive-reconciled',
+                                data__archive_path=archive, data__source_revision=proof.get('source_revision')).exists():
+        return set()
+    root = Path(current.project.root)
+    if safe_path(root, source, exists=False).exists() or not safe_path(root, archive, exists=False).is_dir():
+        return set()
+    own = {**env, 'GIT_INDEX_FILE': index.index_path}
+    staged = index_entries(_git, current.project, options, own, candidates)
+    base = _git(current.project, options, env, 'ls-tree', '-r', '-z', '--name-only', index.base_head, '--', source)
+    require(base.returncode == 0, 'session-delivery-index-invalid', 409)
+    tracked = set(base.stdout.decode('utf-8', 'strict').split('\0'))
+    obsolete = set()
+    for path in set(staged) - tracked:
+        mode, oid = staged[path]
+        target = archive + path[len(source):]
+        actual = safe_path(root, target, exists=False)
+        if not actual.is_file():
+            continue
+        executable = bool(actual.stat().st_mode & 0o111)
+        if mode != ('100755' if executable else '100644'):
+            continue
+        blob = _git(current.project, options, env, 'hash-object', '--no-filters', '--', target)
+        if blob.returncode == 0 and blob.stdout.decode('ascii').strip() == oid:
+            obsolete.add(path)
+    return obsolete
+
+
 def pending_publication_paths(current, index=None):
     from .core.models import GitSessionIndex
 
@@ -574,10 +623,18 @@ def _stage_files_locked(actor, data, connector_id=None):
         ).values_list('path', flat=True))
         require(not any(test_file(path) for path in paths),'session-git-test-file-excluded',409)
         completed=index.origin.get('finished_writes',{})
-        for name in set(paths)&set(index.origin.get('git_write_capture', {})):
-            require(name in completed and _written_fingerprint(current.project,name)==completed[name],
-                    'session-git-finished-write-changed',409)
-            require(git_write_changed(index,name,completed[name]),'session-git-no-session-write',409)
+        unchanged = set()
+        for name in set(paths) & set(index.origin.get('git_write_capture', {})):
+            require(name in completed and _written_fingerprint(current.project, name) == completed[name],
+                    'session-git-finished-write-changed', 409)
+            if not git_write_changed(index, name, completed[name]):
+                unchanged.add(name)
+        if unchanged:
+            from .stage_reservations import current as current_stage
+            require(current_stage(current).get('stage') == 11, 'stage-git-publication-required', 409)
+            options, env = context(current.project)
+            require(unchanged == obsolete_archive_index_paths(current, index, unchanged, options, env),
+                    'session-git-no-session-write', 409)
         finished=set(paths)-recorded
         require(finished.issubset(completed),'session-git-reservation-required',409)
         require(not GitFileReservation.objects.filter(project=current.project,path__in=finished,active=True).exists(),

@@ -1,8 +1,8 @@
-# Statistiques du change — show-distinct-publications-by-project-logos
+# Statistiques du change — confine-session-git-to-publication-stage
 
 <!-- CAB_STATISTICS_CURRENT_V1 -->
 
-Change : `show-distinct-publications-by-project-logos` · état local : `archived`. Les valeurs absentes restent N/A.
+Change : `confine-session-git-to-publication-stage` · état local : `archived`. Les valeurs absentes restent N/A.
 
 ## 1. Statistiques générales et décisions
 
@@ -32,7 +32,7 @@ Provenance : change-periods:4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f
 
 | RUN | Rôle | Session | Fin native | Travail (s) | Entrants | Sortants | Cache lu | Cache écrit |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| SCM-PUBLICATION-LOGO-COUNTS-20261208 | coder | 01a2509d-ba3f-7e81-9f5b-8f2a224d70f4 | 2026-12-08T07:14:45.749000+00:00 | 694.136172 | 27116363 | 24703 | 27090944 | 0 |
+| SCM-PUBLICATION-STAGE-GIT-20261208 | coder | 01a2509d-ba3f-7e81-9f5b-8f2a224d70f4 | 2026-12-08T08:00:41.755000+00:00 | 1109.841191 | 20823576 | 29427 | 20755584 | 0 |
 
 
 ## 2. Messages et outils
@@ -63,9 +63,9 @@ Provenance : change-periods:4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f
 | Commandes exécutées | N/A | Mesure absente ou périmètre exhaustif non identifiable |
 | Commandes réussies | N/A | Mesure absente ou périmètre exhaustif non identifiable |
 | Commandes en échec | N/A | Mesure absente ou périmètre exhaustif non identifiable |
-| Tests exécutés dans le bilan final | 26 | Reçus de runners unittest terminés, référencés par la revue ; aucune déclaration LLM. |
-| Tests finaux réussis | 26 | Reçus de runners unittest terminés, référencés par la revue ; aucune déclaration LLM. |
-| Tests finaux échoués | 0 | Reçus de runners unittest terminés, référencés par la revue ; aucune déclaration LLM. |
+| Tests exécutés dans le bilan final | N/A | Mesure absente ou périmètre exhaustif non identifiable |
+| Tests finaux réussis | N/A | Mesure absente ou périmètre exhaustif non identifiable |
+| Tests finaux échoués | N/A | Mesure absente ou périmètre exhaustif non identifiable |
 | Fichiers ayant passé un contrôle syntaxique | N/A | Mesure absente ou périmètre exhaustif non identifiable |
 | Validations OpenSpec standard réussies | N/A | Mesure absente ou périmètre exhaustif non identifiable |
 | Validations OpenSpec standard échouées | N/A | Mesure absente ou périmètre exhaustif non identifiable |
@@ -96,4 +96,4 @@ Provenance : change-periods:4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f
 
 
 <!-- CAB_STATISTICS_CURRENT_END -->
-<!-- CAB_STATISTICS_DOCUMENT_V1 {"content_sha256": "de7f4e1f7b9bcea2091061a74f708a17952fc29c4b96cc67d61f84f5078ef164", "generated_at": "2026-12-08T07:15:01.308601+00:00", "revision": "de7f4e1f7b9bcea2091061a74f708a17952fc29c4b96cc67d61f84f5078ef164", "scope": "change"} -->
+<!-- CAB_STATISTICS_DOCUMENT_V1 {"content_sha256": "2b3d6578a6c9d54ea526a0dfc86ff4eaf2368d5c1e2f6b0a7d6492e82167bc4b", "generated_at": "2026-12-08T08:00:58.430406+00:00", "revision": "2b3d6578a6c9d54ea526a0dfc86ff4eaf2368d5c1e2f6b0a7d6492e82167bc4b", "scope": "change"} -->
