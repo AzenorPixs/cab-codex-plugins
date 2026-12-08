@@ -1,6 +1,16 @@
 # Nettoyage contrôlé piloté du projet
 
-Version : 0.0.1
+Version : 0.0.2
+
+## Development Map et registre des codes de lot
+
+Résoudre `ACL` dans le catalogue Actions de CAB et appliquer son « Contrat
+ACL des prompts qui écrivent dans OpenSpec » au seul périmètre autorisé.
+Respecter l’ordre de lecture, la stabilité des codes et des sous-lots,
+la primauté des preuves et la maintenance conditionnelle des supports.
+Intégrer les contrôles et les amendements nécessaires aux mandats concernés
+et à leur revue. L’initialisation, l’attribution de codes et la convergence
+globale suivent le rapport et la validation propres à ACL.
 
 ## Contrat et rôles
 
@@ -24,6 +34,9 @@ Vérifier la couverture, les exclusions, les limites et la preuve de
 chaque candidat. Consolider les résultats en préservant les entrées
 légitimes d’un dossier mixte. Les chemins incertains restent au bilan
 avec le contrôle nécessaire pour les départager.
+
+Réserver le traitement des archives à SCMP ou FCMP et les amendements
+du référentiel au mandat spécificatif. L’inventaire peut signaler ces cas.
 
 ## 2. Revue et décision
 

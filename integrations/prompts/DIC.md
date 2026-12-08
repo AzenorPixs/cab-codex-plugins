@@ -1,6 +1,16 @@
 # Déclaration initiale des changes du projet
 
-Version : 0.1.1
+Version : 0.1.2
+
+## Development Map et registre des codes de lot
+
+Résoudre `ACL` dans le catalogue Actions de CAB et appliquer son « Contrat
+ACL des prompts qui écrivent dans OpenSpec » au seul périmètre autorisé.
+Respecter l’ordre de lecture, la stabilité des codes et des sous-lots,
+la primauté des preuves et la maintenance conditionnelle des supports.
+Intégrer les contrôles et les amendements nécessaires aux mandats concernés
+et à leur revue. L’initialisation, l’attribution de codes et la convergence
+globale suivent le rapport et la validation propres à ACL.
 
 ## Applicabilité
 
@@ -27,6 +37,14 @@ mode couverture pour traiter les écarts restants.
 4. Valide le parcours complet et vérifie que chaque exigence applicable est
    couverte par un change ou déjà établie sur preuve. Restitue les changes,
    l’ordre, les prérequis et les éléments qui restent bloqués.
+
+## Règles ACL pour la déclaration
+
+Appliquer le contrat ACL aux changes déclarés et à leurs sous-lots.
+Préparer la correspondance avec les tâches proposées. Documenter le
+repère « code non attribué » pour tout change sans code attesté et
+maintenir les seules entrées concernées des supports exploitables.
+Présenter les validations prévues comme des contrôles à exécuter.
 
 Exécute DIC directement. L’état `changes_declared` décrit la première
 réalisation entièrement déclarée, même avec des dépendances ouvertes.

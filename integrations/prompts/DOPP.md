@@ -1,6 +1,6 @@
 # orchestrated-project-diagnostic-orientation-model
 
-Version : 0.0.10
+Version : 0.0.11
 
 ## Commits sur demande explicite uniquement
 
@@ -411,7 +411,9 @@ une nouvelle réalisation ou requalification complète, proposer `RCFP`
 sous NV. Présenter le constat et le change ciblé au développeur.
 Clore le diagnostic en lecture seule. Après accord, transmettre
 ce seul identifiant et les constats au nouveau RUN RCFP. Son prévol
-collecte l’autorisation précise de remise à zéro.
+soumet le plan de requalification avec préservation des tâches, preuves
+et statistiques. Pour une cible archivée, il propose un seul successeur
+relié à l’archive, selon ACL.
 
 ## 3. Décision d’orientation
 
@@ -494,7 +496,7 @@ ni dispositif de pilotage, ni outil ; expliquer le changement de mode et ses pr�
 | Réévaluer les dépendances d’un change ouvert arrêté, ou examiner un bilan manquant avec arrêt attesté | `RDB` | `RDB`, direct sans variante pilotée dédiée | Comparaison sur preuves et synthèse des reprises potentielles ; aucune reprise ni création de bilan. Une absence seule sans arrêt attesté ne suffit pas. |
 | Examiner des indices de fichiers étrangers au projet ou de sources obsolètes | `NCP` | `NCPP` | Inventaire approfondi et justification de chaque lot, puis validation explicite du développeur pour toute suppression. |
 | Examiner un regroupement par capacité ou périmètre de changes archivés | `FCM` | `FCMP` | Inventaire OpenSpec complet et reprise vérifiée avant tout retrait autorisé. |
-| Reprendre intégralement un change archivé ou ouvert et partiel | `RCF` | `RCFP` | Nouveau RUN sous NV et remise à zéro après accord explicite. |
+| Reprendre intégralement un change archivé ou ouvert et partiel | `RCF` | `RCFP` | Nouveau RUN sous NV, avec historique conservé et plan validé. |
 | Reprendre des artefacts OpenSpec incomplets ou incohérents dont la correction est identifiée et demandée | `RSM` | `RSMP` | Écritures spécificatives après les validations requises ; préférer l’audit si le diagnostic ou la correction reste à décider. |
 | Revalider les tâches d’un change archivé face au code actuel et relancer les tests applicables | `RCAM` | `RCAMP` | Audit avec tests, sans correction automatique ; archive préservée hors statistiques amendées ou créées selon ce prompt. |
 | Une archive ne contient pas `STATISTICS.md` | `SGS`, ou `RCAM` si revalidation suffisante | `SGS`, ou `RCAMP` si revalidation suffisante | Utiliser les reçus existants si possible. Évaluer une reprise complète seulement sur anomalie démontrée. |

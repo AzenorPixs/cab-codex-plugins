@@ -1,6 +1,16 @@
 # Factorisation contrôlée pilotée des changes OpenSpec archivés
 
-Version : 0.0.3
+Version : 0.0.4
+
+## Development Map et registre des codes de lot
+
+Résoudre `ACL` dans le catalogue Actions de CAB et appliquer son « Contrat
+ACL des prompts qui écrivent dans OpenSpec » au seul périmètre autorisé.
+Respecter l’ordre de lecture, la stabilité des codes et des sous-lots,
+la primauté des preuves et la maintenance conditionnelle des supports.
+Intégrer les contrôles et les amendements nécessaires aux mandats concernés
+et à leur revue. L’initialisation, l’attribution de codes et la convergence
+globale suivent le rapport et la validation propres à ACL.
 
 Résoudre `FCM` dans le catalogue actif et appliquer intégralement son
 contrat métier. Charger le protocole CAB actif, le mandat CAB et
@@ -20,6 +30,11 @@ preuves de ses 12 étapes dans son RUN CAB, jusqu’à son `STATISTICS.md`.
 Le codeur conserve les empreintes avant Publication et indexe les chemins
 archivés à l’étape 11. Le commit et l’envoi relèvent du même passage.
 Consigner l’avancement des lots dans le change dédié de factorisation.
+Soumettre les correspondances ACL pour chaque lot, avec les repères
+historiques, leurs réservations, leurs destinations et l’état des supports.
+Après le reçu, faire vérifier le delta de la carte et du registre.
+Une correspondance indémontrable conserve l’archive source.
+
 Avant le retrait, vérifier les destinations des liens et l’intégrité des
 preuves hors SGS conservées par le codeur. Tant qu’un élément manque,
 conserver l’archive source et identifier le travail restant. Assigner au

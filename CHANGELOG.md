@@ -1,5 +1,9 @@
 # Historique des versions
 
+    - 2026-12-08-15-10 - align-openspec-prompts-with-acl
+        * Appliquer les conventions ACL aux prompts qui écrivent dans OpenSpec ou préparent un remplacement.
+        * Conserver les codes et sous-lots historiques et requalifier les changes repris sans remise à zéro.
+
 ## 3.97.8 - 2026-12-08-14-55 - Publié
 
     - 2026-12-08-14-55 - reconcile-ted-queued-before-dispatch

@@ -1,6 +1,16 @@
 # Spécification initiale complète du projet
 
-Version : 0.1.1
+Version : 0.1.2
+
+## Development Map et registre des codes de lot
+
+Résoudre `ACL` dans le catalogue Actions de CAB et appliquer son « Contrat
+ACL des prompts qui écrivent dans OpenSpec » au seul périmètre autorisé.
+Respecter l’ordre de lecture, la stabilité des codes et des sous-lots,
+la primauté des preuves et la maintenance conditionnelle des supports.
+Intégrer les contrôles et les amendements nécessaires aux mandats concernés
+et à leur revue. L’initialisation, l’attribution de codes et la convergence
+globale suivent le rapport et la validation propres à ACL.
 
 ## Applicabilité
 
@@ -28,6 +38,10 @@ restitue les sources concernées avant toute écriture.
 4. Écris les spécifications du projet entier et valide-les avec le framework.
    Relis la matrice couverture/source/scénario et les relations entre capacités.
    Restitue les écarts non résolus et les validations réellement exécutées.
+
+En cas d’effet constaté sur un change existant ou sur un travail
+spécificatif déjà engagé, appliquer les règles d’orientation de SIP.
+Consulter ACL pour les limites documentaires du référentiel initial.
 
 ## Sortie et limites
 

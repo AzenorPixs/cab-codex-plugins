@@ -1,6 +1,16 @@
 # Factorisation contrôlée des changes OpenSpec archivés
 
-Version : 0.0.3
+Version : 0.0.4
+
+## Development Map et registre des codes de lot
+
+Résoudre `ACL` dans le catalogue Actions de CAB et appliquer son « Contrat
+ACL des prompts qui écrivent dans OpenSpec » au seul périmètre autorisé.
+Respecter l’ordre de lecture, la stabilité des codes et des sous-lots,
+la primauté des preuves et la maintenance conditionnelle des supports.
+Intégrer les contrôles et les amendements nécessaires aux mandats concernés
+et à leur revue. L’initialisation, l’attribution de codes et la convergence
+globale suivent le rapport et la validation propres à ACL.
 
 ## 1. Inventaire en lecture seule
 
@@ -14,6 +24,10 @@ vers chaque archive et ses fichiers dans les cadrages, la cartographie, les
 spécifications et les autres documents concernés. Vérifier les usages dans
 le code lorsque nécessaire. Signaler les lectures impossibles et respecter
 les exclusions du projet.
+
+Relever les codes propres, leurs preuves, les repères provisoires,
+les anciens sous-lots et leurs alias et rattachements, ainsi que l’état
+des supports nécessaires à leur traçabilité selon ACL.
 
 ## 2. Proposition de factorisation
 
@@ -63,6 +77,12 @@ réconcilier les chemins archivés et qualifier leurs empreintes. Vérifier
 le nettoyage à l’étape 10, y compris pour les essais TED. Indexer les
 chemins finaux à l’étape 11 et suivre la publication autorisée.
 
+Appliquer « Remplacement et retrait d’une archive » d’ACL. Préparer
+pour chaque archive les correspondances entre chemins, codes, sous-lots,
+tâches, preuves, contributions SGS et destinations. Le remplacement suit
+ses propres codes attestés ou repères provisoires. Les codes retirés
+restent réservés au titre de leur attribution d’origine.
+
 ## 4. Retrait et réconciliation du rapport global
 
 Avant le retrait, présenter les chemins exacts, leurs remplacements,
@@ -72,7 +92,8 @@ la version effective des documents et vérifier la couverture complète,
 les reçus de clôture, le SGS et les preuves hors SGS. Contrôler que les
 liens actifs ne dépendent plus des chemins à retirer. Les mentions
 historiques des chemins et des reçus restent conservées dans la provenance.
-Si l’un des éléments manque ou diverge, maintenir l’archive et signaler la
+Si une correspondance ACL manque, un support nécessaire est inutilisable
+ou l’un des autres éléments diverge, maintenir l’archive et signaler la
 cause, même si l’aperçu CAB du retrait réussit.
 
 Utiliser un RUN de retrait distinct des RUNs des remplacements. Déclarer
@@ -95,6 +116,7 @@ autonome dans le `STATISTICS.md` global. Les mesures historiques
 apparaissent une seule fois sous le change d’accueil, avec leur
 provenance. Vérifier l’empreinte du global régénéré par CAB. Ne
 modifier aucun rapport SGS à la main. Vérifier de nouveau les cibles des
-liens après retrait. Restituer les lots traités, les archives conservées,
+liens après retrait et la réservation historique dans le registre et la carte.
+Restituer les lots traités, les archives conservées,
 les liens vérifiés et les reçus. Un RUN bloqué conserve son état et les
 reçus de sa tentative. La réussite d’un autre RUN garde sa propre provenance.

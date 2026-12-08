@@ -13,7 +13,7 @@ Ne créer automatiquement ni tag ni publication Git. Une demande de commit
 n’autorise pas à elle seule un tag, un push ou un déploiement.
 En pilotage, l’orchestrateur fait respecter cette limite dans tous les mandats.
 
-Version : 0.0.2
+Version : 0.0.3
 
 ## Ordre de lecture et place de la Development Map
 
@@ -76,6 +76,86 @@ Ne pas imposer de nom de projet, de chemin d’hôte, de série ou de nombre
 issu d’un autre projet. L’exemple d’un projet antérieur n’est pas un
 inventaire actuel. Ce prompt n’utilise pas `project.env` et ne nécessite
 aucune extraction d’identité depuis un fichier sensible.
+
+## Contrat ACL des prompts qui écrivent dans OpenSpec
+
+Avant toute écriture OpenSpec autorisée, résoudre la révision active
+d’ACL dans le catalogue Actions de CAB. En pilotage, transmettre la
+révision et les contrôles au codeur. Pendant une phase de lecture seule,
+restituer les écarts et recommander ACL quand son intervention est
+requise. Consulter ce contrat ne lance pas ACL et ne donne aucun droit
+d’écriture.
+
+1. Lire la carte après les cadrages d’environnement et avant les sources
+   OpenSpec, puis le registre pendant l’analyse OpenSpec. Croiser les
+   entrées utiles avec les spécifications, changes, `BLOCKERS.md` et preuves
+   datées. Pour le choix d’un change, revérifier les prérequis, distinguer
+   les unités immédiatement réalisables des phases différées et appliquer
+   la méthode de progression de la seconde partie.
+2. Préserver les codes attestés, les identifiants techniques, les titres et
+   les chemins hors des transitions expressément autorisées. Conserver
+   le repère « code non attribué » pour un change sans code attesté.
+   L’attribution, la consolidation et les collisions relèvent du rapport
+   et de l’accord explicite d’ACL. Le code d’une dépendance ou d’une
+   archive source ne devient jamais celui du change consommateur.
+3. Appliquer la troisième partie aux sous-lots créés, nécessaires ou
+   affectés. Garder les tâches, repères, alias et preuves existants. Un
+   change sans code attesté utilise des repères techniques provisoires
+   reliés à ses tâches. L’identifiant de sous-lot définitif attend un code
+   attesté. En préparation, présenter les contrôles comme futurs.
+4. Classer séparément `DEVELOPMENT_MAP.md` et `openspec/BATCH_CODES.md`
+   selon la seconde partie. Pour un support absent, vide ou squelettique,
+   recommander ACL et poursuivre les actes indépendants autorisés.
+   Pour une entrée incohérente ou illisible, signaler la limite et écarter
+   cette information du choix. Un document exploitable peut être amendé
+   indépendamment de l’autre, avec sa couverture réelle.
+5. Contrôler et, si nécessaire, amender le seul delta des supports
+   exploitables après création de change, modification de change ou de
+   spécification, tâche validée puis cochée, archivage, blocage ou résolution
+   sur preuve, changement de disponibilité d’un prérequis, revalidation,
+   invalidation de preuve ou retrait effectivement autorisé. Séparer
+   les entrées provisoires des codes vérifiés. Distinguer avancement
+   documentaire, validation, réalisabilité, livraison et activation.
+   Un delta vide ne justifie aucune écriture.
+6. Cadrer les amendements dans le mandat courant. Réserver les chemins
+   affectés, sérialiser les modifications partagées et relire avant écriture.
+   En profil CAB autonome, le codeur réalise les amendements cadrés et
+   l’orchestrateur examine les preuves à la revue finale. Les mandats
+   documentaires unitaires restent possibles pour les profils historiques.
+   Vérifier données, liens, diagrammes affectés, UTF-8/LF, preuves et couverture
+   avant l’unité suivante, la publication ou la restitution. Avant une
+   clôture pour blocage, traiter le delta autorisé avant libération des
+   ressources. Un amendement empêché reste explicitement en attente.
+
+### Remplacement et retrait d’une archive
+
+Le retrait appartient au mandat dédié de SCM, SCMP, FCM ou FCMP. Il exige
+un plan approuvé par le développeur et un remplacement intégral prouvé.
+ACL encadre les repères documentaires de ce parcours sans autoriser le
+retrait lui-même. Établir pour chaque archive une correspondance vérifiée
+avec son chemin et son identifiant technique d’origine, son code attesté
+ou son repère provisoire, ses anciens sous-lots et alias, les tâches,
+preuves, contributions SGS et destinations exactes. Justifier les
+éléments supersédés et conserver leur provenance. Une destination peut
+couvrir plusieurs anciens sous-lots si leurs critères et preuves demeurent
+individuellement traçables.
+
+Conserver chaque code attesté de l’archive retirée comme réservation
+historique dans une section distincte du registre. Indiquer son
+attribution d’origine, le retrait daté, la destination et le reçu.
+Un change sans code conserve son repère d’origine dans la provenance.
+Un successeur utilise son propre code attesté ou un repère provisoire.
+Reporter les anciens identifiants de sous-lots dans les correspondances
+historiques, sans les réutiliser comme identifiants de nouvelles unités.
+Ne pas effacer l’identité d’origine en remplaçant son lien actif.
+
+Avant retrait, vérifier les pièces et liens finaux, la couverture et les
+supports nécessaires à la conservation vérifiable des repères. Si l’un
+d’eux manque ou si une correspondance reste indémontrable, conserver
+l’archive et rapporter l’écart. Après le reçu CAB, vérifier que les
+entrées historiques et les liens de la carte et du registre reflètent
+le retrait réel. Préserver les octets et empreintes des preuves utiles.
+Un effet incertain reste en attente avec son reçu et sans rejeu.
 
 # JOB — <SESSION NAME>
 
@@ -153,7 +233,8 @@ Ne pas attribuer au change le code d’une dépendance cité dans son texte,
 ni assimiler un « lot 01 » local à une série globale sans preuve.
 
 Contrôler l’unicité sur l’ensemble actif et archivé, y compris les codes
-réservés explicitement dans les sources autorisées. Identifier les doublons,
+réservés explicitement dans les sources autorisées et les réservations
+historiques traçables des archives retirées. Identifier les doublons,
 les codes contradictoires et les références devenues ambiguës. Un même
 identifiant technique dans plusieurs emplacements doit être expliqué ; ne
 pas fusionner arbitrairement deux dossiers ni leur attribuer deux codes.
@@ -469,7 +550,8 @@ le travail autorisé à partir des preuves accessibles. Elles amendent les seuls
 documents exploitables, pour les seules entrées affectées par une création
 autorisée de change, une modification autorisée d’un change existant ou d’une
 spécification (périmètre, tâches prévues, couverture documentaire, dépendances),
-une tâche validée puis cochée ou un archivage autorisé réussi. Cette maintenance
+une tâche validée puis cochée, un archivage autorisé réussi ou un retrait
+attesté selon le contrat ACL des prompts qui écrivent dans OpenSpec. Cette maintenance
 couvre aussi le constat ou la résolution d’un blocage sur preuves, dont un
 `BLOCKERS.md` autorisé, la mise en place autorisée et vérifiée d’un prérequis
 modifiant la réalisabilité, et une nouvelle preuve de revalidation ou une preuve
@@ -479,8 +561,8 @@ au prompt : un diagnostic en lecture seule ne permet aucune écriture.
 Référencer les preuves datées, préserver les états historiques et ne pas
 assimiler revalidation, livraison et activation ni modifier les cases d’une
 archive. Vérifier les amendements avant l’unité métier suivante ou la
-restitution finale ; les mandats documentaires distincts peuvent se succéder
-pour traiter le delta. Pour une clôture de blocage, traiter le delta avant
+restitution finale ; les mandats documentaires unitaires restent possibles
+pour les profils historiques. Pour une clôture de blocage, traiter le delta avant
 libération des ressources nécessaires. Si une autorisation manque, qu’un gel
 demeure ou qu’une écriture sûre est impossible, consigner les amendements en
 attente et leurs motifs dans les seules sorties déjà autorisées, sans annoncer
