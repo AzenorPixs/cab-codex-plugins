@@ -33,6 +33,7 @@ Provenance : change-periods:4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f
 | RUN | Rôle | Session | Fin native | Travail (s) | Entrants | Sortants | Cache lu | Cache écrit |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | SCM-CHANGELOG-RELEASE-PROOF-RECOVERY-20261208 | coder | 01a2509d-ba3f-7e81-9f5b-8f2a224d70f4 | 2026-12-08T10:07:15.363000+00:00 | 294.140529 | 9416472 | 8776 | 9409024 | 0 |
+| SCM-CHANGELOG-RELEASE-PROOF-20261208 | coder | 01a2509d-ba3f-7e81-9f5b-8f2a224d70f4 | 2026-12-08T11:01:29.315000+00:00 | 4238.378764 | 84944192 | 85408 | 84403456 | 0 |
 
 
 ## 2. Messages et outils
@@ -96,4 +97,4 @@ Provenance : change-periods:4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f
 
 
 <!-- CAB_STATISTICS_CURRENT_END -->
-<!-- CAB_STATISTICS_DOCUMENT_V1 {"content_sha256": "4428a764a3dd8c0885eb2c1eab66f0bd6cb830322976e2b407a3ebbdd0fa5f35", "generated_at": "2026-12-08T10:07:31.047730+00:00", "revision": "4428a764a3dd8c0885eb2c1eab66f0bd6cb830322976e2b407a3ebbdd0fa5f35", "scope": "change"} -->
+<!-- CAB_STATISTICS_DOCUMENT_V1 {"content_sha256": "0b6fde47c7a2221048df85ecd06b157d686f25485d57f6f41f978062ed51cd96", "generated_at": "2026-12-08T11:01:49.017533+00:00", "revision": "0b6fde47c7a2221048df85ecd06b157d686f25485d57f6f41f978062ed51cd96", "scope": "change"} -->

@@ -294,7 +294,10 @@ def _begin(actor, data):
         changelog = _reuse_changelog_draft(run, changelog, previous_changelog)
         if changelog['state'] == 'PENDING':
             reservation_plan = {**reservation_plan, 'write_paths': [journal.PATH]}
-    stage_reservations.check_retry(run, previous, stage, restart, reservation_plan)
+    covered_expiry = stage_reservations.check_retry(run, previous, stage, restart, reservation_plan,
+                                                   recovered=recovered_sources)
+    if covered_expiry:
+        recovered_sources = {**recovered_sources, 'covered_expirations': covered_expiry}
     attempt = protocol.get('sequence',0)+1
     if reservation_plan is not None:
         stage_reservations.release(run, previous)

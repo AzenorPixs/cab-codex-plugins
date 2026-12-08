@@ -1,11 +1,65 @@
 """Autorisations interprojets explicites ; identité native conservée."""
 from pathlib import Path
+from uuid import UUID
 from django.db import transaction
 from . import commands as c
-from .models import Event,Run
+from .models import Actor, CodexProjectReadGrant, Event, Project, Run
 from cab_platform.native_sources import inspect,NativeSourceError
 
 KINDS=('native-project-granted','native-project-revoked')
+CODEX_AGENTS = ('codex', 'codex-cli')
+READ_HELP = (
+    'Ouvrir un chat Codex à la racine du projet READY et demander à un administrateur CAB '
+    'de vérifier le droit de consultation du compte avec project.codex_read.grant.'
+)
+
+
+def refuse_project_read():
+    raise c.Refused('project-not-authorized', 403, details={'remediation': READ_HELP})
+
+
+def consult_project(actor, candidates, session_id, *, peer, mcp=False):
+    """Vérifie le droit de lecture du compte avant de consulter le chat natif."""
+    project = candidates.filter(codex_read_grants__account=actor).first()
+    if project is None or not actor.active or actor.agent not in CODEX_AGENTS:
+        refuse_project_read()
+    try:
+        valid_session = str(UUID(session_id)) == session_id
+    except (ValueError, AttributeError, TypeError):
+        valid_session = False
+    if not valid_session:
+        refuse_project_read()
+    if mcp:
+        from .connectors import worker_connector
+        if worker_connector(actor, peer) is None:
+            refuse_project_read()
+    try:
+        c.resolve_native(actor, project, session_id, {})
+    except c.Refused:
+        refuse_project_read()
+    return project
+
+
+@transaction.atomic
+def manage_project_read(actor, data, *, revoke=False):
+    """Enregistre le lien de consultation, sans modifier les droits de travail."""
+    c.require(actor.active and actor.role == 'admin', 'administrator-required', 403)
+    c.require(set(data) == {'project_id', 'actor_id'}, 'codex-project-read-fields-invalid', 400)
+    project_id = c.identifier(data['project_id'])
+    projects = Project.objects.select_for_update()
+    project = projects.filter(pk=project_id).first() or projects.filter(identifier=project_id).first()
+    c.require(project is not None, 'project-not-found', 404)
+    account = Actor.objects.filter(pk=c.identifier(data['actor_id']), agent__in=CODEX_AGENTS).first()
+    c.require(account is not None, 'codex-account-not-found', 404)
+    if revoke:
+        changed, _ = CodexProjectReadGrant.objects.filter(project=project, account=account).delete()
+    else:
+        c.require(project.creation_state == 'READY', 'project-creation-needs-reconciliation', 409)
+        c.require(account.active and account.role != 'admin', 'codex-account-not-eligible', 409)
+        _, changed = CodexProjectReadGrant.objects.get_or_create(
+            project=project, account=account, defaults={'granted_by': actor},
+        )
+    return {'project_id': project.pk, 'actor_id': account.pk, 'granted': not revoke, 'changed': bool(changed)}
 
 
 def within(paths,allowed):

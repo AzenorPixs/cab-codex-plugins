@@ -151,6 +151,7 @@ def main(argv=None):
             result={'actor_id':result['actor_id'],'profile':str(target),'token_exposed':False}
         elif args.action=='prompt':
             result=Client().get('prompts/resolve',code=args.code,project_root=str(args.project_root.resolve(strict=True)),
+                                session_id=os.environ.get('CODEX_THREAD_ID', ''),
                                 response_limit=16*1024*1024,
                                 **({'change':args.change} if args.change is not None else {}))
         elif args.action=='call':result=Client(admin=args.admin).command(args.name,json.load(sys.stdin))
@@ -186,6 +187,10 @@ def main(argv=None):
         print(json.dumps(result,ensure_ascii=False,default=str));return 0
     except (ClientError,OSError,ValueError,KeyError) as error:
         from .logging import redact
-        print(json.dumps({'error':redact(str(error))}),file=sys.stderr);return 1
+        payload = {'error': redact(str(error))}
+        if isinstance(error, ClientError) and error.remediation:
+            payload['remediation'] = redact(error.remediation)
+        print(json.dumps(payload, ensure_ascii=False), file=sys.stderr)
+        return 1
 
 if __name__=='__main__':raise SystemExit(main())

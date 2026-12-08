@@ -380,6 +380,23 @@ publiée avec le numéro et les tags existants.
 
 ## Actions
 
+Depuis un chat Codex ouvert à la racine d’un projet `READY`,
+`cab prompt DOP --project-root "$PWD"` résout DOP. L’outil MCP
+`project_read` consulte les métadonnées du même projet.
+
+Si le compte CAB Codex a besoin d’un droit de consultation, un administrateur
+le déclare une fois par projet et par compte. Utiliser l’identifiant du profil
+CAB enregistré dans `actor_id`.
+
+```sh
+sudo cab call --admin project.codex_read.grant <<'JSON'
+{"project_id":"identifiant-du-projet","actor_id":"identifiant-du-compte-cab"}
+JSON
+```
+
+Le compte réutilise ce droit dans ses nouveaux chats sur le projet.
+`project.codex_read.revoke` accepte les mêmes arguments pour le retirer.
+
 NCP et NCPP préparent un nettoyage du projet sur preuves, en direct ou en
 piloté. DOP et DOPP peuvent proposer cette orientation après un repérage.
 Le développeur valide les chemins et les effets de chaque suppression.

@@ -1,6 +1,6 @@
 [project]
 name = "cab"
-version = "3.97.5"
+version = "3.97.7"
 description = "Socle CAB"
 requires-python = ">=3.12"
 dependencies = [

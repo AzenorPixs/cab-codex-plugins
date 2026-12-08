@@ -309,20 +309,26 @@ def action_status(request, kind: str, code: str, body: ActionTransition):
 
 
 @api.get('/prompts/resolve')
-def resolve_prompt(request, code: str, project_root: str, change: str | None = None):
+def resolve_prompt(request, code: str, project_root: str, change: str | None = None, session_id: str = ''):
     from cab_platform.action_catalog import active_prompt, rows
     from cab_platform.native_sources import same_git_worktree
     from cab_platform.prompt_dispatch import PromptError, dispatch
+    from .native_access import consult_project
 
     actor = principal(request)
     root = str(commands.project_path(project_root))
-    projects = (Project.objects.all() if actor.role == 'admin' else actor.projects.all())
-    projects = projects.filter(creation_state='READY')
+    ready = Project.objects.filter(creation_state='READY')
+    projects = ready if actor.role == 'admin' else actor.projects.filter(creation_state='READY')
     project = projects.filter(root=root).first()
     if project is None:
         project = next((candidate for candidate in projects
                         if same_git_worktree(actor.uid, candidate.root, root)), None)
-    commands.require(project is not None, 'project-not-authorized', 403)
+    if project is None:
+        native_thread = request.headers.get('X-CAB-Shared-Thread')
+        project = consult_project(
+            actor, ready.filter(root=root), session_id if native_thread is None else native_thread,
+            peer=getattr(request, 'cab_peer', None), mcp=native_thread is not None,
+        )
     try:
         result = dispatch(code, root, lambda: rows('prompt'), active_prompt, change=change)
     except PromptError as error:
@@ -1779,6 +1785,23 @@ def command(request,body:Command):
         p=commands.register_project(actor,data['root'])
         from cab_platform.session_delivery import ensure_delivery_producer
         return {'project_id':p.pk,'root':p.root,'delivery_producer':ensure_delivery_producer(p)}
+    if name in ('project.codex_read.grant', 'project.codex_read.revoke'):
+        from .native_access import manage_project_read
+        return manage_project_read(actor, data, revoke=name.endswith('.revoke'))
+    if name == 'project.read':
+        from .native_access import consult_project
+        from cab_platform.projects import project_data
+
+        commands.require(set(data) == {'project_id'}, 'project-read-fields-invalid', 400)
+        project_id = commands.identifier(data['project_id'])
+        projects = Project.objects if actor.role == 'admin' else actor.projects
+        project = projects.filter(pk=project_id, creation_state='READY').first()
+        if project is None:
+            project = consult_project(
+                actor, Project.objects.filter(pk=project_id, creation_state='READY'), native_thread,
+                peer=getattr(request, 'cab_peer', None), mcp=True,
+            )
+        return project_data(project)
     if name in ('project.state.observe', 'project.state.initialize'):
         from cab_platform.project_metadata import project_state_decision
         return project_state_decision(actor, data, initialize=name=='project.state.initialize')

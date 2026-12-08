@@ -15,15 +15,115 @@ SOURCE = 'cab-recovery-delivery'
 BLOCKED = 'BLOQUÉ'
 
 
+def _qualified_tree_revision(run, commit):
+    """Empreinte du périmètre qualifié, recalculée sur les objets Git immuables."""
+    from hashlib import sha256
+    from cab_platform.git_commit_remove import context
+    from cab_platform.publication_changelog import PATH, enabled
+    from cab_platform.session_delivery import _git
+
+    options, env = context(run.project)
+    env = {**env, 'GIT_LITERAL_PATHSPECS': '1'}
+    paths = sorted(run.mandate.get('paths', []))
+    c.require(paths and len(paths) <= 128, 'recovery-replay-source-unproven')
+    result = _git(run.project, options, env, 'ls-tree', '-r', '-t', '-z', commit, '--', *paths)
+    c.require(result.returncode == 0 and len(result.stdout) <= 16 * 1024 * 1024,
+              'recovery-replay-source-unproven')
+    tree = {}
+    for entry in result.stdout.split(b'\0'):
+        if not entry:
+            continue
+        row, separator, raw_path = entry.partition(b'\t')
+        fields = row.decode('ascii').split()
+        c.require(separator and len(fields) == 3, 'recovery-replay-source-unproven')
+        tree[raw_path.decode('utf-8', 'strict')] = fields
+    entries, blobs, total = [], {}, 0
+    for name in paths:
+        c.safe_path(Path(run.project.root), name, exists=False)
+        if enabled(run) and name == PATH:
+            continue
+        if name not in tree:
+            entries.append([name, 'missing'])
+            continue
+        descendants = sorted((path for path in tree if path == name or path.startswith(name + '/')), key=Path)
+        for path in descendants:
+            bits = Path(path).parts
+            mode, kind, oid = tree[path]
+            if kind == 'tree' or enabled(run) and path == PATH:
+                continue
+            if bits[-1] in ('STATISTICS.md', 'BLOCKERS.md') and (path == 'STATISTICS.md' or path.startswith('openspec/changes/')):
+                continue
+            if any(part in c.PROTECTED or part == '.cab-tests' for part in bits):
+                continue
+            c.safe_path(Path(run.project.root), path, exists=False)
+            c.require(kind == 'blob' and mode in ('100644', '100755'),
+                      'recovery-replay-source-unproven')
+            if oid not in blobs:
+                size = _git(run.project, options, env, 'cat-file', '-s', oid)
+                c.require(size.returncode == 0 and size.stdout.strip().isdigit(),
+                          'recovery-replay-source-unproven')
+                total += int(size.stdout)
+                c.require(total <= 512 * 1024 * 1024, 'source-limit', 400)
+                blob = _git(run.project, options, env, 'cat-file', 'blob', oid)
+                c.require(blob.returncode == 0 and len(blob.stdout) == int(size.stdout),
+                          'recovery-replay-source-unproven')
+                blobs[oid] = sha256(blob.stdout).hexdigest()
+            c.require(len(entries) < 100000, 'source-limit', 400)
+            entries.append([path, blobs[oid]])
+    return c.digest(entries)
+
+
+def _qualifications(run, revision, plan):
+    from .models import Operation
+
+    results = []
+    for check in plan.policy['checks']:
+        operations = Operation.objects.filter(run=run, state='COMPLETED', source_revision=revision,
+            request__argv=check['argv'], request__phase='verification', receipt__exit_code=0).order_by('-pk')
+        operation = next((op for op in operations if op.receipt_digest == c.digest(op.receipt)), None)
+        c.require(operation is not None, 'recovery-replay-qualification-unproven')
+        results.append({'id': operation.pk, 'receipt_digest': operation.receipt_digest})
+    c.require(results, 'recovery-replay-qualification-unproven')
+    return results
+
+
+def _project_coverage(run, stop, delivery, archive, plan):
+    from .run_lifecycle import archive_state
+
+    record = run.configuration.get(KEY, {})
+    step = (record.get('blocked_step') or run.configuration.get('stage_protocol', {}).get('current') or {})
+    planned = step.get('cab', {})
+    c.require(step.get('stage') == 11 and not step.get('validated')
+              and planned.get('scope') == delivery.plan.get('scope') == 'project'
+              and planned.get('version') == delivery.version
+              and stop.get('delivery_id') == delivery.pk
+              and stop.get('commit') == delivery.commit_oid,
+              'recovery-replay-coverage-unproven')
+    origin_archive, _ = archive_state(run)
+    c.require(stop.get('archive') == origin_archive and archive != origin_archive,
+              'recovery-replay-archive-divergent', 409)
+    revision = _qualified_tree_revision(run, delivery.commit_oid)
+    return {'qualification_revision': revision,
+            'qualifications': _qualifications(run, revision, plan), 'archive_path': origin_archive}
+
+
 def delivery_proof(run, successor):
     from .run_lifecycle import archive_state, terminal_proof
 
+    stop = run.configuration.get(KEY, {}).get('blocked_receipt') or run.review.get('closure', {})
+    same_change = (run.change_record_id is not None and run.change_record_id == successor.change_record_id
+                   and run.change == successor.change)
+    project_coverage = (not same_change and stop.get('kind') == 'superseded-publication'
+                        and stop.get('stage') == 11 and stop.get('delivered') is False
+                        and isinstance(stop.get('delivery_id'), int)
+                        and stop.get('delivery_run') == successor.run_id
+                        and Event.objects.filter(run=run, kind='run-closed', data=stop).exists())
     c.require(run.pk != successor.pk and run.mode == successor.mode == 'direct'
               and run.project_id == successor.project_id and run.actor_id == successor.actor_id
-              and run.session_id == successor.session_id and run.change == successor.change
-              and run.change_record_id is not None and run.change_record_id == successor.change_record_id
+              and run.session_id == successor.session_id and (same_change or project_coverage)
               and run.created < successor.created, 'recovery-replay-identity-divergent', 409)
-    link = run.configuration.get('closed_recovery') or {}
+    link = ({'run_id': stop['delivery_run'], 'closure_receipt': stop['closure_receipt']}
+            if project_coverage else run.configuration.get('closed_recovery') or {})
     c.require(successor.state == 'CLOSED' and link.get('run_id') == successor.run_id,
               'recovery-replay-successor-not-closed', 409)
     closure = terminal_proof(successor)['receipt']
@@ -40,9 +140,11 @@ def delivery_proof(run, successor):
     c.require(len(deliveries) == 1, 'recovery-replay-delivery-ambiguous', 409)
     delivery = deliveries[0]
     archive, _ = archive_state(successor)
-    c.require(link.get('archive_path') == archive, 'recovery-replay-archive-divergent', 409)
+    if not project_coverage:
+        c.require(link.get('archive_path') == archive, 'recovery-replay-archive-divergent', 409)
 
     plan = FinalizationPlan.objects.get(run=run)
+    coverage = _project_coverage(run, stop, delivery, archive, plan) if project_coverage else {}
     source_groups = {(rule['producer'], rule.get('artifact_group', 'release'))
                      for rule in source_plan.policy['requirements'] if rule['kind'] == 'publication'}
     artifacts = {}
@@ -68,7 +170,7 @@ def delivery_proof(run, successor):
             'closure_digest':c.digest(closure),'delivery_id':delivery.pk,
             'commit':delivery.commit_oid,'version':delivery.version,
             'artifact_source_revision':closure['source_revision'],'archive_path':archive,
-            'artifacts':artifacts,'update_request_id':update_id}
+            'artifacts':artifacts,'update_request_id':update_id,**coverage}
 
 
 def verify_sources(run, proof, paths):
@@ -101,7 +203,8 @@ def verify_sources(run, proof, paths):
             c.require(deleted.returncode == 0 and deleted.stdout == delivered_path.encode() + b'\0',
                       'recovery-replay-source-unproven', 409, details={'path':path})
             found[path] = None
-    return {'head':head,'recovered_paths':found,'qualification_revision':c.revision(run)}
+    return {'head':head,'recovered_paths':found,
+            'qualification_revision':proof.get('qualification_revision') or c.revision(run)}
 
 
 def admission(run, successor):
@@ -203,7 +306,7 @@ def attach_publication(run, attempt):
     successor = Run.objects.get(project=run.project, run_id=expected['recovery_run'])
     current = delivery_proof(run, successor)
     c.require(expected == current, 'recovery-replay-delivery-divergent', 409)
-    revision = c.revision(run)
+    revision = current.get('qualification_revision') or c.revision(run)
     for rule_id, artifact in current['artifacts'].items():
         store(run,SOURCE,c.digest([attempt,rule_id,current['closure_digest'],revision]),
               {'rule_id':rule_id,'kind':'publication','result':'passed','scope':identity(run),

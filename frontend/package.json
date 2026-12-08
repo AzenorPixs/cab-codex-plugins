@@ -1,6 +1,6 @@
 {
   "name": "cab-web",
-  "version": "3.97.5",
+  "version": "3.97.7",
   "private": true,
   "type": "module",
   "scripts": {

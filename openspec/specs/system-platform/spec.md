@@ -4177,7 +4177,7 @@ CAB MUST permettre à l’administrateur de reprendre un RUN dont le seul blocag
 
 ### Requirement: Reprise du RUN d’origine après livraison par sa reprise
 
-CAB MUST permettre de rouvrir le RUN d’origine à son étape d’arrêt lorsque sa reprise liée a livré le même change. CAB MUST préserver le reçu du blocage et contrôler le projet, le SID, le change, les sources et les effets inachevés. Le RUN d’origine MUST accomplir et valider successivement les passages restants.
+CAB MUST permettre de rouvrir le RUN d’origine à son étape d’arrêt lorsqu’une livraison liée couvre le change ou une révision qualifiée à l’identique. CAB MUST préserver le reçu du blocage et contrôler le projet, le SID, le change, les sources et les effets inachevés. Le RUN d’origine MUST accomplir et valider successivement les passages restants.
 
 #### Scenario: Reprise à l’implémentation
 
@@ -4187,8 +4187,16 @@ CAB MUST permettre de rouvrir le RUN d’origine à son étape d’arrêt lorsqu
 
 #### Scenario: Preuves divergentes
 
-- **WHEN** la livraison, le reçu lié, le change ou les sources ne correspondent pas
+- **WHEN** la livraison, le reçu lié, le périmètre ou les sources ne correspondent pas
 - **THEN** CAB refuse la reprise et indique la preuve à réconcilier
+
+#### Scenario: Réouverture après expiration documentée
+- **WHEN** la vérification couvre tous les chemins des anciennes réservations expirées et qu’aucun effet ne les protège
+- **THEN** CAB MUST rouvrir le passage sans nouvelle écriture et conserver les constats d’expiration.
+
+#### Scenario: Révision qualifiée couverte par une livraison du projet
+- **WHEN** le RUN d’origine est arrêté à Publication et qu’une livraison liée atteste la même révision qualifiée et les artefacts attendus
+- **THEN** CAB MUST lui permettre de contrôler cette livraison et de valider ses étapes restantes sur ses propres preuves.
 
 ### Requirement: Publication déjà effectuée dans un cycle repris
 

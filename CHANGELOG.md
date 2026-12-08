@@ -1,5 +1,20 @@
 # Historique des versions
 
+## 3.97.7 - 2026-12-08-11-20 - Publié
+
+    - 2026-12-08-11-20 - authorize-codex-project-prompt-access
+        * Résoudre les prompts CAB et consulter le projet via MCP depuis les chats Codex du compte autorisé.
+        * Vérifier le contexte natif et la portée du droit révocable à chaque consultation.
+
+    - 2026-12-08-11-12 - retire-factorized-project-overview-archives
+        * Retirer les quatre anciennes archives de l’Overview après validation de la couverture et conservation des rapports SGS.
+
+## 3.97.6 - 2026-12-08-10-44 - Publié
+
+    - 2026-12-08-10-44 - replay-qualified-publication-with-verified-coverage
+        * Permettre au RUN d’origine de reprendre sur les chemins expirés déjà vérifiés.
+        * Vérifier la révision qualifiée et les reçus de la livraison projet avant la validation des passages restants.
+
 ## 3.97.5 - 2026-12-08-10-34 - Publié
 
     - 2026-12-08-10-34 - preserve-archive-provenance-before-factorization-retirement
