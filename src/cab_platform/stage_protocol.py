@@ -815,7 +815,7 @@ def start_queued_publication(run_id):
     from .core.connectors import publication_connectors
     from .core.models import Maintenance
     from .preexisting_git import git_guard
-    from .session_delivery import start_delivery
+    from .session_delivery import start_delivery, worktree_version_retry
 
     with git_guard(),transaction.atomic():
         run=Run.objects.select_for_update().get(pk=run_id)
@@ -832,7 +832,7 @@ def start_queued_publication(run_id):
         if cab.get('retry_after',0)>timezone.now().timestamp():
             return
         prior=GitDelivery.objects.filter(run=run,version=cab['version']).first()
-        if prior:
+        if prior and not (worktree_version_retry(prior) and prior.plan['publication_ref'] != cab['reference']):
             if _compatible_delivery(prior,cab):
                 _set_publication(run,step['attempt'],'ADMITTED',delivery_id=prior.pk)
             else:

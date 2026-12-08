@@ -282,6 +282,7 @@ def validate_source(run, plan):
 
 def validate_index(run, plan):
     from .core.models import GitSessionIndex
+    from .git_workspaces import source_project
     from .session_git import verify_releasable_index
 
     digest = validate_source(run, plan)
@@ -289,7 +290,7 @@ def validate_index(run, plan):
                                            session_id=run.coding_session_id, state='OPEN').first()
     c.require(index is not None and PATH in index.origin.get('staged_sources', []),
               'changelog-index-missing')
-    verify_releasable_index(run.project, index.index_path, [PATH])
+    verify_releasable_index(source_project(run), index.index_path, [PATH])
     return digest
 
 

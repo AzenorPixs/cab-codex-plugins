@@ -33,6 +33,16 @@ des seules données publiques du projet autorisé.
 - **WHEN** la lecture des sources est incomplète
 - **THEN** CAB conserve la dernière projection complète et signale l’échec
 
+#### Scenario: Archive publiée depuis un worktree absente du dossier principal
+- **WHEN** la déclaration locale est absente et qu’une livraison CAB vérifiée atteste l’archive d’un change publiée depuis un worktree
+- **THEN** CAB vérifie les empreintes des fichiers de l’archive dans le commit publié et projette le change et ses tâches sans écrire dans le dossier principal
+- **AND** CAB utilise la déclaration locale si elle existe.
+
+#### Scenario: Contrôle de version d’un RUN isolé
+- **WHEN** le codeur confirme le contrôle de version d’un RUN disposant d’un worktree
+- **THEN** CAB vérifie la déclaration OpenSpec dans le répertoire d’écriture du RUN et enregistre le chemin relatif du document.
+- **AND** la réservation des fichiers publics vérifie le contenu et le mode Git dans le répertoire où le RUN les modifie.
+
 ### Requirement: Empreintes des fichiers et actualisation ciblée
 CAB MUST comparer les hashes par fichier pour proposal.md, design.md,
 tasks.md, .openspec.yaml, les spécifications du change et STATISTICS.md
