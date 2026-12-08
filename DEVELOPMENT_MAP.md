@@ -2182,6 +2182,11 @@ via Electric et l’éditeur du Markdown intégral. La qualification du 30 novem
 
 ## Parcours et état du projet
 
+[show-distinct-publications-by-project-logos](openspec/changes/archive/2026-12-08-show-distinct-publications-by-project-logos/),
+code non attribué. Change archivé après qualification de l’inventaire courant
+dédupliqué et du rendu près des logos. Le RUN
+`SCM-PUBLICATION-LOGO-COUNTS-20261208` porte la livraison et l’activation.
+
 [count-distinct-package-versions-across-forges](openspec/changes/archive/2026-12-08-count-distinct-package-versions-across-forges/),
 code non attribué. Change archivé après qualification du comptage des
 paquets distincts. Le RUN `SCM-UNIQUE-PACKAGE-COUNTS-20261208` porte la

@@ -225,7 +225,7 @@ def read_metadata(root, *, keys=KEYS, diagnostic=False, project=None, with_diges
 def synchronize(project_id,include_forges=True,include_git=True,verify_source=False,*,with_status=False,migrate_source=True):
     from django.db import transaction
     from .core.models import Project,ProjectMetadataProjection
-    from .project_progression import COUNT_FIELDS
+    from .project_progression import display_counters
     # La lecture et la mise à jour sont sérialisées pour éviter qu'une sélection
     # retardée réinstalle un instantané antérieur à celui du watcher.
     with transaction.atomic():
@@ -258,7 +258,7 @@ def synchronize(project_id,include_forges=True,include_git=True,verify_source=Fa
         source_digest = snapshot.pop('source_digest',None)
         source_issues = snapshot.pop('issues',[])
         snapshot['project_root']=project.root
-        snapshot['project_counters']={key:getattr(project,key) for key in COUNT_FIELDS}
+        snapshot['project_counters']=display_counters(project)
         previous=project.public_metadata or {}
         tokens_changed=False;tokens_valid=True;git_available=True
         if include_forges:

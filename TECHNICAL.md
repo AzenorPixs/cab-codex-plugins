@@ -24,6 +24,9 @@ compte chaque couple paquet et version une seule fois, toutes forges confondues.
 Les identités par dépôt restent disponibles pour l’audit. Elle
 expose le minimum `verified_count` et le nombre de preuves historiques sans
 cible corroborée `unbound_receipt_count`.
+Les valeurs de publication affichées dans la projection `project_counters`
+suivent `current_count`, calculé sur les inventaires complets des forges.
+Les paquets sont uniques par nom et version et les images par digest.
 Un total incomplet reste inconnu. La progression automatique compare le
 jalon et l’empreinte de `project.env`. Une déclaration manuelle remplace le
 point de départ sans écriture sur la même observation.

@@ -149,6 +149,7 @@ def _publications(project, values):
     for kind in keys:
         active = enabled(values, kind)
         coverage = {}
+        available = set()
         visible = False
         for forge in FORGES:
             target = source(values, forge)
@@ -163,6 +164,8 @@ def _publications(project, values):
                 coverage[forge] = bool(item.get('available') and item.get('publications_complete'))
             target_key = digest([forge, *target])
             keys[kind].update((target_key, *parts) for parts in item.get('publications', ()))
+            if item.get('available') is True:
+                available.update(tuple(parts) for parts in item.get('publications', ()))
         if kind == 'docker':
             by_digest = {}
             for entry in sorted(keys[kind]):
@@ -178,11 +181,25 @@ def _publications(project, values):
         confirmed_receipt = receipts[kind] or (kind == 'debian' and bool(package_receipts or unbound_receipts))
         positive = visible or confirmed_receipt or bool(keys[kind])
         complete = (all(coverage.values()) if coverage else not active) and (not positive or bool(keys[kind])) and not unmatched
+        current_complete = all(coverage.values()) if coverage else not active and not positive
+        current = len({item[-1] for item in available} if kind == 'docker' else available)
         result[kind] = {'count': verified_count if complete else None, 'identities': sorted(keys[kind]),
+                        'current_count': current if current_complete else None,
                         'verified_count': verified_count, 'unbound_receipt_count': unmatched,
                         'verified': True if positive else False if complete else None,
                         'coverage': coverage, 'confirmed_receipt': confirmed_receipt}
     return result
+
+
+def display_counters(project):
+    observed = project.project_state_facts.get('observations', {})
+    publications = observed.get('publications', {}) if 'source' not in observed else {}
+    return {
+        'docker_publication_count': publications.get('docker', {}).get('current_count'),
+        'package_publication_count': publications.get('debian', {}).get('current_count'),
+        'open_change_count': project.open_change_count,
+        'archived_change_count': project.archived_change_count,
+    }
 
 
 def facts(project, values, development):
@@ -233,7 +250,7 @@ def _save_facts(project, observed, state, evaluated_revision, pending=False):
         setattr(project, key, values[key])
     if fields:
         project.save(update_fields=fields)
-    if counters != project.public_metadata.get('project_counters'):
+    if display_counters(project) != project.public_metadata.get('project_counters'):
         synchronize(project.pk, include_forges=False, include_git=False, migrate_source=False)
 
 

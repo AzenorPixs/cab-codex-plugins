@@ -4241,6 +4241,12 @@ courante même lorsque l’Overview est ouvert.
 - **AND** Electric MUST actualiser les valeurs même lorsque l’Overview est ouvert.
 - **AND** une valeur inconnue MUST s’afficher comme « Inconnu », et un zéro vérifié comme « 0 ».
 
+#### Scenario: Compteurs près des logos de publication
+- **GIVEN** un logo de publication Docker ou de paquets affiché dans le bloc Projet
+- **WHEN** la projection Electric du projet fournit ou actualise le compteur associé
+- **THEN** CAB MUST afficher la valeur entre parenthèses près du logo, en accord avec l’Overview.
+- **AND** CAB MUST conserver le lien du logo et afficher « Inconnu » pour une valeur indisponible.
+
 ### Requirement: Compteurs vérifiables des faits de progression du projet
 
 CAB MUST conserver dans `projects` les compteurs de publications d’images et
@@ -4315,3 +4321,17 @@ active MUST permettre de vérifier l’affichage des quatre valeurs du projet.
 - **GIVEN** la révision qualifiée de l’Overview
 - **WHEN** la livraison du paquet et son activation sont vérifiées
 - **THEN** le portail servi permet d’ouvrir l’Overview sur un projet et d’y lire les quatre compteurs projetés.
+
+### Requirement: Inventaire courant dédupliqué des artefacts du projet
+
+CAB MUST projeter dans PostgreSQL et via Electric les totaux d’artefacts
+encore disponibles sur les forges. Le bloc Projet et l’Overview MUST
+afficher ces totaux. CAB MUST dédupliquer les paquets par nom et version et
+les images Docker par digest. Si une source nécessaire est incomplète,
+le total courant MUST être inconnu.
+
+#### Scenario: Rétention sur une puis toutes les forges
+- **GIVEN** un même paquet ou digest disponible sur deux forges
+- **WHEN** la rétention le retire d’une forge, puis de la dernière
+- **THEN** CAB MUST le compter une seule fois tant qu’une forge le rend disponible, puis le retirer du total après observation.
+- **AND** CAB MUST conserver ses preuves et son compteur historiques.

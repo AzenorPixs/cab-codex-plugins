@@ -1,5 +1,10 @@
 # Historique des versions
 
+## 3.97.0 - 2026-12-08-07-11 - Publié
+
+    - 2026-12-08-07-11 - show-distinct-publications-by-project-logos
+        * Afficher près des logos et dans l’Overview l’inventaire courant des paquets et images Docker, dédupliqué entre les forges.
+
 ## 3.96.1 - 2026-12-08-06-56 - Publié
 
     - 2026-12-08-06-56 - count-distinct-package-versions-across-forges

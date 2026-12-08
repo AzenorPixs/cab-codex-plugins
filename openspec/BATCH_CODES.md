@@ -778,6 +778,9 @@ est archivé et suivi dans le RUN `SCM-ACTION-CATALOG-20261130`. Attribution ult
 
 ## Parcours du projet — code non attribué
 
+[show-distinct-publications-by-project-logos](changes/archive/2026-12-08-show-distinct-publications-by-project-logos/),
+code non attribué. Change archivé sur l’inventaire courant près des logos.
+
 [count-distinct-package-versions-across-forges](changes/archive/2026-12-08-count-distinct-package-versions-across-forges/),
 code non attribué. Change archivé sur la déduplication des paquets.
 

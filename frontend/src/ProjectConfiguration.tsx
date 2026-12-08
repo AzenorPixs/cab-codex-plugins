@@ -78,6 +78,10 @@ const stateCounters: {key:keyof ProjectCounters;label:string}[] = [
 ]
 const countFormat = new Intl.NumberFormat('fr-FR')
 
+function formatProjectCount(value:number|null|undefined){
+  return typeof value==='number'&&Number.isSafeInteger(value)&&value>=0?countFormat.format(value):'Inconnu'
+}
+
 export function ProjectConfiguration({values,projectPath,counters}:{values:Record<string,string>;projectPath:string;counters?:ProjectCounters}){
   const [showStateOverview,setShowStateOverview]=useState(false)
   const currentState=projectStates.find(state=>state.code===values.PROJECT_STATE)
@@ -104,7 +108,12 @@ export function ProjectConfiguration({values,projectPath,counters}:{values:Recor
     <div><dt>Spécifications</dt><dd><span className="project-metadata-icons">
       {specificationIcon?<IconLink icon={specificationIcon}/>:<span>{specifications}</span>}
     </span></dd></div>
-    <div><dt>Publication</dt><dd><span className="project-metadata-icons">{enabled.length?enabled.map(icon=><IconLink key={icon.name} icon={icon}/>):'—'}</span></dd></div>
+    <div><dt>Publication</dt><dd><span className="project-metadata-icons">{enabled.length?enabled.map(icon=>{
+      const count=icon.name==='Debian'?counters?.package_publication_count:counters?.docker_publication_count
+      return <span className="project-publication-count" key={icon.name}>
+        <IconLink icon={icon}/><span>({formatProjectCount(count)})</span>
+      </span>
+    }):'—'}</span></dd></div>
     <div><dt>Version</dt><dd>{values.PROJECT_VERSION||'—'}</dd></div>
     <div><dt>État</dt><dd>
       <button type="button" className="project-variable-label" aria-haspopup="dialog" onClick={()=>setShowStateOverview(true)}>
@@ -112,11 +121,9 @@ export function ProjectConfiguration({values,projectPath,counters}:{values:Recor
       </button>
       {showStateOverview&&<ForgeActionOverview title="Overview · État du projet" close={()=>setShowStateOverview(false)}>
         <dl className="project-state-counters" aria-label="Compteurs du projet">
-          {stateCounters.map(({key,label})=>{
-            const value=counters?.[key]
-            const known=typeof value==='number'&&Number.isSafeInteger(value)&&value>=0
-            return <div key={key}><dt>{label}</dt><dd>{known?countFormat.format(value):'Inconnu'}</dd></div>
-          })}
+          {stateCounters.map(({key,label})=><div key={key}>
+            <dt>{label}</dt><dd>{formatProjectCount(counters?.[key])}</dd>
+          </div>)}
         </dl>
         <table className="project-state-overview">
           <thead><tr><th scope="col">Code</th><th scope="col">Description</th></tr></thead>
