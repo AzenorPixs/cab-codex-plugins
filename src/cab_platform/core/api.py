@@ -1206,6 +1206,7 @@ class GitCommitInput(Schema):
     email:str|None = None
     date:str|None = None
     tag_description:str|None = None
+    change:str = ''
     tag:str|None = None
     description:str = ''
     expected_tag:str = ''
@@ -1216,7 +1217,7 @@ def commit_project_git(request,project_id:str,body:GitCommitInput):
     principal(request,admin=True)
     from cab_platform.project_git import commit_local,commit_progress
     try:
-        return commit_local(project_id,body.tag,body.description,body.expected_tag,body.request_id,author=body.author,email=body.email,date=body.date,tag_description=body.tag_description)
+        return commit_local(project_id,body.tag,body.description,body.expected_tag,body.request_id,author=body.author,email=body.email,date=body.date,tag_description=body.tag_description,change=body.change)
     except Exception:
         if body.request_id and len(body.request_id)<=80 and all(c in '0123456789abcdef-' for c in body.request_id):
             commit_progress(project_id,body.request_id,'failed')
@@ -1251,7 +1252,7 @@ def stream_project_git_commit(request,project_id:str,body:GitCommitInput):
                     truncated = True
                     send({'type':'output','text':'\n[Sortie limitée à 1 Mio.]\n'})
             try:
-                result=commit_local(project_id,body.tag,body.description,body.expected_tag,body.request_id,output,author=body.author,email=body.email,date=body.date,tag_description=body.tag_description)
+                result=commit_local(project_id,body.tag,body.description,body.expected_tag,body.request_id,output,author=body.author,email=body.email,date=body.date,tag_description=body.tag_description,change=body.change)
                 send({'type':'result','result':result})
             except commands.Refused as error:
                 if body.request_id and len(body.request_id)<=80 and all(c in '0123456789abcdef-' for c in body.request_id):
@@ -1364,7 +1365,7 @@ def project_changes(request,project_id:str):
     project=Project.objects.filter(pk=project_id).first()
     commands.require(project is not None,'project-not-authorized',403)
     commands.scope(actor,project)
-    rows=Change.objects.filter(project=project).exclude(catalogue=[]).values('id','catalogue')
+    rows=Change.objects.filter(project=project).exclude(catalogue=[]).values('id','identifier','catalogue')
     return {'changes':list(rows)}
 
 

@@ -1,5 +1,9 @@
 # Historique des versions
 
+    - 2026-12-08-18-30 - record-change-in-git-commits
+        * Inscrire l’identifiant OpenSpec dans les commits CAB associés à un change, avec ou sans tag.
+        * Permettre de choisir un change lors d’un commit manuel et de retrouver son identifiant dans l’historique Git local.
+
 ## 4.0.0 - 2026-12-08-16-52 - Publié
 
     - 2026-12-08-16-52 - add-resilient-run-recovery-and-isolate-git-worktrees
