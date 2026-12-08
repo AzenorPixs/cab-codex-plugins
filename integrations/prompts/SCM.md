@@ -1,6 +1,6 @@
 # coding-session-model
 
-Version : 0.1.8
+Version : 0.1.9
 
 ## CAB obligatoire et coordination autonome
 
@@ -219,213 +219,13 @@ conditions de sélection, de pause, d'arrêt et de clôture restent celles du pa
 
 ## Development Map et registre des codes de lot
 
-Dans la racine réelle du projet cible, lire d’abord `DEVELOPMENT_MAP.md`
-après les cadrages d’environnement applicables et avant les sources OpenSpec, selon l’ordre ci-dessus.
-Examiner ensuite `openspec/BATCH_CODES.md` lors de l’analyse OpenSpec,
-lorsqu’il existe et est non vide. Résoudre
-le prompt ACL depuis le catalogue Actions de CAB ;
-sa seconde partie définit les conventions de cartographie et de progression.
-Cette consultation ne lance pas ACL.
-
-### Codes de lot — conformité obligatoire à ACL
-
-Avant toute création ou tout amendement autorisé d’un change, y compris de
-ses tâches ou rapports, lire la première partie d’`ACL.md`, résolue depuis
-le catalogue Actions de CAB, et respecter
-l’ensemble de ses règles relatives aux codes de lot. Inclure ces exigences
-dans le plan d’écriture et, en pilotage, dans les mandats concernés :
-
-- conserver à l’identique les codes attestés, les identifiants techniques et
-  les dossiers ; aucune renumérotation, réattribution ou correction de
-  collision automatique ;
-- fonder toute proposition de code sur l’objectif, les capacités et le
-  périmètre documentés du change ; prolonger les familles, préfixes,
-  séparateurs et largeurs existants, sans série générique `LOTxxx`,
-  `LOT0001` ni sigle arbitraire ; justifier toute nouvelle famille ;
-- avant toute allocation proposée, vérifier l’unicité sur tous les changes
-  actifs et archivés et les réservations explicites, selon ACL ; ne pas
-  confondre le code d’une dépendance avec celui du change. Une convention,
-  collision ou couverture incertaine reste à arbitrer, sans allocation sûre
-  revendiquée.
-
-Une autorisation de créer ou d’amender un change, même automatique, ne vaut
-pas autorisation d’attribuer ou de consolider son code. Ces opérations
-relèvent du rapport préalable et de la validation explicite prévus par ACL ;
-sa consultation ne lance pas ce processus. Sans code attesté, conserver le
-repère provisoire « code non attribué » et recommander ACL, sans bloquer le
-seul travail déjà autorisé ni inventer un code.
-
-Après attribution validée, respecter le titre `# <CODE> — <Titre du change>`
-dans `proposal.md`, sans double préfixe ni altération inutile du libellé ;
-toute consolidation d’un titre existant est soumise au plan ACL. Le registre
-`openspec/BATCH_CODES.md` est alors actualisé après vérification des
-attributions, en fin du volet autorisé, selon ACL. La maintenance
-conditionnelle ci-dessous reste distincte et n’autorise aucune attribution
-ni annotation supplémentaire d’une archive.
-
-### Sous-lots — normalisation et maintien selon ACL
-
-Avant toute préparation ou tout amendement autorisé d’un change, lire aussi
-la troisième partie d’`ACL.md`, résolue dans le catalogue Actions de CAB. Appliquer sa convention aux sous-lots
-créés, affectés ou nécessaires dans le périmètre autorisé :
-
-- titre `<CODE>-SL<NN> — <Libellé descriptif>`, séquence stable par change
-  à partir de `SL01`, au-delà du maximum utilisé ou réservé ; aucun
-  identifiant renuméroté ou réutilisé, même après abandon ;
-- rattachement explicite à une ou plusieurs tâches existantes, objectif,
-  périmètre, dépendances, critères de validation, état et preuves datées ;
-- maintien de la section de référence des sous-lots dans le `tasks.md`
-  existant lorsque son édition est autorisée, sans registre concurrent ;
-  conservation des anciens noms comme libellés ou alias traçables.
-
-Préserver groupes, numéros et libellés des tâches, cases et preuves historiques.
-Une unité partielle validée ne suffit pas à cocher une tâche incomplète.
-Sans code de lot attesté, garder le repère technique provisoire prévu par
-ACL et signaler la normalisation définitive en attente, sans inventer de code.
-En préparation, les contrôles sont futurs et les réalisations non prouvées
-ne sont pas déclarées validées. En pilotage, inclure les sous-lots dans les
-mandats, réserver les identifiants et sérialiser leurs écritures selon le
-protocole du projet.
-
-Cette maintenance ciblée relève de l’autorisation propre au prompt ; elle
-ne lance ni ACL ni convergence globale et ne lève aucune phase de lecture
-seule ou interdiction d’amender les tâches d’une archive. Restituer les écarts
-hors périmètre pour traitement par ACL. Vérifier identifiants, rattachements,
-couverture du périmètre modifié et preuves avant l’unité suivante ou le bilan.
-
-### Fichiers absents, vides ou partiellement renseignés
-
-Vérifier chaque fichier séparément. Pour tout fichier absent ou vide
-(y compris limité à des espaces), indiquer simplement au développeur dans
-le suivi de la conversation : « Exécuter ultérieurement le prompt ACL.md
-pour générer ou compléter DEVELOPMENT_MAP.md et openspec/BATCH_CODES.md. »
-Préciser le fichier concerné, sans répéter inutilement cet avis à chaque tâche.
-Ne pas créer, initialiser ou remplir le fichier absent ou vide, ni lancer ACL
-automatiquement. Continuer le périmètre autorisé à partir des sources OpenSpec
-et preuves accessibles ; cette absence seule ne bloque pas la session.
-Classer aussi les fichiers non vides avant de les utiliser :
-
-- **squelette sans données exploitables** : titres seuls, tableaux sans entrée
-  réelle, diagrammes vides ou textes d’attente ; le signaler comme non initialisé,
-  recommander ACL et ne pas le remplir dans cette session ;
-- **document exploitable mais incomplet** : au moins une entrée identifiant un
-  change réel, avec une source vérifiable ; conserver les entrées acquises et
-  amender uniquement celles affectées par les événements autorisés ci-dessous ;
-- **document illisible ou incohérent** : signaler la limite, écarter les données
-  non fiables du choix et ne pas reconstruire ou écraser le document.
-
-Le classement est indépendant pour les deux chemins. L’un peut être amendé
-sans que l’autre soit utilisable ; limiter alors les contrôles croisés aux
-données accessibles et restituer la couverture partielle. L’absence d’entrée
-pour un change n’atteste ni son absence de dépendance ni sa réalisation.
-La complétion globale, l’initialisation d’un squelette et la reconstruction
-relèvent d’ACL après validation de son plan ; aucun de ces besoins ne lance ACL.
-Une anomalie localisée laisse utilisables les autres entrées vérifiées, sans
-autoriser sa réparation globale. Ne pas assimiler ces limites à une preuve de
-disponibilité ni bloquer le travail pour le seul défaut de ces documents.
-
-### Choix et progression
-
-Lorsqu’un choix de change ou de capacité à préparer relève de ce prompt,
-croiser la cartographie et le registre disponibles avec les artefacts OpenSpec
-et les `BLOCKERS.md` des candidats. Revérifier les prérequis déterminants.
-Respecter d’abord la cible imposée, les priorités explicites, le périmètre
-validé, les réservations et les barrières propres au prompt. Puis pondérer
-le choix selon la méthode de décision par candidat : réalisabilité immédiate
-et prérequis des opérations accessibles ; dépendances de finalisation et
-risques de reprise exposés séparément ; effet de déblocage direct puis transitif ;
-unité cohérente validable ; effort et incertitude documentés. Ne pas défavoriser
-une unité locale utile par le seul nombre de dépendances futures. Expliquer
-le classement sans inventer de score ou de dépendance.
-Un candidat partiellement réalisable reste pertinent si une réalisation
-locale utile sur contrat validé est identifiée, même si son intégration attend
-une dépendance réelle. Vérifier les prérequis de cette opération ; ne pas
-exiger ceux des phases différées. Une disponibilité inconnue n’est pas acquise. Réduire les blocages évitables sans masquer les
-blocages réels ni omettre un `BLOCKERS.md` requis.
-La cartographie ne remplace pas les sources de vérité, les preuves ou les
-validations ; elle n’autorise aucune sélection interdite par ce prompt.
-
-### Amendements conditionnels dans le périmètre autorisé
-
-Comparer les deux documents utilisables à l’état réel après chacun des
-événements suivants, dans le seul périmètre autorisé :
-
-- création effective et autorisée d’un change ;
-- modification autorisée d’un change existant ou d’une spécification affectant
-  le périmètre, les tâches prévues, la couverture documentaire ou les dépendances ;
-- tâche validée sur preuves puis cochée ;
-- archivage autorisé réussi ;
-- constat ou résolution d’un blocage sur preuves, notamment lors de la création
-  ou de la mise à jour autorisée de `BLOCKERS.md` ;
-- mise en place autorisée et vérifiée d’un prérequis modifiant la réalisabilité ;
-- nouvelle preuve de revalidation ou invalidation d’une preuve modifiant une
-  information actuelle de validation, de disponibilité ou de réalisabilité.
-
-Amender chaque fichier si et seulement si cet événement affecte son contenu.
-Une tâche cochée ou un blocage ne justifie pas une réécriture du registre si
-ses correspondances, états, chemins et preuves sont inchangés. Rectifier les
-seules indications devenues inexactes et référencer les nouvelles preuves
-datées. Distinguer état documentaire, validation actuelle, livraison et
-activation ; une nouvelle preuve positive ne prouve que ses critères vérifiés.
-Conserver les états et preuves historiques, sans modifier les cases d’une
-archive ni présenter une revalidation comme une nouvelle livraison.
-Un constat issu d’une phase de lecture seule reste dans la restitution :
-il n’autorise aucune écriture ni bascule automatique vers une phase de correction.
-
-Dans `DEVELOPMENT_MAP.md`, actualiser les seuls nœuds, relations justifiées,
-avancements, réalisabilités et orientations affectés. Dans
-`openspec/BATCH_CODES.md`, actualiser les seules correspondances, états,
-chemins et preuves affectés, notamment les liens après archivage. Conserver
-strictement les codes existants, l’historique utile et les contributions
-concurrentes. Ne pas attribuer ou renuméroter de code par cette maintenance.
-Pour un change concerné sans code attesté, conserver son identifiant technique
-dans une entrée provisoire explicitement « code non attribué », séparée des
-correspondances code/change vérifiées du registre. Dans le diagramme, utiliser
-cet identifiant technique comme repère provisoire, avec le même libellé et
-un style distinct ; il ne constitue pas un code de lot ni une réservation.
-Citer la source du change, sans inventer de dépendance ou d’avancement.
-Signaler le besoin d’ACL pour l’attribution ultérieure ; après attribution
-validée par ACL, remplacer le repère provisoire par le code attesté et mettre
-à jour ses liens sans doublonner le change. Ne pas prétendre la couverture
-des codes complète tant que cette entrée reste non résolue.
-
-Cette autorisation documentaire complète les listes d’écritures permises
-par ce prompt pour ces deux seuls fichiers déjà présents et exploitables.
-Elle est distincte de l’exécution d’ACL : les barrières de rapport et de
-validation propres à ACL ne sont pas réappliquées à cette maintenance.
-En direct, l’autorisation du prompt couvre ces seuls amendements nécessaires,
-dans le périmètre déjà autorisé, sans nouvelle validation ACL.
-Elle ne permet ni création de change, ni coche, ni archivage supplémentaires,
-ni écriture pendant une phase de lecture seule. Pour une opération soumise
-à validation préalable, inclure les amendements nécessaires dans son plan.
-Sous mandat autonome CAB, le codeur réalise ces amendements inclus dans son
-cadrage sans validation intermédiaire ; le parent examine les preuves à la revue
-finale et ne rédige pas les livrables à sa place. La procédure unitaire par fichier
-reste limitée aux profils historiques non migrés.
-Les deux chemins sont des ressources partagées : vérifier les réservations,
-sérialiser les écritures concurrentes et relire leur état juste avant édition
-sans écraser les apports des autres sessions.
-
-Vérifier la cohérence entre cartographie, registre et artefacts réellement
-présents, les liens, les diagrammes affectés, UTF-8/LF et l’absence de doublons.
-Une absence de changement nécessaire entraîne aucune écriture, même de date.
-Après chacun de ces événements, effectuer et vérifier les amendements
-nécessaires avant l’unité métier suivante ou la restitution finale.
-Le codeur autonome réalise les amendements couverts avant cette unité métier.
-Les mandats documentaires distincts ne concernent que les profils historiques.
-Pour une clôture de blocage,
-traiter le delta avant de libérer les ressources nécessaires à son écriture.
-Si une autorisation manque, qu’un gel demeure ou qu’une écriture sûre est
-impossible, ne pas contourner cette limite : consigner les amendements restant
-à faire et leur motif dans les seules sorties déjà autorisées, sans déclarer
-la maintenance réussie ni rouvrir automatiquement une session clôturée.
-Après archivage, vérifier aussi les amendements avant le commit local ou les
-publications lorsqu’ils sont prévus. Cette vérification documentaire ne
-transforme pas un blocage en clôture réussie.
-En cas d’échec, conserver les preuves acquises et reprendre seulement cet
-amendement, sans réarchiver ni recocher les tâches. Restituer les fichiers
-amendés, ceux laissés inchangés avec motif, les avis ACL et les limites ;
-ne pas annoncer une maintenance réussie sans preuve.
+Résoudre `ACL` dans le catalogue Actions de CAB et appliquer son « Contrat
+ACL des prompts qui écrivent dans OpenSpec » au seul périmètre autorisé.
+Respecter l’ordre de lecture, la stabilité des codes et des sous-lots,
+la primauté des preuves et la maintenance conditionnelle des supports.
+Intégrer les contrôles et les amendements nécessaires aux mandats concernés
+et à leur revue. L’initialisation, l’attribution de codes et la convergence
+globale suivent le rapport et la validation propres à ACL.
 
 ## Nature de la session et statistiques
 
@@ -677,6 +477,11 @@ au minimum les éléments suivants.
    son motif et, pour tout retrait, le chemin exact et ses préconditions.
    Indiquer explicitement quand aucun retrait n’est proposé.
 
+5. Pour chaque retrait envisagé, inclure la correspondance ACL entre
+   chemins, codes attestés ou provisoires, anciens sous-lots, tâches, preuves,
+   contributions SGS et destinations. Prévoir la réservation historique
+   de chaque code retiré et les amendements vérifiables des supports.
+
 La remise du rapport et la validation explicite du plan OpenSpec par le
 développeur conditionnent les écritures concernées. L’autorisation de retrait
 doit identifier chaque archive à retirer et son remplacement. Inscrire les
@@ -694,6 +499,13 @@ Conserver l’état vérifié des tâches héritées et rouvrir celles dont les
 critères changent. Distinguer les nouvelles tâches. Dédupliquer les exigences
 communes et écrire dans `specs/` les seuls nouveaux deltas à partir du canon.
 Conserver les anciens deltas comme preuves hors des chemins fusionnés.
+
+Appliquer « Remplacement et retrait d’une archive » d’ACL. Conserver la
+provenance des sous-lots par tâche et preuve, sans transférer l’ancien
+code ni réutiliser les anciens identifiants. Un repère sans destination
+vérifiable ou un support nécessaire inutilisable impose de conserver
+l’archive. Après le reçu, vérifier la réservation historique et les liens
+de la carte et du registre.
 
 Réaliser, valider et archiver d’abord le remplacement par le parcours CAB
 applicable. Vérifier la couverture complète, les tâches, les preuves, la

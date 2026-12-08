@@ -1,6 +1,16 @@
 # Nettoyage contrôlé du projet
 
-Version : 0.0.1
+Version : 0.0.2
+
+## Development Map et registre des codes de lot
+
+Résoudre `ACL` dans le catalogue Actions de CAB et appliquer son « Contrat
+ACL des prompts qui écrivent dans OpenSpec » au seul périmètre autorisé.
+Respecter l’ordre de lecture, la stabilité des codes et des sous-lots,
+la primauté des preuves et la maintenance conditionnelle des supports.
+Intégrer les contrôles et les amendements nécessaires aux mandats concernés
+et à leur revue. L’initialisation, l’attribution de codes et la convergence
+globale suivent le rapport et la validation propres à ACL.
 
 ## Objet
 
@@ -30,6 +40,10 @@ autorisée. Les liens symboliques sont inventoriés comme des entrées et les
 montages comme des frontières. L’examen ne suit pas une cible hors racine
 et ne s’étend pas à un autre projet. Les exclusions de lecture et les
 protections du projet restent applicables.
+
+Un retrait d’archive OpenSpec relève du parcours dédié de SCM ou FCM.
+Une modification du référentiel OpenSpec relève du prompt spécificatif.
+Restituer le candidat et les preuves au développeur pour cette orientation.
 
 ## 2. Inventaire en lecture seule
 

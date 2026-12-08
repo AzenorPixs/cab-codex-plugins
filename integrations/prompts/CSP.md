@@ -1,6 +1,16 @@
 # Complément des spécifications du projet
 
-Version : 0.1.1
+Version : 0.1.2
+
+## Development Map et registre des codes de lot
+
+Résoudre `ACL` dans le catalogue Actions de CAB et appliquer son « Contrat
+ACL des prompts qui écrivent dans OpenSpec » au seul périmètre autorisé.
+Respecter l’ordre de lecture, la stabilité des codes et des sous-lots,
+la primauté des preuves et la maintenance conditionnelle des supports.
+Intégrer les contrôles et les amendements nécessaires aux mandats concernés
+et à leur revue. L’initialisation, l’attribution de codes et la convergence
+globale suivent le rapport et la validation propres à ACL.
 
 ## Applicabilité
 
@@ -24,6 +34,14 @@ manquants relève de `GSCM` en mode couverture.
 4. Valide les artefacts et leurs relations avec le référentiel. Rends la
    matrice des écarts traités, les contrôles exécutés et les besoins restant
    soumis à arbitrage.
+
+## Effets d’un amendement du canon
+
+Pour chaque écriture du canon, établir la liste prouvée des changes dont
+le périmètre, la couverture ou les dépendances évoluent. Appliquer le
+contrat ACL aux seules entrées affectées de la carte et du registre
+exploitables. Une correction qui exige de modifier un change relève
+d’un mandat distinct et reste explicitement en attente dans le bilan.
 
 Exécute CSP directement. Le périmètre couvre les spécifications et leurs
 contrôles documentaires. Les changes d’implémentation, le code, l’archivage,

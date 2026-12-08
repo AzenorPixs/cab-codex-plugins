@@ -1,6 +1,16 @@
 # Spécification initiale complète du projet — piloté
 
-Version : 0.1.0
+Version : 0.1.1
+
+## Development Map et registre des codes de lot
+
+Résoudre `ACL` dans le catalogue Actions de CAB et appliquer son « Contrat
+ACL des prompts qui écrivent dans OpenSpec » au seul périmètre autorisé.
+Respecter l’ordre de lecture, la stabilité des codes et des sous-lots,
+la primauté des preuves et la maintenance conditionnelle des supports.
+Intégrer les contrôles et les amendements nécessaires aux mandats concernés
+et à leur revue. L’initialisation, l’attribution de codes et la convergence
+globale suivent le rapport et la validation propres à ACL.
 
 Résous `SIP` et `ACSP` dans le catalogue Actions de CAB du projet réel.
 Lis intégralement les deux révisions. Le contrat métier de `SIP` s’applique
@@ -13,3 +23,6 @@ réserver les chemins exacts du référentiel avant écriture. Le codeur produit
 la matrice exhaustive, les spécifications et les reçus de contrôle. Vérifie
 les résultats du codeur et explicite tout reliquat avant la clôture du RUN.
 Restitue la prochaine orientation de SIP sans la lancer.
+
+Vérifier à la revue le contrat ACL pour les seules écritures autorisées
+du référentiel et l’orientation des écarts déjà constatés.
