@@ -25,6 +25,10 @@ def deployment_key(record):
     return 'deployment:' + record['root']
 
 
+def project_version_resource(run):
+    return 'project-version:' + str(run.project_id)
+
+
 def manifest(run, data):
     from .ted_host import OPEN, state
 

@@ -18,6 +18,16 @@ CAB MUST refuser une livraison CAB avant commit si les versions publiques du paq
 - **THEN** la proposition MUST identifier les fichiers à réserver avant l’ouverture de l’implémentation
 - **AND** la préparation MUST refuser toute réservation manquante ou expirée avant de modifier un fichier.
 
+#### Scenario: Version déclarée lors d’une publication
+- **WHEN** la Publication reçoit une version et qu’aucun NV effectif ne la conserve
+- **THEN** CAB MUST réserver la configuration locale à cette étape, modifier uniquement PROJECT_VERSION après le commit local et vérifier la projection avant le premier envoi
+- **AND** les mandats Git seuls conservent leurs effets Git et NV effectif conserve la configuration sans écriture.
+
+#### Scenario: Configurations manuelle ou concurrente
+- **WHEN** la version déclarée retenue à l’admission correspond déjà à la cible
+- **THEN** CAB MUST attester cet alignement sans réécriture
+- **AND** une divergence du fichier après admission MUST empêcher l’envoi et conserver le commit local et son reçu s’ils existent.
+
 ### Requirement: Effet ponctuel ou reprise autorisée
 CAB MUST permettre un commit sans nouveau tag, une construction d'artefact ou sa publication sur demande autorisée du développeur, ainsi que leur reprise après un échec connu du parcours. CAB MUST conserver RUN/SID, autorité, périmètre, CAS et reçus de chaque tentative. Un effet UNKNOWN MUST rester protégé contre le rejeu.
 

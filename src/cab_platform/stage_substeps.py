@@ -40,7 +40,7 @@ def update(run,key,reference,state,description='',receipt=None,source='cab',phas
 def delivery_step(delivery,key,state,receipt):
     if not delivery.plan.get('publication_ref'):
         return None
-    mapping={'commit':('commit','Commit local'),'version':('version','Version de livraison'),'version-projection':('version-projection','Projection de version'),'retire':('cleanup','Libération de l’index'),'verify:package':('verify-package','Vérification du paquet publié')}
+    mapping={'commit':('commit','Commit local'),'version':('version','Version de livraison'),'version-projection':('version-projection','Projection de version'),'project-version':('project-version','Version déclarée du projet'),'retire':('cleanup','Libération de l’index'),'verify:package':('verify-package','Vérification du paquet publié')}
     if key in mapping:kind,label=mapping[key]
     else:
         prefix,_,target=key.partition(':')

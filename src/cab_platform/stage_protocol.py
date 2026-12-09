@@ -105,6 +105,7 @@ def _start_checks(run, attempt):
 
 def _publication_parameters(run, data):
     from .session_delivery import delivery_behavior, delivery_version_selection, git_only_scope, publication_version
+    from .stage_reservations import enabled as reservations_enabled
 
     scope = data.get('scope', git_only_scope(run) or 'change')
     c.require(scope in ('change', 'project'), 'stage-delivery-scope-invalid', 400)
@@ -117,7 +118,8 @@ def _publication_parameters(run, data):
         delivery_version_selection(run.actor, run, version)
     target = policy.get('target_version')
     c.require(not target or target == version, 'stage-delivery-version-divergent')
-    return {'version': version, 'scope': scope, **behavior}
+    return {'version': version, 'scope': scope, **behavior,
+            'project_version_after_commit': reservations_enabled(run) and not behavior['preserve_version']}
 
 
 def publication_passage(run, attempt, state='RUNNING'):
@@ -279,11 +281,17 @@ def _begin(actor, data):
     from . import publication_changelog as journal
     changelog = None
     publication = None
+    if name == 'publication' and not replay and _requires_delivery(run):
+        publication = _publication_parameters(run, data)
+        if publication['project_version_after_commit']:
+            resources = set(reservation_plan['resources'])
+            resources.add(stage_reservations.project_version_resource(run))
+            reservation_plan = {**reservation_plan, 'resources': sorted(resources)}
     if name == 'publication' and journal.enabled(run) and not replay:
         from .session_delivery import planned_artifact_publication, version_policy
         has_delivery = _requires_delivery(run)
         current_version = version_policy(run)['current_version'] if has_delivery else ''
-        publication = _publication_parameters(run, data) if has_delivery else {}
+        publication = publication or {}
         previous_action = Event.objects.filter(run=run, kind='stage-agent-started',
                                                 data__result__stage=11).order_by('-pk').first()
         previous_changelog = previous_action.data['result'].get('changelog') if previous_action else None
@@ -675,7 +683,8 @@ def _publication_snapshot(run, cab):
     release_policy = delivery_release_policy(run, cab['version'])
     plan=delivery_preflight(run.project,cab['version'],git_only=cab.get('git_only',False),
                             defer_releases=bool(release_policy and release_policy.data.get('defer_releases') is True),
-                            preserve_version=cab.get('preserve_version',False))
+                            preserve_version=cab.get('preserve_version',False),
+                            allow_current_version=cab.get('project_version_after_commit',False))
     require_artifact_publication(entry, publishes_artifacts(plan))
     return {'revision':revision,'head':git['head'],'index':index.pk,'index_sha256':git['index_digest'],
             'git_sha256':c.digest(git),'reservations_sha256':c.digest(reservations),

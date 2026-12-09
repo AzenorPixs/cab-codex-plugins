@@ -108,17 +108,24 @@ def select_delivery_version(actor,data):
         require_versioned(run, data['version'])
         require(c.no_pending(run) and not GitDelivery.objects.filter(run=run).exists(),'session-delivery-version-selection-protected',409)
         policy=version_policy(run)
+        current_version = policy['current_version']
         proposal=None
         if run.cycle_steps == 12:
             from .version_skill import require_acknowledged
+            from .stage_reservations import enabled as staged_publication
             require_acknowledged(run)
-            proposal=Event.objects.filter(run=run,kind='version-proposed',data__version=data['version'],
-                data__coder=run.actor_id,data__current_version=policy['current_version'],
-                data__policy=policy['numeric_components'],data__generation=run.generation).order_by('-pk').first()
+            proposals=Event.objects.filter(run=run,kind='version-proposed',data__version=data['version'],
+                data__coder=run.actor_id,data__policy=policy['numeric_components'],data__generation=run.generation)
+            aligned = staged_publication(run) and current_version == data['version']
+            if not aligned:
+                proposals = proposals.filter(data__current_version=current_version)
+            proposal=proposals.order_by('-pk').first()
             require(proposal is not None,'version-coder-proposal-required',409)
+            if aligned:
+                current_version = proposal.data['current_version']
         require(not policy['configured'] or len(version_tuple(data['version']))==policy['numeric_components'],'version-policy-mismatch',409)
-        require(not policy['current_version'] or delivery_version_order(data['version'])>delivery_version_order(policy['current_version']),'session-delivery-version-not-new',409)
-        receipt={'version':data['version'],'previous_version':policy['current_version'],'authority':authority,'selected_by':policy['selected_by'],'mode':run.mode}
+        require(not current_version or delivery_version_order(data['version'])>delivery_version_order(current_version),'session-delivery-version-not-new',409)
+        receipt={'version':data['version'],'previous_version':current_version,'authority':authority,'selected_by':policy['selected_by'],'mode':run.mode}
         if proposal:
             receipt.update({'proposal':proposal.pk,'coder':run.actor_id,'policy':policy['numeric_components']})
         if previous and previous.data==receipt:return previous.data
@@ -134,7 +141,7 @@ def delivery_version_selection(actor,run,version):
     return selected.data
 
 
-def replace_version(raw, version):
+def replace_version(raw, version, *, allow_current=False):
     """Remplace seulement PROJECT_VERSION ; les autres octets sont conservés."""
     version_tuple(version)
     try:
@@ -150,6 +157,8 @@ def replace_version(raw, version):
         original = next(part for part in match.groups()[1:4] if part is not None)
         old = original.strip('\"\'')
         from .versioning import historical_version
+        if allow_current and old == version:
+            return raw, old
         old=historical_version(old)
         require(delivery_version_order(version) > delivery_version_order(old), 'session-delivery-version-not-new', 409)
         quote = original[0] if original[0] in ('\"', "'") else ''
@@ -161,7 +170,7 @@ def replace_version(raw, version):
     return ''.join(lines).encode('utf-8'), old
 
 
-def update_version(project, version, expected_digest):
+def update_version(project, version, expected_digest, *, allow_current=False):
     import os,stat
     from pathlib import Path
     try:
@@ -172,9 +181,11 @@ def update_version(project, version, expected_digest):
     result = file_operation(project, {'op':'env-read'})
     require(result['digest']==expected_digest,'session-delivery-config-changed',409)
     raw = base64.b64decode(result['content'], validate=True)
-    new, old = replace_version(raw, version)
-    file_operation(project, {'op':'env-write', 'digest':result['digest'], 'content':base64.b64encode(new).decode('ascii')})
-    return {'previous':old, 'version':version, 'before_sha256':result['digest'], 'after_sha256':hashlib.sha256(new).hexdigest()}
+    new, old = replace_version(raw, version, allow_current=allow_current)
+    if new != raw:
+        file_operation(project, {'op':'env-write', 'digest':result['digest'], 'content':base64.b64encode(new).decode('ascii')})
+    return {'previous':old, 'version':version, 'before_sha256':result['digest'],
+            'after_sha256':hashlib.sha256(new).hexdigest(), 'written':new != raw}
 
 
 def _git(project, options, env, *args, data=None, timeout=30):
@@ -1085,7 +1096,8 @@ def planned_artifact_publication(run, publication):
     return publishes_artifacts({**_artifact_flags(values, git_only=False), 'forges': forges})
 
 
-def delivery_preflight(project, version, *, defer_releases=False, git_only=False, preserve_version=False):
+def delivery_preflight(project, version, *, defer_releases=False, git_only=False, preserve_version=False,
+                       allow_current_version=False):
     """Vérifie identité, version, forges et capacités sans publier ni écrire."""
     from pathlib import Path
     from .forge_push import FORGES,context
@@ -1104,7 +1116,8 @@ def delivery_preflight(project, version, *, defer_releases=False, git_only=False
     if preserve_version:
         require(values.get('PROJECT_VERSION', '') == version, 'session-version-preservation-stale', 409)
     else:
-        replace_version(base64.b64decode(original['content'],validate=True), version)
+        replace_version(base64.b64decode(original['content'],validate=True), version,
+                        allow_current=allow_current_version)
     forges=[]
     for forge in FORGES:
         prefix='REMOTE_'+forge+'_'
@@ -1284,6 +1297,8 @@ def reconcile_worktree_version(actor, data):
 def configure_delivery_policy(actor,data):
     """Politique de publication et reprise administrative strictement bornée."""
     if isinstance(data,dict) and "action" in data:
+        if data['action'] == 'resume_project_version':
+            return resume_project_version(actor, data)
         if data['action'] in ('inspect_worktree_version_interruption', 'reconcile_worktree_version_interruption'):
             return reconcile_worktree_version(actor, data)
         from .delivery_recovery import dispatch
@@ -1318,6 +1333,8 @@ def _delivery_keys(plan):
     forges=[item['name'] for item in plan['forges']]
     require(len(forges)==len(set(forges)) and all(name in ('FORGEJO','GITHUB','GITLAB') for name in forges),'session-delivery-plan-invalid',409)
     keys=['version','version-projection','commit']+['forge:'+name for name in forges]
+    if plan.get('project_version_after_commit'):
+        keys.insert(3, 'project-version')
     if plan['docker']:keys.append('build:docker')
     if plan['debian']:keys.append('build:debian')
     if plan['docker'] or plan['debian']:keys += ['release:'+name for name in forges]
@@ -1327,7 +1344,7 @@ def _delivery_keys(plan):
 
 
 def _delivery_view(delivery):
-    public={'error','commit','branch','tag','version','exit_code','verified','reason','source_mode','source_commit','executed','kind','builder','publisher','progress','details'}
+    public={'error','commit','branch','tag','version','exit_code','verified','reason','source_mode','source_commit','executed','kind','builder','publisher','progress','details','written'}
     return {'version':delivery.version or None,'state':delivery.state,'scope':delivery.plan.get('scope','change'),'commit':delivery.commit_oid or None,
             'git_only':delivery.plan.get('git_only',False),'preserve_version':delivery.plan.get('preserve_version',False),
             'steps':[{'key':step.key,'state':step.state,'receipt':{key:value for key,value in step.receipt.items() if key in public}} for step in delivery.steps.order_by('pk')]}
@@ -1421,6 +1438,9 @@ def start_delivery(actor, run, version, connector_id, *, complete=False, stage_a
     require(contract is not None and contract.policy.get('nature') == 'delivery', 'session-delivery-not-authorized', 403)
     behavior = delivery_behavior(run, scope, contract.policy)
     preserve = behavior['preserve_version']
+    from .stage_reservations import current as current_stage, project_version_resource, require_uses
+    update_project_version = current_stage(run).get('cab', {}).get('project_version_after_commit') is True
+    require(not update_project_version or not preserve, 'session-version-preserved', 409)
     version = publication_version(run, version, preserve)
     existing=GitDelivery.objects.filter(run=run,version=version).first()
     retry = worktree_version_retry(existing)
@@ -1445,9 +1465,12 @@ def start_delivery(actor, run, version, connector_id, *, complete=False, stage_a
         from .version_skill import require_acknowledged
         require_acknowledged(run)
         active_policy=version_policy(run)
-        require(selection.get('previous_version')==active_policy['current_version']
+        require((selection.get('previous_version')==active_policy['current_version']
+                 or update_project_version and active_policy['current_version'] == version)
                 and selection.get('policy')==active_policy['numeric_components'],
                 'session-delivery-version-selection-stale',409)
+    if update_project_version:
+        require_uses(run, resources=[project_version_resource(run)])
     working(run)
     require(no_pending(run),'session-git-effect-unresolved',409)
     index=GitSessionIndex.objects.filter(change_id=run.change_record_id,session_id=run.coding_session_id).first()
@@ -1473,7 +1496,8 @@ def start_delivery(actor, run, version, connector_id, *, complete=False, stage_a
         synchronize(run.project_id,include_forges=True,include_git=False)
     project=Project.objects.get(pk=run.project_id)
     policy = delivery_release_policy(run, version)
-    plan=delivery_preflight(project,version,defer_releases=bool(policy and policy.data.get('defer_releases') is True),**behavior)
+    plan=delivery_preflight(project,version,defer_releases=bool(policy and policy.data.get('defer_releases') is True),
+                            allow_current_version=update_project_version,**behavior)
     from .publication_changelog import require_artifact_publication
     require_artifact_publication(run.configuration.get('stage_protocol', {}).get('active', {}).get('11'),
                                  publishes_artifacts(plan))
@@ -1516,6 +1540,9 @@ def start_delivery(actor, run, version, connector_id, *, complete=False, stage_a
                 plan['publication_ref']=boundary['publication_ref']
             if preserve_cicdf_config:
                 plan['cicdf_prepared_version'] = True
+            if update_project_version:
+                require_uses(current, resources=[project_version_resource(current)])
+                plan['project_version_after_commit'] = True
             if modern and not preserve and not plan.get('git_only'):
                 from pathlib import Path
                 from .git_workspaces import source_root
@@ -1677,6 +1704,133 @@ def worktree_version_receipt(run, plan, version):
             'source': 'prepared-project' if cicdf else 'worktree'}
 
 
+def require_project_version_reservation(run):
+    from .stage_reservations import current, project_version_resource, require_uses
+
+    require(current(run).get('stage') == 11, 'project-version-publication-stage-required', 409)
+    require_uses(run, resources=[project_version_resource(run)])
+
+
+def align_committed_project_version(delivery):
+    from .project_metadata import synchronize
+
+    delivery_id = delivery.pk
+    require(bool(delivery.commit_oid), 'project-version-local-commit-required', 409)
+    step = delivery.steps.get(key='project-version')
+    if step.state == 'COMPLETED':
+        observed = file_operation(delivery.project, {'op': 'env-read'})['digest']
+        require(observed == step.receipt.get('after_sha256'), 'session-delivery-config-changed', 409)
+        return observed
+
+    _set_step(delivery_id, 'project-version', 'RUNNING')
+    try:
+        require_project_version_reservation(delivery.run)
+        expected = step.receipt.get('after_sha256') or delivery.plan['env_sha256']
+        receipt = update_version(delivery.project, delivery.version, expected, allow_current=True)
+        if step.receipt.get('after_sha256'):
+            receipt = {key: step.receipt[key] for key in receipt}
+        _update_step_receipt(delivery_id, 'project-version', receipt)
+        try:
+            snapshot, observed, _ = synchronize(
+                delivery.project_id, include_forges=False, include_git=False,
+                verify_source=True, migrate_source=False)
+        except Exception as error:
+            raise Refused('version-projection-unavailable', 409) from error
+        require(observed == receipt['after_sha256']
+                and snapshot.get('values', {}).get('PROJECT_VERSION') == delivery.version,
+                'version-projection-unavailable', 409)
+    except Refused as error:
+        uncertain = error.code in ('forge-file-outcome-uncertain', 'session-delivery-result-unknown')
+        _set_step(delivery_id, 'project-version', 'UNKNOWN' if uncertain else 'FAILED',
+                  {'error': error.code})
+        _set_delivery_state(delivery_id, 'UNKNOWN' if uncertain else 'PARTIAL')
+        return None
+
+    _set_step(delivery_id, 'project-version', 'COMPLETED', {**receipt, 'verified': True})
+    return receipt['after_sha256']
+
+
+def _resume_project_version_worker(delivery_id, commit_receipt):
+    from django.db import close_old_connections
+
+    close_old_connections()
+    try:
+        _continue_after_commit(delivery_id, commit_receipt)
+    except Exception:
+        _set_delivery_state(delivery_id, 'UNKNOWN')
+    finally:
+        close_old_connections()
+
+
+def resume_project_version(actor, data):
+    """Reprendre le seul alignement après un échec connu, sur le reçu d’origine."""
+    import os
+    import threading
+    from django.db import transaction
+    from .connector_process import identity
+    from .core import commands as c
+    from .core.models import Event, GitDelivery
+    from .git_commit_remove import context
+    from .preexisting_git import git_guard
+
+    require(actor.active and actor.role == 'admin' and actor.uid == 0,
+            'project-version-recovery-admin-required', 403)
+    require(set(data) == {'action', 'project_id', 'run_id', 'delivery_id', 'request_id', 'authorization'}
+            and type(data['delivery_id']) is int
+            and isinstance(data['authorization'], str) and 20 <= len(data['authorization']) <= 4000,
+            'project-version-recovery-input-invalid', 400)
+    key = c.identifier(data['request_id'])
+    with git_guard(), transaction.atomic():
+        run = c.run_scope(actor, data['run_id'], data['project_id'], owner=False, lock=True)
+        row = GitDelivery.objects.select_for_update().get(pk=data['delivery_id'], run=run)
+        prior = Event.objects.filter(run=run, kind='project-version-resume-admitted', data__request_id=key).first()
+        if prior:
+            require(prior.data['fingerprint'] == c.digest(data), 'session-delivery-request-conflict', 409)
+            return _delivery_view(row)
+        c.working(run)
+        require(row.state == 'PARTIAL' and row.plan.get('project_version_after_commit')
+                and row.commit_oid and row.tag_oid, 'project-version-recovery-state-protected', 409)
+        require_project_version_reservation(run)
+        steps = {step.key: step for step in row.steps.select_for_update()}
+        failed = steps['project-version']
+        require(failed.state == 'FAILED' and steps['commit'].state == 'COMPLETED'
+                and all(step.state == 'PENDING' for name, step in steps.items()
+                        if name not in ('version', 'version-projection', 'commit', 'project-version')),
+                'project-version-recovery-effects-protected', 409)
+        require(not GitDelivery.objects.filter(project=run.project,
+                    state__in=('PENDING', 'RUNNING', 'PARTIAL', 'UNKNOWN')).exclude(pk=row.pk).exists(),
+                'session-delivery-active', 409)
+        options, env = context(row.project)
+        branch, head = _head(row.project, options, env)
+        tag = _git(row.project, options, env, 'rev-parse', '--verify', 'refs/tags/' + row.version)
+        require(branch == row.plan['git']['branch'] and head == row.commit_oid and tag.returncode == 0
+                and tag.stdout.decode('ascii').strip() == row.tag_oid, 'session-delivery-head-changed', 409)
+        expected = failed.receipt.get('after_sha256') or row.plan['env_sha256']
+        require(file_operation(row.project, {'op': 'env-read'})['digest'] == expected,
+                'session-delivery-config-changed', 409)
+        original = dict(failed.receipt)
+        c.event(run, 'project-version-resume-admitted', {
+            'request_id': key, 'fingerprint': c.digest(data), 'delivery_id': row.pk,
+            'authority': actor.pk, 'authorization': data['authorization'],
+            'previous_receipt': original, 'commit': row.commit_oid,
+        })
+        failed.state = 'PENDING'
+        failed.receipt = {name: value for name, value in original.items() if name != 'error'}
+        failed.save(update_fields=['state', 'receipt', 'updated'])
+        row.state = 'RUNNING'
+        row.executor = identity(os.getpid())
+        row.save(update_fields=['state', 'executor', 'updated'])
+        commit_receipt = dict(steps['commit'].receipt)
+        def launch():
+            try:
+                threading.Thread(target=_resume_project_version_worker,
+                                 args=(row.pk, commit_receipt), daemon=True).start()
+            except RuntimeError:
+                _set_delivery_state(row.pk, 'UNKNOWN')
+        transaction.on_commit(launch)
+        return _delivery_view(row)
+
+
 def _delivery_worker(delivery_id):
     """Exécute chaque effet au plus une fois ; UNKNOWN est conservé."""
     import logging
@@ -1694,6 +1848,16 @@ def _delivery_worker(delivery_id):
         _publish_delivery(delivery_id)
         plan=delivery.plan;version=delivery.version;project=delivery.project;run=delivery.run
         preserve = plan.get('preserve_version', False)
+        if plan.get('project_version_after_commit'):
+            try:
+                require_project_version_reservation(run)
+                require(file_operation(project, {'op': 'env-read'})['digest'] == plan['env_sha256'],
+                        'session-delivery-config-changed', 409)
+            except Refused as error:
+                _set_step(delivery_id, 'version', 'RUNNING')
+                _set_step(delivery_id, 'version', 'FAILED', {'error': error.code})
+                _set_delivery_state(delivery_id, 'FAILED')
+                return
         if preserve:
             observed = file_operation(project, {'op':'env-read'})['digest']
             if observed != plan['env_sha256']:
@@ -1720,6 +1884,14 @@ def _delivery_worker(delivery_id):
                 _set_step(delivery_id, 'version', 'COMPLETED', receipt)
             _set_step(delivery_id, 'version-projection', 'RUNNING')
             _set_step(delivery_id, 'version-projection', 'COMPLETED', {'verified': True, 'source': receipt['source']})
+        elif plan.get('project_version_after_commit'):
+            _set_step(delivery_id, 'version', 'RUNNING')
+            _set_step(delivery_id, 'version', 'COMPLETED', {
+                'version': version, 'previous': plan['version_selection']['previous_version'],
+                'before_sha256': plan['env_sha256'], 'after_sha256': plan['env_sha256'],
+                'source': 'publication-plan',
+            })
+            _set_step(delivery_id, 'version-projection', 'SKIPPED', {'reason': 'project-version-after-commit'})
         elif not plan.get('prepublication'):
             _set_step(delivery_id,'version','RUNNING')
             try:
@@ -1800,6 +1972,11 @@ def _continue_after_commit(delivery_id,receipt):
     from django.db import transaction
     delivery=GitDelivery.objects.select_related('project','run').get(pk=delivery_id)
     project=delivery.project;run=delivery.run;version=delivery.version;plan=delivery.plan
+    version_digest = plan['env_sha256']
+    if plan.get('project_version_after_commit'):
+        version_digest = align_committed_project_version(delivery)
+        if version_digest is None:
+            return
     if 'workspace_projection' not in plan:
         from .git_workspaces import project_published_tree
         if plan.get('worktree_version'):
@@ -1850,7 +2027,7 @@ def _continue_after_commit(delivery_id,receipt):
             _update_step_receipt(delivery_id,key,value)
         build_options={'reference':receipt['commit']} if plan.get('publication_ref') else {}
         if uses_prepared_version(plan):
-            build_options['worktree_env_digest'] = plan['env_sha256']
+            build_options['worktree_env_digest'] = version_digest
         try:built=execute_native_build(project,kind,version,before_build,**build_options)
         except Refused as error:
             uncertain=error.code=='session-delivery-artifact-outcome-uncertain'
