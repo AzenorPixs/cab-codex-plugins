@@ -20,7 +20,8 @@ def edit_file(packet, *, limit=LIMIT, allow_create=False):
     if path.is_absolute() or not path.parts or '..' in path.parts:
         raise FileRefused('reservation-file-unavailable')
 
-    directory_flags = os.O_RDONLY | os.O_NOFOLLOW | os.O_DIRECTORY
+    # La traversée ne nécessite pas de pouvoir lister chaque répertoire parent.
+    directory_flags = os.O_PATH | os.O_NOFOLLOW | os.O_DIRECTORY
     with ExitStack() as close:
         directory = os.open(root.anchor, directory_flags)
         close.callback(os.close, directory)

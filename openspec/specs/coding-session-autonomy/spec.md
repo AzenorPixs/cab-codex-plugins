@@ -324,6 +324,12 @@ CAB MUST comparer la version effective du déploiement à la version des sources
 - **WHEN** la version effective du déploiement diffère de celle des sources au prévol
 - **THEN** CAB MUST refuser l’admission TED avant tout effet
 
+#### Scenario: Répertoires parents traversables sans droit de lecture
+
+- **WHEN** la lecture des fichiers du prévol traverse des répertoires accessibles par recherche sous l’UID du codeur
+- **THEN** CAB MUST pouvoir ouvrir les fichiers admissibles sans exiger le droit de lister leurs répertoires parents, pour tout projet et profil concerné.
+- **AND** CAB MUST conserver les contrôles d’accès au fichier, le refus des liens symboliques et les protections du report et des écritures réservées.
+
 ### Requirement: Protocole commun de coordination CAB
 
 Le protocole distribué et le mandat CAB MUST définir la coordination des

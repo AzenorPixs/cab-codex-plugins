@@ -1,5 +1,9 @@
 # Historique des versions
 
+    - 2026-12-09-12-27 - fix-ted-preflight-directory-traversal
+        * Permettre le prévol TED lorsque les répertoires parents autorisent la traversée.
+        * Qualifier avec le lecteur commun un frontend CAB et un projet indépendant.
+
 ## 4.0.12 - 2026-12-09-12-09 - Publié
 
     - 2026-12-09-12-09 - validate-publication-changelog-in-run-workspace
