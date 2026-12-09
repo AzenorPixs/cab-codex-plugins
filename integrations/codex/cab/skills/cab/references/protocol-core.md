@@ -125,7 +125,11 @@ du prompt qui gouverne l’échange et les mandats effectifs dans l’ordre du
 reçu CAB, une fois chacun. Une procédure consultée par référence ne change
 pas le code affiché. Sans code de prompt, employer `[MANDATS]`. Après un
 ajout confirmé, reprendre la liste du reçu dès le message suivant. TED figure
-dans le même crochet. Ajouter un mandat hors cycle, comme CABU, uniquement
+dans le même crochet tant qu’aucun refus du prévol n’est attesté. En cas de
+repli attesté, utiliser la liste `effective_mandates` du reçu, qui omet TED,
+dès la ligne annonçant le refus puis pour le reste du RUN. La demande
+initiale de TED reste enregistrée dans le RUN. Un verdict indéterminé ou
+en attente ne modifie pas le crochet. Ajouter un mandat hors cycle, comme CABU, uniquement
 aux messages qui suivent son déclenchement attesté.
 
 Pour un parcours à douze étapes, ajouter immédiatement
@@ -144,11 +148,20 @@ l’action et son résultat. Employer ✅ pour un succès attesté, ❌ pour un
 pour une attente identifiée. Expliciter les états ambigus et rattacher les
 retours tardifs à leur tâche et leur passage d’origine.
 
+Dès le retour de `ted_host` pour le prévol, publier la ligne
+`tracking_message` du reçu avant toute poursuite. CAB enregistre aussi
+« Prévol TED » comme action d’initialisation. Si le reçu n’a pas été reçu,
+indiquer l’attente et consulter le statut du même RUN. Si un reçu antérieur
+ne contient pas la ligne préparée par CAB, appliquer la même règle à son
+verdict attesté, en indiquant le motif et la cible d’essai en cas de repli.
+
+
 ```text
 [SCM - CAB GIT TED NV] Étape 6/12 — Implémentation · Début de la tâche 2
 ✅ [SCM - CAB GIT TED NV] Étape 6/12 — Implémentation · Noyau du protocole aligné
 ❌ [SCM - CAB GIT TED NV] Étape 7/12 — Vérifications · Contrôle de reprise échoué
-⚠️ [SCM - CAB GIT TED NV] Étape 1/12 — Initialisation et Prévol · Repli vers l’atelier
+✅ [SCM - CAB GIT TED NV] Étape 1/12 — Initialisation et Prévol · Prévol TED · Accepté · Essais sur le candidat
+⚠️ [SCM - CAB GIT NV] Étape 1/12 — Initialisation et Prévol · Prévol TED · Refusé · ted-file-unavailable · Essais en atelier
 ⏳ [SCM - CAB GIT TED NV] Étape 11/12 — Publication · Reçu Git attendu
 ```
 

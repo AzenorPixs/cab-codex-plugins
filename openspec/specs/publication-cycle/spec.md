@@ -1104,6 +1104,12 @@ Une fois le rattachement effectif et les mandats confirmés par CAB, l’agent d
 - **WHEN** CAB confirme un nouveau mandat ou atteste le déclenchement d’un mandat extérieur après la clôture
 - **THEN** l’ajout au RUN apparaît dès le message suivant et le mandat extérieur apparaît uniquement pour son suivi confirmé
 
+#### Scenario: Préfixe dès le premier message après un refus TED
+
+- **WHEN** CAB retourne un refus attesté du prévol TED
+- **THEN** la ligne qui annonce le refus et les messages suivants omettent TED du crochet et conservent les autres mandats dans l’ordre confirmé.
+- **AND** la demande initiale et le reçu restent dans l’historique du RUN. Un verdict en attente ou indéterminé ne déclenche aucun retrait.
+
 ### Requirement: Étape du cycle dans les messages de l’agent
 
 Dans un parcours à douze étapes, l’agent MUST faire suivre immédiatement le crochet de `Étape N/12 — Libellé` selon le profil enregistré et le passage concerné. Il MUST annoncer chaque début et retour selon les règles de transition. Dans un parcours sans ce cycle, il MUST omettre l’étape.
@@ -1126,7 +1132,13 @@ Avant la tâche suivante ou le bilan final, l’agent MUST résumer chaque actio
 
 - **WHEN** une tâche ou une attente de résultats est restituée
 - **THEN** la ligne commence par ✅ en cas de réussite attestée, ❌ en cas d’échec connu, ⚠️ en cas de repli, blocage ou effet indéterminé, ou ⏳ en cas d’attente identifiée
-- **AND** un repli TED signale sa portée et conserve une seule occurrence de TED dans le crochet
+- **AND** la ligne de repli TED indique le motif du reçu et la portée du repli.
+
+#### Scenario: Verdict du prévol TED
+
+- **WHEN** CAB atteste l’acceptation ou le refus du prévol TED
+- **THEN** le suivi du RUN présente une action « Prévol TED » au passage d’initialisation, sans doublon si le reçu est relu.
+- **AND** l’agent affiche immédiatement une ligne « Prévol TED » avant la tâche suivante, avec le résultat et, en cas de repli, le motif et la cible des essais.
 
 ### Requirement: Report local vérifié du Changelog
 

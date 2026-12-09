@@ -216,6 +216,9 @@ Pour un RUN régi par le protocole des étapes, le codeur direct ou
 l’orchestrateur piloté annonce le début du passage avant `run_stage_begin`.
 Appliquer [Messages visibles du LLM](references/protocol-core.md#messages-visibles-du-llm)
 pour le préfixe, l’étape et les résultats des actions entre les tâches.
+À l’Initialisation, publier immédiatement le résultat du prévol TED fourni
+par CAB. Un refus attesté retire TED du crochet dès cette ligne, par exemple
+`⚠️ [SCM - CAB GIT NV] Étape 1/12 — Initialisation et Prévol · Prévol TED · Refusé · ted-file-unavailable · Essais en atelier`.
 Pour l’Initialisation, annoncer avant `run_begin` et enregistrer l’étape dès
 que le RUN existe. Reprendre le même identifiant si la réponse est perdue. Pour une réitération, annoncer le retour et utiliser
 un nouvel identifiant. Pour recommencer le passage courant après un échec

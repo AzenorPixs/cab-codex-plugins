@@ -195,6 +195,28 @@ def _simple(run,event,definition,source,*,parent=None,latest=False):
                     'FAILED' if rejected or key=='rapport-echec' else 'COMPLETED',receipt)
 
 
+def ted_preflight_note(record):
+    if record.get('state') == 'ACTIVE':
+        return 'Accepté · Essais sur le candidat'
+    if record.get('state') == 'FALLBACK':
+        reason = record.get('reason') or 'Motif indisponible'
+        note = f'Refusé · {reason} · Essais en atelier'
+        if record.get('installed_version'):
+            note += f" · Portail installé {record['installed_version']}"
+        return note
+    return None
+
+
+def _ted_preflight(run, event, *, parent=None):
+    note = ted_preflight_note(event.data)
+    if note is None:
+        return
+    parent = parent or _parent(run, 'initialization', event.created)
+    _capture(run, parent, 'ted-preflight', 'Prévol TED', 'cab', str(event.pk),
+             event.created, 'FAILED' if event.data['state'] == 'FALLBACK' else 'COMPLETED',
+             {'event_id': event.pk, 'state': event.data['state'], 'note': note})
+
+
 def _operation(run,event):
     request_id=event.data.get('request_id')
     if not isinstance(request_id,str) or not request_id:
@@ -219,7 +241,7 @@ def _operation(run,event):
 
 
 TRACKED = set(CAB_EVENTS)|set(AGENT_EVENTS)|{
-    'operation-dispatched','operation-terminal','stage-agent-validated','stage-agent-started'
+    'operation-dispatched','operation-terminal','stage-agent-validated','stage-agent-started','ted-preflight'
 }
 
 
@@ -232,13 +254,18 @@ def observe_event(event):
         return
     if event.kind.startswith('operation-'):
         _operation(run,event)
+    elif event.kind == 'ted-preflight':
+        _ted_preflight(run, event)
     elif event.kind=='stage-agent-started':
         if event.data.get('result',{}).get('stage')==1:
             parent=_parent(run,'initialization',event.created)
             if parent:
                 for earlier in Event.objects.filter(run=run,created__lt=parent.started_at,
-                                          kind__in=('run-created','native-source-bound')).order_by('pk'):
-                    _simple(run,earlier,CAB_EVENTS[earlier.kind],'cab',parent=parent)
+                                          kind__in=('run-created','native-source-bound','ted-preflight')).order_by('pk'):
+                    if earlier.kind == 'ted-preflight':
+                        _ted_preflight(run, earlier, parent=parent)
+                    else:
+                        _simple(run,earlier,CAB_EVENTS[earlier.kind],'cab',parent=parent)
     elif event.kind=='stage-agent-validated':
         result=event.data.get('result',{})
         current=_current(run)

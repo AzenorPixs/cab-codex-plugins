@@ -1,5 +1,9 @@
 # Historique des versions
 
+    - 2026-12-09-12-42 - show-ted-preflight-outcome-in-cab-tracking
+        * Afficher le verdict du prévol TED parmi les actions d’initialisation, avec le motif en cas de repli.
+        * Retirer TED du crochet dès le premier message qui annonce un refus attesté.
+
     - 2026-12-09-12-27 - fix-ted-preflight-directory-traversal
         * Permettre le prévol TED lorsque les répertoires parents autorisent la traversée.
         * Qualifier avec le lecteur commun un frontend CAB et un projet indépendant.

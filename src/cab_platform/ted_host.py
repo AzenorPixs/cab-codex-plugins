@@ -59,6 +59,28 @@ def preview_url(run):
     return '/ted-preview/' + quote(run.project_id, safe='') + '/' + quote(run.run_id, safe='') + '/'
 
 
+def preflight_tracking(run, record):
+    from .change_stage_metrics import LABELS, keys_for
+    from .stage_actions import mandates_for, ted_preflight_note
+
+    note = ted_preflight_note(record)
+    if note is None:
+        return None
+    refused = record['state'] == 'FALLBACK'
+    mandates = list(dict.fromkeys(mandates_for(run)))
+    if refused:
+        mandates = [name for name in mandates if name.casefold() != 'ted']
+    codes = ' '.join(mandates)
+    prompt = next((entry['code'] for entry in run.configuration.get('catalog_actions', ())
+                   if entry['type'] == 'prompt'), None)
+    prefix = f'[{prompt} - {codes}]' if prompt else f'[{codes}]'
+    steps = keys_for(run)
+    stage = f' Étape 1/12 — {LABELS[steps[0]]} ·' if len(steps) == 12 else ''
+    symbol = '⚠️' if refused else '✅'
+    return {'effective_mandates': mandates,
+            'tracking_message': f'{symbol} {prefix}{stage} Prévol TED · {note}'}
+
+
 def view(record, run=None):
     from .stage_reservations import deployment_key
     result = {**record, 'deployment_digest': deployment_digest(record)
@@ -79,6 +101,10 @@ def view(record, run=None):
                       installed_version=record['version'],
                       test_target='candidate' if record['state'] in OPEN else 'workshop',
                       preview_state='AVAILABLE' if record.get('preview') else 'WAITING_FOR_TEST')
+    if run is not None:
+        tracking = preflight_tracking(run, record)
+        if tracking:
+            result.update(tracking)
     return result
 
 def package_mappings(mappings):
@@ -655,8 +681,11 @@ def command(actor, run, action, args):
     else:
         raise c.Refused('ted-action-invalid', 400)
     save(run, record)
-    c.event(run, 'ted-' + action, {'state': record['state'], 'actor': actor.pk,
-                                 'digest': c.digest(record), 'reason': record.get('reason')})
+    receipt = {'state': record['state'], 'actor': actor.pk,
+               'digest': c.digest(record), 'reason': record.get('reason')}
+    if action == 'preflight' and record.get('installed_version'):
+        receipt['installed_version'] = record['installed_version']
+    c.event(run, 'ted-' + action, receipt)
     return view(record, run)
 
 
