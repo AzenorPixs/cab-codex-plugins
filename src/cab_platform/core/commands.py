@@ -102,6 +102,13 @@ def projection(run):
     from .models import SessionArchive
     values={'project_id':run.project_id,'run_id':run.run_id,'session_id':run.session_id,'mode':run.mode,'state':run.state,'suspension':run.suspension,'archived':SessionArchive.objects.filter(run=run).exists(),'change':run.change,'generation':run.generation,'cycle_steps':run.cycle_steps,'cycle_profile':run.configuration.get('cycle_profile',''),'stage':run.stage,'phase':run.phase,'tasks_done':change.tasks_done if change else None,'tasks_total':change.tasks_total if change else None}
     existing=SessionProjection.objects.filter(binding=run).first()
+    from cab_platform.git_workspaces import KEY
+    if KEY in run.configuration and change is not None:
+        if existing and existing.generation == run.generation:
+            values.pop('tasks_done')
+            values.pop('tasks_total')
+        else:
+            values.update(tasks_done=None, tasks_total=None, worktree_tasks={})
     if existing and all(getattr(existing,key)==value for key,value in values.items()):return
     SessionProjection.objects.update_or_create(binding=run,defaults=values)
 

@@ -122,6 +122,7 @@ def sync_run_data(request,kind):
     from .core.models import Change,Run
     tables={
         'run':('runs','id,project_id,run_id,state,suspension,cycle_steps,stage,phase,updated,cycle_summary'),
+        'tasks':('cab_core_sessionprojection','binding_id,updated,tasks_done,tasks_total'),
         'stages':('change_stages','id,change_id,key,parent_id,iteration_count,duration_seconds,updated_at'),
         'iterations':('change_stage_iterations','id,stage_id,run_id,parent_id,cycle_id,reference,state,asynchronous,receipt,iteration_number,duration_seconds,started_at,ended_at,description,description_source,time_projection,total_cost'),
         'cycles':('run_cycle_iterations','id,run_id,number,started_at,ended_at,duration_seconds,visited,complete,time_projection,total_cost'),
@@ -142,6 +143,7 @@ def sync_run_data(request,kind):
     except (Refused,Project.DoesNotExist,Run.DoesNotExist,Change.DoesNotExist):return JsonResponse({'error':'project-not-authorized'},status=403)
     table,columns=tables[kind]
     if kind=='run':where='id = '+str(run.pk)
+    elif kind=='tasks':where='binding_id = '+str(run.pk)
     elif kind=='stages':where="change_id = '"+str(change.pk if run is None else change_id or '').replace("'","''")+"'"
     else:where='run_id = '+str(run.pk)
     cfg=config();params={k:request.GET[k] for k in ('offset','handle','live','cursor') if k in request.GET}
@@ -193,6 +195,8 @@ def sync_projection(request,table,*,all_projects=False,archived=False):
         identity=project.pk.replace("'","''")
         where=("id" if table=='project_metadata_projection' else 'project_id')+" = '"+identity+"'"
     params.update(table=table,where=where,secret=cfg['electric_secret'])
+    if table=='cab_core_sessionprojection':
+        params['columns']='binding_id,project_id,run_id,session_id,mode,state,suspension,archived,change,generation,cycle_steps,cycle_profile,stage,phase,tasks_done,tasks_total,cycle_totals,updated'
     if table=='resource_reservations':params['columns']='id,project_id,session_id,change,kind,description,count,started,expires'
     if table=='changes':params['columns']='id,project_id,catalogue'
     if table=='ccab':params['columns']='incident_id,project_id,state'

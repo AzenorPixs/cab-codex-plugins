@@ -66,6 +66,9 @@ class Watcher:
             if (state is None or state.next_full_sync is None or state.next_full_sync<=now
                     or state.next_catalogue_sync is None or state.next_catalogue_sync<=now):
                 self.dirty.setdefault(project.pk,time.monotonic())
+        from .core.monitor import worktree_task_directories
+        for project_id, path in worktree_task_directories(projects):
+            desired[str(path)] = (project_id, 'worktree-tasks')
         for project_id in self.projects.keys()-projects.keys():
             self.env_signatures.pop(project_id,None)
             self.env_dirty.pop(project_id,None)
@@ -82,7 +85,7 @@ class Watcher:
                     if code in (errno.ENOENT,errno.ENOTDIR):continue
                     raise OSError(code,'statistics-watch-unavailable')
                 self.paths[path]=wd;self.watches[wd]=info
-                if info[1]:self.env_dirty[info[0]]=time.monotonic()
+                if info[1] is True or info[1]=='config':self.env_dirty[info[0]]=time.monotonic()
                 else:self.tasks_dirty.add(info[0])
 
     def observe_event(self, wd, mask, name, now):
@@ -118,6 +121,11 @@ class Watcher:
             if name in TOKENS or removed:
                 self.env_dirty[project_id]=now
             if removed:
+                self.next_inventory=0
+        elif scope=='worktree-tasks':
+            if structure or name=='tasks.md':
+                self.tasks_dirty.add(project_id)
+            if structure:
                 self.next_inventory=0
         else:
             if structure or name in ('STATISTICS.md','.openspec.yaml','proposal.md','tasks.md','design.md','spec.md'):

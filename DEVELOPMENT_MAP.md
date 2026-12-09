@@ -1,5 +1,9 @@
 # DEVELOPMENT_MAP.md - Codex Approval Bridge
 
+## Suivi des tâches des RUN isolés
+
+[project-worktree-run-progress-live](openspec/changes/archive/2026-12-09-project-worktree-run-progress-live/), code non attribué. Observation en direct du fichier de tâches du RUN et relais par son archive vérifiée après publication.
+
 ## Inventaire CICDF et GITF
 
 [exclude-closed-session-indexes-from-full-delivery](openspec/changes/archive/2026-12-09-exclude-closed-session-indexes-from-full-delivery/), code non attribué. Les index isolés des RUN clôturés sont conservés dans le registre et exclus d’une nouvelle livraison intégrale.

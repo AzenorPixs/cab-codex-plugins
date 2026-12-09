@@ -137,7 +137,7 @@ def background_native(convergence=False):
 def background_projections(collect_metrics, project_ids):
     from django.db import close_old_connections
     from .collectors import collect
-    from .core.monitor import refresh_changes
+    from .core.monitor import refresh_changes, refresh_worktree_tasks
     from .project_progression import refresh_projects
 
     try:
@@ -145,6 +145,8 @@ def background_projections(collect_metrics, project_ids):
             refresh_changes(project_ids)
             refresh_projects(project_ids)
         if collect_metrics:
+            if project_ids is not None:
+                refresh_worktree_tasks(None, active_only=True)
             collect()
     finally:close_old_connections()
 

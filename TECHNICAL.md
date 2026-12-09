@@ -51,6 +51,15 @@ métier. Le Changelog est validé sur la tête courante et les entrées de
 l’index commun qui lui sont identiques restent admissibles. La publication
 préserve les modifications hors diff et la version courante.
 
+## Avancement des tâches d’un RUN
+
+CAB lit tasks.md depuis la racine d’écriture autorisée. Un worktree vérifié
+alimente une observation propre à son RUN. Le dossier principal continue
+d’alimenter le catalogue et les sessions partagées. Electric invalide le détail
+du RUN lorsque cette observation évolue, y compris à compteur identique.
+L’archive d’une livraison vérifiée fournit les tâches après publication lorsque
+le worktree est retiré ou que la copie principale ne contient pas l’archive.
+
 ## Baux de ressources
 
 Le profil TED `project-worktree` utilise le worktree privé de tout projet

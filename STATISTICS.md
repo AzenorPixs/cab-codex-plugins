@@ -58605,6 +58605,12 @@ Sources officielles OpenCode2.2.0 consultées pour le plugin Promise, la découv
 La projection à chaud réussit au même modèle/compte cible/SID/PID, conserve texte, ancien outil terminé et son résultat, sans nouveau tool ni mutation des enregistrements. Pair non ciblé inchangé ; connexion différente bloquée avant fournisseur. Les cinq tests unitaires et les bancs finaux sont verts. Les premières mises au point des fixtures/enveloppes et attentes de version sont expliquées dans QUALIFICATION.md, sans garde assouplie. Source qualifiée et archivée ; publication, CABU puis application et contrôle historique réel par les propriétaires restent distincts. Aucune reprise réelle déduite de ce rapport.
 
 
+## Change `project-worktree-run-progress-live` — openspec/changes/archive/2026-12-09-project-worktree-run-progress-live/STATISTICS.md
+
+
+STATISTICS.md missing ; aucune donnée inventée.
+
+
 ## Change `prorate-cycle-costs-by-model-duration` — openspec/changes/archive/2026-11-28-prorate-cycle-costs-by-model-duration/STATISTICS.md
 
 
@@ -77066,6 +77072,12 @@ Provenance : change-periods:59ea93386ae90182e5ab357056bcf354ef82c529fa73c7f6f67c
 
 <!-- CAB_STATISTICS_CURRENT_END -->
 <!-- CAB_STATISTICS_DOCUMENT_V1 {"content_sha256": "0e6b706875a8c8922440baef26ad4c86f0db19ffd6b640df328b47f4142200f9", "generated_at": "2026-12-06T12:25:16.207184+00:00", "revision": "0e6b706875a8c8922440baef26ad4c86f0db19ffd6b640df328b47f4142200f9", "scope": "change"} -->
+
+
+## Change `restore-git-initialization-after-purge` — openspec/changes/archive/2026-12-09-restore-git-initialization-after-purge/STATISTICS.md
+
+
+STATISTICS.md missing ; aucune donnée inventée.
 
 
 ## Change `restore-proven-validation-boundaries` — openspec/changes/archive/2026-11-03-restore-proven-validation-boundaries/STATISTICS.md
@@ -95757,4 +95769,4 @@ ambigus/étrangers, ACK manquant, effets supplémentaires et frontières actives
 restent protégés. Les défauts optionnels ne sont pas normalisés rétroactivement.
 L’input d’une nouvelle proposition edit omet replaceAll faux par défaut.
 Le transfert SID C12 et l’exclusion Syncthing sont des sujets séparés.
-<!-- CAB_STATISTICS_DOCUMENT_V1 {"content_sha256": "638cd6031e7a7964c4d04d0a52f992c0f2b10e3061ae314fd35f3b6d170558d7", "generated_at": "2026-12-09T14:30:46.304308+00:00", "revision": "638cd6031e7a7964c4d04d0a52f992c0f2b10e3061ae314fd35f3b6d170558d7", "scope": "project"} -->
+<!-- CAB_STATISTICS_DOCUMENT_V1 {"content_sha256": "2083dafb638e7718e74fe3e112a1e065e11c3c3b1bf7c2bcba3434d665193238", "generated_at": "2026-12-09T14:56:23.584713+00:00", "revision": "2083dafb638e7718e74fe3e112a1e065e11c3c3b1bf7c2bcba3434d665193238", "scope": "project"} -->

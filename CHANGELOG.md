@@ -1,5 +1,12 @@
 # Historique des versions
 
+## 4.1.0 - 2026-12-09-14-58 - Publié
+
+    - 2026-12-09-14-58 - project-worktree-run-progress-live
+        * Suivre les tâches en direct dans les vues du RUN, quelle que soit sa racine d’écriture.
+        * Observer séparément les worktrees et conserver le suivi des sessions partagées.
+        * Afficher les tâches d’une archive publiée à partir des déplacements et des empreintes attestés.
+
     - 2026-12-09-14-34 - restore-git-initialization-after-purge
         * Rétablit le bouton « Initialiser Git » après la purge d’un répertoire .git vide et actualise son état sur la page Forges.
         * Autorise la réinitialisation d’un répertoire .git vide et conserve la protection des dépôts illisibles ou invalides.

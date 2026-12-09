@@ -454,6 +454,10 @@ MUST rester non renseignée. Les compteurs MUST venir du tasks.md canonique.
 - **WHEN** la position déclarée ou les cases du tasks.md changent
 - **THEN** la projection reflète ces données et elles ne valident ni l’accusé du skill ni le gate terminal.
 
+#### Scenario: Avancements simultanés dans des worktrees distincts
+- **WHEN** deux RUN observent des états différents de tasks.md dans leurs racines d’écriture
+- **THEN** CAB MUST projeter le compteur de chacun dans sa propre ligne et diffuser ses changements sans rechargement.
+
 ### Requirement: Détail du RUN lié au change
 
 Un clic sur le RUN MUST ouvrir /projects/<project_id>/runs/<run_id>. La page MUST
@@ -466,6 +470,10 @@ absente MUST rester Non observé ou Non renseigné.
 - **WHEN** la page du RUN est consultée
 - **THEN** les tâches proviennent du change unique actif ou archivé ou sont signalées indisponibles sans lecture hors projet.
 
+#### Scenario: Tâche modifiée pendant la consultation
+- **WHEN** le libellé, l’ordre ou l’état d’une tâche du RUN change dans la racine vérifiée
+- **THEN** CAB MUST diffuser la modification au détail du RUN ouvert, y compris si le compteur reste identique.
+
 ### Requirement: Tâches mémorisées par change
 La table change_tasks MUST conserver chaque tâche avec son change, identité de
 source, libellé, état, ordre, ligne, empreinte et date d’observation. tasks.md MUST
@@ -475,6 +483,11 @@ inactive ; un fichier indisponible MUST NOT effacer les observations antérieure
 #### Scenario: Cases modifiées et tâche retirée
 - **WHEN** tasks.md est actualisé puis observé
 - **THEN** les tâches et compteurs sont actualisés atomiquement, les tâches retirées restent mémorisées et aucun gate du RUN n’est validé par les cases
+
+#### Scenario: Provenance isolée et indisponibilité
+- **WHEN** le RUN possède un worktree
+- **THEN** CAB MUST observer ses tâches indépendamment du change canonique partagé
+- **AND** CAB MUST conserver la dernière observation avec son état si la source est momentanément indisponible.
 
 ### Requirement: Agents distincts au menu horizontal
 La page /agents MUST figurer après Administration dans le bandeau et MUST quitter

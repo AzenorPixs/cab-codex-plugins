@@ -1,6 +1,6 @@
 ---
 description: Lister ou lancer les procédures du catalogue CAB
-version: 4.0.15
+version: 4.1.0
 argument-hint: LIST|CODE [CHANGE]
 ---
 

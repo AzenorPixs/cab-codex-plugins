@@ -48,6 +48,11 @@ des seules données publiques du projet autorisé.
 - **THEN** CAB projette les tâches dont le fichier et l’empreinte concordent dans le commit livré
 - **AND** CAB refuse la projection de secours si les tâches sont absentes du plan Git, si leur fichier a divergé ou si aucune tâche n’est déclarée.
 
+#### Scenario: Publication avec déplacement automatique attesté
+- **WHEN** CAB a vérifié la livraison et les empreintes de l’archive déplacée du change
+- **THEN** CAB MUST projeter les tâches du commit même si la copie principale ne contient pas l’archive et qu’aucune réconciliation manuelle n’a été nécessaire
+- **AND** CAB MUST conserver cette observation après retrait du worktree.
+
 ### Requirement: Empreintes des fichiers et actualisation ciblée
 CAB MUST comparer les hashes par fichier pour proposal.md, design.md,
 tasks.md, .openspec.yaml, les spécifications du change et STATISTICS.md

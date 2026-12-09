@@ -729,6 +729,7 @@ class SessionProjection(models.Model):
     phase=models.CharField(max_length=32,blank=True)
     tasks_done=models.PositiveIntegerField(null=True)
     tasks_total=models.PositiveIntegerField(null=True)
+    worktree_tasks=models.JSONField(default=dict,db_default={})
     cycle_totals=models.JSONField(default=dict,db_default={})
     updated=models.DateTimeField(auto_now=True)
 

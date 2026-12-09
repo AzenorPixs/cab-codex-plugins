@@ -15,7 +15,11 @@ export function useRunElectric(projectId:string,runId:string){
       void client.invalidateQueries({queryKey:['finalization',projectId,runId]})
       void client.invalidateQueries({queryKey:['stage-metrics',projectId,runId]})
     })
-    return ()=>{controller.abort();unsubscribe()}
+    const tasksStream=new ShapeStream({url:new URL('/api/v1/sync/run-data/tasks',location.origin).href,params:{project_id:projectId,run_id:runId},signal:controller.signal,onError:()=>({})})
+    const unsubscribeTasks=new Shape(tasksStream).subscribe(()=>{
+      if(!controller.signal.aborted)void client.invalidateQueries({queryKey:['run',projectId,runId]})
+    })
+    return ()=>{controller.abort();unsubscribe();unsubscribeTasks()}
   },[projectId,runId,client])
   return live
 }

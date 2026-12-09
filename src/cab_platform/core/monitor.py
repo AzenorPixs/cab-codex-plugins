@@ -26,11 +26,13 @@ def ensure_records(run):
     if updates:Run.objects.filter(pk=run.pk).update(**updates)
 
 
-def task_source(change):
-    root=Path(change.project.root);slug=change.identifier
+def task_source(change, *, root=None):
+    shared = root is None
+    root = Path(change.project.root) if shared else root
+    slug=change.identifier
     if root.resolve()!=root or not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_.:-]{0,199}',slug):raise ValueError('change-path-invalid')
     parent=root/'openspec/changes';candidates=[]
-    if change.source_path:
+    if shared and change.source_path:
         preferred=root/change.source_path
         if preferred.name=='tasks.md' and preferred.is_relative_to(parent) and preferred.exists() and preferred.resolve()==preferred:
             return preferred,'archived' if '/archive/' in str(preferred) else 'open'
@@ -59,11 +61,11 @@ def parse_tasks(raw):
     return tasks
 
 
-def observe_tasks(change):
+def observe_tasks(change, *, root=None):
     try:
-        path,state=task_source(change)
+        path,state=task_source(change, root=root)
         if path is None:
-            if state == 'missing':
+            if root is None and state == 'missing':
                 from cab_platform.change_catalogue import published_archives
                 archive = published_archives(change.project, identifier=change.identifier).get(change.identifier)
                 if archive is not None:
@@ -76,7 +78,7 @@ def observe_tasks(change):
             raw=stream.read(1024*1024+1);after=os.fstat(stream.fileno())
             if (before.st_size,before.st_mtime_ns)!=(after.st_size,after.st_mtime_ns):raise ValueError('change-tasks-changed')
         tasks=parse_tasks(raw)
-        return {'source_path':str(path.relative_to(change.project.root)),'source_state':state,'tasks':tasks,'tasks_done':sum(task['completed'] for task in tasks),'tasks_total':len(tasks),'tasks_sha256':hashlib.sha256(raw).hexdigest()}
+        return {'source_path':str(path.relative_to(root or change.project.root)),'source_state':state,'tasks':tasks,'tasks_done':sum(task['completed'] for task in tasks),'tasks_total':len(tasks),'tasks_sha256':hashlib.sha256(raw).hexdigest()}
     except (OSError,ValueError,UnicodeError):return {'source_state':'unavailable'}
 
 
@@ -90,6 +92,7 @@ def refresh_changes(project_ids=None):
         ensure_records(run)
     for change in changes.iterator():
         store_task_observation(change, observe_tasks(change))
+    refresh_worktree_tasks(project_ids)
 
 
 def published_task_observation(item, tasks):
@@ -119,12 +122,143 @@ def store_task_observation(change, values):
                 ChangeTask.objects.update_or_create(change=change,source_id=source_id,defaults={'label':task['label'],'completed':task['completed'],'position':position,'source_line':task['line'],'active':True,'source_sha256':values['tasks_sha256'],'observed_at':now})
             values['observed_at']=now
         Change.objects.filter(pk=change.pk).update(**values)
-        if tasks is not None:SessionProjection.objects.filter(binding__change_record=change).update(tasks_done=values['tasks_done'],tasks_total=values['tasks_total'],updated=now)
+        from cab_platform.git_workspaces import KEY
+        shared = SessionProjection.objects.filter(binding__change_record=change).exclude(
+            binding__configuration__has_key=KEY)
+        counts = {} if tasks is None else {'tasks_done': values['tasks_done'], 'tasks_total': values['tasks_total']}
+        shared.update(updated=now, **counts)
+
+
+def worktree_runs(project_ids=None):
+    from cab_platform.git_workspaces import KEY
+
+    runs = Run.objects.filter(configuration__has_key=KEY, change_record__isnull=False,
+                              project__creation_state='READY').exclude(state='CANCELLED_BEFORE_START')
+    if project_ids is not None:
+        runs = runs.filter(project_id__in=project_ids)
+    return runs.select_related('project', 'actor', 'change_record')
+
+
+def worktree_task_directories(project_ids):
+    from cab_platform.git_workspaces import view
+    from .commands import Refused
+
+    for run in worktree_runs(project_ids).exclude(state__in=('CLOSED', 'BLOCKED')).iterator():
+        if not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_.:-]{0,199}', run.change):
+            continue
+        try:
+            workspace = view(run)
+            if workspace['state'] != 'PREPARED':
+                continue
+            root = Path(workspace['root'])
+            changes = root / 'openspec' / 'changes'
+            archive = changes / 'archive'
+            candidates = [root, root / 'openspec', changes, changes / run.change, archive]
+            if archive.is_dir() and archive.resolve() == archive:
+                candidates.extend(archive.glob('????-??-??-' + run.change))
+            for path in candidates:
+                if path.is_dir() and path.resolve() == path:
+                    yield run.project_id, path
+        except (Refused, OSError, ValueError):
+            continue
+
+
+def observe_worktree_tasks(run):
+    from cab_platform.change_catalogue import published_archives
+    from cab_platform.git_workspaces import view
+    from .commands import Refused
+
+    try:
+        if (run.stage is not None and run.stage >= 11) or run.state == 'CLOSED':
+            archive = published_archives(run.project, identifier=run.change, run=run).get(run.change)
+            if archive is not None:
+                item, tasks = archive
+                return {**published_task_observation(item, tasks),
+                        'source_kind': 'published', 'source_commit': item['commit']}
+        workspace = view(run)
+        if workspace['state'] == 'PREPARED' and run.state != 'CLOSED':
+            return {**observe_tasks(run.change_record, root=Path(workspace['root'])),
+                    'source_kind': 'worktree'}
+    except (Refused, OSError, ValueError, UnicodeError):
+        pass
+    return {'source_state': 'unavailable'}
+
+
+def merge_worktree_observation(previous, observed, generation):
+    """Conserve les tâches connues lorsqu’une lecture échoue."""
+    data = ({key: value for key, value in previous.items() if key != 'observed_at'}
+            if previous.get('generation') == generation else {})
+    return {**data, **observed, 'generation': generation}
+
+
+def refresh_worktree_tasks(project_ids, *, active_only=False):
+    runs = worktree_runs(project_ids).select_related('sessionprojection')
+    if active_only:
+        runs = runs.exclude(state__in=('CLOSED', 'BLOCKED'))
+    for run in runs.iterator():
+        projected = getattr(run, 'sessionprojection', None)
+        if projected is None:
+            continue
+        previous = projected.worktree_tasks
+        if previous.get('generation') == run.generation and previous.get('source_kind') == 'published':
+            continue
+        observed = observe_worktree_tasks(run)
+        with transaction.atomic():
+            row = SessionProjection.objects.select_for_update().filter(binding_id=run.pk).first()
+            if row is None or row.generation != run.generation:
+                continue
+            if (row.worktree_tasks.get('generation') == run.generation
+                    and row.worktree_tasks.get('source_kind') == 'published'):
+                continue
+            snapshot = merge_worktree_observation(row.worktree_tasks, observed, run.generation)
+            if snapshot == {key: value for key, value in row.worktree_tasks.items() if key != 'observed_at'}:
+                continue
+            now = timezone.now()
+            if 'tasks' in observed:
+                snapshot['observed_at'] = now.isoformat()
+            elif row.worktree_tasks.get('generation') == run.generation:
+                snapshot['observed_at'] = row.worktree_tasks.get('observed_at')
+            SessionProjection.objects.filter(pk=row.pk).update(
+                worktree_tasks=snapshot, tasks_done=snapshot.get('tasks_done'),
+                tasks_total=snapshot.get('tasks_total'), updated=now)
+
+
+def run_task_snapshot(run):
+    from cab_platform.git_workspaces import KEY
+
+    if KEY not in run.configuration:
+        return None
+    snapshot = SessionProjection.objects.filter(binding_id=run.pk).values_list('worktree_tasks', flat=True).first() or {}
+    return snapshot if snapshot.get('generation') == run.generation else {}
+
+
+def worktree_task_record(change, snapshot):
+    data = {'id': change.pk, 'identifier': change.identifier, 'source_path': '', 'source_state': 'missing',
+            'tasks': [], 'tasks_done': None, 'tasks_total': None, 'tasks_sha256': '', 'observed_at': None,
+            'source_kind': 'worktree'}
+    data.update(snapshot)
+    data.pop('generation', None)
+    data['tasks'] = [{**task, 'id': task['line']} for task in data['tasks']]
+    return data
+
+
+def run_change_record(run):
+    change = run.change_record
+    if change is None:
+        return None
+    snapshot = run_task_snapshot(run)
+    if snapshot is not None:
+        return worktree_task_record(change, snapshot)
+    return {'id':change.pk,'identifier':change.identifier,'source_path':change.source_path,
+            'source_state':change.source_state,'source_kind':'project',
+            'tasks':[{'id':task.pk,'label':task.label,'completed':task.completed,'line':task.source_line}
+                     for task in change.task_records.filter(active=True)],
+            'tasks_done':change.tasks_done,'tasks_total':change.tasks_total,
+            'tasks_sha256':change.tasks_sha256,'observed_at':change.observed_at}
 
 
 def details(run):
     from cab_platform.stage_protocol import view as stage_protocol_view
-    change=run.change_record
     requested={row.data['id'] for row in Event.objects.filter(run=run,kind='exception-requested') if row.data.get('id')}
     decided={row.data['id'] for row in Event.objects.filter(run=run,kind='exception-decided') if row.data.get('id')}
     latest=Metric.objects.filter(run=run,source__in=['codex-native','opencode-native']).order_by('-updated').first()
@@ -141,4 +275,4 @@ def details(run):
     reminder = Event.objects.filter(run=run,kind='stage-reminder').order_by('-pk').first()
     last_reminder = ({'message':reminder.data.get('message'),'state':reminder.data.get('state'),'at':reminder.created}
                      if reminder else None)
-    return {'stage_protocol':stage_protocol_view(run),'last_reminder':last_reminder,'stage':run.stage,'phase':run.phase or None,'cycle_steps':run.cycle_steps,'stages':__import__('cab_platform.change_stage_metrics',fromlist=['stage_names']).stage_names(run),'pending_requests':len(requested-decided) if run.mandate.get('paths') else None,'native_activity':{'source':latest.source,'observed_at':latest.updated} if latest else None,'current_mandate':{'id':run.mandate.get('mandate_id',run.run_id),'paths':run.mandate['paths'],'criteria':run.mandate.get('criteria',[])} if run.mandate.get('paths') else None,'terminal_gate':run.review.get('closure') or run.review.get('decision'),'last_proven_milestone':milestone,'waiting_cause':run.suspension or ('Ressource occupée' if blockers else None),'blocking_runs':sorted(blockers),'change_record':{'id':change.pk,'identifier':change.identifier,'source_path':change.source_path,'source_state':change.source_state,'tasks':[{'id':task.pk,'label':task.label,'completed':task.completed,'line':task.source_line} for task in change.task_records.filter(active=True)],'tasks_done':change.tasks_done,'tasks_total':change.tasks_total,'tasks_sha256':change.tasks_sha256,'observed_at':change.observed_at} if change else None}
+    return {'stage_protocol':stage_protocol_view(run),'last_reminder':last_reminder,'stage':run.stage,'phase':run.phase or None,'cycle_steps':run.cycle_steps,'stages':__import__('cab_platform.change_stage_metrics',fromlist=['stage_names']).stage_names(run),'pending_requests':len(requested-decided) if run.mandate.get('paths') else None,'native_activity':{'source':latest.source,'observed_at':latest.updated} if latest else None,'current_mandate':{'id':run.mandate.get('mandate_id',run.run_id),'paths':run.mandate['paths'],'criteria':run.mandate.get('criteria',[])} if run.mandate.get('paths') else None,'terminal_gate':run.review.get('closure') or run.review.get('decision'),'last_proven_milestone':milestone,'waiting_cause':run.suspension or ('Ressource occupée' if blockers else None),'blocking_runs':sorted(blockers),'change_record':run_change_record(run)}

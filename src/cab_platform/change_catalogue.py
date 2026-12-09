@@ -16,7 +16,31 @@ from .logging import redact
 from .statistics_documents import catalogue
 
 
-def published_archives(project, *, identifier=None, local=()):
+def published_archive_scope(slug, records, moves, selected):
+    """Identifie l’archive à partir du mandat ou des déplacements attestés par CAB."""
+    pattern = r'openspec/changes/archive/(\d{4}-\d{2}-\d{2})-' + re.escape(slug)
+    selected = set(selected) & moves.keys()
+    if len(records) > 1:
+        return None
+    if records:
+        candidates = {records[0]['archive_path']}
+        selected &= set(records[0]['paths'].values())
+    else:
+        candidates = {path.removesuffix('/tasks.md') for path in selected if path.endswith('/tasks.md')}
+    admitted = []
+    for archive in candidates:
+        match = re.fullmatch(pattern, archive)
+        if not match or not {archive + '/proposal.md', archive + '/tasks.md'} <= selected:
+            continue
+        try:
+            stamp = date.fromisoformat(match[1]).isoformat()
+        except ValueError:
+            continue
+        admitted.append((archive, stamp, selected))
+    return admitted[0] if len(admitted) == 1 else None
+
+
+def published_archives(project, *, identifier=None, local=(), run=None):
     """Lit les archives attestées que la projection Git n'a pas matérialisées."""
     from django.db.models import F
     from .core.models import GitDelivery
@@ -24,11 +48,15 @@ def published_archives(project, *, identifier=None, local=()):
     from .statistics_documents import sha
 
     deliveries = GitDelivery.objects.filter(
-        project=project, state='COMPLETED', plan__workspace_projection__state='PENDING',
+        project=project, state='COMPLETED',
         run__change_record__project=project, git_index__change_id=F('run__change_record_id'),
     ).exclude(run__change__in=local).select_related('run', 'git_index').prefetch_related('steps')
     if identifier is not None:
         deliveries = deliveries.filter(run__change=identifier)
+    if run is None:
+        deliveries = deliveries.filter(plan__workspace_projection__state='PENDING')
+    else:
+        deliveries = deliveries.filter(run=run, run__configuration__has_key='git_worktree')
     result = {}
     for delivery in deliveries.order_by('-pk'):
         slug = delivery.run.change
@@ -43,24 +71,18 @@ def published_archives(project, *, identifier=None, local=()):
                     and step.receipt.get('commit') == commit and step.receipt.get('verified') is True}
         if not forges or not forges <= verified:
             continue
-        records = delivery.run.mandate.get('archive_reconciliations', ())
-        if len(records) != 1:
-            continue
-        archive = records[0]['archive_path']
-        pattern = r'openspec/changes/archive/(\d{4}-\d{2}-\d{2})-' + re.escape(slug)
-        date_match = re.fullmatch(pattern, archive)
-        if date_match is None:
-            continue
-        archived_at = date.fromisoformat(date_match[1]).isoformat()
         moves = delivery.git_index.origin.get('archive_publication_moves', {})
-        selected = set(delivery.plan.get('git', {}).get('paths', ()))
-        required = {archive + '/proposal.md', archive + '/tasks.md'}
-        if not required <= selected.intersection(moves):
+        scope = published_archive_scope(
+            slug, delivery.run.mandate.get('archive_reconciliations', ()), moves,
+            delivery.plan.get('git', {}).get('paths', ()),
+        )
+        if scope is None:
             continue
+        archive, archived_at, selected = scope
         options, env = context(project)
         manifest, documents = {}, {}
         for path, proof in sorted(moves.items()):
-            if path not in selected or not path.startswith(archive + '/') or path not in records[0]['paths'].values():
+            if path not in selected or not path.startswith(archive + '/'):
                 continue
             name = path.removeprefix(archive + '/')
             if not re.fullmatch(r'proposal\.md|design\.md|tasks\.md|\.openspec\.yaml|specs/[A-Za-z0-9_.-]+/spec\.md', name):
@@ -90,6 +112,7 @@ def published_archives(project, *, identifier=None, local=()):
         title = re.search(r'^#\s+([^\n]+)', documents['proposal.md'].decode('utf-8'), re.MULTILINE)
         item = {
             'identifier': slug, 'path': archive, 'archived': True, 'archived_at': archived_at,
+            'commit': commit,
             'manifest': manifest, 'directory_mtime': max(info['mtime'] for info in manifest.values()),
             'metadata': {'title': title[1].strip() if title else None,
                          'tasks_done': sum(task['completed'] for task in tasks), 'tasks_total': len(tasks)},
