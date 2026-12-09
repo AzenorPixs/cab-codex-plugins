@@ -1,5 +1,7 @@
 # Registre des codes de lot — Codex Approval Bridge
 
+[enforce-ted-live-host-first](changes/archive/2026-12-09-enforce-ted-live-host-first/), code non attribué. Change archivé.
+
 [pin-project-sessions](changes/archive/2026-12-09-pin-project-sessions/), code non attribué. Change archivé.
 
 [reconcile-dirty-worktrees-before-verification](changes/archive/2026-12-09-reconcile-dirty-worktrees-before-verification/), code non attribué. Change archivé.

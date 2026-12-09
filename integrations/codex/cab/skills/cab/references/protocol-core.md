@@ -161,7 +161,7 @@ verdict attesté, en indiquant le motif et la cible d’essai en cas de repli.
 ✅ [SCM - CAB GIT TED NV] Étape 6/12 — Implémentation · Noyau du protocole aligné
 ❌ [SCM - CAB GIT TED NV] Étape 7/12 — Vérifications · Contrôle de reprise échoué
 ✅ [SCM - CAB GIT TED NV] Étape 1/12 — Initialisation et Prévol · Prévol TED · Accepté · Essais sur le candidat
-⚠️ [SCM - CAB GIT NV] Étape 1/12 — Initialisation et Prévol · Prévol TED · Refusé · ted-file-unavailable · Essais en atelier
+⚠️ [SCM - CAB GIT NV] Étape 1/12 — Initialisation et Prévol · Prévol TED · Refusé · ted-file-unavailable · TED suspendu
 ⏳ [SCM - CAB GIT TED NV] Étape 11/12 — Publication · Reçu Git attendu
 ```
 

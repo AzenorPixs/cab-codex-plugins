@@ -38,15 +38,13 @@ retient sa protection. Les anciens profils suivent leur cycle enregistré.
 La page Projet [Réservations](http://127.0.0.1:8790/projects/reservations)
 affiche les baux actifs via Electric, renouvelables à 240 secondes.
 
-Pour qualifier l’ensemble d’un projet sur l’hôte, TED peut utiliser le
-worktree isolé préparé par CAB. Les essais lisent la même arborescence,
-y compris les intégrations des agents de codage, et vérifient la révision
-avant le report des écritures réservées.
+Le Travail En Direct porte sur le déploiement actif de l’hôte. CAB relie
+le consommateur réel, sa révision et les reçus d’essai au RUN. Une fois la
+révision acceptée, CAB reporte les seuls fichiers vérifiés dans la racine
+d’écriture du projet.
 
-Le parcours TED du paquet CAB prend pour base le manifeste Debian et ses
-payloads Python et Web. L’édition, le build et les essais utilisent une
-copie privée du RUN. La prévisualisation sur l’hôte montre le rendu de la
-recette. L’état installé suit les reçus CABU.
+Les worktrees et les candidats de paquet servent aux qualifications isolées.
+Les RUN historiques gardent le parcours enregistré lors de leur admission.
 
 Le centre de notifications de la top barre remplace le journal de livraison du
 bloc Git. PostgreSQL conserve les messages et questions ; Electric actualise la

@@ -2068,6 +2068,9 @@ def command(request,body:Command):
         project=Project.objects.get(pk=data['project_id']);commands.scope(actor,project)
         request_id=commands.identifier(data['request_id'])
         return statistics_service.sync(project,request_id,generate=data.get('change'),full=data.get('full') is True)
+    if name=='ted.active_package.authorize':
+        from cab_platform.ted_host import authorize_active_package
+        return authorize_active_package(principal(request, admin=True), data)
     if name=='ted.catalogue.authorize':
         principal(request,admin=True)
         from cab_platform.ted_host import authorize_catalogue

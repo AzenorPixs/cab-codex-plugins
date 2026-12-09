@@ -71,24 +71,19 @@ le worktree est retiré ou que la copie principale ne contient pas l’archive.
 
 ## Baux de ressources
 
-Le profil TED `project-worktree` utilise le worktree privé de tout projet
-cadré avec ce support. L’identité de la racine, la révision Git, les
-empreintes des écritures et les preuves de test déterminent la révision
-qualifiée. Les changements visibles hors mandat interdisent la
-qualification. Le report scelle la preuve dans le worktree d’écriture
-existant. La publication vérifie la même révision, ou sa requalification
-après archivage. Les essais montent l’arborescence en lecture seule et
-utilisent l’atelier pour leurs résultats.
+Le nouveau contrat TED réserve le déploiement actif et associe chaque
+contrôle au consommateur observé, à son incarnation et aux empreintes
+chargées. Le contrôle `live_check` vérifie les réponses métier. La revue et
+le report relisent le témoin courant. Une restauration reste protégée
+jusqu’à confirmation de la révision active revenue à sa préimage.
 
-TED reconnaît le manifeste officiel du paquet CAB et vérifie l’empreinte
-du payload Python sous l’UID du codeur. La copie sous l’atelier du RUN est
-contrôlée avant les essais et le report à partir du manifeste et du payload
-attestés à l’admission. CAB reconstitue l’empreinte initiale en rétablissant
-les empreintes de référence des modules réservés après contrôle de leurs
-octets courants. Une nouvelle version du moteur exige une preuve d’essai
-fraîche. Le report et sa preuve utilisent la racine d’écriture reconnue par
-CAB. Le montage de qualification est en lecture seule et l’étape Nettoyage
-retire la copie.
+Dans le paquet CAB, l’autorisation administrative lie les fichiers Python
+actifs à leurs préimages et à leur contenu approuvé. Les écritures sont
+atomiques et limitées à ces chemins. Le portail expose un témoin de la
+révision chargée et un verdict qui précise la cible de l’essai.
+
+Les descriptions qui suivent au sujet des candidats s’appliquent aux
+admissions historiques et aux qualifications isolées explicitement cadrées.
 
 Pour un change frontend ou mixte, TED vérifie aussi le payload Web du
 paquet. Le build de référence doit reproduire son empreinte. Les builds

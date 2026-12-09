@@ -197,7 +197,11 @@ def _simple(run,event,definition,source,*,parent=None,latest=False):
 
 def ted_preflight_note(record):
     if record.get('state') == 'ACTIVE':
+        if record.get('test_target') == 'active-host':
+            return 'Accepté · Essais sur le déploiement actif'
         return 'Accepté · Essais sur le candidat'
+    if record.get('state') == 'REFUSED':
+        return f"Refusé · {record.get('reason') or 'Motif indisponible'} · TED suspendu"
     if record.get('state') == 'FALLBACK':
         reason = record.get('reason') or 'Motif indisponible'
         note = f'Refusé · {reason} · Essais en atelier'
@@ -213,7 +217,7 @@ def _ted_preflight(run, event, *, parent=None):
         return
     parent = parent or _parent(run, 'initialization', event.created)
     _capture(run, parent, 'ted-preflight', 'Prévol TED', 'cab', str(event.pk),
-             event.created, 'FAILED' if event.data['state'] == 'FALLBACK' else 'COMPLETED',
+             event.created, 'FAILED' if event.data['state'] in ('REFUSED', 'FALLBACK') else 'COMPLETED',
              {'event_id': event.pk, 'state': event.data['state'], 'note': note})
 
 

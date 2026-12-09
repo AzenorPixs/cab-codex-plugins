@@ -18,6 +18,12 @@ Publication et activation suivent leurs reçus CAB.
 
 [reconcile-qualified-git-worktree-baselines](openspec/changes/archive/2026-12-09-reconcile-qualified-git-worktree-baselines/), code non attribué. Reprise d’une publication Git sous NV après une avancée compatible de la branche. Les preuves de l’incident suivent les reçus CAB.
 
+## Déploiement actif avant le report TED
+
+[enforce-ted-live-host-first](openspec/changes/archive/2026-12-09-enforce-ted-live-host-first/), code non attribué.
+Archivé le 9 décembre 2026. Le portail CAB actif a été contrôlé avant
+report. Les reçus 2166 et 2167 valident la révision source.
+
 ## Continuité du candidat TED
 
 [complete-ted-candidate-continuity-and-report](openspec/changes/archive/2026-12-09-complete-ted-candidate-continuity-and-report/), code non attribué. Change moteur couvrant la traversée du lecteur commun, le report sous réservation et la requalification après mise à jour. La disponibilité sur l’hôte suit le reçu CABU.

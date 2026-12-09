@@ -217,8 +217,10 @@ l’orchestrateur piloté annonce le début du passage avant `run_stage_begin`.
 Appliquer [Messages visibles du LLM](references/protocol-core.md#messages-visibles-du-llm)
 pour le préfixe, l’étape et les résultats des actions entre les tâches.
 À l’Initialisation, publier immédiatement le résultat du prévol TED fourni
-par CAB. Un refus attesté retire TED du crochet dès cette ligne, par exemple
-`⚠️ [SCM - CAB GIT NV] Étape 1/12 — Initialisation et Prévol · Prévol TED · Refusé · ted-file-unavailable · Essais en atelier`.
+par CAB. Identifier le déploiement actif retenu. Un refus suspend les
+opérations TED. Toute poursuite dans un atelier exige une décision distincte.
+Pour la recette active, vérifier la révision chargée avec `live_check`, puis
+reporter uniquement après réussite et revue sur cette même révision.
 Pour l’Initialisation, annoncer avant `run_begin` et enregistrer l’étape dès
 que le RUN existe. Reprendre le même identifiant si la réponse est perdue. Pour une réitération, annoncer le retour et utiliser
 un nouvel identifiant. Pour recommencer le passage courant après un échec

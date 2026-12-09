@@ -269,12 +269,12 @@ Avant d'admettre une intervention TED, CAB SHALL établir que le projet est dép
 #### Scenario: Prérequis manquant
 
 - **WHEN** le déploiement, la version ou les droits ne peuvent pas être établis
-- **THEN** CAB conserve le motif et les règles usuelles d'exécution s'appliquent
+- **THEN** CAB SHALL conserver le motif et suspendre le parcours TED. Toute poursuite dans un atelier exige une décision distincte
 
 #### Scenario: Déploiement qualifié
 
 - **WHEN** tous les prérequis sont établis
-- **THEN** les modifications et essais TED portent sur le déploiement réservé sur l'hôte
+- **THEN** les modifications et essais TED portent sur le déploiement actif réservé sur l’hôte. CAB SHALL identifier son consommateur et vérifier la révision effectivement chargée
 
 ### Requirement: Restauration TED protégée
 
@@ -356,11 +356,10 @@ et l’identité du RUN.
 
 ### Requirement: Profil TED pour le runtime Python du paquet CAB
 
-Pour le projet CAB et la racine officielle du paquet, CAB MUST reconnaître le
-manifeste officiel comme marqueur et comparer la version des sources à la
-version installée. Les correspondances MUST porter sur les chemins cadrés
-du runtime Python. CAB MUST vérifier le payload avant de préparer une copie
-privée éditable sous l’identité du codeur.
+Le profil historique du paquet CAB MUST vérifier le manifeste, la version
+des sources et les chemins cadrés du payload Python. CAB MUST attester
+le contenu de référence avant de préparer la copie privée éditable.
+La qualification de cette copie reste liée à son RUN et à sa révision.
 
 #### Scenario: Paquet système en lecture seule
 
@@ -386,7 +385,10 @@ privée éditable sous l’identité du codeur.
 
 ### Requirement: Profil TED pour le frontend du paquet CAB
 
-TED MUST accepter les sources frontend cadrées seules ou avec les chemins Python du paquet CAB. Il MUST vérifier le manifeste, les charges utiles installées et le build Web de référence. Le build du candidat MUST s’exécuter dans l’atelier du RUN. CAB MUST lier ses ressources Web et son runtime Python à la même révision avant qualification, revue et report.
+Le profil historique de qualification du paquet CAB MUST accepter les
+chemins frontend cadrés, seuls ou associés au runtime Python. Le manifeste,
+les charges utiles installées et le build Web de référence MUST être
+vérifiés. Le build privé MUST être lié à la même révision que le runtime.
 
 #### Scenario: Modification mixte des Incidents
 
@@ -406,7 +408,10 @@ TED MUST accepter les sources frontend cadrées seules ou avec les chemins Pytho
 
 ### Requirement: Prévisualisation et état de l’hôte sous TED
 
-Le prévol frontend TED MUST indiquer l’adresse de prévisualisation sur l’hôte et la version du portail installé. L’aperçu MUST être limité aux utilisateurs autorisés et lié à une recette réussie de la révision affichée. Un repli MUST indiquer que les essais portent sur l’atelier et que le portail sert le paquet installé. CABU MUST attester séparément la mise en service générale.
+Le profil historique de qualification frontend MUST distinguer la
+prévisualisation du candidat et le portail installé. L’aperçu MUST être
+limité aux utilisateurs autorisés et lié à une recette réussie de la
+révision affichée. CABU MUST attester séparément la mise en service générale.
 
 #### Scenario: Rendu d’une recette disponible
 
@@ -421,7 +426,7 @@ Le prévol frontend TED MUST indiquer l’adresse de prévisualisation sur l’h
 
 ### Requirement: Candidat TED couvrant l’ensemble du projet
 
-Le profil TED `project-worktree` MUST qualifier le worktree privé préparé par CAB pour le RUN sur l’hôte du codeur. Le candidat MUST fournir toute l’arborescence projet admissible aux essais en lecture seule. Les écritures MUST suivre les réservations CAB et les autorisations du RUN, indépendamment du type de fichier et de sa présence dans une publication.
+Pour les RUN ouverts sous le contrat historique TED, le profil `project-worktree` MUST qualifier le worktree privé préparé par CAB pour le RUN sur l’hôte du codeur. Le candidat MUST fournir toute l’arborescence projet admissible aux essais en lecture seule. Les écritures MUST suivre les réservations CAB et les autorisations du RUN, indépendamment du type de fichier et de sa présence dans une publication.
 
 #### Scenario: Modifier des intégrations et d’autres sources sur l’hôte
 
@@ -436,7 +441,7 @@ Le profil TED `project-worktree` MUST qualifier le worktree privé préparé par
 
 ### Requirement: Preuves du candidat TED complet
 
-CAB MUST rattacher les essais, la revue et le report TED à la même révision du worktree. Il MUST vérifier les empreintes des écritures avant d’attester le report. Une revue refusée MUST préserver le candidat isolé pour correction. La qualification MUST être réexaminée après toute variation qui affecte la preuve nécessaire à la publication.
+Pour les RUN ouverts sous le contrat historique TED, CAB MUST rattacher les essais, la revue et le report à la même révision du worktree. Il MUST vérifier les empreintes des écritures avant d’attester le report. Une revue refusée MUST préserver le candidat isolé pour correction. La qualification MUST être réexaminée après toute variation qui affecte la preuve nécessaire à la publication.
 
 #### Scenario: Revoir et reporter les fichiers validés
 
@@ -453,3 +458,34 @@ CAB MUST rattacher les essais, la revue et le report TED à la même révision d
 - **WHEN** la revue refuse le candidat
 - **THEN** le worktree reste isolé et les sources communes restent protégées
 - **AND** l’autorité du RUN peut reprendre la qualification après correction et contrôle de la révision
+
+### Requirement: Vérification TED de la révision active
+
+Pour un nouveau RUN TED, CAB MUST lier la preuve d’écriture à une révision
+observée dans le consommateur réel de l’hôte. Le prévol MUST identifier la
+cible, les chemins, la réservation et la restauration. Le reçu MUST
+indiquer où et sur quelle révision l’essai fonctionnel s’est exécuté.
+
+#### Scenario: Consommateur actif vérifié
+
+- **WHEN** les fichiers du déploiement ont été modifiés sur l’hôte
+- **THEN** CAB MUST vérifier que le consommateur actif charge cette révision et exécuter ou attester les essais sur ce consommateur
+- **AND** les fichiers du projet source MUST garder leurs empreintes antérieures jusqu’au report autorisé
+
+#### Scenario: Essai ou effet non vérifié
+
+- **WHEN** l’essai échoue, porte sur un autre consommateur, utilise une révision périmée ou reste indéterminé
+- **THEN** CAB MUST refuser le report et maintenir les protections de l’effet
+- **AND** CAB MUST vérifier la restauration du déploiement et du service lorsqu’elle est admissible
+
+### Requirement: Autorisation des fichiers du paquet actif CAB
+
+CAB MUST borner l’édition des fichiers Python installés à une autorisation
+administrative liée au RUN, à sa génération, aux chemins et aux empreintes
+finales. CAB MUST contrôler l’installation de référence et les préimages
+avant édition. Le témoin du portail MUST couvrir les chemins autorisés.
+
+#### Scenario: Autorisation ou preuve divergente
+
+- **WHEN** la correspondance, le contenu approuvé ou le consommateur actif diverge
+- **THEN** CAB MUST bloquer l’écriture ou le report concerné et préserver les autres fichiers

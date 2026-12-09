@@ -1,5 +1,12 @@
 # Historique des versions
 
+## 4.2.0 - 2026-12-09-20-24 - Publié
+
+    - 2026-12-09-20-24 - enforce-ted-live-host-first
+        * Lier TED au déploiement et à la révision réellement chargée sur l’hôte.
+        * Bloquer le report avant la réussite des contrôles du portail actif.
+        * Vérifier les autorisations du paquet et la restauration de la révision initiale.
+
     - 2026-12-09-15-52 - pin-project-sessions
         * Ajouter l’étoile personnelle aux tableaux des sessions ouvertes et archivées.
         * Réunir les sessions épinglées dans un onglet à la portée globale ou du projet.

@@ -11,9 +11,36 @@ from .project_templates import TEMPLATE_ROUTES
 import os
 
 WEB=Path(os.environ.get('CAB_WEB_ROOT','/usr/lib/cab/web'))
+
+def initial_ted_witness():
+    root = Path('/usr/lib/cab')
+    here = Path(__file__)
+    if not here.is_relative_to(root / 'python'):
+        return None
+    from . import ted_host, ted_live_evidence
+    return ted_live_evidence.installed_consumer(root,
+        here, Path(ted_host.__file__), Path(ted_live_evidence.__file__))
+
+
+ACTIVE_TED_WITNESS = initial_ted_witness()
+
+def initial_package_hashes():
+    root = Path('/usr/lib/cab')
+    if not Path(__file__).is_relative_to(root / 'python'):
+        return {}
+    from .ted_package import python_files
+    return {'python/' + path: digest for path, digest in python_files(root, trusted=True).items()}
+
+
+ACTIVE_TED_PYTHON_HASHES = initial_package_hashes()
+
 def frontend(request,path=''):
     if path.startswith('api/'):return JsonResponse({'error':'not-found'},status=404)
     if path.startswith('ted-preview/'):return ted_preview(request,path.removeprefix('ted-preview/'))
+    if path.rstrip('/') == 'ted-actif':return active_ted_status(request)
+    if path.rstrip('/') == 'ted-actif/empreinte':return active_ted_witness(request)
+    if path.startswith('ted-actif/empreinte/'):
+        return active_package_witness(request, path.removeprefix('ted-actif/empreinte/').strip('/'))
     target=(WEB/path) if path else WEB/'index.html'
     if target.resolve().is_relative_to(WEB.resolve()) and target.is_file():return FileResponse(target.open('rb'),content_type=mimetypes.guess_type(str(target))[0] or 'application/octet-stream')
     index=WEB/'index.html'
@@ -21,6 +48,59 @@ def frontend(request,path=''):
     template_detail = path.removesuffix('/') in TEMPLATE_ROUTES
     if index.is_file() and ('.' not in Path(path).name or action_detail or template_detail):return FileResponse(index.open('rb'),content_type='text/html')
     return HttpResponse('Interface CAB non construite',status=503,content_type='text/plain')
+
+
+def active_ted_witness(request):
+    if request.method not in ('GET', 'HEAD'):
+        return HttpResponse(status=405)
+    if ACTIVE_TED_WITNESS is None:
+        return HttpResponse(status=503)
+    response = JsonResponse(ACTIVE_TED_WITNESS)
+    response['Cache-Control'] = 'no-store'
+    return response
+
+
+def active_package_witness(request, path):
+    from .core.commands import digest
+    from .core.models import Event
+
+    match = re.fullmatch(r'([a-f0-9]{64})/([A-Za-z0-9][A-Za-z0-9_.:-]{0,127})', path)
+    if request.method not in ('GET', 'HEAD') or not match or ACTIVE_TED_WITNESS is None:
+        return HttpResponse(status=404)
+    grant = Event.objects.filter(project_id=match[1], run__run_id=match[2],
+                                  kind='ted-active-package-authorized').order_by('-pk').first()
+    if grant is None:
+        return HttpResponse(status=404)
+    files = [item['deployed'] for item in grant.data['receipt']['files'].values()]
+    if not set(files) <= ACTIVE_TED_PYTHON_HASHES.keys():
+        return HttpResponse(status=409)
+    proof = {**ACTIVE_TED_WITNESS, 'digest': digest({
+        'root': '/usr/lib/cab', 'files': {path: ACTIVE_TED_PYTHON_HASHES[path] for path in files},
+    })}
+    response = JsonResponse(proof)
+    response['Cache-Control'] = 'no-store'
+    return response
+
+
+def active_ted_status(request):
+    from django.utils.html import format_html
+    from . import __version__
+
+    if request.method not in ('GET', 'HEAD'):
+        return HttpResponse(status=405)
+    html = format_html(
+        '<!doctype html><html lang="fr"><meta charset="utf-8">'
+        '<title>Travail en direct sur l’hôte</title>'
+        '<main><h1>Travail en direct sur l’hôte</h1>'
+        '<p>Portail actif CAB {}</p>'
+        '<p>Le report vers le projet source exige une recette réussie '
+        'sur la révision chargée par le service.</p>'
+        '<p><a href="/">Accueil CAB</a></p></main></html>', __version__)
+    response = HttpResponse(html,content_type='text/html; charset=utf-8')
+    response['Cache-Control'] = 'no-store'
+    response['X-CAB-TED-Contract'] = 'active-host-first'
+    response['Content-Security-Policy'] = "default-src 'none'; frame-ancestors 'none'"
+    return response
 
 
 def ted_preview(request, path):

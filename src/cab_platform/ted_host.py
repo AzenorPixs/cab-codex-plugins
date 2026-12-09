@@ -14,10 +14,10 @@ from django.db import transaction
 from .core import commands as c
 from .core.models import Event, FinalizationPlan, Operation, Run
 from .paths import STATE, atomic_json, read_json
-from . import ted_package
+from . import ted_active_files, ted_live_evidence, ted_package
 
 
-OPEN = ('ACTIVE', 'REVIEWED', 'REPORTED')
+OPEN = ('ACTIVE', 'REVIEWED', 'REPORTED', 'RESTORE_PENDING')
 TERMINAL_RUNS = ('CLOSED', 'BLOCKED', 'CANCELLED_BEFORE_START')
 CATALOGUE = 'cab-actions'
 PROJECT_WORKTREE = 'project-worktree'
@@ -27,6 +27,51 @@ CATALOGUE_MANIFEST = Path('/usr/lib/cab/runtime-manifest.json')
 def selected(run):
     from .stage_actions import mandates_for
     return 'TED' in mandates_for(run)
+
+
+def live_contract(run):
+    rows = run.configuration.get('catalog_actions', ())
+    for row in rows:
+        if row.get('type') == 'mandat' and row.get('code') == 'TED':
+            from .versioning import version_order_key
+            return version_order_key(row['version']) >= version_order_key('0.2.0')
+    return False
+
+
+def live_consumer(record):
+    return ted_live_evidence.Consumer(**record['consumer'])
+
+
+def live_revision(record):
+    return c.digest({
+        'root': record['root'],
+        'files': {item['deployed']: item['current'] for item in record['files'].values()},
+    })
+
+
+def current_consumer(record):
+    import httpx
+
+    try:
+        with httpx.Client(trust_env=False, follow_redirects=False, timeout=5) as client:
+            return ted_live_evidence.witness(client, live_consumer(record))
+    except ted_live_evidence.LiveEvidenceError as error:
+        raise c.Refused(str(error)) from error
+
+
+def require_live_proof(run, record):
+    if not live_contract(run):
+        return
+    c.require('consumer' in record, 'ted-active-consumer-required')
+    proof = record.get('live_proof')
+    current = current_consumer(record)
+    c.require(current.digest == live_revision(record), 'ted-live-revision-divergent')
+    try:
+        ted_live_evidence.require_reportable(
+            live_consumer(record), current, proof, record['live_checks'],
+        )
+    except ted_live_evidence.LiveEvidenceError as error:
+        raise c.Refused(str(error)) from error
 
 
 def state(run):
@@ -70,6 +115,9 @@ def view(record, run=None):
             proof = inspect_deployment(run, record)
         result.update(deployment_digest=proof, reservation_key=deployment_key(record),
                       test_target='candidate', portal_updated=False)
+    if record.get('consumer'):
+        observed = record.get('live_proof', {}).get('digest') == live_revision(record)
+        result.update(test_target='active-host', portal_updated=observed)
     if record.get('state') == 'FALLBACK':
         result.update(test_target='workshop', portal_updated=False,
                       message="Prévol TED refusé. Les essais utilisent l’atelier ; le portail sert le paquet installé.")
@@ -213,6 +261,16 @@ def authorize_catalogue(actor, data):
 
 
 def deployment_file(run, record, name, **update):
+    if record.get('active_package'):
+        approval = next((item for item in record['files'].values()
+                         if item['deployed'] == name), None)
+        c.require(approval is not None, 'ted-package-active-file-unapproved', 403)
+        if update:
+            return ted_active_files.replace(
+                name, update['expected'], update['content'],
+                approved={approval['baseline'], approval['approved']},
+            )
+        return ted_active_files.read(name)
     if record.get('profile') == CATALOGUE:
         from .action_catalog import ted_prompt_document
         return ted_prompt_document(name, **update)
@@ -329,7 +387,108 @@ def worktree_snapshot(run, record, *, verify_writes=False):
                      'source_revision': c.revision(run), 'changes': fingerprints})
 
 
+@transaction.atomic
+def authorize_active_package(actor, data):
+    from .resource_reservations import resource_guard
+
+    c.require(actor.active and actor.role == 'admin' and actor.uid == 0,
+              'ted-active-package-administrator-required', 403)
+    c.require(set(data) == {'project_id','run_id','request_id','files','authorization'},
+              'ted-active-package-fields-invalid', 400)
+    run = c.run_scope(actor, data['run_id'], data['project_id'], lock=True, owner=False)
+    request_id = c.identifier(data['request_id'])
+    fingerprint = c.digest(data)
+    prior = Event.objects.filter(run=run, kind='ted-active-package-authorized',
+                                 data__request_id=request_id).first()
+    if prior:
+        c.require(prior.data['fingerprint'] == fingerprint, 'ted-active-package-request-conflict')
+        return prior.data['receipt']
+    c.working(run)
+    c.require(selected(run) and live_contract(run) and run.project.identifier == 'cab'
+              and run.stage == 1 and not state(run) and c.no_pending(run),
+              'ted-preflight-protected')
+    c.require(isinstance(data['authorization'], str) and 20 <= len(data['authorization'].strip()) <= 2000,
+              'ted-active-package-authorization-required', 400)
+    files = data['files']
+    c.require(isinstance(files, dict) and 1 <= len(files) <= 64,
+              'ted-active-package-files-invalid', 400)
+    resource_guard()
+    installed = ted_package.installed()
+    scope = {}
+    for source, final in sorted(files.items()):
+        c.require(framed(run, source) and isinstance(final, str) and ted_live_evidence.DIGEST.fullmatch(final),
+                  'ted-active-package-file-unapproved', 403)
+        path = ted_active_files.deployed_name(source)
+        before = ted_active_files.read(path)['digest']
+        c.require(installed['files'].get(path.removeprefix('python/')) == before,
+                  'ted-active-package-preimage-divergent')
+        scope[source] = {'deployed': path, 'baseline': before, 'approved': final}
+    receipt = {'files': scope, 'generation': run.generation, 'coder': run.actor_id,
+               'version': installed['version'], 'marker_digest': installed['marker_digest'],
+               'request_id': request_id}
+    c.event(run, 'ted-active-package-authorized', {'request_id': request_id, 'fingerprint': fingerprint,
+            'administrator': actor.pk, 'receipt': receipt})
+    return receipt
+
+
+def qualify_active_package(run, deployment):
+    grant = Event.objects.filter(run=run, kind='ted-active-package-authorized').order_by('-pk').first()
+    c.require(grant is not None, 'ted-active-package-authorization-required', 403)
+    proof = grant.data['receipt']
+    c.require(proof['generation'] == run.generation and proof['coder'] == run.actor_id
+              and deployment['version_file'] == ted_package.MARKER
+              and deployment['files'] == {key: value['deployed'] for key, value in proof['files'].items()},
+              'ted-active-package-authorization-divergent')
+    installed = ted_package.installed()
+    c.require(installed['version'] == proof['version'] == source_version(run)
+              and installed['marker_digest'] == proof['marker_digest'],
+              'ted-active-package-preimage-divergent')
+    record = {'root': str(ted_package.ROOT), 'version': proof['version'], 'active_package': True,
+              'version_file': ted_package.MARKER, 'marker_digest': proof['marker_digest'],
+              'files': proof['files']}
+    result = qualify_files(run, record, deployment['files'])
+    c.require(all(item['baseline'] == proof['files'][key]['baseline'] for key, item in result['files'].items()),
+              'ted-active-package-preimage-divergent')
+    return {**result, 'effective_versioning': False, 'files': {
+        key: {**value, 'approved': proof['files'][key]['approved']}
+        for key, value in result['files'].items()
+    }}
+
+
 def qualify(run, deployment):
+    if live_contract(run):
+        c.require(isinstance(deployment, dict)
+                  and set(deployment) == {'root', 'version_file', 'files', 'consumer', 'checks'},
+                  'ted-active-consumer-required')
+        profile = deployment['consumer']
+        checks = deployment['checks']
+        c.require(isinstance(profile, dict) and set(profile) == {'origin', 'witness_path', 'name'}
+                  and all(isinstance(item, str) for item in profile.values()),
+                  'ted-active-consumer-invalid', 400)
+        c.require(isinstance(checks, dict) and 1 <= len(checks) <= 16,
+                  'ted-live-checks-required', 400)
+        try:
+            ted_live_evidence.local_origin(profile['origin'])
+            ted_live_evidence.absolute_route(profile['witness_path'])
+            for path, digest in checks.items():
+                ted_live_evidence.absolute_route(path)
+                c.require(path != profile['witness_path'] and isinstance(digest, str)
+                          and ted_live_evidence.DIGEST.fullmatch(digest),
+                          'ted-live-check-invalid', 400)
+        except ted_live_evidence.LiveEvidenceError as error:
+            raise c.Refused(str(error), 400) from error
+        descriptor = {k: deployment[k] for k in ('root', 'version_file', 'files')}
+        record = (qualify_active_package(run, descriptor)
+                  if descriptor['root'] == str(ted_package.ROOT)
+                  else qualify_local(run, descriptor))
+        if record.get('active_package'):
+            c.require(profile['name'] == 'cab' and
+                      profile['witness_path'] == '/ted-actif/empreinte/' + run.project_id + '/' + run.run_id + '/',
+                      'ted-active-package-consumer-divergent', 403)
+        record.update(consumer={**profile, 'deployment_root': record['root']}, live_checks=checks)
+        c.require(current_consumer(record).digest == live_revision(record),
+                  'ted-live-baseline-divergent')
+        return record
     if isinstance(deployment, dict) and deployment.get('profile') == PROJECT_WORKTREE:
         c.require(deployment == {'profile': PROJECT_WORKTREE}, 'ted-project-worktree-fields-invalid', 400)
         project, worktree = worktree_project(run)
@@ -344,6 +503,10 @@ def qualify(run, deployment):
     if (isinstance(deployment, dict) and deployment.get('root') == str(ted_package.ROOT)
             and deployment.get('version_file') == ted_package.MARKER):
         return package_profile(run, deployment)
+    return qualify_local(run, deployment)
+
+
+def qualify_local(run, deployment):
     c.require(isinstance(deployment, dict) and set(deployment) == {'root', 'version_file', 'files'},
               'ted-deployment-invalid', 400)
     root = deployment['root']
@@ -395,6 +558,10 @@ def qualify_files(run, record, mappings):
 
 
 def check_deployment_version(run, record):
+    if record.get('active_package'):
+        c.require(ted_package.digest(ted_package.ROOT / ted_package.MARKER, trusted=True)
+                  == record['marker_digest'], 'ted-active-package-preimage-divergent')
+        return
     profile = record.get('profile')
     root = record.get('version_root', record['root'])
     observed, marker_digest = version_marker(run, root, record['version_file'], profile)
@@ -616,7 +783,7 @@ def command(actor, run, action, args):
     c.working(run)
     c.require(c.no_pending(run), 'ted-effects-protected')
     resource_guard()
-    if action in ('edit', 'review', 'restore', 'report', 'build', 'preview', 'rebase') and record.get('state') in OPEN:
+    if action in ('edit', 'review', 'restore', 'report', 'build', 'preview', 'rebase', 'live_check') and record.get('state') in OPEN:
         require_uses(run, resources=[deployment_key(record)])
     worktree = record.get('profile') == PROJECT_WORKTREE
     if worktree:
@@ -627,7 +794,8 @@ def command(actor, run, action, args):
         try:
             record = qualify(run, args.get('deployment'))
         except (c.Refused, OSError, RuntimeError) as error:
-            record = {'state': 'FALLBACK', 'reason': getattr(error, 'code', 'ted-restore-point-unavailable')}
+            record = {'state': 'REFUSED' if live_contract(run) else 'FALLBACK',
+                      'reason': getattr(error, 'code', 'ted-restore-point-unavailable')}
             if isinstance(args.get('deployment'), dict) and args['deployment'].get('root') == str(ted_package.ROOT):
                 from . import __version__
                 record['installed_version'] = __version__
@@ -643,6 +811,7 @@ def command(actor, run, action, args):
         c.require(args.get('expected_digest') == item['current'], 'ted-base-changed')
         result = deployment_file(run, record, item['deployed'], expected=item['current'], content=args.get('content'))
         item['current'] = result['digest']
+        record.pop('live_proof', None)
         if 'frontend_files' in record:
             record['preview'] = None
     elif action == 'build':
@@ -653,6 +822,30 @@ def command(actor, run, action, args):
     elif action == 'preview':
         c.require(actor.pk == run.actor_id and record.get('state') in OPEN, 'ted-preview-protected')
         record = capture_preview(run, record, args.get('request_id'))
+    elif action == 'live_check':
+        c.require(live_contract(run) and record.get('state') == 'ACTIVE'
+                  and authority(actor, run) and not args, 'ted-live-check-protected')
+        inspect_deployment(run, record)
+        try:
+            proof = ted_live_evidence.verify(
+                live_consumer(record), live_revision(record), record['live_checks'],
+            )
+        except ted_live_evidence.LiveEvidenceError as error:
+            record['live_failure'] = str(error)
+            record = restore(run, record)
+            record.pop('live_proof', None)
+            if live_contract(run):
+                record['state'] = 'RESTORE_PENDING'
+        else:
+            record['live_proof'] = proof
+    elif action == 'confirm_live_restore':
+        c.require(live_contract(run) and record.get('state') == 'RESTORE_PENDING'
+                  and authority(actor, run) and not args, 'ted-live-restore-protected')
+        require_uses(run, resources=[deployment_key(record)])
+        inspect_deployment(run, record)
+        c.require(current_consumer(record).digest == live_revision(record),
+                  'ted-live-restore-unverified')
+        record['state'] = 'RESTORED'
     elif action == 'review':
         states = OPEN if worktree else ('ACTIVE',)
         if record.get('profile') == ted_package.PROFILE and record.get('review') != deployment_digest(record):
@@ -664,6 +857,7 @@ def command(actor, run, action, args):
             inspect_deployment(run, record)
             require_current_web(record, deployment)
             c.require(passed(run, deployment), 'ted-tests-unproven')
+            require_live_proof(run, record)
             record = {**record, 'state': 'REVIEWED', 'review': deployment}
         elif worktree:
             record = {**record, 'state': 'ACTIVE', 'rejected_revision': deployment}
@@ -671,6 +865,9 @@ def command(actor, run, action, args):
             record.pop('reported_revision', None)
         else:
             record = restore(run, record)
+            record.pop('live_proof', None)
+            if live_contract(run):
+                record['state'] = 'RESTORE_PENDING'
     elif action == 'restore':
         c.require(actor.pk == run.actor_id and record.get('state') == 'ACTIVE', 'ted-restore-protected')
         c.require(Operation.objects.filter(run=run, request__ted_environment=deployment_digest(record),
@@ -678,8 +875,12 @@ def command(actor, run, action, args):
                   .exclude(receipt__exit_code=0).exists(),
                   'ted-restore-requires-failed-test')
         record = restore(run, record)
+        record.pop('live_proof', None)
+        if live_contract(run):
+            record['state'] = 'RESTORE_PENDING'
     elif action == 'report':
         c.require(actor.pk == run.actor_id and record.get('state') == 'REVIEWED', 'ted-report-protected')
+        require_live_proof(run, record)
         if worktree:
             deployment = worktree_snapshot(run, record, verify_writes=True)
             c.require(record['review'] == deployment and passed(run, deployment), 'ted-report-unreviewed')
@@ -691,14 +892,18 @@ def command(actor, run, action, args):
     else:
         raise c.Refused('ted-action-invalid', 400)
     save(run, record)
-    c.event(run, 'ted-' + action, {'state': record['state'], 'actor': actor.pk,
-                                 'digest': c.digest(record), 'reason': record.get('reason')})
+    details = {'state': record['state'], 'actor': actor.pk,
+               'digest': c.digest(record), 'reason': record.get('reason')}
+    if record.get('consumer'):
+        details['test_target'] = 'active-host'
+    c.event(run, 'ted-' + action, details)
     return view(record, run)
 
 
 def require_preflight(run):
     if selected(run):
-        c.require(bool(state(run)), 'ted-preflight-required')
+        c.require(bool(state(run)) and state(run).get('state') != 'REFUSED',
+                  'ted-preflight-required')
 
 
 def require_report(run):

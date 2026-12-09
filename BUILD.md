@@ -60,20 +60,14 @@ attestée permettent de reporter le journal sans écraser un conflit réel.
 
 ## Livraison CAB — Debian et clients légers
 
-Pour qualifier l’ensemble d’un projet sur son hôte, utiliser le profil TED
-`project-worktree` après préparation du worktree CAB. La recette peut
-charger les commandes, skills et plugins depuis `CAB_TEST_DEPLOYMENT`.
-Diriger les fichiers générés vers l’atelier. Le parcours de publication
-consomme le worktree après validation du candidat.
+Pour TED, le build et les fichiers temporaires peuvent utiliser l’atelier
+du RUN. La recette fonctionnelle appelle le service actif de l’hôte. CAB
+vérifie l’état chargé, le résultat de la recette et l’empreinte au moment
+du report. Un build Web généré ou une migration exige un adaptateur qui
+décrit sa mise en service et sa restauration au prévol.
 
-Le prévol TED du paquet utilise `/usr/lib/cab/runtime-manifest.json` et
-les modules Python déclarés dans son payload. Le candidat reste dans
-l’atelier du RUN et l’installation du paquet qualifié suit le reçu CABU.
-Si le moteur change pendant le RUN, la requalification de cette copie
-contrôle le manifeste et le payload enregistrés au prévol. Les preuves
-d’essai et de revue sont renouvelées avant le report.
-Le profil frontend reconstruit le build Vite dans le même atelier et compare
-la référence à l’empreinte Web du manifeste, avant de qualifier le candidat.
+La publication CICDF intervient après le report attesté. L’installation
+du paquet publié suit son mandat de mise à jour et son propre reçu.
 
 Le paquet Debian distribue NCP et NCPP avec l’index des prompts. Après
 installation, vérifier leur résolution en mode direct et piloté ainsi

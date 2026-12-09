@@ -268,6 +268,12 @@ CAB SHALL distribuer TED comme mandat de RUN. Son admission SHALL dépendre de s
 - **WHEN** le développeur sélectionne TED avec des actions du RUN compatibles avec son cadrage
 - **THEN** CAB conserve la révision du mandat TED et applique ses règles au RUN
 
+#### Scenario: Contrat TED des nouveaux RUN
+
+- **WHEN** un nouveau RUN sélectionne TED
+- **THEN** l’admission MUST suivre le contrat du déploiement actif et de son report conditionnel
+- **AND** les RUN déjà admis MUST conserver leur profil et leurs reçus
+
 ### Requirement: Distribution du mandat NV
 
 CAB MUST distribuer NV, GIT et GITF comme mandats de RUN. Le protocole CAB MUST porter

@@ -59,24 +59,12 @@ Après Archivage, les nouveaux RUN nettoient leur atelier temporaire et vérifie
 
 ## Autonomie et atelier de test
 
-Le profil TED `project-worktree` permet de préparer et tester sur l’hôte
-l’ensemble du projet dans le worktree privé du RUN. Il couvre aussi les
-commandes, les skills, les plugins d’agents et les autres sources. CAB
-réserve les chemins d’écriture et atteste le report à partir de la révision
-lue par les tests. Voir les [modalités du mandat TED](integrations/mandats/TED.md).
-
-Avec le mandat **TED — Travail En Direct**, CAB qualifie le déploiement
-local avant l’intervention et vérifie que sa version effective correspond aux sources.
-Les essais s’exécutent depuis l’atelier du RUN sous /tmp et lisent le
-déploiement réservé en lecture seule. Après réussite, le diff revu est
-reporté dans la racine d’écriture autorisée, dont le worktree privé lorsque
-CAB en a préparé un pour le RUN. Un candidat de paquet déjà admis peut être
-requalifié sur ses empreintes après une mise à jour du moteur. Si le prévol refuse
-le déploiement, CAB indique le motif, le repli en atelier et la version du
-portail installé lorsque le prévol vise le paquet CAB.
-Après le report, CAB vérifie à la clôture l’égalité des versions sur l’hôte
-et dans les sources, selon la politique du RUN.
-Les conditions et les commandes figurent dans le [mandat TED](integrations/mandats/TED.md).
+Le mandat **TED — Travail En Direct** s’applique au déploiement actif.
+CAB interroge le consommateur déclaré pour vérifier la révision
+chargée et les essais métier. Le report intervient après contrôle de ces
+preuves et des préimages du projet. En cas d’échec, CAB protège les sources
+et vérifie la restauration du service. Le [mandat TED](integrations/mandats/TED.md)
+détaille le prévol, les reçus et l’autorisation des chemins du paquet CAB.
 
 Dans le change validé, l’orchestrateur décide, contrôle et valide ; l’agent de
 codage réalise le travail avec les libertés accordées. Les lectures et
