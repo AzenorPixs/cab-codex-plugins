@@ -69,6 +69,9 @@ consomme le worktree après validation du candidat.
 Le prévol TED du paquet utilise `/usr/lib/cab/runtime-manifest.json` et
 les modules Python déclarés dans son payload. Le candidat reste dans
 l’atelier du RUN et l’installation du paquet qualifié suit le reçu CABU.
+Si le moteur change pendant le RUN, la requalification de cette copie
+contrôle le manifeste et le payload enregistrés au prévol. Les preuves
+d’essai et de revue sont renouvelées avant le report.
 Le profil frontend reconstruit le build Vite dans le même atelier et compare
 la référence à l’empreinte Web du manifeste, avant de qualifier le candidat.
 

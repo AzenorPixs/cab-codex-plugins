@@ -24533,6 +24533,12 @@ Les mentions historiques de change ouvert ou d'absence d'archivage décrivent l'
 État : change archivé avec succès ; rapport distinct publié dans son archive. Tests de sources partagés réussis ; intégration sur services réels non exécutée. Références préalablement synchronisées, aucune nouvelle fonctionnalité ni changement de version à l'archivage. Git non inspecté, aucun commit ou push. Aucun secret lu, ajouté ou publié. Le contrôle final du lot vérifie présence, six sections, UTF-8/LF, totaux et empreintes des références.
 
 
+## Change `complete-ted-candidate-continuity-and-report` — openspec/changes/archive/2026-12-09-complete-ted-candidate-continuity-and-report/STATISTICS.md
+
+
+STATISTICS.md missing ; aucune donnée inventée.
+
+
 ## Change `complete-time-attribution-with-wait-policy` — openspec/changes/archive/2026-11-22-complete-time-attribution-with-wait-policy/STATISTICS.md
 
 
@@ -47604,6 +47610,12 @@ Je dispose d'un correctif source 1.6.4 validé, de quatre régressions nouvelles
 Les métriques de pilotage, quotas, temps productif, tokens, coûts et gains causaux restent N/A avec les motifs indiqués. Le rapport ne prouve ni publication Git, ni mise à jour marketplace, ni activation runtime, ni adoption des deltas Auth Pixs. Ces étapes restent séparées de la clôture source SCM.
 
 
+## Change `fix-ted-preflight-directory-traversal` — openspec/changes/archive/2026-12-09-fix-ted-preflight-directory-traversal/STATISTICS.md
+
+
+STATISTICS.md missing ; aucune donnée inventée.
+
+
 ## Change `fix-update-credentials-and-mixed-layout-2-1-3` — openspec/changes/archive/2026-10-28-fix-update-credentials-and-mixed-layout-2-1-3/STATISTICS.md
 
 
@@ -58234,6 +58246,12 @@ Git non inspecté pendant cette phase validée ; aucun commit, push ou branche.
 Intégration OpenCode native et mise en service coordonnée : **non exécutées,
 hors périmètre validé**. Les contrôles de présence, six sections, totaux et
 UTF-8/LF sont exécutés après l'écriture de ce rapport avant la restitution.
+
+
+## Change `prevent-session-archive-with-open-git-index` — openspec/changes/archive/2026-12-09-prevent-session-archive-with-open-git-index/STATISTICS.md
+
+
+STATISTICS.md missing ; aucune donnée inventée.
 
 
 ## Change `prevent-stage-check-deadlocks` — openspec/changes/archive/2026-11-29-prevent-stage-check-deadlocks/STATISTICS.md
@@ -86932,6 +86950,12 @@ Provenance : change-periods:9e9fb68648e6d8e01f5ad9255846aa2fbad6204ea8abdbded185
 <!-- CAB_STATISTICS_DOCUMENT_V1 {"content_sha256": "934cd415b95d14e20459e2130f300aaa71df9dd705835fd7281ac89cb6fd22bd", "generated_at": "2026-11-27T11:33:01.374251+00:00", "revision": "934cd415b95d14e20459e2130f300aaa71df9dd705835fd7281ac89cb6fd22bd", "scope": "change"} -->
 
 
+## Change `show-ted-preflight-outcome-in-cab-tracking` — openspec/changes/archive/2026-12-09-show-ted-preflight-outcome-in-cab-tracking/STATISTICS.md
+
+
+STATISTICS.md missing ; aucune donnée inventée.
+
+
 ## Change `show-template-section-headings` — openspec/changes/archive/2026-12-03-show-template-section-headings/STATISTICS.md
 
 
@@ -95424,208 +95448,4 @@ ambigus/étrangers, ACK manquant, effets supplémentaires et frontières actives
 restent protégés. Les défauts optionnels ne sont pas normalisés rétroactivement.
 L’input d’une nouvelle proposition edit omet replaceAll faux par défaut.
 Le transfert SID C12 et l’exclusion Syncthing sont des sujets séparés.
-
-
-## Change `show-ted-preflight-outcome-in-cab-tracking · RUN SCM-TED-SUIVI-20261209` — statistics/runs/86aecb35903ce3cc0b90e74ea76a2382ad7924a2a2c57ab7fd39a4e573f5c12a/STATISTICS.md
-
-
-# Statistiques de la session — SCM-TED-SUIVI-20261209
-
-Projet : `f67ad3a04ac1ce9cb58f898a2557f2fbb1e92b4e4ebc19a41cd931bddad7691b` · RUN : `SCM-TED-SUIVI-20261209` · SID : `01a25655-982a-70d1-b055-427d5138d8cd` · génération : 1
-
-<!-- CAB_STATISTICS_CURRENT_V1 -->
-
-Change : `show-ted-preflight-outcome-in-cab-tracking` · état local : `finalizing`. Les valeurs absentes restent N/A.
-
-## 1. Statistiques générales et décisions
-
-| Mesure | Valeur | Preuve ou limite |
-| --- | --- | --- |
-| Durée globale | 426.448131 | Bornes serveur du RUN ; union des périodes. |
-| Durée hors pauses et attentes | 426.448131 | Bornes serveur du RUN ; union des périodes. |
-| Tokens d’entrée | 10647899 | Périodes fermées du seul RUN ; empreintes natives. |
-| Tokens de sortie | 14675 | Périodes fermées du seul RUN ; empreintes natives. |
-| Tokens de raisonnement | 2768 | Périodes fermées du seul RUN ; empreintes natives. |
-| Tokens de cache lus | 10625408 | Périodes fermées du seul RUN ; empreintes natives. |
-| Tokens de cache écrits | 0 | Périodes fermées du seul RUN ; empreintes natives. |
-| Total natif des tokens | 10662574 | Périodes fermées du seul RUN ; empreintes natives. |
-| Compactions achevées | N/A | Mesure absente ou périmètre exhaustif non identifiable |
-| Demandes d’autorisation distinctes | N/A | Mesure absente ou périmètre exhaustif non identifiable |
-| Demandes approuvées | N/A | Mesure absente ou périmètre exhaustif non identifiable |
-| Demandes refusées | N/A | Mesure absente ou périmètre exhaustif non identifiable |
-| Demandes expirées | N/A | Mesure absente ou périmètre exhaustif non identifiable |
-| Demandes annulées | N/A | Mesure absente ou périmètre exhaustif non identifiable |
-
-
-| Rôle | Agent | Modèle | Raisonnement |
-| --- | --- | --- | --- |
-| coder | codex | N/A | N/A |
-
-
-Provenance : run-periods:2809255c726eb760cd4e5ad5e82c73a7e081a019425ab22afb5544d4436ba276, run-evidence:2080:dbc76ea33af250265d0c9c253a73562b8fe367abe1f7179884c186bd6461c90d, run-evidence:2081:971305c61551d1c322110ea86659b4f659e8a2d282a67086a4be94011471a4fe, run-evidence:2082:c0e9655fe4c71dca4013f68e7aa34af1646954411bd821b36cd28ea737fb262a
-
-## 2. Messages et outils
-
-| Mesure | Valeur | Preuve ou limite |
-| --- | --- | --- |
-| Messages des codeurs | N/A | Mesure absente ou périmètre exhaustif non identifiable |
-| Messages utilisateur | N/A | Mesure absente ou périmètre exhaustif non identifiable |
-| Messages assistant | N/A | Mesure absente ou périmètre exhaustif non identifiable |
-| Appels d’outils des codeurs | N/A | Mesure absente ou périmètre exhaustif non identifiable |
-| Appels terminés | N/A | Mesure absente ou périmètre exhaustif non identifiable |
-| Erreurs techniques | N/A | Mesure absente ou périmètre exhaustif non identifiable |
-| Appels en cours | N/A | Mesure absente ou périmètre exhaustif non identifiable |
-
-
-## 3. Fichiers et tâches
-
-| Mesure | Valeur | Preuve ou limite |
-| --- | --- | --- |
-| Écritures effectivement exécutées | N/A | Mesure absente ou périmètre exhaustif non identifiable |
-| Fichiers distincts touchés par change | N/A | Mesure absente ou périmètre exhaustif non identifiable |
-
-
-## 4. Commandes et validations
-
-| Mesure | Valeur | Preuve ou limite |
-| --- | --- | --- |
-| Commandes exécutées | N/A | Mesure absente ou périmètre exhaustif non identifiable |
-| Commandes réussies | N/A | Mesure absente ou périmètre exhaustif non identifiable |
-| Commandes en échec | N/A | Mesure absente ou périmètre exhaustif non identifiable |
-| Tests exécutés dans le bilan final | 5 | Reçus unittest sélectionnés du seul RUN, sans doublon ; succès/échecs seulement sur bilan plain OK. |
-| Tests finaux réussis | 5 | Reçus unittest sélectionnés du seul RUN, sans doublon ; succès/échecs seulement sur bilan plain OK. |
-| Tests finaux échoués | 0 | Reçus unittest sélectionnés du seul RUN, sans doublon ; succès/échecs seulement sur bilan plain OK. |
-| Fichiers ayant passé un contrôle syntaxique | N/A | Mesure absente ou périmètre exhaustif non identifiable |
-| Validations OpenSpec standard réussies | N/A | Mesure absente ou périmètre exhaustif non identifiable |
-| Validations OpenSpec standard échouées | N/A | Mesure absente ou périmètre exhaustif non identifiable |
-| Validations OpenSpec strictes réussies | N/A | Mesure absente ou périmètre exhaustif non identifiable |
-| Validations OpenSpec strictes échouées | N/A | Mesure absente ou périmètre exhaustif non identifiable |
-| Tâches OpenSpec prouvées et terminées | N/A | Mesure absente ou périmètre exhaustif non identifiable |
-
-
-## 5. Accès web
-
-| Mesure | Valeur | Preuve ou limite |
-| --- | --- | --- |
-| Appels aux outils web | N/A | Mesure absente ou périmètre exhaustif non identifiable |
-| Appels web réussis | N/A | Mesure absente ou périmètre exhaustif non identifiable |
-| Recherches web | N/A | Mesure absente ou périmètre exhaustif non identifiable |
-| Consultations web | N/A | Mesure absente ou périmètre exhaustif non identifiable |
-
-
-## 6. Synthèse et couverture
-
-| Mesure | Valeur | Preuve ou limite |
-| --- | --- | --- |
-| Écritures de fichiers | N/A | Mesure absente ou périmètre exhaustif non identifiable |
-| Commandes | N/A | Mesure absente ou périmètre exhaustif non identifiable |
-| Web | N/A | Mesure absente ou périmètre exhaustif non identifiable |
-| Autres outils | N/A | Mesure absente ou périmètre exhaustif non identifiable |
-| Total | N/A | Mesure absente ou périmètre exhaustif non identifiable |
-
-
-<!-- CAB_STATISTICS_CURRENT_END -->
-<!-- CAB_STATISTICS_DOCUMENT_V1 {"content_sha256": "8ee5ae965c4ce5e1abcb441b9067890afbbb0108c2357207fd5f272e4195247f", "generated_at": "2026-12-09T12:43:33.938134+00:00", "revision": "8ee5ae965c4ce5e1abcb441b9067890afbbb0108c2357207fd5f272e4195247f", "scope": "run"} -->
-
-
-## Change `fix-ted-preflight-directory-traversal · RUN SCM-TED-TRAVERSAL-20261209` — statistics/runs/f52bee6921dbe7661e1b64ab559aa8b0ab1c1181cea347c9d19370475d727d24/STATISTICS.md
-
-
-# Statistiques de la session — SCM-TED-TRAVERSAL-20261209
-
-Projet : `f67ad3a04ac1ce9cb58f898a2557f2fbb1e92b4e4ebc19a41cd931bddad7691b` · RUN : `SCM-TED-TRAVERSAL-20261209` · SID : `01a25655-982a-70d1-b055-427d5138d8cd` · génération : 1
-
-<!-- CAB_STATISTICS_CURRENT_V1 -->
-
-Change : `fix-ted-preflight-directory-traversal` · état local : `finalizing`. Les valeurs absentes restent N/A.
-
-## 1. Statistiques générales et décisions
-
-| Mesure | Valeur | Preuve ou limite |
-| --- | --- | --- |
-| Durée globale | 540.566323 | Bornes serveur du RUN ; union des périodes. |
-| Durée hors pauses et attentes | 540.566323 | Bornes serveur du RUN ; union des périodes. |
-| Tokens d’entrée | 14015138 | Périodes fermées du seul RUN ; empreintes natives. |
-| Tokens de sortie | 19220 | Périodes fermées du seul RUN ; empreintes natives. |
-| Tokens de raisonnement | 4205 | Périodes fermées du seul RUN ; empreintes natives. |
-| Tokens de cache lus | 13981568 | Périodes fermées du seul RUN ; empreintes natives. |
-| Tokens de cache écrits | 0 | Périodes fermées du seul RUN ; empreintes natives. |
-| Total natif des tokens | 14034358 | Périodes fermées du seul RUN ; empreintes natives. |
-| Compactions achevées | N/A | Mesure absente ou périmètre exhaustif non identifiable |
-| Demandes d’autorisation distinctes | N/A | Mesure absente ou périmètre exhaustif non identifiable |
-| Demandes approuvées | N/A | Mesure absente ou périmètre exhaustif non identifiable |
-| Demandes refusées | N/A | Mesure absente ou périmètre exhaustif non identifiable |
-| Demandes expirées | N/A | Mesure absente ou périmètre exhaustif non identifiable |
-| Demandes annulées | N/A | Mesure absente ou périmètre exhaustif non identifiable |
-
-
-| Rôle | Agent | Modèle | Raisonnement |
-| --- | --- | --- | --- |
-| coder | codex | N/A | N/A |
-
-
-Provenance : run-periods:4809f9b2228e152c195fef9b64ad41c79248dd30856e86863e3275b32fa4b417, run-evidence:2073:c484eb86ca73f2ed74e75cd96041958c142fa37a10a664467f4c592c1dc41ec9, run-evidence:2074:1d1b7a33c7070e444fd78fca2df0dc50d9ebaf6dcece8501250292baade1801b, run-evidence:2075:0f80b02c4d4bebf50285bd67088604a6ecaf4f5a1d59b6c4a390f98713c63dc0
-
-## 2. Messages et outils
-
-| Mesure | Valeur | Preuve ou limite |
-| --- | --- | --- |
-| Messages des codeurs | N/A | Mesure absente ou périmètre exhaustif non identifiable |
-| Messages utilisateur | N/A | Mesure absente ou périmètre exhaustif non identifiable |
-| Messages assistant | N/A | Mesure absente ou périmètre exhaustif non identifiable |
-| Appels d’outils des codeurs | N/A | Mesure absente ou périmètre exhaustif non identifiable |
-| Appels terminés | N/A | Mesure absente ou périmètre exhaustif non identifiable |
-| Erreurs techniques | N/A | Mesure absente ou périmètre exhaustif non identifiable |
-| Appels en cours | N/A | Mesure absente ou périmètre exhaustif non identifiable |
-
-
-## 3. Fichiers et tâches
-
-| Mesure | Valeur | Preuve ou limite |
-| --- | --- | --- |
-| Écritures effectivement exécutées | N/A | Mesure absente ou périmètre exhaustif non identifiable |
-| Fichiers distincts touchés par change | N/A | Mesure absente ou périmètre exhaustif non identifiable |
-
-
-## 4. Commandes et validations
-
-| Mesure | Valeur | Preuve ou limite |
-| --- | --- | --- |
-| Commandes exécutées | N/A | Mesure absente ou périmètre exhaustif non identifiable |
-| Commandes réussies | N/A | Mesure absente ou périmètre exhaustif non identifiable |
-| Commandes en échec | N/A | Mesure absente ou périmètre exhaustif non identifiable |
-| Tests exécutés dans le bilan final | 3 | Reçus unittest sélectionnés du seul RUN, sans doublon ; succès/échecs seulement sur bilan plain OK. |
-| Tests finaux réussis | 3 | Reçus unittest sélectionnés du seul RUN, sans doublon ; succès/échecs seulement sur bilan plain OK. |
-| Tests finaux échoués | 0 | Reçus unittest sélectionnés du seul RUN, sans doublon ; succès/échecs seulement sur bilan plain OK. |
-| Fichiers ayant passé un contrôle syntaxique | N/A | Mesure absente ou périmètre exhaustif non identifiable |
-| Validations OpenSpec standard réussies | N/A | Mesure absente ou périmètre exhaustif non identifiable |
-| Validations OpenSpec standard échouées | N/A | Mesure absente ou périmètre exhaustif non identifiable |
-| Validations OpenSpec strictes réussies | N/A | Mesure absente ou périmètre exhaustif non identifiable |
-| Validations OpenSpec strictes échouées | N/A | Mesure absente ou périmètre exhaustif non identifiable |
-| Tâches OpenSpec prouvées et terminées | N/A | Mesure absente ou périmètre exhaustif non identifiable |
-
-
-## 5. Accès web
-
-| Mesure | Valeur | Preuve ou limite |
-| --- | --- | --- |
-| Appels aux outils web | N/A | Mesure absente ou périmètre exhaustif non identifiable |
-| Appels web réussis | N/A | Mesure absente ou périmètre exhaustif non identifiable |
-| Recherches web | N/A | Mesure absente ou périmètre exhaustif non identifiable |
-| Consultations web | N/A | Mesure absente ou périmètre exhaustif non identifiable |
-
-
-## 6. Synthèse et couverture
-
-| Mesure | Valeur | Preuve ou limite |
-| --- | --- | --- |
-| Écritures de fichiers | N/A | Mesure absente ou périmètre exhaustif non identifiable |
-| Commandes | N/A | Mesure absente ou périmètre exhaustif non identifiable |
-| Web | N/A | Mesure absente ou périmètre exhaustif non identifiable |
-| Autres outils | N/A | Mesure absente ou périmètre exhaustif non identifiable |
-| Total | N/A | Mesure absente ou périmètre exhaustif non identifiable |
-
-
-<!-- CAB_STATISTICS_CURRENT_END -->
-<!-- CAB_STATISTICS_DOCUMENT_V1 {"content_sha256": "321b7c91b302b547506e3975d58b0624676bcec87dadbd9f31db87c907db9a98", "generated_at": "2026-12-09T12:29:10.936647+00:00", "revision": "321b7c91b302b547506e3975d58b0624676bcec87dadbd9f31db87c907db9a98", "scope": "run"} -->
-<!-- CAB_STATISTICS_DOCUMENT_V1 {"content_sha256": "3464a55496c22aacbff86279b03f8e57039f70353e06fb98693a983c353c6944", "generated_at": "2026-12-09T12:43:37.992879+00:00", "revision": "3464a55496c22aacbff86279b03f8e57039f70353e06fb98693a983c353c6944", "scope": "project"} -->
+<!-- CAB_STATISTICS_DOCUMENT_V1 {"content_sha256": "4eae4aa896b8853c616443793fa4c30de06aabc846f5c009cf1064b7a816e875", "generated_at": "2026-12-09T13:37:28.884613+00:00", "revision": "4eae4aa896b8853c616443793fa4c30de06aabc846f5c009cf1064b7a816e875", "scope": "project"} -->

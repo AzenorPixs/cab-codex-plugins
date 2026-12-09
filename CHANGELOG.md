@@ -1,5 +1,12 @@
 # Historique des versions
 
+## 4.0.13 - 2026-12-09-13-38 - Publié
+
+    - 2026-12-09-13-38 - complete-ted-candidate-continuity-and-report
+        * Réutiliser la traversée du lecteur commun pour modifier et restaurer les candidats TED.
+        * Reporter les fichiers qualifiés dans la racine d’écriture réservée, y compris dans un worktree privé.
+        * Requalifier un candidat de paquet déjà admis après la mise à jour du moteur.
+
     - 2026-12-09-13-00 - prevent-session-archive-with-open-git-index
         * Bloquer l’archivage d’un RUN dont l’index Git de session est encore ouvert.
         * Afficher l’index concerné et revérifier son état sous verrou avant d’archiver.

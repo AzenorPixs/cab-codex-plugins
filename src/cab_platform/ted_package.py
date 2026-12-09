@@ -138,21 +138,22 @@ def installed():
 
 
 def worker(packet):
-    observed = installed()
     operation = packet['operation']
-    if packet.get('frontend'):
-        live = tree_files(ROOT / 'web', trusted=True)
-        if not live or payload_digest(live) != observed['web_digest']:
-            raise FileRefused('ted-package-web-payload-divergent')
-    if operation == 'installed':
-        return observed
+    if operation in ('installed', 'prepare'):
+        observed = installed()
+        if packet.get('frontend'):
+            live = tree_files(ROOT / 'web', trusted=True)
+            if not live or payload_digest(live) != observed['web_digest']:
+                raise FileRefused('ted-package-web-payload-divergent')
+        if operation == 'installed':
+            return observed
     target = Path(packet['directory'])
     if target.name != CANDIDATE or not target.is_relative_to('/tmp/cab'):
         raise FileRefused('ted-package-workshop-invalid')
     validate_path(target.parent, trusted=False, directory=True)
-    if observed['marker_digest'] != packet['marker_digest']:
-        raise FileRefused('ted-package-base-changed')
     if operation == 'prepare':
+        if observed['marker_digest'] != packet['marker_digest']:
+            raise FileRefused('ted-package-base-changed')
         if os.path.lexists(target):
             raise FileRefused('ted-package-workshop-occupied')
         with tempfile.TemporaryDirectory(prefix='.ted-package-', dir=target.parent) as scratch:
@@ -169,20 +170,21 @@ def worker(packet):
             candidate.rename(target)
         return {'verified': True, 'payload_digest': observed['payload_digest'], 'frontend_files': frontend}
     elif operation == 'verify':
-        verify_candidate(target, observed, packet['overrides'], packet.get('frontend_files'),
-                         packet.get('build_digest'))
+        verify_candidate(target, packet, packet['overrides'], packet.get('frontend_files'),
+                         packet.get('build_digest'), baselines=packet['baselines'])
     elif operation == 'adopt-web':
-        return adopt_web(target, observed, packet)
+        return adopt_web(target, packet)
     elif operation == 'preview':
+        if digest(target / MARKER, trusted=False) != packet['marker_digest']:
+            raise FileRefused('ted-package-candidate-divergent')
         return read_preview(target, packet['request_id'], packet.get('preview_digest'),
                             packet.get('content', False))
     else:
         raise FileRefused('ted-package-operation-invalid')
-    return {'verified': True, 'payload_digest': observed['payload_digest']}
+    return {'verified': True, 'payload_digest': packet['payload_digest']}
 
 
-def verify_candidate(target, installed_snapshot, overrides, frontend=None, build=None):
-    baseline = installed_snapshot['files']
+def verify_candidate(target, reference, overrides, frontend=None, build=None, *, baselines=None):
     validate_path(target, trusted=False, directory=True)
     allowed = {'python', MARKER}
     if frontend is not None:
@@ -190,9 +192,18 @@ def verify_candidate(target, installed_snapshot, overrides, frontend=None, build
         if (target / 'web').exists():
             allowed.add('web')
     if ({item.name for item in target.iterdir()} != allowed
-            or not set(overrides) <= baseline.keys()
-            or python_files(target, trusted=False) != {**baseline, **overrides}
-            or digest(target / MARKER, trusted=False) != installed_snapshot['marker_digest']):
+            or digest(target / MARKER, trusted=False) != reference['marker_digest']):
+        raise FileRefused('ted-package-candidate-divergent')
+    observed = python_files(target, trusted=False)
+    if baselines is None:
+        baseline = reference['files']
+        valid = set(overrides) <= baseline.keys() and observed == {**baseline, **overrides}
+    else:
+        # Le dossier TED atteste le payload initial et les deux états des fichiers éditables.
+        valid = (overrides.keys() == baselines.keys()
+                 and all(observed.get(name) == value for name, value in overrides.items())
+                 and payload_digest({**observed, **baselines}) == reference['payload_digest'])
+    if not valid:
         raise FileRefused('ted-package-candidate-divergent')
     if frontend is not None and frontend_files(target / 'frontend') != frontend:
         raise FileRefused('ted-package-frontend-candidate-divergent')
@@ -200,14 +211,15 @@ def verify_candidate(target, installed_snapshot, overrides, frontend=None, build
         raise FileRefused('ted-package-web-build-divergent')
 
 
-def adopt_web(target, observed, packet):
-    verify_candidate(target, observed, packet['overrides'], packet['frontend_files'])
+def adopt_web(target, packet):
+    verify_candidate(target, packet, packet['overrides'], packet['frontend_files'],
+                     baselines=packet['baselines'])
     identifier = packet['build_id']
     if not isinstance(identifier, str) or not re.fullmatch(r'[0-9a-f]{32}', identifier):
         raise FileRefused('ted-package-web-build-invalid')
     source = target.parent / ('.ted-build-' + identifier)
     current = web_digest(source)
-    if packet.get('baseline') and current != observed['web_digest']:
+    if packet.get('baseline') and current != packet['installed_web_digest']:
         raise FileRefused('ted-package-web-source-divergent')
     destination = target / 'web'
     with tempfile.TemporaryDirectory(prefix='.ted-previous-web-', dir=target.parent) as scratch:

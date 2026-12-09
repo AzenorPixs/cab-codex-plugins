@@ -58,8 +58,13 @@ utilisent l’atelier pour leurs résultats.
 
 TED reconnaît le manifeste officiel du paquet CAB et vérifie l’empreinte
 du payload Python sous l’UID du codeur. La copie sous l’atelier du RUN est
-contrôlée avant les essais et le report. Le montage de qualification
-est en lecture seule et l’étape Nettoyage retire la copie.
+contrôlée avant les essais et le report à partir du manifeste et du payload
+attestés à l’admission. CAB reconstitue l’empreinte initiale en rétablissant
+les empreintes de référence des modules réservés après contrôle de leurs
+octets courants. Une nouvelle version du moteur exige une preuve d’essai
+fraîche. Le report et sa preuve utilisent la racine d’écriture reconnue par
+CAB. Le montage de qualification est en lecture seule et l’étape Nettoyage
+retire la copie.
 
 Pour un change frontend ou mixte, TED vérifie aussi le payload Web du
 paquet. Le build de référence doit reproduire son empreinte. Les builds

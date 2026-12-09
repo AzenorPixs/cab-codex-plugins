@@ -69,8 +69,6 @@ preuves manquantes sont visibles. Contrat indépendant de l'outil de publication
 CAB réévalue et clôture automatiquement les RUN normalement acceptés et archivés
 sur preuves, sans rejeu. L'interface propose Réévaluer/clôturer, les diagnostics
 de protection et Archives pour conserver les sessions CLOSED validées.
-Un index Git encore ouvert bloque l’archivage. La réévaluation indique
-l’identifiant et l’état de l’index du RUN.
 
 Les RUN directs historiques archivés disposent d'une régularisation explicite
 sur preuves, sans réexécution ni reçus de tests reconstruits. Procédure et
@@ -256,8 +254,10 @@ lue par les tests. Voir les [modalités du mandat TED](integrations/mandats/TED.
 Avec le mandat **TED — Travail En Direct**, CAB qualifie le déploiement
 local avant l’intervention et vérifie que sa version effective correspond aux sources.
 Les essais s’exécutent depuis l’atelier du RUN sous /tmp et lisent le
-déploiement réservé en lecture seule. Le diff revu est reporté aux sources
-après réussite. Si le prévol refuse
+déploiement réservé en lecture seule. Après réussite, le diff revu est
+reporté dans la racine d’écriture autorisée, dont le worktree privé lorsque
+CAB en a préparé un pour le RUN. Un candidat de paquet déjà admis peut être
+requalifié sur ses empreintes après une mise à jour du moteur. Si le prévol refuse
 le déploiement, CAB indique le motif, le repli en atelier et la version du
 portail installé lorsque le prévol vise le paquet CAB.
 Après le report, CAB vérifie à la clôture l’égalité des versions sur l’hôte

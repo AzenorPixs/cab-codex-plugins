@@ -290,6 +290,12 @@ CAB SHALL lier les modifications TED à un état initial restaurable et contrôl
 - **WHEN** un fichier déployé a changé depuis le dernier état attesté
 - **THEN** CAB suspend l'opération qui l'écraserait et indique le fichier concerné
 
+#### Scenario: Report vers une source d’écriture isolée
+
+- **WHEN** un déploiement TED distinct des sources dispose d’un diff revu, d’essais réussis et d’une racine d’écriture isolée
+- **THEN** CAB MUST appliquer et vérifier le report dans cette racine et contrôler son identité, la révision qualifiée et les réservations actives.
+- **AND** CAB MUST réutiliser cette racine pour la preuve de report exigée en publication.
+
 ### Requirement: Profil TED pour le catalogue actif de CAB
 
 Le profil TED CAB MUST lire la version dans le manifeste officiel et réserver
@@ -329,6 +335,11 @@ CAB MUST comparer la version effective du déploiement à la version des sources
 - **WHEN** la lecture des fichiers du prévol traverse des répertoires accessibles par recherche sous l’UID du codeur
 - **THEN** CAB MUST pouvoir ouvrir les fichiers admissibles sans exiger le droit de lister leurs répertoires parents, pour tout projet et profil concerné.
 - **AND** CAB MUST conserver les contrôles d’accès au fichier, le refus des liens symboliques et les protections du report et des écritures réservées.
+
+#### Scenario: Accès au candidat après le prévol
+
+- **WHEN** une lecture, une édition réservée ou une restauration vise un fichier admissible à travers les mêmes parents
+- **THEN** CAB MUST appliquer le lecteur commun et conserver les contrôles d’identité, d’accès, de lien, de réservation et d’empreinte.
 
 ### Requirement: Protocole commun de coordination CAB
 

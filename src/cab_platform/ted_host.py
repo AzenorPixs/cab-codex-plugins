@@ -59,28 +59,6 @@ def preview_url(run):
     return '/ted-preview/' + quote(run.project_id, safe='') + '/' + quote(run.run_id, safe='') + '/'
 
 
-def preflight_tracking(run, record):
-    from .change_stage_metrics import LABELS, keys_for
-    from .stage_actions import mandates_for, ted_preflight_note
-
-    note = ted_preflight_note(record)
-    if note is None:
-        return None
-    refused = record['state'] == 'FALLBACK'
-    mandates = list(dict.fromkeys(mandates_for(run)))
-    if refused:
-        mandates = [name for name in mandates if name.casefold() != 'ted']
-    codes = ' '.join(mandates)
-    prompt = next((entry['code'] for entry in run.configuration.get('catalog_actions', ())
-                   if entry['type'] == 'prompt'), None)
-    prefix = f'[{prompt} - {codes}]' if prompt else f'[{codes}]'
-    steps = keys_for(run)
-    stage = f' Étape 1/12 — {LABELS[steps[0]]} ·' if len(steps) == 12 else ''
-    symbol = '⚠️' if refused else '✅'
-    return {'effective_mandates': mandates,
-            'tracking_message': f'{symbol} {prefix}{stage} Prévol TED · {note}'}
-
-
 def view(record, run=None):
     from .stage_reservations import deployment_key
     result = {**record, 'deployment_digest': deployment_digest(record)
@@ -101,10 +79,6 @@ def view(record, run=None):
                       installed_version=record['version'],
                       test_target='candidate' if record['state'] in OPEN else 'workshop',
                       preview_state='AVAILABLE' if record.get('preview') else 'WAITING_FOR_TEST')
-    if run is not None:
-        tracking = preflight_tracking(run, record)
-        if tracking:
-            result.update(tracking)
     return result
 
 def package_mappings(mappings):
@@ -168,9 +142,9 @@ def deployment_version(run, root, marker):
     return version_marker(run, root, marker)[0]
 
 
-def source_version(run):
+def source_version(run, root=None):
     from .project_metadata import read_metadata
-    return read_metadata(run.project.root, keys=('PROJECT_VERSION',)).get('values', {}).get('PROJECT_VERSION')
+    return read_metadata(root or run.project.root, keys=('PROJECT_VERSION',)).get('values', {}).get('PROJECT_VERSION')
 
 
 def version(run, root, marker):
@@ -320,6 +294,14 @@ def worktree_project(run, record=None):
     return project, worktree
 
 
+def deployment_source_root(run):
+    from .git_workspaces import admitted, source_project, view as worktree_view
+
+    if admitted(run):
+        c.require(worktree_view(run)['state'] == 'PREPARED', 'ted-source-worktree-required')
+    return source_project(run).root
+
+
 def worktree_snapshot(run, record, *, verify_writes=False):
     from .core.models import GitSessionIndex
     from .publication_changelog import PATH as changelog, enabled as managed_changelog
@@ -388,7 +370,8 @@ def qualify_files(run, record, mappings):
     from .resource_reservations import overlaps
 
     package = record.get('profile') == ted_package.PROFILE
-    shared_source = record.get('profile') in (CATALOGUE, ted_package.PROFILE)
+    root = deployment_source_root(run)
+    shared_source = root != run.project.root or record.get('profile') in (CATALOGUE, ted_package.PROFILE)
     key = deployment_key(record)
     held = Lease.objects.filter(state='HELD', resource__key__startswith='deployment:').exclude(run=run)
     c.require(not deployment_conflict(run, key) and not any(
@@ -398,7 +381,7 @@ def qualify_files(run, record, mappings):
     files, backups = {}, {}
     for item, name in sorted(mappings.items()):
         c.require(framed(run, item), 'ted-source-outside-framing', 403)
-        original = file(run, run.project.root, item, catalogue_source=shared_source)
+        original = file(run, root, item, catalogue_source=shared_source)
         installed = deployment_file(run, record, name)
         c.require(original['editable'] and (package or installed['editable']), 'ted-rights-unavailable', 403)
         c.require(original['digest'] == installed['digest'], 'ted-baseline-divergent')
@@ -420,9 +403,14 @@ def check_deployment_version(run, record):
 
 
 def package_candidate(record):
-    files = record['files'].values()
-    options = {'overrides': {item['deployed'].removeprefix('python/'):item['current']
-                             for item in files if item['deployed'].startswith('python/')}}
+    files = {item['deployed'].removeprefix('python/'): item for item in record['files'].values()
+             if item['deployed'].startswith('python/')}
+    options = {
+        'marker_digest': record['marker_digest'],
+        'payload_digest': record['payload_digest'],
+        'baselines': {path: item['baseline'] for path, item in files.items()},
+        'overrides': {path: item['current'] for path, item in files.items()},
+    }
     if 'frontend_files' in record:
         options.update(frontend=True, frontend_files={**record['frontend_files'], **{
             item['deployed'].removeprefix('frontend/'):item['current']
@@ -435,8 +423,9 @@ def rebuild_web(run, record, *, baseline=False):
 
     identifier = uuid.uuid4().hex
     build_ted_web(run, record['root'], identifier)
-    built = package_worker(run, 'adopt-web', directory=record['root'], marker_digest=record['marker_digest'],
-                           build_id=identifier, baseline=baseline, **package_candidate(record))
+    built = package_worker(run, 'adopt-web', directory=record['root'], build_id=identifier,
+                           baseline=baseline, installed_web_digest=record['installed_web_digest'],
+                           **package_candidate(record))
     return {**record, 'build_digest': built['web_digest'], 'build_revision': deployment_digest(record),
             'preview': None}
 
@@ -450,8 +439,19 @@ def inspect_deployment(run, record):
     if record.get('profile') == PROJECT_WORKTREE:
         return worktree_snapshot(run, record)
     if record.get('profile') == ted_package.PROFILE:
+        from .core.models import Workshop
+
+        workshop = Workshop.objects.filter(run=run).first()
+        parent = Path(record['root']).parent
+        c.require(workshop is not None and workshop.path == str(parent), 'ted-package-workshop-invalid')
+        try:
+            info = parent.lstat()
+        except OSError as error:
+            raise c.Refused('ted-package-workshop-invalid', 409) from error
+        c.require((info.st_dev, info.st_ino, info.st_uid) ==
+                  (workshop.device, workshop.inode, run.actor.uid), 'ted-package-workshop-invalid')
         package_worker(run, 'verify', directory=record['root'],
-                       marker_digest=record['marker_digest'], build_digest=record.get('build_digest'),
+                       build_digest=record.get('build_digest'),
                        **package_candidate(record))
         return deployment_digest(record)
     if not record.get('effective_versioning'):
@@ -470,7 +470,13 @@ def deployment_digest(record):
         keys += ('profile', 'marker_digest', 'payload_digest')
     if 'frontend_files' in record:
         keys += ('installed_web_digest', 'frontend_files')
-    return c.digest({key: record[key] for key in keys})
+    evidence = {key: record[key] for key in keys}
+    if record.get('profile') == ted_package.PROFILE:
+        from . import __version__
+
+        if __version__ != record['version']:
+            evidence['engine_version'] = __version__
+    return c.digest(evidence)
 
 
 def route_operation(run, data):
@@ -555,13 +561,14 @@ def report(run, record):
     from .resource_reservations import live
     changed = {source: item for source, item in record['files'].items() if item['baseline'] != item['current']}
     targets = {}
-    catalogue = record.get('profile') in (CATALOGUE, ted_package.PROFILE)
+    root = deployment_source_root(run)
+    catalogue = root != run.project.root or record.get('profile') in (CATALOGUE, ted_package.PROFILE)
     for source, item in changed.items():
         reservation = GitFileReservation.objects.filter(git_index__session=run.coding_session,
                                                         project=run.project, path=source, active=True).first()
         lease = live('git', reservation.pk).filter(run=run).first() if reservation else None
         c.require(lease is not None, 'ted-source-reservation-required:' + source, 409)
-        original = file(run, run.project.root, source, catalogue_source=catalogue)
+        original = file(run, root, source, catalogue_source=catalogue)
         c.require(original['digest'] in (item['baseline'], item['current']) and original['editable'],
                   'ted-source-drift:' + source)
         targets[source] = (original['digest'], lease.expires.timestamp())
@@ -570,8 +577,9 @@ def report(run, record):
         installed = deployment_file(run, record, item['deployed'])
         c.require(installed['digest'] == item['current'], 'ted-deployment-drift:' + source)
         if old != item['current']:
-            write(run, run.project.root, source, old, installed['text'], deadline=deadline, catalogue_source=catalogue)
-    c.require(all(file(run, run.project.root, source)['digest'] == item['current']
+            write(run, root, source, old, installed['text'], deadline=deadline, catalogue_source=catalogue)
+    c.require(deployment_source_root(run) == root, 'ted-source-worktree-divergent')
+    c.require(all(file(run, root, source, catalogue_source=catalogue)['digest'] == item['current']
                   for source, item in changed.items()), 'ted-report-unverified')
     return {**record, 'state': 'REPORTED'}
 
@@ -647,6 +655,8 @@ def command(actor, run, action, args):
         record = capture_preview(run, record, args.get('request_id'))
     elif action == 'review':
         states = OPEN if worktree else ('ACTIVE',)
+        if record.get('profile') == ted_package.PROFILE and record.get('review') != deployment_digest(record):
+            states += ('REVIEWED',)
         c.require(authority(actor, run) and record.get('state') in states, 'ted-review-protected')
         deployment = inspect_deployment(run, record) if worktree else deployment_digest(record)
         c.require(args.get('digest') == deployment and type(args.get('accept')) is bool, 'ted-review-stale')
@@ -681,11 +691,8 @@ def command(actor, run, action, args):
     else:
         raise c.Refused('ted-action-invalid', 400)
     save(run, record)
-    receipt = {'state': record['state'], 'actor': actor.pk,
-               'digest': c.digest(record), 'reason': record.get('reason')}
-    if action == 'preflight' and record.get('installed_version'):
-        receipt['installed_version'] = record['installed_version']
-    c.event(run, 'ted-' + action, receipt)
+    c.event(run, 'ted-' + action, {'state': record['state'], 'actor': actor.pk,
+                                 'digest': c.digest(record), 'reason': record.get('reason')})
     return view(record, run)
 
 
@@ -708,9 +715,13 @@ def require_reported_sources(run, paths):
         candidate = inspect_deployment(run, record)
         c.require(passed(run, candidate), 'ted-project-worktree-tests-stale')
         return
-    for source in set(paths) & record.get('files', {}).keys():
+    relevant = set(paths) & record.get('files', {}).keys()
+    if not relevant:
+        return
+    root = deployment_source_root(run)
+    for source in relevant:
         require_report(run)
-        c.require(file(run, run.project.root, source)['digest'] == record['files'][source]['current'],
+        c.require(file(run, root, source)['digest'] == record['files'][source]['current'],
                   'ted-source-drift:' + source)
 
 
@@ -795,7 +806,7 @@ def close_version(run, *, delivered):
         active = rule(run)
         if active['mode'] == 'preserve':
             target = preserved_version(run)
-            c.require(target == record['version'], 'ted-final-version-divergent')
+            c.require(package or target == record['version'], 'ted-final-version-divergent')
         else:
             kind = 'delivery-version-selected' if delivered else 'version-proposed'
             selection = Event.objects.filter(run=run, kind=kind).order_by('-pk').first()
@@ -803,10 +814,12 @@ def close_version(run, *, delivered):
             target = selection.data['version']
         if package:
             observed = package_worker(run, 'installed')
-            c.require(observed['marker_digest'] == record['marker_digest'],
-                      'ted-package-base-changed')
-            source = source_version(run)
-            c.require(source == target and (delivered or target == record['version']),
+            same_base = observed['marker_digest'] == record['marker_digest']
+            if not same_base:
+                c.require(observed['version'] == target and record.get('review') == deployment_digest(record)
+                          and passed(run, record['review']), 'ted-package-base-changed')
+            source = source_version(run, deployment_source_root(run))
+            c.require(source == target and (delivered or not same_base or target == record['version']),
                       'ted-final-source-version-not-ready')
             receipt = {'initial':record['version'], 'target':target, 'host':observed['version'],
                        'source':source, 'activation_required':observed['version'] != target}

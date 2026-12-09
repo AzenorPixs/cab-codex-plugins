@@ -43,7 +43,11 @@ Après le prévol, les contrôles portent sur les empreintes des fichiers réser
 
 Après acceptation de la revue, réserver les fichiers source à reporter et
 demander le report. CAB copiera les contenus revus et contrôlera leur
-empreinte. Terminer l’écriture source selon le protocole du RUN.
+empreinte dans la racine d’écriture du RUN, y compris le worktree privé
+lorsqu’il existe. Terminer l’écriture source selon le protocole du RUN.
+Après une mise à jour du moteur, requalifier le candidat de paquet déjà
+admis avec son manifeste et ses empreintes de référence. Renouveler les
+réservations et les preuves de test et de revue avant le report.
 À la clôture, CAB applique et vérifie la même version sur l’hôte et dans les
 sources. Un mandat NV effectif conserve la version initiale. Pour un déploiement
 ordinaire, le marqueur numérique doit être modifiable si le RUN incrémente sa version.
