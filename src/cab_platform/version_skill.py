@@ -84,13 +84,7 @@ def acknowledge(actor, data) -> dict:
     c.working(run)
     c.require(run.change_record_id is not None and (run.stage or 0) >= number_for(run, 'specification'),
               'version-skill-specification-required', 409)
-    from types import SimpleNamespace
-    from .git_workspaces import source_project
-
-    project = source_project(run)
-    change = SimpleNamespace(project=project, identifier=run.change_record.identifier,
-                             source_path=run.change_record.source_path)
-    path, source_state = task_source(change)
+    path, source_state = task_source(run.change_record)
     c.require(path is not None and source_state in ('open', 'archived') and path.is_file(),
               'version-skill-specification-required', 409)
     run.stage = number_for(run, 'version-skill')
@@ -98,7 +92,7 @@ def acknowledge(actor, data) -> dict:
     run.save(update_fields=['stage', 'phase', 'updated'])
     c.event(run, 'version-skill-acknowledged', {
         'change': run.change, 'actor': actor.pk, 'revision': REVISION,
-        'generation': run.generation, 'source': str(path.relative_to(project.root)),
+        'generation': run.generation, 'source': str(path.relative_to(run.project.root)),
     })
     return status(run)
 

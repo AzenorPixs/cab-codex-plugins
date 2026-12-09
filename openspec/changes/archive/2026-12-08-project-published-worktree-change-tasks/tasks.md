@@ -1,4 +1,0 @@
-- [x] Lire les fichiers de l’archive attestée dans le commit publié depuis le worktree.
-- [x] Projeter la ligne archivée, le détail des tâches et les compteurs dans CAB.
-- [x] Vérifier la priorité locale, les reçus divergents et la lecture sans modification du dépôt principal.
-- [x] Vérifier la spécification du worktree au contrôle de version.

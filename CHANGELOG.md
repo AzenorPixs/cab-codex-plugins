@@ -1,5 +1,11 @@
 # Historique des versions
 
+## 4.0.4 - 2026-12-09-07-36 - Publié
+
+    - 2026-12-09-07-36 - preserve-openspec-change-on-commit-edit
+        * Préserver la valeur du trailer OpenSpec-Change lors de l’édition du message d’un commit CAB.
+        * Refuser une perte ou une réassociation implicite avant toute écriture d’objet ou modification de référence Git.
+
 ## 4.0.3 - 2026-12-09-06-50 - Publié
 
     - 2026-12-09-06-50 - reconcile-debian-web-payload

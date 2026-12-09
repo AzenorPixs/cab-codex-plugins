@@ -62,13 +62,7 @@ def parse_tasks(raw):
 def observe_tasks(change):
     try:
         path,state=task_source(change)
-        if path is None:
-            if state == 'missing':
-                from cab_platform.change_catalogue import published_archives
-                archive = published_archives(change.project, identifier=change.identifier).get(change.identifier)
-                if archive is not None:
-                    return published_task_observation(*archive)
-            return {'source_state': state}
+        if path is None:return {'source_state':state}
         fd=os.open(path,os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK)
         with os.fdopen(fd,'rb') as stream:
             before=os.fstat(stream.fileno())
@@ -89,37 +83,24 @@ def refresh_changes(project_ids=None):
     for run in runs.iterator():
         ensure_records(run)
     for change in changes.iterator():
-        store_task_observation(change, observe_tasks(change))
-
-
-def published_task_observation(item, tasks):
-    return {
-        'source_path': item['path'] + '/tasks.md', 'source_state': 'archived', 'tasks': tasks,
-        'tasks_done': item['metadata']['tasks_done'], 'tasks_total': item['metadata']['tasks_total'],
-        'tasks_sha256': item['manifest']['tasks.md']['sha256'],
-    }
-
-
-def store_task_observation(change, values):
-    values = dict(values)
-    tasks = values.pop('tasks', None)
-    changed=any(getattr(change,key)!=value for key,value in values.items())
-    if tasks is not None and ChangeTask.objects.filter(change=change,active=True).count()!=len(tasks):changed=True
-    if not changed:return
-    with transaction.atomic():
-        Change.objects.select_for_update().get(pk=change.pk)
-        now=timezone.now()
-        if tasks is not None:
-            ChangeTask.objects.filter(change=change,active=True).update(active=False,updated=now)
-            occurrences={}
-            for position,task in enumerate(tasks,1):
-                match=re.match(r'^(\d+(?:\.\d+)*)(?:[.)]\s+|\s+)',task['label'])
-                token='number:'+match.group(1) if match else 'text:'+identity(task['label'])
-                occurrences[token]=occurrences.get(token,0)+1;source_id=token+':'+str(occurrences[token])
-                ChangeTask.objects.update_or_create(change=change,source_id=source_id,defaults={'label':task['label'],'completed':task['completed'],'position':position,'source_line':task['line'],'active':True,'source_sha256':values['tasks_sha256'],'observed_at':now})
-            values['observed_at']=now
-        Change.objects.filter(pk=change.pk).update(**values)
-        if tasks is not None:SessionProjection.objects.filter(binding__change_record=change).update(tasks_done=values['tasks_done'],tasks_total=values['tasks_total'],updated=now)
+        values=observe_tasks(change);tasks=values.pop('tasks',None)
+        changed=any(getattr(change,key)!=value for key,value in values.items())
+        if tasks is not None and ChangeTask.objects.filter(change=change,active=True).count()!=len(tasks):changed=True
+        if not changed:continue
+        with transaction.atomic():
+            Change.objects.select_for_update().get(pk=change.pk)
+            now=timezone.now()
+            if tasks is not None:
+                ChangeTask.objects.filter(change=change,active=True).update(active=False,updated=now)
+                occurrences={}
+                for position,task in enumerate(tasks,1):
+                    match=re.match(r'^(\d+(?:\.\d+)*)(?:[.)]\s+|\s+)',task['label'])
+                    token='number:'+match.group(1) if match else 'text:'+identity(task['label'])
+                    occurrences[token]=occurrences.get(token,0)+1;source_id=token+':'+str(occurrences[token])
+                    ChangeTask.objects.update_or_create(change=change,source_id=source_id,defaults={'label':task['label'],'completed':task['completed'],'position':position,'source_line':task['line'],'active':True,'source_sha256':values['tasks_sha256'],'observed_at':now})
+                values['observed_at']=now
+            Change.objects.filter(pk=change.pk).update(**values)
+            if tasks is not None:SessionProjection.objects.filter(binding__change_record=change).update(tasks_done=values['tasks_done'],tasks_total=values['tasks_total'],updated=now)
 
 
 def details(run):

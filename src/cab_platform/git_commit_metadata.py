@@ -5,7 +5,7 @@ import re
 from datetime import datetime
 from pathlib import Path
 from django.db import connection,DatabaseError
-from .core.commands import Refused,require
+from .core.commands import ID,Refused,require
 from .core.models import Configuration,Project
 from .git_commit_remove import OID,context,inspect,run
 from .git_tag_edit import run as write,valid_new_name
@@ -96,6 +96,18 @@ def rewrite(raw,parents,author=None,message=None,committer=None):
     return b'\n'.join([lines[0],*[b'parent '+parent for parent in parents],*tail])+b'\n\n'+(old_message if message is None else message)
 
 
+def _openspec_change(project, options, env, message):
+    try:
+        result = write(project, options, env, 'interpret-trailers', '--parse', '--no-divider',
+                       data=message.encode('utf-8'))
+    except Refused as error:
+        raise Refused('git-commit-edit-unavailable', 409) from error
+    require(result.returncode == 0, 'git-commit-edit-unavailable', 409)
+    values = re.findall(rb'^OpenSpec-Change. (.+)$', result.stdout, re.IGNORECASE | re.MULTILINE)
+    change = values[-1].decode('utf-8', 'replace') if values else ''
+    return change if ID.fullmatch(change) else ''
+
+
 def _edit(project,data):
     options,env=context(project);before=preview(project,data['commit'],data['expected_head'])
     require(before['branch']==data['expected_branch'] and before['refs_digest']==data['refs_digest'],'git-commit-edit-changed',409)
@@ -117,6 +129,10 @@ def _edit(project,data):
     timestamp=author_line(data['author'],data['email'],data['date']).rsplit(b'> ',1)[1]
     author=author_line(data['author'],data['email'],before['author_date'])
     require(isinstance(data['message'],str) and len(data['message'])<=65536 and '\0' not in data['message'],'git-commit-edit-message-invalid',400)
+    if data['message'] != before['message']:
+        change = _openspec_change(project, options, env, before['message'])
+        require(not change or _openspec_change(project, options, env, data['message']) == change,
+                'git-commit-edit-openspec-change', 409)
     result=run(project,options,env,'rev-list','--reverse','--topo-order','--parents',before['head'])
     require(result.returncode==0 and len(result.stdout)<=16777216,'git-commit-edit-unavailable',409)
     mapping={}
