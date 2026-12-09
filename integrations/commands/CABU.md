@@ -1,6 +1,6 @@
 ---
 description: Entrée CAB système CABU
-version: 4.0.14
+version: 4.0.15
 ---
 
 Répondre en français et charger le skill CABU. Hors des étapes d’un change,

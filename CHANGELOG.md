@@ -1,5 +1,11 @@
 # Historique des versions
 
+## 4.0.15 - 2026-12-09-14-24 - Publié
+
+    - 2026-12-09-14-24 - exclude-closed-session-indexes-from-full-delivery
+        * Exclure les index isolés des RUN clôturés des livraisons CICDF et GITF.
+        * Rétablir les versions publiées du README et du canon de la plateforme.
+
 ## 4.0.14 - 2026-12-09-14-13 - Publié
 
     - 2026-12-09-14-13 - reconcile-qualified-git-worktree-baselines

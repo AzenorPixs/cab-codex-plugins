@@ -12,13 +12,25 @@ modifier et les ressources exclusives dès son ouverture. CAB restitue
 ces baux sans notification au changement d’étape et à la clôture.
 La lecture seule des fichiers reste libre.
 
+CAB renouvelle les baux de fichier d’une écriture suivie dont le processus est
+vérifié. Si un bail expire, le statut indique les chemins concernés.
+Répéter `run_stage_begin` à la même étape avec `restart=true` et le lot
+de fichiers nécessaire. Le lot peut changer dans le périmètre autorisé.
+CAB conserve le RUN et reprend les écritures à partir de nouvelles empreintes.
+
+Après livraison du change par un RUN de reprise, l’administrateur peut
+rouvrir le RUN d’origine au point où il s’est arrêté. Ce RUN produit ses
+contrôles et ses validations. La preuve de livraison est rattachée à l’étape
+Publication avec le reçu et le RUN qui l’ont produite.
+
 
 CAB prend officiellement en charge PostgreSQL17 et18 (Debian Trixie/Forky).
 La référence est conservée sous /etc/cab ; voir [le parcours PostgreSQL](docs/postgresql.md).
 
-TED peut qualifier le runtime Python du paquet CAB dans une copie privée
-du déploiement installé. CABU installe la version publiée et confirme
-la version effective du service.
+TED peut qualifier le frontend et le runtime Python du paquet CAB dans une
+copie privée du déploiement installé. L’adresse de prévisualisation sur
+l’hôte montre le rendu de la recette. CABU installe la version publiée et
+confirme la version effective du service.
 
 Les règles de politique de version, l’adaptation des tags locaux et le suivi
 du temps par change sont décrits dans les [opérations CAB](docs/platform-operations.md).
@@ -216,6 +228,14 @@ Pour une session Codex directe, demander explicitement CAB en mode direct.
 SGS et le Web Monitor suivent alors cette session sans créer de session
 OpenCode ou d’orchestrateur fictif.
 
+### Changelog des sources
+
+L’Action Changelog ouvre l’étape 11 pour les changes de sources CAB.
+Le journal est éditable pendant cette Action. Chaque entrée reprend le nom
+du change, son horodatage et les modifications réalisées. Après publication
+depuis un worktree, CAB compare le journal local au commit qualifié et
+reporte les octets attestés si la copie locale peut être identifiée.
+
 ## Étape Nettoyage
 
 RCAM et RCAMP qualifient les archives avec le même atelier de test sous
@@ -225,12 +245,21 @@ Après Archivage, les nouveaux RUN nettoient leur atelier temporaire et vérifie
 
 ## Autonomie et atelier de test
 
+Le profil TED `project-worktree` permet de préparer et tester sur l’hôte
+l’ensemble du projet dans le worktree privé du RUN. Il couvre aussi les
+commandes, les skills, les plugins d’agents et les autres sources. CAB
+réserve les chemins d’écriture et atteste le report à partir de la révision
+lue par les tests. Voir les [modalités du mandat TED](integrations/mandats/TED.md).
+
 Avec le mandat **TED — Travail En Direct**, CAB qualifie le déploiement
 local avant l’intervention et vérifie que sa version effective correspond aux sources.
 Les essais s’exécutent depuis l’atelier du RUN sous /tmp et lisent le
-déploiement réservé en lecture seule. Le diff revu est reporté aux sources
-après réussite. Si le prévol refuse
-le déploiement, CAB indique le motif et le parcours d’atelier s’applique.
+déploiement réservé en lecture seule. Après réussite, le diff revu est
+reporté dans la racine d’écriture autorisée, dont le worktree privé lorsque
+CAB en a préparé un pour le RUN. Un candidat de paquet déjà admis peut être
+requalifié sur ses empreintes après une mise à jour du moteur. Si le prévol refuse
+le déploiement, CAB indique le motif, le repli en atelier et la version du
+portail installé lorsque le prévol vise le paquet CAB.
 Après le report, CAB vérifie à la clôture l’égalité des versions sur l’hôte
 et dans les sources, selon la politique du RUN.
 Les conditions et les commandes figurent dans le [mandat TED](integrations/mandats/TED.md).
@@ -322,9 +351,18 @@ de sa maison ; les sessions sont accessibles à `/projects/<ID>/sessions`.
 Les valeurs publiques de `project.env` sont mémorisées dans `projects` pour
 un premier affichage immédiat. La relecture à la sélection et la surveillance
 externe actualisent ensuite l’écran par Electric, sans bloquer l’affichage.
-Nom, version, types et cartes de forges sont filtrés ; les secrets ne figurent
+Le nom, la version et les types sont filtrés ; les secrets ne figurent
 pas dans la projection publique. L’édition des identifiants reste réservée à
 un administrateur authentifié.
+
+La page **Forges** affiche toujours Git local, Forgejo, GitHub et GitLab. Une
+forge sans cible de dépôt est indiquée **Non configurée**. L’administrateur
+peut ouvrir sa configuration depuis la carte.
+
+La ligne **Tag** affiche les tags du dernier commit
+de la branche observée, selon la même règle pour Forgejo, GitHub et GitLab.
+Si la lecture est indisponible, CAB l’indique et conserve la dernière
+observation valide lorsqu’elle concerne le même commit.
 
 Dans **Configuration**, la corbeille permet à un administrateur de supprimer
 les données CAB d’un projet. Cochez la purge obligatoire, choisissez
@@ -362,7 +400,29 @@ Le contrôle forcé administratif est l’exception explicite au cache automatiq
 
 CAB surveille récursivement les projets enregistrés et regroupe les changements avant de réconcilier leur état Git. Administration / Git permet de régler les délais conservés en base : 7 secondes sans changement, 30 secondes entre analyses et 70 secondes d’attente maximale par défaut. Une seule analyse Git s’exécute à la fois.
 
+Le mandat GIT publie la version finale complète de chaque fichier admissible
+effectivement modifié et qualifié par le RUN. Cela inclut les modifications
+présentes dans ces mêmes fichiers avant la session. Sous NV, la branche est
+publiée avec le numéro et les tags existants.
+
 ## Actions
+
+Depuis un chat Codex ouvert à la racine d’un projet `READY`,
+`cab prompt DOP --project-root "$PWD"` résout DOP. L’outil MCP
+`project_read` consulte les métadonnées du même projet.
+
+Si le compte CAB Codex a besoin d’un droit de consultation, un administrateur
+le déclare une fois par projet et par compte. Utiliser l’identifiant du profil
+CAB enregistré dans `actor_id`.
+
+```sh
+sudo cab call --admin project.codex_read.grant <<'JSON'
+{"project_id":"identifiant-du-projet","actor_id":"identifiant-du-compte-cab"}
+JSON
+```
+
+Le compte réutilise ce droit dans ses nouveaux chats sur le projet.
+`project.codex_read.revoke` accepte les mêmes arguments pour le retirer.
 
 NCP et NCPP préparent un nettoyage du projet sur preuves, en direct ou en
 piloté. DOP et DOPP peuvent proposer cette orientation après un repérage.

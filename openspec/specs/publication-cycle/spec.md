@@ -1100,6 +1100,12 @@ Une livraison CICDF du cycle Publication MUST prendre sa version depuis les sour
 - **THEN** la capture et le commit complets CICDF et GITF MUST l’inclure, y compris lorsqu’elle figure dans l’index commun
 - **AND** les artefacts temporaires de test restent exclus.
 
+#### Scenario: Index encore ouvert d’un RUN clôturé
+
+- **WHEN** la capture intégrale rencontre l’index isolé encore ouvert d’un RUN clôturé
+- **THEN** CAB MUST exclure ses entrées propres de la capture et conserver l’index et ses preuves.
+- **AND** CAB MUST continuer à examiner les sources de la copie de travail, l’index commun et les autres index admissibles.
+
 ### Requirement: Préfixe des messages des agents CAB
 
 Une fois le rattachement effectif et les mandats confirmés par CAB, l’agent direct ou piloté MUST ouvrir ses messages visibles par un seul crochet `[PROMPT - MANDATS]`, avec la procédure qui gouverne l’échange et les mandats confirmés dans l’ordre du reçu, sans doublon. En l’absence de code de prompt, il MUST afficher uniquement les mandats dans le crochet. Le suivi d’un mandat extérieur MUST réserver son affichage à son déclenchement attesté.

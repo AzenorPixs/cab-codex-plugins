@@ -107,6 +107,13 @@ def unprojected_preimages(git, project, options, env, head, paths):
     return entries
 
 
+def session_index_in_scope(index, own):
+    if index.pk == own.pk or index.initial_run_id is None:
+        return True
+    run = index.initial_run
+    return run.state != 'CLOSED' and not run.configuration.get('git_worktree')
+
+
 def capture_full(project, own, options, env, head, gitdir,*,exclude_reports=False,reports_only=False):
     from .session_delivery import _changed_paths, _git, _index_digest, _temp_index
 
@@ -151,8 +158,7 @@ def capture_full(project, own, options, env, head, gitdir,*,exclude_reports=Fals
             current_head[path] = mode, oid
     isolated = GitSessionIndex.objects.filter(change__project=project, state__in=('OPEN', 'COMMITTING'))
     for index in isolated.select_related('initial_run__project').order_by('pk'):
-        if (index.pk != own.pk and index.initial_run_id is not None
-                and index.initial_run.configuration.get('git_worktree')):
+        if not session_index_in_scope(index, own):
             continue
         token = hashlib.sha256((str(index.change_id)+':'+str(index.session_id)).encode()).hexdigest()
         source = gitdir / 'cab-session-index' / (token + '.index')
