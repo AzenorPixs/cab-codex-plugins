@@ -199,16 +199,6 @@ def capture_full(project, own, options, env, head, gitdir,*,exclude_reports=Fals
             pathspec = b'\0'.join(path.encode('utf-8') for path in sorted(work_entries)) + b'\0'
             require(_git(project, options, candidate, 'add', '-A', '-f', '--pathspec-from-file=-',
                          '--pathspec-file-nul', data=pathspec).returncode == 0, 'session-delivery-index-invalid', 409)
-        omitted = []
-        if not reports_only:
-            owned = own.origin.get('finished_writes', {}).keys() | set(own.origin.get('staged_sources', ()))
-            candidates = work_entries - staged - selected.keys() - owned
-            preimages = unprojected_preimages(_git, project, options, env, head, candidates)
-            observed = index_entries(_git, project, options, candidate, set(preimages))
-            omitted = sorted(path for path, original in preimages.items()
-                             if observed.get(path) == original)
-            write_entries(_git, project, options, candidate,
-                          {path:current_head.get(path.encode('utf-8')) for path in omitted}, len(head))
         changed = _changed_paths(project, options, candidate, head)
         if reports_only and not changed:
             return None
@@ -227,7 +217,6 @@ def capture_full(project, own, options, env, head, gitdir,*,exclude_reports=Fals
                 'session-delivery-full-source-changed', 409)
         paths = sorted(set(changed) | (staged & work))
         return {'head': head, 'tree': oid, 'paths': paths,
-                **({'unprojected_paths': omitted} if omitted else {}),
                 'adoption': {'complete': True, 'paths': paths,
                              'shared_digest': shared_scope_digest(project, options, env, paths)}}
     finally:

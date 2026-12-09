@@ -1,5 +1,11 @@
 # Historique des versions
 
+## 4.0.5 - 2026-12-09-07-56 - Publié
+
+    - 2026-12-09-07-56 - preserve-published-worktree-sources-in-cicdf
+        * Capturer toutes les modifications admissibles sous CICDF et GITF sans filtrage lié à leur origine ni à leur date.
+        * Rétablir la création et la recherche du trailer OpenSpec avec la protection lors de l’édition.
+
 ## 4.0.4 - 2026-12-09-07-36 - Publié
 
     - 2026-12-09-07-36 - preserve-openspec-change-on-commit-edit
