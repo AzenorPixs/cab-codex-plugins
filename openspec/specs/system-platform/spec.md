@@ -1036,6 +1036,20 @@ Les blocs Forgejo, GitHub et GitLab MUST afficher le dernier commit de la branch
 - **WHEN** une forge ou une information est indisponible
 - **THEN** CAB conserve les dernières données valides du même dépôt, signale l’indisponibilité et ne présente pas une valeur inconnue comme zéro.
 
+#### Scenario: Tags du dernier commit sur les trois forges
+- **WHEN** la lecture des tags du dépôt distant est complète
+- **THEN** la ligne Tag présente les noms des tags qui pointent sur le dernier commit de la branche observée, y compris les tags annotés retournés par la forge.
+- **AND** elle indique l’absence de tag si aucun ne pointe sur ce commit.
+
+#### Scenario: Tags répartis sur plus de dix pages
+- **WHEN** une forge fournit davantage de pages de tags que les dix premières
+- **THEN** CAB poursuit la lecture dans une limite bornée et inclut les correspondances des pages suivantes.
+
+#### Scenario: Lecture des tags non confirmée
+- **WHEN** la lecture des tags échoue ou atteint sa limite sans confirmer la fin
+- **THEN** la ligne Tag indique que la mesure est indisponible.
+- **AND** la dernière liste valide reste visible si elle concerne le même commit.
+
 ### Requirement: Rafraîchissement manuel des forges
 
 Chaque bloc de forge MUST proposer un bouton de rafraîchissement manuel. Son icône MUST être animée pendant la vérification de cette forge, y compris lors de l’ouverture de la page et des vérifications automatiques. L’état de vérification MUST être diffusé aux pages ouvertes via PostgreSQL et Electric.

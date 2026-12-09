@@ -1,5 +1,11 @@
 # Historique des versions
 
+## 4.0.11 - 2026-12-09-10-52 - Publié
+
+    - 2026-12-09-10-52 - fix-forgejo-tag-pagination
+        * Lire les tags distants au-delà des dix premières pages, dont le tag Forgejo perdu après 500 résultats.
+        * Afficher la même distinction sur Forgejo, GitHub et GitLab entre un tag trouvé, une absence confirmée et une lecture indisponible.
+
 ## 4.0.10 - 2026-12-09-10-35 - Publié
 
     - 2026-12-09-10-35 - hide-private-change-refs-in-git-history
