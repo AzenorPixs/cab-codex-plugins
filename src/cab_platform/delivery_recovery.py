@@ -378,6 +378,9 @@ def launch(delivery_id,event_id,request_id):
     except RuntimeError:delivery._set_delivery_state(delivery_id,'UNKNOWN')
 
 def dispatch(actor,data):
+    if isinstance(data, dict) and data.get('action') in ('inspect_undispatched_commit', 'resume_undispatched_commit'):
+        from .undispatched_delivery_recovery import dispatch as undispatched
+        return undispatched(actor, data)
     admin(actor)
     basic={'action','project_id','run_id','delivery_id'};action=data.get('action')
     required=basic if action=='inspect_precommit' else basic|{'request_id'} if action=='status_precommit' else basic|{'request_id','expected_state','reason'}

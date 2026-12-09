@@ -1072,3 +1072,8 @@ Une livraison CICDF du cycle Publication MUST prendre sa version depuis les sour
 - **WHEN** la capture intégrale est demandée sous GITF
 - **THEN** CAB MUST appliquer les mêmes règles d’admissibilité qu’avec CICDF
 - **AND** CAB ne génère ni ne publie d’artefact.
+
+#### Scenario: Fichier de test suivi dans une livraison complète
+- **WHEN** une modification ou une suppression admissible concerne une source de test suivie par Git
+- **THEN** la capture et le commit complets CICDF et GITF MUST l’inclure, y compris lorsqu’elle figure dans l’index commun
+- **AND** les artefacts temporaires de test restent exclus.

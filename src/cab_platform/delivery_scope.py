@@ -120,9 +120,10 @@ def capture_full(project, own, options, env, head, gitdir,*,exclude_reports=Fals
             or test_artifact_path(entry.get('previous', ''))
             for entry in snapshot['entries']
         ),'session-delivery-test-artifact-present',409)
-    snapshot={**snapshot,'entries':[entry for entry in snapshot['entries']
-              if (not test_file(entry['path']) and not test_file(entry.get('previous','')))
-              or entry['status']=='D.' and entry['path'].split('/',1)[0] in HISTORICAL_TEST_ROOTS]}
+    snapshot = {**snapshot, 'entries': [
+        entry for entry in snapshot['entries']
+        if entry['status'] != '??' or not test_file(entry['path'])
+    ]}
     if reports_only:
         snapshot={**snapshot,'entries':[entry for entry in snapshot['entries']
                   if publication_report(entry['path']) or publication_report(entry.get('previous',''))]}
@@ -159,7 +160,7 @@ def capture_full(project, own, options, env, head, gitdir,*,exclude_reports=Fals
         before = _index_digest(source, project.owner_uid)
         private = {**env, 'GIT_INDEX_FILE': str(source)}
         changed = {path for path in _changed_paths(project, options, private, index.base_head)
-                   if _visible_entry('M.', path) is not None and not test_file(path)} - work
+                   if _visible_entry('M.', path) is not None} - work
         if index.initial_run_id is not None:
             changed -= obsolete_archive_index_paths(index.initial_run, index, changed, options, env)
         if reports_only:changed={p for p in changed if publication_report(p)}
