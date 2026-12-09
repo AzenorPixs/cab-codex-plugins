@@ -172,6 +172,11 @@ def _open_publication(run, entry):
     run.save(update_fields=['configuration', 'updated'])
     cab.update(state='QUEUED', reference=reference, source_revision=c.revision(run))
     phase_row = publication_passage(run, attempt)
+    from .requested_effects import editable_delivery
+    recovery = editable_delivery(run)
+    if recovery is not None:
+        cab.update(state='ADMITTED', delivery_id=recovery)
+        return phase_row
     prior = GitDelivery.objects.filter(run=run, version=cab['version'], state='COMPLETED').first()
     if prior:
         same = _compatible_delivery(prior, cab)
@@ -283,7 +288,8 @@ def _begin(actor, data):
     publication = None
     if name == 'publication' and not replay and _requires_delivery(run):
         publication = _publication_parameters(run, data)
-        if publication['project_version_after_commit']:
+        from .requested_effects import editable_delivery
+        if publication['project_version_after_commit'] and editable_delivery(run) is None:
             resources = set(reservation_plan['resources'])
             resources.add(stage_reservations.project_version_resource(run))
             reservation_plan = {**reservation_plan, 'resources': sorted(resources)}

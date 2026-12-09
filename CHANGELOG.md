@@ -1,5 +1,8 @@
 # Historique des versions
 
+    - 2026-12-09-09-51 - synchronize-project-env-version-at-publication
+        * Utiliser l’empreinte attestée après alignement de la version pour publier les artefacts et reprendre le même reçu sans réécrire la configuration.
+
 ## 4.0.8 - 2026-12-09-09-43 - Publié
 
     - 2026-12-09-09-43 - synchronize-project-env-version-at-publication

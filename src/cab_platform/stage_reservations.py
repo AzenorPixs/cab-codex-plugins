@@ -29,6 +29,18 @@ def project_version_resource(run):
     return 'project-version:' + str(run.project_id)
 
 
+@transaction.atomic
+def release_project_version(run):
+    entry = current(run)
+    c.require(entry.get('stage') == 11, 'project-version-publication-stage-required', 409)
+    resource_guard()
+    with connection.cursor() as cursor:
+        cursor.execute("SELECT set_config('cab.stage_release', 'on', true)")
+    Lease.objects.filter(run=run, resource_id=project_version_resource(run),
+                         stage_attempt=entry['attempt'], state='HELD',
+                         operation__isnull=True).update(state='RELEASED')
+
+
 def manifest(run, data):
     from .ted_host import OPEN, state
 
