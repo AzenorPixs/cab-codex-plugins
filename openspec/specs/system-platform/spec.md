@@ -983,7 +983,6 @@ afficher PROJECT_NAME en grand et gras et PROJECT_VERSION ; PROJECT_LANGUAGES et
 - **THEN** le nom et la version sont affichés en titre et les langages et frameworks dans Configuration
 
 ### Requirement: Cartes et suppression des métadonnées
-La page Forges d’un projet prêt MUST afficher Git local, Forgejo, GitHub et GitLab, dans cet ordre, même lorsque les variables d’une forge sont absentes.
 Les cartes Forgejo, GitHub et GitLab MUST afficher les variables publiques
 présentes de leur famille REMOTE respective. Un fichier absent, ambigu ou
 inaccessible MUST être signalé sans contenu brut. Les variables retirées
@@ -1019,23 +1018,15 @@ MUST disparaître de l'instantané.
 - **AND** la révision MUST distinguer le fichier absent d’un fichier vide ou apparu depuis l’ouverture. CAB MUST refuser une création concurrente sans écraser son contenu et MUST synchroniser les métadonnées après un enregistrement réussi.
 
 #### Scenario: Métadonnées et cartes
-
-- **WHEN** les variables d’une forge sont absentes ou insuffisantes pour identifier le dépôt distant
-- **THEN** la carte reste visible avec l’état « Non configurée » et l’administrateur peut ouvrir l’éditeur existant.
-- **AND** CAB ne lance aucune vérification distante depuis cette carte et ne présente ni action distante ni résultat distant périmé.
-
-#### Scenario: Configuration puis retrait d’une forge
-
-- **WHEN** les métadonnées publiques présentent une cible de dépôt valide
-- **THEN** la carte présente le lien du dépôt, ses données et les actions dont les prérequis sont satisfaits.
-- **AND** si la cible est retirée, la carte reste visible et revient à l’état « Non configurée ».
+- **WHEN** le fichier contient une seule forge puis la retire
+- **THEN** seule sa carte est affichée puis elle disparaît
 
 ### Requirement: État des dépôts distants
 Les blocs Forgejo, GitHub et GitLab MUST afficher le dernier commit de la branche distante, son horodatage, ses versions, le nombre de commits et la taille du dépôt lorsque la forge fournit ces informations. CAB MUST conserver la dernière observation en PostgreSQL et diffuser ses changements par Electric, sans exposer les tokens.
 
 #### Scenario: Réconciliation des dépôts distants
 - **WHEN** un utilisateur ouvre la page Forges d’un projet
-- **THEN** CAB affiche les données enregistrées puis vérifie les dépôts configurés en arrière-plan si le délai minimal automatique est écoulé.
+- **THEN** CAB affiche les données enregistrées puis vérifie les dépôts en arrière-plan si le délai minimal automatique est écoulé.
 
 #### Scenario: Vérification quotidienne
 - **WHEN** l’horaire quotidien aléatoire mémorisé pour une forge et un projet est atteint
@@ -1045,23 +1036,9 @@ Les blocs Forgejo, GitHub et GitLab MUST afficher le dernier commit de la branch
 - **WHEN** une forge ou une information est indisponible
 - **THEN** CAB conserve les dernières données valides du même dépôt, signale l’indisponibilité et ne présente pas une valeur inconnue comme zéro.
 
-#### Scenario: Tags du dernier commit sur les trois forges
-- **WHEN** la lecture des tags du dépôt distant est complète
-- **THEN** la ligne Tag présente les noms des tags qui pointent sur le dernier commit de la branche observée, y compris les tags annotés retournés par la forge.
-- **AND** elle indique l’absence de tag si aucun ne pointe sur ce commit.
-
-#### Scenario: Tags répartis sur plus de dix pages
-- **WHEN** une forge fournit davantage de pages de tags que les dix premières
-- **THEN** CAB poursuit la lecture dans une limite bornée et inclut les correspondances des pages suivantes.
-
-#### Scenario: Lecture des tags non confirmée
-- **WHEN** la lecture des tags échoue ou atteint sa limite sans confirmer la fin
-- **THEN** la ligne Tag indique que la mesure est indisponible.
-- **AND** la dernière liste valide reste visible si elle concerne le même commit.
-
 ### Requirement: Rafraîchissement manuel des forges
 
-Chaque bloc de forge avec une cible de dépôt configurée MUST proposer un bouton de rafraîchissement manuel. Son icône MUST être animée pendant la vérification de cette forge, y compris lors de l’ouverture de la page et des vérifications automatiques. L’état de vérification MUST être diffusé aux pages ouvertes via PostgreSQL et Electric.
+Chaque bloc de forge MUST proposer un bouton de rafraîchissement manuel. Son icône MUST être animée pendant la vérification de cette forge, y compris lors de l’ouverture de la page et des vérifications automatiques. L’état de vérification MUST être diffusé aux pages ouvertes via PostgreSQL et Electric.
 
 #### Scenario: Rafraîchissement demandé
 
@@ -1092,7 +1069,9 @@ CAB MUST limiter les vérifications automatiques de chaque forge et projet à un
 - **THEN** CAB affiche les valeurs mémorisées sans relancer la vérification automatique.
 
 ### Requirement: Synchronisation de branche et des tags vers une forge
-Chaque bloc de forge distante avec une cible de dépôt configurée MUST proposer une action « Synchroniser » après « Envoyer ». CAB MUST présenter un aperçu de la branche cible, des commits et des tags à créer, modifier ou supprimer avant confirmation. La branche distante configurée MUST être alignée sur HEAD local et les tags distants sur tous les tags locaux ; les tags distants absents localement MUST être supprimés, sans déplacer d’autres branches. Un renommage de tag se traduit par la suppression de son ancien nom et la création du nouveau.
+Chaque bloc de forge distante MUST proposer une action « Synchroniser » après « Envoyer ». CAB MUST présenter un aperçu de la branche cible, des commits et des tags à créer, modifier ou supprimer avant confirmation. La branche distante configurée MUST être alignée sur HEAD local et les tags distants sur tous les tags locaux ; les tags distants absents localement MUST être supprimés, sans déplacer d’autres branches. Un renommage de tag se traduit par la suppression de son ancien nom et la création du nouveau.
+
+CAB MUST utiliser les identifiants de forge qu’il gère, vérifier les références et tags locaux et distants observés, protéger chaque mise à jour par une lease explicite et demander une transaction Git atomique. CAB MUST vérifier l’état distant après l’envoi et signaler un résultat incertain sans rejeu automatique si la confirmation échoue. Les modifications non commitées MUST rester locales.
 
 #### Scenario: Examiner la synchronisation
 - **WHEN** l’administrateur ouvre la synchronisation d’une forge
@@ -1101,11 +1080,10 @@ Chaque bloc de forge distante avec une cible de dépôt configurée MUST propose
 #### Scenario: Confirmer la synchronisation
 - **WHEN** l’administrateur confirme un aperçu encore valide
 - **THEN** CAB synchronise la branche et les tags dans une transaction atomique et vérifie le résultat distant.
-- **AND** CAB MUST utiliser les identifiants de forge qu’il gère, vérifier les références et tags locaux et distants observés, protéger chaque mise à jour par une lease explicite et demander une transaction Git atomique. CAB MUST vérifier l’état distant après l’envoi et signaler un résultat incertain sans rejeu automatique si la confirmation échoue. Les modifications non commitées MUST rester locales.
 
 ### Requirement: Envoi manuel de branche vers les forges
 
-CAB MUST afficher le bouton « Envoyer » après le rafraîchissement de chaque forge ayant une cible de dépôt configurée et utiliser ses identifiants chiffrés. L’aperçu MUST indiquer branche cible, commit et tags. CAB MUST envoyer atomiquement la branche et les tags du commit, avec protection et vérification des références distantes. CAB MUST préserver les objets des tags annotés et contrôler la valeur distante de chaque référence modifiée.
+CAB MUST afficher le bouton « Envoyer » après le rafraîchissement de chaque forge et utiliser ses identifiants chiffrés. L’aperçu MUST indiquer branche cible, commit et tags. CAB MUST envoyer atomiquement la branche et les tags du commit, avec protection et vérification des références distantes. CAB MUST préserver les objets des tags annotés et contrôler la valeur distante de chaque référence modifiée.
 
 #### Scenario: Confirmation de l’envoi
 
@@ -1140,7 +1118,7 @@ Chaque bloc de forge MUST afficher après la branche un état comparant son comm
 - **THEN** CAB affiche les commits comparés, les nombres d’avance et de retard et les commits distincts disponibles localement.
 
 ### Requirement: Authentification des forges
-À l’ouverture de la page Forges d’un projet, CAB MUST afficher l’état d’authentification mémorisé pour chaque forge ayant une cible de dépôt configurée puis, lorsque l’intervalle automatique est écoulé, vérifier en arrière-plan l’identité avec ses données stockées. Le résultat MUST être conservé dans PostgreSQL et transmis par Electric. Les secrets MUST rester absents de la projection publique.
+À l’ouverture de la page Forges d’un projet, CAB MUST afficher l’état d’authentification mémorisé pour chaque forge puis, lorsque l’intervalle automatique est écoulé, vérifier en arrière-plan l’identité avec ses données stockées. Le résultat MUST être conservé dans PostgreSQL et transmis par Electric. Les secrets MUST rester absents de la projection publique.
 
 #### Scenario: Diagnostic interactif
 - **WHEN** un utilisateur sélectionne l’authentification d’une forge
@@ -1932,7 +1910,7 @@ CAB MUST enregistrer en PostgreSQL, avant le travail de codage d'un change, un i
 
 ### Requirement: Index Git isolé par session
 
-CAB MUST lier chaque connexion MCP à son RUN natif vérifié et refuser les opérations Git pour un autre RUN. CAB MUST réserver les fichiers avant modification, refuser les réservations concurrentes d’un même fichier physique, gérer un index isolé par session et refuser l’indexation lorsque l’attribution ou l’état est incertain.
+CAB MUST lier chaque connexion MCP à son RUN natif vérifié et refuser les opérations Git pour un autre RUN. CAB MUST réserver les fichiers avant modification, refuser les réservations concurrentes d’un même chemin, gérer un index isolé par session et refuser l’indexation lorsque l’attribution ou l’état est incertain.
 
 #### Scenario: Réservation et restitution par profil
 
@@ -1948,7 +1926,7 @@ CAB MUST lier chaque connexion MCP à son RUN natif vérifié et refuser les op�
 #### Scenario: Tests et lectures des sources
 
 - **WHEN** un agent lit des fichiers du projet, y compris lors d’un test local
-- **THEN** il ne réserve aucun fichier pour ces lectures et lit l’arbre qualifié du RUN en lecture seule dans le sandbox, y compris le worktree du change si le profil en prévoit un
+- **THEN** il ne réserve aucun fichier pour ces lectures et lit l’arbre projet en lecture seule dans le sandbox
 - **AND** les nouveaux fichiers de test restent sous /tmp ou dans le banc Debian 13 Docker ou LXC qualifié
 - **AND** les fichiers de test restent exclus des réservations et de l’indexation CAB
 
@@ -1961,7 +1939,7 @@ CAB MUST lier chaque connexion MCP à son RUN natif vérifié et refuser les op�
 #### Scenario: Deux sessions et fichier partagé
 
 - **WHEN** deux sessions préparent des fichiers distincts ou revendiquent un même fichier
-- **THEN** leurs index restent distincts et CAB refuse une attribution concurrente ambiguë dans une arborescence partagée
+- **THEN** leurs index restent distincts et CAB refuse une attribution concurrente ambiguë
 - **AND** les éditeurs extérieurs conservent les droits accordés par le système
 
 #### Scenario: Archivage du change
@@ -2191,12 +2169,6 @@ distincts. L'historique parent MUST rester ouvert et être actualisé après éd
 - **AND** les arbres des commits, l'index et les fichiers de travail restent identiques
 - **AND** les autres branches et dépôts distants restent inchangés
 - **AND** les tags locaux concernés suivent les nouveaux commits
-
-#### Scenario: Préservation de l'association OpenSpec pendant l'édition
-
-- **WHEN** le développeur modifie le message d'un commit associé à un change OpenSpec
-- **THEN** CAB vérifie que le message soumis maintient la valeur effective du trailer `OpenSpec-Change` utilisée par l'historique
-- **AND** CAB refuse toute perte ou modification de l'association avec un diagnostic explicite avant d'écrire un objet Git ou de déplacer une référence
 
 #### Scenario: Édition ou création d'un tag
 - **WHEN** un nom et une description de tag sont fournis
@@ -2603,11 +2575,11 @@ L’identifiant d’une déclaration MUST ouvrir une fenêtre en lecture seule c
 - **THEN** CAB affiche son détail complet sans prendre ni résoudre l’incident
 
 ### Requirement: Reprise bornée du commit non émis
-CAB MUST inspecter et reprendre, sous l’autorité du profil de reprise applicable, le même reçu PARTIAL dont le commit a échoué avant les références. Le CAS MUST lier RUN/SID/génération/acteur, état autorisé, projet, source, politique, HEAD/index/réservations et version. L’échec et son reçu MUST rester conservés ; seule une nouvelle tentative corrélée du commit MAY être admise. Version et projection MUST NOT être rejouées.
+CAB MUST inspecter et reprendre administrativement le même reçu PARTIAL dont le commit a échoué avant les références. Le CAS MUST lier RUN/SID/génération/acteur, état autorisé, projet, source, politique, HEAD/index/réservations et version. L’échec et son reçu MUST rester conservés ; seule une nouvelle tentative corrélée du commit MAY être admise. Version et projection MUST NOT être rejouées.
 
 #### Scenario: Même livraison après conflit de version
 - **WHEN** le commit est FAILED avant références et toutes les étapes aval restent non émises
-- **THEN** CAB admet une nouvelle tentative corrélée après inspection et CAS exacts sans recréer une livraison. Une extension de portée ou une résolution de conflit conserve son régime d’autorisation propre
+- **THEN** CAB admet une nouvelle tentative corrélée après inspection et CAS exacts sans recréer une livraison
 
 #### Scenario: État fermé, incertain ou protégé
 - **WHEN** le RUN est CLOSED, BLOCKED ou FINALIZING, ou un effet est UNKNOWN, un bail ou une opération reste actif
@@ -2621,15 +2593,6 @@ CAB MUST inspecter et reprendre, sous l’autorité du profil de reprise applica
 - **WHEN** la reprise réussit le commit d’une livraison suivie par un passage Publication déjà fermé
 - **THEN** CAB crée un passage de reprise distinct et y rattache le commit récupéré avant toute opération aval
 - **AND** la livraison, le passage en échec et les reçus antérieurs conservent leur identité.
-
-#### Scenario: Dépendance du moteur indisponible avant admission
-- **WHEN** le moteur de livraison ne peut charger une fonction indispensable au commit
-- **THEN** CAB MUST refuser l’admission avant tout changement de version ou dispatch et indiquer la dépendance indisponible.
-
-#### Scenario: Arrêt après admission avec commit non dispatché
-- **WHEN** le reçu est UNKNOWN, l’exécuteur est arrêté, aucun effet de commit ou aval n’a été émis et le CAS du lot et des références concorde
-- **THEN** CAB MAY admettre sous autorité administrative une nouvelle tentative du seul commit sur le même reçu, avec un identifiant distinct
-- **AND** CAB MUST conserver le constat et le reçu d’origine et refuser tout changement concurrent ou toute divergence du CAS.
 
 ### Requirement: Résolution explicite et limitée des conflits
 CAB MAY résoudre automatiquement un scalaire de version déclaré égal à la cible si tout autre contenu et le mode sont identiques à HEAD. Un conflit de code MUST rester refusé sauf résolution manuelle portant chemin réservé, OID/modes et diff exacts approuvés par propriétaire et responsable. Le CAS MUST lier les références de revue ; CAB MUST NOT effectuer un choix ours implicite.
@@ -2749,10 +2712,6 @@ CAB MUST construire et publier les artefacts activés dans les parcours CICD et 
 #### Scenario: Report explicite de publication
 - **WHEN** le développeur diffère les publications d’un RUN et d’une version
 - **THEN** CAB conserve la décision sur ce seul reçu, avec les étapes de publication comme non exécutées
-
-#### Scenario: Construction CICD à partir de la révision retenue
-- **WHEN** un change CICD sur worktree possède un commit qualifié pour la publication
-- **THEN** CAB construit les artefacts depuis cet arbre immuable, atteste son identifiant sur le reçu de construction et protège les autres arborescences de travail
 
 ### Requirement: Présentation par onglets de l’interface
 
@@ -4084,21 +4043,16 @@ suppression. Les autres protections de la suppression restent applicables.
 - **THEN** CAB MUST conserver la protection applicable et refuser la suppression tant que le blocage persiste
 
 ### Requirement: Remise à zéro d’un change pour reprise complète
-CAB MUST vérifier un change archivé ou ouvert et partiellement réalisé, et faire approuver l’empreinte des effets pour le parcours historique de remise à zéro. CAB MUST refuser les accès concurrents et protéger les contributions d’autres archives hébergées par le change. Les nouvelles révisions de RCF et RCFP MUST suivre le parcours de conservation d’historique défini par le catalogue Actions.
+CAB MUST vérifier un change archivé ou ouvert et partiellement réalisé, et faire approuver l’empreinte des effets. CAB MUST refuser les accès concurrents et protéger les contributions d’autres archives hébergées par le change.
 
 #### Scenario: Exécution sur un change autorisé
-- **WHEN** la confirmation correspond au prévol du RUN historique sous NV et que les chemins sont inchangés
+- **WHEN** la confirmation correspond au prévol du RUN sous NV et que les chemins sont inchangés
 - **THEN** CAB réouvre l’archive si nécessaire, décoche les tâches, retire les preuves approuvées et le rapport SGS
 - **AND** le RUN peut poursuivre les douze étapes jusqu’au nouvel archivage
 
 #### Scenario: Effet incertain ou autre activité
 - **WHEN** une autre session détient le change, qu’un chemin diverge ou que l’effet est incertain
 - **THEN** CAB refuse toute nouvelle remise à zéro et conserve le reçu disponible
-
-#### Scenario: Nouveau RUN RCF ou RCFP conforme à ACL
-- **WHEN** le développeur valide une reprise fondée sur une révision du prompt qui conserve l’historique
-- **THEN** le parcours CAB qualifie la cible ouverte ou le successeur dans son RUN sous NV avec ses propres preuves
-- **AND** la procédure ne demande aucune remise à zéro et préserve les rapports et preuves antérieurs
 
 ### Requirement: Actualisation de l’état des incidents par Electric
 
@@ -4185,333 +4139,3 @@ L’overview MUST conserver le résumé complet et afficher le nom du projet com
 - **THEN** le nom du projet ouvre sa fiche
 - **AND** si le RUN est associé à une session de codage, le lien de session ouvre sa vue
 - **AND** en l’absence de session associée, seul le lien vers le projet est proposé
-
-### Requirement: Attribution des écritures au mandat GIT
-
-GIT MUST autoriser la prise en charge d’un chemin admissible du mandat que le RUN modifie effectivement, y compris si son contenu était déjà modifié ou indexé. CAB MUST publier le contenu final complet de ce chemin. CAB MUST comparer les contenus à l’entrée et à la fin de l’écriture, exclure les chemins restés intacts et vérifier que les écritures du RUN figurent dans son index avant le commit.
-
-#### Scenario: Fichier du RUN avec des modifications préexistantes
-
-- **WHEN** la session modifie un fichier cadré déjà modifié localement
-- **THEN** CAB indexe le contenu complet validé et le publie sur les forges sous le mandat GIT
-- **AND** un autre fichier préexistant laissé intact conserve son état
-
-#### Scenario: Fichier retouché déjà indexé en commun
-
-- **WHEN** le RUN GIT retouche un fichier inscrit à l’index commun avant sa réservation
-- **THEN** CAB publie le contenu validé si l’entrée commune est restée identique à sa capture
-- **AND** CAB préserve les entrées de l’index commun hors publication
-
-#### Scenario: Protection d’un chemin ou de sa preuve
-
-- **WHEN** la réservation appartient à une autre session, une écriture reste à indexer ou l’index commun a changé depuis sa capture
-- **THEN** CAB refuse l’opération concernée avec un diagnostic avant modification des références Git
-
-### Requirement: Réouverture administrative d’un blocage dû à une expiration
-
-CAB MUST permettre à l’administrateur de reprendre un RUN dont le seul blocage prouvé résulte de l’expiration d’une réservation d’écriture. L’admission MUST vérifier le reçu, le change actif, l’identité du RUN, ses chemins et son index. CAB MUST conserver le reçu de blocage. Une publication, une reprise concurrente ou un effet incertain MUST interdire cette réouverture.
-
-#### Scenario: Ancien blocage sans livraison
-
-- **WHEN** l’administration confirme l’inspection exacte d’un blocage dû à l’expiration et les preuves concordent
-- **THEN** CAB réouvre l’étape interrompue sur le même RUN et conserve le reçu initial dans l’audit
-
-#### Scenario: Clôture pendant une expiration récupérable
-
-- **WHEN** la seule raison de la clôture BLOQUÉ serait une réservation expirée de la tentative active
-- **THEN** CAB demande d’abord la réconciliation du passage
-
-### Requirement: Reprise du RUN d’origine après livraison par sa reprise
-
-CAB MUST permettre de rouvrir le RUN d’origine à son étape d’arrêt lorsqu’une livraison liée couvre le change ou une révision qualifiée à l’identique. CAB MUST préserver le reçu du blocage et contrôler le projet, le SID, le change, les sources et les effets inachevés. Le RUN d’origine MUST accomplir et valider successivement les passages restants.
-
-#### Scenario: Reprise à l’implémentation
-
-- **WHEN** la reprise liée a valablement livré un change dont le RUN d’origine s’est arrêté à l’étape 6
-- **THEN** CAB réouvre l’étape 6 du RUN d’origine et vérifie les sources récupérées
-- **AND** le RUN d’origine produit ses contrôles, sa revue et ses validations avant sa clôture
-
-#### Scenario: Preuves divergentes
-
-- **WHEN** la livraison, le reçu lié, le périmètre ou les sources ne correspondent pas
-- **THEN** CAB refuse la reprise et indique la preuve à réconcilier
-
-#### Scenario: Réouverture après expiration documentée
-- **WHEN** la vérification couvre tous les chemins des anciennes réservations expirées et qu’aucun effet ne les protège
-- **THEN** CAB MUST rouvrir le passage sans nouvelle écriture et conserver les constats d’expiration.
-
-#### Scenario: Révision qualifiée couverte par une livraison du projet
-- **WHEN** le RUN d’origine est arrêté à Publication et qu’une livraison liée atteste la même révision qualifiée et les artefacts attendus
-- **THEN** CAB MUST lui permettre de contrôler cette livraison et de valider ses étapes restantes sur ses propres preuves.
-
-### Requirement: Publication déjà effectuée dans un cycle repris
-
-À l’étape Publication d’un RUN repris, CAB MUST vérifier et rattacher le reçu de la livraison liée. CAB MUST tracer le RUN qui a produit le reçu et conserver la révision de cette livraison séparément de la révision requalifiée. Le RUN d’origine MUST obtenir son propre reçu de clôture. La reprise MUST préserver les références publiées et le reçu d’installation existant.
-
-#### Scenario: Livraison existante réutilisée
-
-- **WHEN** le RUN d’origine atteint Publication après ses nouvelles validations
-- **THEN** CAB atteste la provenance de la livraison liée sans produire de nouveau commit, tag, paquet ou reçu d’installation
-- **AND** CAB clôture le RUN d’origine après la validation de son étape 12
-
-### Requirement: État public du projet
-
-CAB MUST lire `PROJECT_STATE` dans le fichier `project.env` du projet avec
-le parseur littéral et la liste fermée de codes du parcours. PostgreSQL MUST
-conserver le code anglais dans `projects.project_state`. La projection
-Electric du projet MUST refléter la même valeur et rester limitée aux projets
-autorisés.
-
-#### Scenario: Déclaration valide
-
-- **GIVEN** un projet dont le fichier déclare `PROJECT_STATE=changes_declared`
-- **WHEN** CAB synchronise les métadonnées du projet
-- **THEN** la colonne PostgreSQL et la projection Electric portent `changes_declared`.
-
-#### Scenario: Valeur absente ou invalide
-
-- **WHEN** la déclaration est absente, invalide ou ambiguë
-- **THEN** la projection MUST signaler l’absence d’état déterminé et MUST NOT exposer une valeur non admise.
-
-### Requirement: Affichage de l’état du projet
-
-Le bloc Projet MUST afficher la ligne « État » juste après « Version » avec
-le libellé français court de l’état ou « À déterminer ». La valeur MUST
-ouvrir un Overview en lecture seule avec les codes anglais à gauche, leur
-description française alignée à droite et la ligne courante en gras et
-surlignée. Les mises à jour Electric MUST actualiser la valeur et la ligne
-courante même lorsque l’Overview est ouvert.
-
-#### Scenario: Affichage et actualisation
-
-- **GIVEN** un projet à l’état `specification_complete`
-- **WHEN** l’utilisateur ouvre l’Overview et que la projection passe à `changes_declared`
-- **THEN** le bloc affiche « Changes déclarés » et la ligne `changes_declared` porte la mise en évidence.
-
-#### Scenario: Compteurs visibles et actualisés
-- **GIVEN** un projet dont CAB a observé les publications et les changes
-- **WHEN** l’utilisateur ouvre l’Overview de l’état du projet
-- **THEN** CAB MUST afficher les quatre compteurs de publications Docker et de paquets, puis des changes ouverts et archivés.
-- **AND** Electric MUST actualiser les valeurs même lorsque l’Overview est ouvert.
-- **AND** une valeur inconnue MUST s’afficher comme « Inconnu », et un zéro vérifié comme « 0 ».
-
-#### Scenario: Compteurs près des logos de publication
-- **GIVEN** un logo de publication Docker ou de paquets affiché dans le bloc Projet
-- **WHEN** la projection Electric du projet fournit ou actualise le compteur associé
-- **THEN** CAB MUST afficher la valeur entre parenthèses près du logo, en accord avec l’Overview.
-- **AND** CAB MUST conserver le lien du logo et afficher « Inconnu » pour une valeur indisponible.
-
-### Requirement: Compteurs vérifiables des faits de progression du projet
-
-CAB MUST conserver dans `projects` les compteurs de publications d’images et
-de paquets, de changes ouverts et archivés, ainsi que la source, la couverture,
-la date et la révision des observations. Les publications d’images MUST être dédupliquées par cible, version et identité d’artefact.
-Le compteur de paquets MUST compter chaque couple nom et version une seule fois, toutes forges confondues. CAB MUST distinguer
-une couverture insuffisante de zéro publication ou zéro change ouvert.
-
-#### Scenario: Alias et publication rejouée
-- **WHEN** une image vérifiée est observée avec plusieurs alias ou lors d’un rejeu
-- **THEN** une même publication prouvée ne compte qu’une fois.
-
-#### Scenario: Source inaccessible
-- **WHEN** l’inventaire est indisponible
-- **THEN** CAB MUST exposer l’inconnue et ne MUST NOT traiter l’absence de preuve comme un compteur nul.
-
-### Requirement: Réutilisation des reçus vérifiés de publication de paquets
-
-CAB MUST rapprocher des inventaires les reçus de paquets dont le nom, la
-version et l’empreinte sont vérifiés. CAB MUST conserver les preuves par
-cible, paquet et version. Le total et le minimum vérifié MUST dédupliquer
-par paquet et version, toutes forges confondues. L’observation MUST exposer
-le minimum vérifié et les identités historiques sans cible corroborée. Un total dont
-la couverture est incomplète MUST rester inconnu.
-
-#### Scenario: Inventaire courant et preuve d’une publication retirée
-- **GIVEN** deux preuves de la même publication et un reçu vérifié d’une ancienne publication encore rattachée à la cible
-- **WHEN** CAB projette les publications du projet
-- **THEN** la première publication ne compte qu’une fois et l’ancienne conserve sa place dans l’historique.
-
-#### Scenario: Cible historique non rattachée
-- **GIVEN** un reçu historique vérifié dont la cible ne peut être corroborée ni rapprochée d’une identité observée
-- **WHEN** CAB calcule les compteurs
-- **THEN** il expose le minimum vérifié et la preuve séparément et conserve le total exhaustif inconnu.
-
-#### Scenario: Dépôt cible avec une branche déclarée
-- **GIVEN** une branche de forge déclarée dans `project.env` et un reçu vérifié dont la signature couvre cette branche
-- **WHEN** CAB observe le projet à partir du fichier source
-- **THEN** la branche participe à la vérification de la signature et le reçu corroboré entre dans le minimum vérifié.
-
-#### Scenario: Même paquet sur plusieurs forges et versions distinctes
-- **GIVEN** le même paquet à la même version sur Forgejo et GitHub, et une seconde version publiée sur une seule forge
-- **WHEN** CAB projette le compteur du projet
-- **THEN** le compteur affiche deux paquets publiés distincts si les sources sont complètes.
-- **AND** les preuves conservent les trois associations entre versions et destinations.
-
-### Requirement: Rattachement attesté d’une signature de publication GitHub historique
-
-CAB MUST permettre un rattachement administratif ciblé d’anciens reçus
-vérifiés à un dépôt GitHub identifié. Il MUST vérifier l’identité du dépôt,
-la signature commune, au moins deux ancrages de publication et les références
-historiques des livraisons concernées. Il MUST conserver un reçu de preuve
-distinct et intégrer exactement les identités attestées au compteur.
-
-#### Scenario: Release conservée et paquet historique retiré
-- **GIVEN** un reçu de paquet vérifié, deux ancrages concordants de la même signature et une release historique dont l’objet de tag d’origine est démontré
-- **WHEN** l’administrateur demande le rattachement au dépôt vérifié
-- **THEN** CAB enregistre l’association, conserve les reçus d’origine et compte la publication une seule fois.
-
-#### Scenario: Identité insuffisante ou requête relue
-- **WHEN** un ancrage, une signature, une référence ou le dépôt divergent
-- **THEN** CAB MUST refuser l’écriture.
-- **AND** un même identifiant MUST restituer son reçu enregistré si les paramètres sont identiques.
-
-### Requirement: Vérification du portail installé pour les compteurs du projet
-
-Le paquet Debian de CAB MUST servir ensemble le frontend de l’Overview et
-le runtime qui projette les compteurs. Après installation, la version
-active MUST permettre de vérifier l’affichage des quatre valeurs du projet.
-
-#### Scenario: Installation après une publication Git
-- **GIVEN** la révision qualifiée de l’Overview
-- **WHEN** la livraison du paquet et son activation sont vérifiées
-- **THEN** le portail servi permet d’ouvrir l’Overview sur un projet et d’y lire les quatre compteurs projetés.
-
-### Requirement: Inventaire courant dédupliqué des artefacts du projet
-
-CAB MUST projeter dans PostgreSQL et via Electric les totaux d’artefacts
-encore disponibles sur les forges. Le bloc Projet et l’Overview MUST
-afficher ces totaux. CAB MUST dédupliquer les paquets par nom et version et
-les images Docker par digest. Si une source nécessaire est incomplète,
-le total courant MUST être inconnu.
-
-#### Scenario: Rétention sur une puis toutes les forges
-- **GIVEN** un même paquet ou digest disponible sur deux forges
-- **WHEN** la rétention le retire d’une forge, puis de la dernière
-- **THEN** CAB MUST le compter une seule fois tant qu’une forge le rend disponible, puis le retirer du total après observation.
-- **AND** CAB MUST conserver ses preuves et son compteur historiques.
-
-### Requirement: Reçu du prévol TED en file
-
-CAB MUST vérifier la réservation effective du passage avant le lancement d’une opération TED et reconnaître sa clé de déploiement corrélée. Si une opération encore en file est refusée parce que cette réservation a expiré ou ne couvre plus la demande, CAB MUST enregistrer un échec de prévol lié à son identité initiale et sans effet lancé. Une opération déjà déclenchée ou incertaine reste protégée par son propre reçu.
-
-#### Scenario: Réservation TED encore valide
-
-- **WHEN** la clé TED correspond au déploiement vérifié et à une réservation active du passage
-- **THEN** le prévol du worker reconnaît la ressource et conserve les contrôles d’identité et d’exclusivité
-
-#### Scenario: Réservation TED expirée avant lancement
-
-- **WHEN** le worker traite une opération TED encore en attente et dont la réservation du passage est expirée
-- **THEN** CAB enregistre un reçu terminal d’échec de prévol avec les identifiants et l’empreinte de la demande d’origine
-- **AND** CAB ne lance pas cette commande et ne comptabilise aucune validation réussie
-
-#### Scenario: Effet déjà lancé ou incertain
-
-- **WHEN** une commande TED a été lancée ou que son résultat reste incertain
-- **THEN** le parcours de refus avant lancement ne remplace ni son état, ni son reçu, ni ses protections
-
-### Requirement: Reprise TED sous NV après mise à jour commune
-
-CAB MUST permettre la reprise avant qualification d’un déploiement TED actif sous NV si l’hôte et les sources ont reçu la même version supérieure et que les empreintes des fichiers candidats sont intactes. CAB MUST vérifier l’ancienne empreinte et la conservation de la version courante. Un candidat de paquet déjà admis MUST être requalifiable sur la référence complète de son admission. CAB MUST vérifier séparément la version courante attendue pour la clôture.
-
-#### Scenario: Nouvel état commun attesté
-
-- **WHEN** la version de l’hôte et des sources est désormais la même et a été attestée par le RUN sous NV
-- **THEN** CAB réconcilie la version du candidat TED actif en conservant les fichiers et leurs empreintes
-- **AND** les contrôles du RUN doivent porter sur la nouvelle empreinte
-
-#### Scenario: Source, version ou candidat divergent
-
-- **WHEN** l’une de ces preuves manque ou que les fichiers candidats ont divergé
-- **THEN** CAB conserve le candidat initial et refuse la reprise de version
-
-#### Scenario: Moteur mis à jour avec un candidat de paquet déjà admis
-
-- **WHEN** la copie privée, le manifeste d’admission, l’état attendu des fichiers et les preuves du RUN sont encore vérifiables
-- **THEN** CAB MUST vérifier le payload complet de référence, l’identité et les droits des chemins, puis permettre la poursuite sur le même RUN avec des contrôles frais et les réservations applicables
-- **AND** CAB MUST préserver l’admission et les reçus antérieurs, et bloquer la reprise en présence d’une divergence ou d’un effet indéterminé.
-
-### Requirement: Reprise de RUN assistée par le protocole CAB
-
-CAB MUST exposer l’inspection, l’aperçu, l’application et le suivi d’une reprise du RUN courant. L’aperçu MUST lier l’action, l’état vérifié, les preuves et l’autorité applicable. CAB MUST revérifier ces éléments avant effet et conserver les intentions et reçus initiaux.
-
-#### Scenario: Action déjà autorisée par le mandat
-- **WHEN** la reprise reste dans le mandat et toutes les préconditions de l’aperçu sont satisfaites
-- **THEN** CAB permet au codeur de l’appliquer sur le même RUN sans validation intermédiaire supplémentaire
-
-#### Scenario: Décision réservée au développeur
-- **WHEN** l’action étend le mandat ou exige un arbitrage sur les sources, la cible ou la version
-- **THEN** CAB expose les effets exacts et exige la décision liée à l’aperçu courant avant toute mutation
-
-#### Scenario: Réponse perdue ou observation devenue obsolète
-- **WHEN** l’appel est répété avec le même identifiant et les mêmes entrées, ou l’état diverge depuis l’aperçu
-- **THEN** CAB restitue le même reçu pour la répétition et refuse l’effet si l’aperçu est obsolète ou si les entrées diffèrent sous le même identifiant
-
-### Requirement: Reprise d’une opération dont le lancement est exclu
-
-CAB MUST constater un refus terminal de prévol lorsqu’une opération encore en file est devenue inadmissible et que l’absence de lancement est prouvée. Le reçu MUST préserver la demande et les preuves. Une tentative ultérieure MUST utiliser un reçu distinct et un passage autorisé. Un effet lancé dont l’issue demeure incertaine MUST rester protégé.
-
-#### Scenario: Réservation expirée avant lancement
-- **WHEN** une opération attend en file, que sa réservation a expiré et que CAB établit l’absence de lancement
-- **THEN** CAB enregistre l’échec du prévol et permet au RUN de poursuivre sans succès de contrôle fabriqué
-
-#### Scenario: Effet indéterminé
-- **WHEN** CAB ne peut pas exclure le lancement ou établir son résultat
-- **THEN** il expose la vérification requise, conserve l’intention et bloque toute répétition de l’effet
-
-### Requirement: Publication d’un RUN direct parallèle du même chat
-
-CAB MUST appliquer au worker de publication la même règle de rattachement que pour les opérations Git de session. Le worker MUST revérifier l’identité native et rattacher chaque intention et reçu au RUN exact.
-
-#### Scenario: Deux RUNs directs rattachés au même chat
-- **WHEN** la liaison native vérifiée autorise le RUN direct parallèle ciblé
-- **THEN** le worker traite sa seule publication avec les réservations et preuves de ce RUN
-
-#### Scenario: Autre identité ou autre périmètre
-- **WHEN** le connecteur ne possède pas une liaison native admissible pour le RUN ciblé
-- **THEN** CAB indique le motif et refuse le lancement de la publication
-
-### Requirement: Réconciliation d’un bail expiré après une publication confirmée
-
-CAB MUST permettre de terminer le passage lorsque la publication du même RUN est confirmée et que les preuves du commit, des références et des écritures couvertes concordent. La réconciliation MUST conserver l’expiration, les reçus de publication et les empreintes, puis libérer les seules protections prouvées.
-
-#### Scenario: Journal publié avant validation du passage
-- **WHEN** le bail du journal a expiré et que le reçu, le commit et l’empreinte du contenu publié concordent
-- **THEN** CAB constate l’écriture déjà publiée et autorise la validation du passage sans créer un autre commit ou répéter l’envoi
-
-#### Scenario: Preuve de publication contradictoire
-- **WHEN** le contenu publié ou les références divergent de la preuve attendue
-- **THEN** CAB conserve les reçus et expose l’écart avant toute restitution fondée sur ces preuves
-
-### Requirement: Association des commits Git aux changes OpenSpec
-
-CAB MUST enregistrer l’identifiant stable du change dans un trailer Git `OpenSpec-Change` pour chaque nouveau commit CAB associé à un change. Le sujet et les règles de tag MUST conserver leur comportement. L’historique local MUST afficher le change après le sujet et permettre sa recherche par identifiant.
-
-#### Scenario: Commit de session associé
-
-- **WHEN** CAB crée un commit de session avec ou sans tag pour un change rattaché, quel que soit le prompt, le mandat ou l’état d’archivage
-- **THEN** le commit porte l’identifiant OpenSpec du change rattaché et conserve son sujet.
-
-#### Scenario: Commit manuel associé
-
-- **WHEN** le développeur choisit un change du projet dans le formulaire CAB de commit local
-- **THEN** le commit porte l’identifiant choisi et conserve le sujet sélectionné selon les règles de commit local.
-
-#### Scenario: Commit sans association
-
-- **WHEN** CAB crée un commit sans change rattaché ou l’historique lit un commit sans trailer OpenSpec
-- **THEN** aucun identifiant de change n’est ajouté à la ligne de ce commit.
-
-#### Scenario: Recherche dans l’historique
-
-- **WHEN** le développeur filtre l’historique par identifiant de change
-- **THEN** les commits portant cet identifiant peuvent être retrouvés.
-
-### Requirement: Visibilité des branches privées dans l’historique Git
-CAB MUST masquer les branches privées locales `refs/heads/cab/change/*` dans les décorations de la liste des commits et conserver les autres décorations.
-
-#### Scenario: Afficher un commit portant une branche privée CAB
-- **WHEN** un commit apparaît avec une branche privée locale CAB, un tag, une branche ordinaire et un trailer `OpenSpec-Change`
-- **THEN** l’historique masque la branche privée et affiche les autres décorations applicables
-- **AND** CAB affiche le sujet suivi de ` | ` puis de l’identifiant du change et permet la recherche par cet identifiant
-- **AND** la consultation laisse les références Git intactes.

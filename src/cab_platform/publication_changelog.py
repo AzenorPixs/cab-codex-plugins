@@ -180,6 +180,16 @@ def publication_history(run, raw):
     staged = _git(project, options, env, 'diff', '--cached', '--quiet', '--', PATH)
     if staged.returncode != 0:
         return raw, None
+    from .git_workspaces import KEY, source_project
+    from .session_delivery import git_only_scope
+    from .version_skill import rule
+
+    workspace = run.configuration.get(KEY)
+    if (workspace and git_only_scope(run) == 'change' and rule(run)['mode'] == 'preserve'
+            and source_project(run).root != project.root and workspace['base'] != head):
+        ancestor = _git(project, options, env, 'merge-base', '--is-ancestor', workspace['base'], head)
+        c.require(ancestor.returncode == 0, 'git-worktree-target-divergent')
+        return git_blob(_git, project, options, env, head + ':' + PATH, required=True), head
     old = unprojected_preimages(_git, project, options, env, head, {PATH}).get(PATH)
     if old is None or git_blob(_git, project, options, env, old[1]) != raw:
         return raw, None

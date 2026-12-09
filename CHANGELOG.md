@@ -1,5 +1,12 @@
 # Historique des versions
 
+## 4.0.14 - 2026-12-09-14-13 - Publié
+
+    - 2026-12-09-14-13 - reconcile-qualified-git-worktree-baselines
+        * Accepter les entrées de l’index commun qui correspondent à la tête Git du projet.
+        * Publier un diff qualifié sous NV après une avance de branche compatible et valider le journal courant.
+        * Conserver les protections des modifications concurrentes et les preuves du RUN.
+
 ## 4.0.13 - 2026-12-09-13-38 - Publié
 
     - 2026-12-09-13-38 - complete-ted-candidate-continuity-and-report

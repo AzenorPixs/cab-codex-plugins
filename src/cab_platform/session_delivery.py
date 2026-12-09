@@ -404,6 +404,35 @@ def require_delivery_runtime():
             'session-delivery-runtime-incompatible', 409)
 
 
+def check_worktree_publication(project, index, options, env, branch, head, names, without_tag):
+    """Accepte une avance qui laisse intact le diff Git qualifié sous NV."""
+    from .git_workspaces import KEY, source_project
+    from .publication_changelog import PATH
+    from .stage_reservations import current
+
+    run = index.initial_run
+    isolated = run is not None and source_project(run).root != project.root
+    if not isolated or head == index.base_head:
+        return isolated, False
+    details = {'base': index.base_head, 'target': head}
+    require(without_tag, 'git-worktree-requalification-required', details=details)
+    worktree = run.configuration[KEY]
+    require(worktree['base'] == index.base_head and worktree['target'] == branch,
+            'git-worktree-target-divergent', details=details)
+    ancestor = _git(project, options, env, 'merge-base', '--is-ancestor', index.base_head, head)
+    require(ancestor.returncode == 0, 'git-worktree-target-divergent', details=details)
+    paths = sorted(set(names) - {PATH})
+    if paths:
+        difference = _git(project, options, {**env, 'GIT_LITERAL_PATHSPECS': '1'},
+                          'diff', '--quiet', '--no-ext-diff', index.base_head, head, '--', *paths)
+        require(difference.returncode == 0, 'git-worktree-requalification-required', details=details)
+    if PATH in names:
+        journal = current(run).get('changelog', {})
+        require(journal.get('state') == 'COMPLETED' and journal.get('history_commit') == head,
+                'git-worktree-changelog-base-changed', details=details)
+    return isolated, True
+
+
 def preflight_commit(project,index,version,reservations,*,complete=False,existing_tag=None,separate_reports=False,include_reports=False,without_tag=False):
     """Vérifications Git en lecture seule avant toute mutation de version."""
     require_delivery_runtime()
@@ -440,9 +469,6 @@ def preflight_commit(project,index,version,reservations,*,complete=False,existin
         return {'head':head,'branch':branch,'index_digest':index_digest,'paths':selected['paths'],'full':selected,**reports}
     workspace = source_project(index.initial_run) if index.initial_run_id else project
     snap=git_snapshot(workspace,expected)
-    if workspace.root != project.root:
-        require(head == index.base_head, 'git-worktree-requalification-required',
-                details={'base': index.base_head, 'target': head})
     dirty=unstaged_code_paths(snap)
     if include_reports:dirty={path for path in dirty if not publication_report(path)}
     require(not (dirty & set(reservations)),'session-delivery-unstaged-session-files',409)
@@ -455,12 +481,15 @@ def preflight_commit(project,index,version,reservations,*,complete=False,existin
         from .reports_git import report_path
         names=[path for path in names if not report_path(path)]
         require(names,'session-delivery-empty',409)
+    isolated, _ = check_worktree_publication(project, index, options, env, branch, head, names, without_tag)
     staged=_changed_paths(project,options,env,head)
     from .session_git import require_git_writes_staged, shared_entry_matches, shared_index_allowed
     require_git_writes_staged(index)
     system_paths=set((reports.get('publication_reports',{}).get('snapshot') or {}).get('paths',[]))
     require(shared_index_allowed(project,options,env,[path for path in names if not managed_statistics_path(path) and path not in system_paths],staged,index.origin.get('adoption'),index.origin.get('git_write_capture'),
-              equivalent=lambda path: shared_entry_matches(project, options, env, path, index_path=expected)),
+              equivalent=lambda path: (
+                  shared_entry_matches(project, options, env, path, index_path=expected)
+                  or isolated and shared_entry_matches(project, options, env, path, commit=head))),
             'session-delivery-shared-index-conflict',409)
     unmerged=_git(project,options,env,'ls-files','--unmerged','-z')
     require(unmerged.returncode==0 and not unmerged.stdout,'session-delivery-shared-index-conflict',409)
@@ -508,7 +537,7 @@ def prepare_commit(project, index, version, reservations, *, full=None,tag_mode=
     workspace = source_project(index.initial_run) if index.initial_run_id else project
     if version is not None or tag_mode != 'none':
         version_tuple(version)
-        require_aligned(workspace.root,version)
+        require_aligned(project.root if tag_mode == 'none' and workspace.root != project.root else workspace.root, version)
     require(index.state in ('OPEN','COMMITTING') and index.base_head, 'session-delivery-index-invalid',409)
     options,env=context(project)
     expected=_index_path(project,index,options,env)
@@ -554,6 +583,8 @@ def prepare_commit(project, index, version, reservations, *, full=None,tag_mode=
         report_paths=[path for path in names if report_path(path)]
         names=[path for path in names if path not in report_paths]
         require(names,'session-delivery-empty',409)
+    isolated, late_rebase = ((False, False) if full is not None else
+                            check_worktree_publication(project, index, options, env, branch, head, names, tag_mode == 'none'))
     own_index=expected
     temporary=[]
     try:
@@ -567,8 +598,18 @@ def prepare_commit(project, index, version, reservations, *, full=None,tag_mode=
             own_env={**env,'GIT_INDEX_FILE':own_index}
             read=_git(project,options,own_env,'read-tree',head)
             require(read.returncode==0,'session-delivery-rebase-unavailable',409)
-            from .delivery_recovery import rebase_index
-            rebase_index(project,options,env,source_env,own_env,index.base_head,head,names,version)
+            from .delivery_recovery import entry, rebase_index
+            from .publication_changelog import PATH
+            journal_rebased = late_rebase and PATH in names
+            remaining = [name for name in names if name != PATH] if journal_rebased else names
+            if remaining:
+                rebase_index(project, options, env, source_env, own_env, index.base_head, head, remaining, version)
+            if journal_rebased:
+                journal = entry(project, options, source_env, ':', PATH)
+                require(journal is not None, 'git-worktree-changelog-base-changed')
+                applied = _git(project, options, own_env, 'update-index', '--add', '--cacheinfo',
+                               journal['mode'] + ',' + journal['oid'] + ',' + PATH)
+                require(applied.returncode == 0, 'session-delivery-rebase-conflict')
         else:
             own_index=_temp_index(os.path.dirname(expected),project);temporary.append(own_index)
             _copy_session_index(expected,own_index,project.owner_uid)
@@ -627,7 +668,7 @@ def prepare_commit(project, index, version, reservations, *, full=None,tag_mode=
             tag_id=tag_obj.stdout.decode('ascii','strict').strip()
             require(OID.fullmatch(tag_id),'session-delivery-tag-invalid',409)
         require(_index_digest(expected,project.owner_uid)==index_digest,'session-delivery-index-changed',409)
-        return {'branch':branch,'head':head,'commit':commit_id,'tag':tag_id,'tagref':tagref,'paths':names,'gitdir':str(gitdir),'index_digest':index_digest,'temporary':temporary,'adoption':full['adoption'] if full is not None else index.origin.get('adoption'),'git_capture':None if full is not None else index.origin.get('git_write_capture'),'global_statistics':global_statistics,'system_reports':system_reports}
+        return {'branch':branch,'head':head,'commit':commit_id,'tag':tag_id,'tagref':tagref,'paths':names,'gitdir':str(gitdir),'index_digest':index_digest,'temporary':temporary,'adoption':full['adoption'] if full is not None else index.origin.get('adoption'),'git_capture':None if full is not None else index.origin.get('git_write_capture'),'global_statistics':global_statistics,'system_reports':system_reports,'isolated_worktree':isolated}
     except Exception:
         for path in temporary:
             try:os.unlink(path)
@@ -670,7 +711,10 @@ def _prepare_shared_index(project, options, env, plan):
         existing=_changed_paths(project,options,env,plan['head'])
         from .session_git import shared_entry_matches, shared_index_allowed
         require(report_only or shared_index_allowed(project,options,env,[path for path in plan['paths'] if path!='STATISTICS.md' and path not in {report['path'] for report in plan.get('system_reports',[])}],existing,plan.get('adoption'),plan.get('git_capture'),
-                  equivalent=lambda path: shared_entry_matches(project, options, env, path, commit=plan['commit'])),
+                  equivalent=lambda path: (
+                      shared_entry_matches(project, options, env, path, commit=plan['commit'])
+                      or plan.get('isolated_worktree') and shared_entry_matches(
+                          project, options, env, path, commit=plan['head']))),
                 'session-delivery-shared-index-conflict',409)
         from .session_git import shared_scope_digest
         adoption=plan.get('adoption') or {}
@@ -1456,7 +1500,7 @@ def start_delivery(actor, run, version, connector_id, *, complete=False, stage_a
     from .package_versions import require_aligned
     if version:
         from .git_workspaces import source_root
-        require_aligned(source_root(run), version)
+        require_aligned(run.project.root if preserve else source_root(run), version)
     if preserve:
         selection = {'version': version or None, 'selected_by': 'NV'}
     else:

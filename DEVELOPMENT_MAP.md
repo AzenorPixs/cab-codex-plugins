@@ -1,5 +1,9 @@
 # DEVELOPMENT_MAP.md - Codex Approval Bridge
 
+## Concordance Git des worktrees qualifiés
+
+[reconcile-qualified-git-worktree-baselines](openspec/changes/archive/2026-12-09-reconcile-qualified-git-worktree-baselines/), code non attribué. Reprise d’une publication Git sous NV après une avancée compatible de la branche. Les preuves de l’incident suivent les reçus CAB.
+
 ## Continuité du candidat TED
 
 [complete-ted-candidate-continuity-and-report](openspec/changes/archive/2026-12-09-complete-ted-candidate-continuity-and-report/), code non attribué. Change moteur couvrant la traversée du lecteur commun, le report sous réservation et la requalification après mise à jour. La disponibilité sur l’hôte suit le reçu CABU.

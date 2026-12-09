@@ -815,10 +815,20 @@ def close_version(run, *, delivered):
         if package:
             observed = package_worker(run, 'installed')
             same_base = observed['marker_digest'] == record['marker_digest']
+            root = deployment_source_root(run)
+            source = source_version(run, root)
             if not same_base:
-                c.require(observed['version'] == target and record.get('review') == deployment_digest(record)
-                          and passed(run, record['review']), 'ted-package-base-changed')
-            source = source_version(run, deployment_source_root(run))
+                from .core.models import GitDelivery
+
+                published_worktree = (root != run.project.root and active['mode'] == 'preserve'
+                    and GitDelivery.objects.filter(run=run, state='COMPLETED', version=target,
+                                                   plan__git_only=True, plan__preserve_version=True).exists())
+                c.require(observed['version'] == target and record.get('review')
+                          and passed(run, record['review'])
+                          and (published_worktree or record['review'] == deployment_digest(record)),
+                          'ted-package-base-changed')
+                if published_worktree:
+                    source = source_version(run)
             c.require(source == target and (delivered or not same_base or target == record['version']),
                       'ted-final-source-version-not-ready')
             receipt = {'initial':record['version'], 'target':target, 'host':observed['version'],

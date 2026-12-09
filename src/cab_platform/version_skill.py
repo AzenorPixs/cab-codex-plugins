@@ -42,11 +42,19 @@ def preserve(run):
 
 
 def preserved_version(run):
-    from .session_delivery import version_policy
+    from .session_delivery import delivery_version_order, git_only_scope, version_policy
+    from .git_workspaces import source_project
+
     version = version_policy(run)['current_version'] or None
-    c.require(Event.objects.filter(run=run, kind='version-retained',
-                                   data={'current_version': version, 'generation': run.generation}).exists(),
-              'session-version-preservation-stale', 409)
+    retention = Event.objects.filter(run=run, kind='version-retained',
+                                     data__generation=run.generation).order_by('-pk').first()
+    c.require(retention is not None, 'session-version-preservation-stale', 409)
+    retained = retention.data.get('current_version')
+    if retained != version:
+        c.require(retained and version and git_only_scope(run) == 'change'
+                  and source_project(run).root != run.project.root
+                  and delivery_version_order(version) > delivery_version_order(retained),
+                  'session-version-preservation-stale', 409)
     return version
 
 

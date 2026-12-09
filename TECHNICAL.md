@@ -45,6 +45,12 @@ vers le dépôt principal vérifie séparément le blob attesté, la tête Git,
 l’index commun et l’empreinte locale. Le reçu distingue ce report de la
 projection des autres fichiers.
 
+Pour une publication Git sous NV, CAB réutilise le diff d’un worktree
+déjà qualifié si la branche cible a avancé sans modifier ses chemins
+métier. Le Changelog est validé sur la tête courante et les entrées de
+l’index commun qui lui sont identiques restent admissibles. La publication
+préserve les modifications hors diff et la version courante.
+
 ## Baux de ressources
 
 Le profil TED `project-worktree` utilise le worktree privé de tout projet
