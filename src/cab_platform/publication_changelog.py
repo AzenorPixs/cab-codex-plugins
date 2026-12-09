@@ -156,6 +156,32 @@ def _changed_sources(run, scope):
     return _source_paths(set(changed))
 
 
+def publication_history(run, raw):
+    """Prend le journal publié si la copie locale correspond à un ancien état attesté."""
+    from .delivery_scope import unprojected_preimages
+    from .git_commit_remove import context
+    from .session_delivery import _git, _head
+
+    if raw is None or run.configuration.get('git_worktree'):
+        return raw
+    project = run.project
+    options, env = context(project)
+    _, head = _head(project, options, env)
+    staged = _git(project, options, env, 'diff', '--cached', '--quiet', '--', PATH)
+    if staged.returncode != 0:
+        return raw
+    old = unprojected_preimages(_git, project, options, env, head, {PATH}).get(PATH)
+    if old is None:
+        return raw
+    before = _git(project, options, env, 'cat-file', 'blob', old[1])
+    if before.returncode or before.stdout != raw:
+        return raw
+    published = _git(project, options, env, 'cat-file', 'blob', head + ':' + PATH)
+    c.require(published.returncode == 0 and len(published.stdout) <= 4 * 1024 * 1024,
+              'changelog-published-history-unavailable')
+    return published.stdout
+
+
 def plan(run, scope, version, current_version, *, previous=None, artifact_publication=False):
     from django.utils import timezone
     from .session_delivery import delivery_version_order
@@ -189,6 +215,8 @@ def plan(run, scope, version, current_version, *, previous=None, artifact_public
         return result
     raw = _source(run)
     result['create'] = raw is None
+    if scope == 'project':
+        raw = publication_history(run, raw)
     if previous and previous.get('state') == 'PENDING' and previous.get('refactoring'):
         result['migration_required'] = True
         result['refactoring'] = previous['refactoring']

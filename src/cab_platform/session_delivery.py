@@ -69,14 +69,16 @@ def version_authority(actor,run):
 
 def version_policy(run):
     from .project_metadata import read_metadata
-    values=read_metadata(run.project.root,project=run.project).get('values',{})
+    values=read_metadata(run.project.root).get('values',{})
     current=values.get('PROJECT_VERSION','')
     configured=values.get('PROJECT_VERSION_POLICY')
     from .stage_actions import mandates_for
-    if run.configuration.get('git_worktree') and 'CICD' in mandates_for(run):
+    mandates = mandates_for(run)
+    if 'CICDF' in mandates or run.configuration.get('git_worktree') and 'CICD' in mandates:
+        from django.db.models import Q
         from .core.models import GitDelivery
-        releases = GitDelivery.objects.filter(
-            project=run.project, state='COMPLETED', plan__worktree_version=True,
+        releases = GitDelivery.objects.filter(project=run.project, state='COMPLETED').filter(
+            Q(plan__worktree_version=True) | Q(plan__cicdf_prepared_version=True),
         ).values_list('version', flat=True)
         for released in releases:
             if not current or delivery_version_order(released) > delivery_version_order(current):
@@ -943,6 +945,10 @@ def push_version(project, forge, version, expected_commit, expected_tag, before_
     return {'branch':branch,'commit':expected_commit,'tag':version if tagged else None,'verified':True}
 
 
+def uses_prepared_version(plan):
+    return bool(plan.get('worktree_version') or plan.get('cicdf_prepared_version'))
+
+
 def artifact_source(project, version, *, worktree_env_digest=None):
     """Lit la configuration et applique la version qualifiée du worktree en mémoire."""
     from .project_metadata import read_metadata
@@ -1005,7 +1011,7 @@ def execute_native_publication(project,target,version,plan,before_execute):
 
     try:
         with progress.step('configuration'):
-            worktree_env_digest = plan['env_sha256'] if plan.get('worktree_version') else None
+            worktree_env_digest = plan['env_sha256'] if uses_prepared_version(plan) else None
             source = artifact_source(project, version, worktree_env_digest=worktree_env_digest)
             values=source['values']
             require(source['state']=='ready' and values.get('PROJECT_VERSION')==version and
@@ -1079,7 +1085,7 @@ def delivery_preflight(project, version, *, defer_releases=False, git_only=False
     require(not preserve_version or git_only, 'session-version-preserved', 409)
     if not preserve_version:
         version_tuple(version)
-    metadata=read_metadata(project.root,project=project)
+    metadata=read_metadata(project.root)
     require(metadata['state']=='ready','session-delivery-config-invalid',409)
     values=metadata['values'];project_id=values.get('PROJECT_ID','')
     require(project_id and project_id==project.identifier and Path(project.root).name==project_id,'session-delivery-project-mismatch',409)
@@ -1451,7 +1457,10 @@ def start_delivery(actor, run, version, connector_id, *, complete=False, stage_a
     current_revision=revision(run)
     validations=Operation.objects.filter(run=run,state='COMPLETED',source_revision=current_revision).order_by('-updated')[:50]
     require(any(op.receipt.get('exit_code')==0 and (op.request.get('phase') in ('test','verify','verification') or isinstance(op.request.get('host_authorization'),dict)) for op in validations),'session-git-validation-required',409)
-    synchronize(run.project_id,include_forges=True,include_git=False)
+    from .stage_actions import mandates_for
+    preserve_cicdf_config = complete and modern and not preserve and 'CICDF' in mandates_for(run)
+    if not preserve_cicdf_config:
+        synchronize(run.project_id,include_forges=True,include_git=False)
     project=Project.objects.get(pk=run.project_id)
     policy = delivery_release_policy(run, version)
     plan=delivery_preflight(project,version,defer_releases=bool(policy and policy.data.get('defer_releases') is True),**behavior)
@@ -1495,6 +1504,8 @@ def start_delivery(actor, run, version, connector_id, *, complete=False, stage_a
                     plan['statistics_job']=boundary['statistics_job']
                     plan['separate_reports']=True
                 plan['publication_ref']=boundary['publication_ref']
+            if preserve_cicdf_config:
+                plan['cicdf_prepared_version'] = True
             if modern and not preserve and not plan.get('git_only'):
                 from pathlib import Path
                 from .git_workspaces import source_root
@@ -1643,7 +1654,8 @@ def worktree_version_receipt(run, plan, version):
     from .package_versions import require_aligned
 
     root = source_root(run)
-    require(root != Path(run.project.root), 'session-delivery-worktree-version-required', 409)
+    cicdf = plan.get('cicdf_prepared_version') is True and plan.get('scope') == 'project'
+    require(cicdf or root != Path(run.project.root), 'session-delivery-worktree-version-required', 409)
     require(Event.objects.filter(run=run, kind='package-version-prepared',
                                  data__receipt__version=version, data__receipt__aligned=True).exists(),
             'session-delivery-worktree-version-unprepared', 409)
@@ -1651,7 +1663,8 @@ def worktree_version_receipt(run, plan, version):
     observed = file_operation(run.project, {'op': 'env-read'})['digest']
     require(observed == plan['env_sha256'], 'session-delivery-config-changed', 409)
     return {'version': version, 'previous': plan['version_selection']['previous_version'],
-            'before_sha256': observed, 'after_sha256': observed, 'source': 'worktree'}
+            'before_sha256': observed, 'after_sha256': observed,
+            'source': 'prepared-project' if cicdf else 'worktree'}
 
 
 def _delivery_worker(delivery_id):
@@ -1679,7 +1692,7 @@ def _delivery_worker(delivery_id):
                 return
             _set_step(delivery_id,'version','SKIPPED',{'reason':'NV','after_sha256':observed})
             _set_step(delivery_id,'version-projection','SKIPPED',{'reason':'NV'})
-        elif plan.get('worktree_version'):
+        elif uses_prepared_version(plan):
             resuming = bool(plan.get('worktree_reconciliation'))
             if not resuming:
                 _set_step(delivery_id, 'version', 'RUNNING')
@@ -1696,7 +1709,7 @@ def _delivery_worker(delivery_id):
             if not resuming:
                 _set_step(delivery_id, 'version', 'COMPLETED', receipt)
             _set_step(delivery_id, 'version-projection', 'RUNNING')
-            _set_step(delivery_id, 'version-projection', 'COMPLETED', {'verified': True, 'source': 'worktree'})
+            _set_step(delivery_id, 'version-projection', 'COMPLETED', {'verified': True, 'source': receipt['source']})
         elif not plan.get('prepublication'):
             _set_step(delivery_id,'version','RUNNING')
             try:
@@ -1826,7 +1839,7 @@ def _continue_after_commit(delivery_id,receipt):
         def before_build(value):
             _update_step_receipt(delivery_id,key,value)
         build_options={'reference':receipt['commit']} if plan.get('publication_ref') else {}
-        if plan.get('worktree_version'):
+        if uses_prepared_version(plan):
             build_options['worktree_env_digest'] = plan['env_sha256']
         try:built=execute_native_build(project,kind,version,before_build,**build_options)
         except Refused as error:

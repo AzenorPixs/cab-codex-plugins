@@ -382,6 +382,11 @@ TED MUST accepter les sources frontend cadrées seules ou avec les chemins Pytho
 - **THEN** CAB refuse la poursuite et préserve le paquet installé
 - **AND** la restauration et le report utilisent les preuves du RUN et les réservations applicables
 
+#### Scenario: Mise à niveau du Web installé
+- **WHEN** dpkg a extrait les fichiers Web du paquet CAB
+- **THEN** CAB vérifie le contenu exact des fichiers déclarés à partir du manifeste, puis active atomiquement cette seule génération avec des répertoires root en 0755 et des fichiers root en 0644
+- **AND** CAB refuse de remplacer le Web lorsque le contenu déclaré ne correspond pas au manifeste.
+
 ### Requirement: Prévisualisation et état de l’hôte sous TED
 
 Le prévol frontend TED MUST indiquer l’adresse de prévisualisation sur l’hôte et la version du portail installé. L’aperçu MUST être limité aux utilisateurs autorisés et lié à une recette réussie de la révision affichée. Un repli MUST indiquer que les essais portent sur l’atelier et que le portail sert le paquet installé. CABU MUST attester séparément la mise en service générale.
