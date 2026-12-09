@@ -6,6 +6,7 @@ import hashlib
 import json
 import secrets
 import threading
+from time import monotonic
 from urllib.parse import quote, urlsplit
 
 import httpx
@@ -20,6 +21,8 @@ from .forge_version import base_for
 from .project_metadata import FORGE_IDENTITY_SUFFIXES
 
 FORGES = ('FORGEJO', 'GITHUB', 'GITLAB')
+TAG_PAGE_LIMIT = 50
+TAG_READ_BUDGET = 30
 _pool = ThreadPoolExecutor(max_workers=3, thread_name_prefix='cab-forge-repository')
 _lock = threading.Lock()
 _running = set()
@@ -60,6 +63,32 @@ def get_json(client, url, *, headers=None, report=None, operation='', max_bytes=
                     report('La réponse dépasse la taille autorisée.\n')
                 raise ValueError('Réponse distante trop volumineuse')
         return json.loads(data), dict(response.headers)
+
+
+def tags_at_commit(client, read, root, forge, sha):
+    endpoint = root + ('/repository/tags' if forge == 'GITLAB' else '/tags')
+    page_size = {'limit': 50} if forge == 'FORGEJO' else {'per_page': 100}
+    deadline = monotonic() + TAG_READ_BUDGET
+    tags = []
+    for page in range(1, TAG_PAGE_LIMIT + 1):
+        remaining = deadline - monotonic()
+        if remaining <= 0:
+            break
+        found, _ = read(client, endpoint, operation=f'Lecture des tags associés au commit — page {page}',
+                        params={'page': page, **page_size}, timeout=min(8, remaining))
+        if not isinstance(found, list):
+            return None
+        if not found:
+            return tags[:20]
+        for item in found:
+            name = item.get('name') if isinstance(item, dict) else None
+            commit = item.get('commit') if isinstance(item, dict) else None
+            target = (commit.get('id') or commit.get('sha')) if isinstance(commit, dict) else None
+            if not isinstance(name, str) or not name or not isinstance(target, str) or not target:
+                return None
+            if target == sha and name not in tags:
+                tags.append(name)
+    return None
 
 
 def observe(project, values, forge, report=None):
@@ -151,23 +180,8 @@ def observe(project, values, forge, report=None):
                 except (httpx.HTTPError, ValueError, TypeError, KeyError):
                     if report:
                         report('Nombre de commits indisponible.\n')
-            tags = None
             try:
-                tags_url = root + ('/repository/tags' if forge == 'GITLAB' else '/tags')
-                tags = []
-                limit = 50 if forge == 'FORGEJO' else 100
-                for page in range(1, 11):
-                    params = {'page': page, 'limit' if forge == 'FORGEJO' else 'per_page': limit}
-                    found, _ = read(client, tags_url, operation=f'Lecture des tags associés au commit — page {page}', params=params)
-                    if not isinstance(found, list):
-                        tags = None
-                        break
-                    tags.extend(item['name'] for item in found if isinstance(item, dict) and isinstance(item.get('name'), str) and isinstance(item.get('commit'), dict) and (item['commit'].get('id') or item['commit'].get('sha')) == sha)
-                    if len(found) < limit:
-                        tags = tags[:20]
-                        break
-                else:
-                    tags = None
+                tags = tags_at_commit(client, read, root, forge, sha)
             except (httpx.HTTPError, ValueError, TypeError, KeyError):
                 tags = None
             if report and tags is None:
@@ -175,7 +189,7 @@ def observe(project, values, forge, report=None):
             from .forge_artifacts import observe as observe_artifacts
             artifacts = observe_artifacts(client,partial(read,operation='Lecture des artefacts publiés'),values,root,api,forge,owner,repo,info,
                                          known_debian=(project.configuration or {}).get('gitlab_debian_publications'))
-            return {'available': True, 'branch': branch, 'commit': sha, 'commit_time': date, 'commit_count': count, 'repository_size': size, 'versions': tags, 'published_artifacts': artifacts}
+            return {'available': True, 'branch': branch, 'commit': sha, 'commit_time': date, 'commit_count': count, 'repository_size': size, 'versions': tags, 'versions_available': tags is not None, 'published_artifacts': artifacts}
     except (httpx.RequestError, httpx.HTTPStatusError):
         return None
     except (Refused, ValueError, UnicodeError, KeyError, TypeError, OSError) as error:
@@ -337,7 +351,7 @@ def refresh_one(project_id, forge, *, wait=False, managed=True, automatic=True, 
             records[forge] = record
             config['forge_repositories'] = records
             if observed is None:
-                value = {**previous, 'available': False}
+                value = {**previous, 'available': False, 'versions_available': False}
             else:
                 value = observed
                 if value.get('repository_size') is None and previous.get('repository_size') is not None:
