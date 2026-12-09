@@ -136,3 +136,66 @@
 :root[data-compact-tables] .table-wrap .monitor-table tbody .table-filler td::before {
   display: none;
 }
+
+.monitor-table {
+  --session-pin-size: 15px;
+  --session-pin-yellow: #f5bb21;
+}
+
+:root .table-wrap .monitor-table :is(th, td).session-pin-column {
+  width: var(--session-pin-size);
+  padding-inline: 0;
+  text-align: center;
+}
+
+:root .table-wrap .monitor-table td.session-pin-column::before {
+  display: none;
+}
+
+.monitor-table th.session-pin-column > .session-pin-star {
+  font-size: var(--session-pin-size);
+  padding: 0;
+}
+
+.monitor-table .session-pin-star {
+  display: inline-block;
+  padding: 0;
+  font-size: var(--session-pin-size);
+  line-height: 1;
+  color: #fff;
+  -webkit-text-stroke: 1px #151515;
+}
+
+.monitor-table .session-pin-star.is-pinned {
+  color: var(--session-pin-yellow);
+  -webkit-text-stroke: 0;
+}
+
+.monitor-table .session-pin-button {
+  display: inline-grid;
+  place-items: center;
+  min-height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+.monitor-table .session-pin-button .session-pin-star {
+  font-size: calc(var(--session-pin-size) - 1px);
+}
+
+.monitor-table .session-pin-button:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
+
+.monitor-table .session-pin-error {
+  position: absolute;
+  z-index: 1;
+  width: max-content;
+  max-width: 16rem;
+  padding: .5rem;
+  background: var(--ui-monitor-header);
+  color: var(--ui-monitor-header-text);
+}

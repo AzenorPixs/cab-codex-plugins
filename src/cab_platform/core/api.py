@@ -1604,6 +1604,33 @@ def session_archives(request,project_id:str='',page:int=1,page_size:int=10,searc
                          'archived_at':row.created.isoformat(),'archive_request_id':row.request_id}
                         for row in rows],**pagination}
 
+class SessionPinInput(Schema):
+    pinned: bool
+
+
+@api.post('/projects/{project_id}/runs/{run_id}/pin')
+def update_session_pin(request, project_id: str, run_id: str, body: SessionPinInput):
+    from cab_platform.session_pins import set_pin
+    return set_pin(principal(request), project_id, run_id, body.pinned)
+
+
+@api.get('/session-pins')
+def session_pins(request, project_id: str = '', page: int = 1, page_size: int = 10, search: str = ''):
+    from cab_platform.session_pins import pinned_page
+    rows, pagination = pinned_page(principal(request), project_id, page, page_size, search)
+    result = []
+    for run in rows:
+        archive = getattr(run, 'session_archive', None)
+        projection = getattr(run, 'sessionprojection', None)
+        result.append({
+            **run_data(run),
+            'archived': archive is not None,
+            'archived_at': archive.created.isoformat() if archive else None,
+            'cycle_totals': projection.cycle_totals if projection else {},
+        })
+    return {'sessions': result, **pagination}
+
+
 class SessionTerminalInput(Schema):
     action: Literal['open', 'poll', 'write', 'close']
     terminal_id: str | None = Field(default=None, max_length=64)

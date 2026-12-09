@@ -12,6 +12,9 @@
 | CCAB | Coordonne le traitement des incidents puis nettoie les entrées traitées |
 | CABU | Prépare, applique et vérifie les mises à jour par transaction |
 
+Les pages Sessions globale et par projet proposent des épingles personnelles.
+L’onglet Épinglées réunit les RUN ouverts et archivés épinglés par le compte.
+
 Les services conservent uniquement les données utiles à leur rôle.
 Une décision, un accès et une permission native sont des objets distincts.
 Une réponse réseau perdue ne permet pas de rejouer un effet ou une once.

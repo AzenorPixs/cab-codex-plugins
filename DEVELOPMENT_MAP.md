@@ -117,6 +117,11 @@ publication suivant. La recette sur un nouveau RUN est prévue après activation
 
 ## Consultation des sessions archivées
 
+[pin-project-sessions](openspec/changes/archive/2026-12-09-pin-project-sessions/), code non attribué.
+Épingles personnelles des sessions avec stockage PostgreSQL par RUN et flux
+Electric filtré par compte. Recette de la révision réconciliée réussie le
+9 décembre 2026 (reçus CAB 2156 et 2157). Publication selon son reçu Git.
+
 [show-session-cycle-totals](openspec/changes/archive/2026-11-29-show-session-cycle-totals/),
 code non attribué. Les tableaux des sessions affichent les totaux du Résumé
 persistés par RUN et actualisés via Electric. PostgreSQL a vérifié les

@@ -453,6 +453,11 @@ présentent les sessions archivées des projets autorisés. Electric les retire
 de la liste courante grâce à la projection archived. L'archivage d'une session ne déplace
 pas le change OpenSpec et ne clôture aucun pair.
 
+L’onglet Épinglées affiche les RUN ouverts et archivés épinglés par le compte
+connecté. Le bouton étoile est disponible aux deux portées. La colonne
+`runs.pinned_by` conserve les épingles après archivage. Le flux Electric dédié
+synchronise seulement les épingles du compte pour ses projets autorisés.
+
 ## Accueil des projets et project.env
 
 La sélection d’un projet et la maison ouvrent `/projects/<ID>`. Sessions ouvre

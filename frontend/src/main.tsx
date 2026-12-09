@@ -24,10 +24,11 @@ import {ProjectIncidents} from './ProjectIncidents'
 import {ProjectReservations} from './ProjectReservations'
 import {UpdateBadge,HomeVersionCheck,SystemUpdatePage} from './SystemUpdate'
 import {RunView,stageLabel} from './RunView'
-import {ClosedRecoveryLink,SessionActions,SessionArchives,SessionCycleCells,SessionTableHeader,readSessionCycleTotals,sessionProfileLabel,sessionTasksLabel,useEvaluations,runStateLabel,runProtection,type SessionCycleTotals} from './SessionLifecycle'
+import {ArchivedSessionRow,type ArchivedSession,ClosedRecoveryLink,SessionActions,SessionArchives,SessionCycleCells,SessionTableHeader,readSessionCycleTotals,sessionProfileLabel,sessionTasksLabel,useEvaluations,runStateLabel,runProtection,type SessionCycleTotals} from './SessionLifecycle'
 import {McpConnectionsProvider,McpVersions} from './McpConnections'
 import {CabVersionProvider,useCabVersion} from './CabVersion'
 import {Notifications} from './Notifications'
+import {SessionPins,SessionPinCell} from './SessionPins'
 import './style.css'
 import './MonitorTable.css'
 
@@ -71,7 +72,7 @@ function SessionRows({project,rows,showProject}:{project:Project;rows:Session[];
   const evaluations=useEvaluations(project.id)
   return <>{rows.map(row=>{
     const evaluation=evaluations.data?.evaluations.find(item=>item.run_id===row.run_id)
-    return <tr key={`${project.id}:${row.run_id}`}>{showProject&&<td data-label="Projets"><Link className="text-button" to="/projects/$projectId" params={{projectId:project.identifier||project.id}}>{project.identifier||project.id}</Link></td>}<td data-label="RUN / Session"><Link className="text-button" to="/projects/$projectId/runs/$runId" params={{projectId:project.identifier||project.id,runId:row.run_id}}>{row.run_id}</Link><small>{row.session_id}</small></td><td data-label="Change">{row.change}{evaluation?.closed_recovery&&<small><ClosedRecoveryLink projectId={project.identifier||project.id} recovery={evaluation.closed_recovery}/></small>}</td><td data-label="Profil">{sessionProfileLabel(row.mode)}</td><td data-label="État"><span className="badge">{runStateLabel(row.state,row.suspension)}</span>{runProtection(row.suspension)&&<small className="protection-label">{runProtection(row.suspension)}</small>}</td><td data-label="Étape">{stageLabel(row.stage,row.cycle_steps,undefined,row.cycle_profile)}</td><td data-label="Tâches réalisées">{sessionTasksLabel(row.mode,row.tasks_done,row.tasks_total)}</td><td data-label="Actualisations">{new Date(row.updated).toLocaleString('fr-FR')}</td><SessionCycleCells totals={row.cycle_totals}/><td data-label="Actions"><SessionActions projectId={project.id} runId={row.run_id} evaluation={evaluation}/></td></tr>})}</>
+    return <tr key={`${project.id}:${row.run_id}`}>{showProject&&<td data-label="Projets"><Link className="text-button" to="/projects/$projectId" params={{projectId:project.identifier||project.id}}>{project.identifier||project.id}</Link></td>}<SessionPinCell projectId={project.id} runId={row.run_id}/><td data-label="RUN / Session"><Link className="text-button" to="/projects/$projectId/runs/$runId" params={{projectId:project.identifier||project.id,runId:row.run_id}}>{row.run_id}</Link><small>{row.session_id}</small></td><td data-label="Change">{row.change}{evaluation?.closed_recovery&&<small><ClosedRecoveryLink projectId={project.identifier||project.id} recovery={evaluation.closed_recovery}/></small>}</td><td data-label="Profil">{sessionProfileLabel(row.mode)}</td><td data-label="État"><span className="badge">{runStateLabel(row.state,row.suspension)}</span>{runProtection(row.suspension)&&<small className="protection-label">{runProtection(row.suspension)}</small>}</td><td data-label="Étape">{stageLabel(row.stage,row.cycle_steps,undefined,row.cycle_profile)}</td><td data-label="Tâches réalisées">{sessionTasksLabel(row.mode,row.tasks_done,row.tasks_total)}</td><td data-label="Actualisations">{new Date(row.updated).toLocaleString('fr-FR')}</td><SessionCycleCells totals={row.cycle_totals}/><td data-label="Actions"><SessionActions projectId={project.id} runId={row.run_id} evaluation={evaluation}/></td></tr>})}</>
 }
 function SessionList({project,projects=[]}:{project?:Project;projects?:Project[]}){
   const pageSize=useTablePageSize('sessions')
@@ -97,17 +98,63 @@ function SessionList({project,projects=[]}:{project?:Project;projects?:Project[]
   const groups=available.map(value=>({project:value,rows:visible.filter(item=>item.project.id===value.id).map(item=>item.row)})).filter(value=>value.rows.length)
   useEffect(()=>navigation.setPage(1),[project?.id])
   return <><div className="section-heading"><div><p className="eyebrow">SESSIONS NON ARCHIVÉES</p></div>{status&&<p role="status" className="live">{status}</p>}</div><div className="table-wrap"><table className="monitor-table"><SessionTableHeader showProject={!project}/><tbody>{groups.map(group=><SessionRows key={group.project.id} project={group.project} rows={group.rows} showProject={!project}/>)}
-    <TableFiller count={visible.length} columns={project?10:11} empty={navigation.query.trim()?'Aucun résultat.':project?'Aucune session pour ce projet.':'Aucune session pour les projets accessibles.'}/>
+    <TableFiller count={visible.length} columns={project?11:12} empty={navigation.query.trim()?'Aucun résultat.':project?'Aucune session pour ce projet.':'Aucune session pour les projets accessibles.'}/>
     </tbody></table></div>
     <TableNavigation {...navigation} label="Pagination des sessions" searchLabel="Rechercher dans les sessions"
       current={current} pages={pages} total={matching.length}/></>
 }
-type SessionStatus='open'|'archived'
+type ChangeStatus='open'|'archived'
+type SessionStatus=ChangeStatus|'pinned'
+type PinnedPage={
+  sessions:(Session & {archived:false} | ArchivedSession & {archived:true})[];
+  page:number;total_pages:number;total:number
+}
+
+function PinnedSessions({project,projects=[]}:{project?:Project;projects?:Project[]}){
+  const navigation=useTableSearch()
+  const {page,setPage}=navigation
+  const pageSize=useTablePageSize('sessions')
+  const search=navigation.query.trim()
+  const query=useQuery({
+    queryKey:['session-pins',project?.id??null,page,pageSize,search],
+    networkMode:'always',
+    queryFn:()=>{
+      const params=new URLSearchParams({page:String(page),page_size:String(pageSize),search})
+      if(project)params.set('project_id',project.id)
+      return api<PinnedPage>('session-pins?'+params)
+    },
+    refetchInterval:5000,
+  })
+  useEffect(()=>{
+    if(query.data&&query.data.page!==page)setPage(query.data.page)
+  },[query.data?.page,page])
+  const available=project?[project]:projects
+  const rows=query.data?.sessions??[]
+  return <section>
+    {query.error&&<p role="alert">{query.error.message}</p>}
+    <div className="table-wrap"><table className="monitor-table">
+      <SessionTableHeader showProject={!project} pinned/>
+      <tbody>{rows.map(row=>{
+        const item=available.find(value=>value.id===row.project_id)
+        if(!item)return null
+        const key=JSON.stringify([row.project_id,row.run_id])
+        return row.archived
+          ? <ArchivedSessionRow key={key} row={row} project={item} showProject={!project}/>
+          : <SessionRows key={key} project={item} rows={[row]} showProject={!project}/>
+      })}
+        <TableFiller count={rows.length} columns={project?11:12}
+          empty={query.data?(search?'Aucun résultat.':'Aucune session épinglée.'):undefined}/>
+      </tbody>
+    </table></div>
+    <TableNavigation {...navigation} label="Pagination des épingles" searchLabel="Rechercher dans les épingles"
+      current={query.data?.page??page} pages={query.data?.total_pages??1} total={query.data?.total}
+      busy={query.isFetching||!query.data}/>
+  </section>
+}
 
 function SessionTabs({status,project,projects}:{
   status:SessionStatus;project?:Project;projects?:Project[]
 }){
-  const archived=status==='archived'
   const routeId=project?.identifier||project?.id
   const target=routeId
     ? {to:'/projects/$projectId/sessions' as const,params:{projectId:routeId}}
@@ -116,14 +163,16 @@ function SessionTabs({status,project,projects}:{
   useEffect(()=>{
     setVisited(previous=>previous.includes(status)?previous:[...previous,status])
   },[status])
-  return <>
+  return <SessionPins>
     <nav className="table-tabs" aria-label="État des sessions">
-      <Link {...target} search={{status:'open'}} aria-current={!archived?'page':undefined}>Ouvertes</Link>
-      <Link {...target} search={{status:'archived'}} aria-current={archived?'page':undefined}>Archivées</Link>
+      <Link {...target} search={{status:'open'}} aria-current={status==='open'?'page':undefined}>Ouvertes</Link>
+      <Link {...target} search={{status:'archived'}} aria-current={status==='archived'?'page':undefined}>Archivées</Link>
+      <Link {...target} search={{status:'pinned'}} aria-current={status==='pinned'?'page':undefined}>Épinglées</Link>
     </nav>
-    {(!archived||visited.includes('open'))&&<div hidden={archived}><SessionList project={project} projects={projects}/></div>}
-    {(archived||visited.includes('archived'))&&<div hidden={!archived}><SessionArchives projectId={project?.id} routeId={routeId} projects={projects}/></div>}
-  </>
+    {(status==='open'||visited.includes('open'))&&<div hidden={status!=='open'}><SessionList project={project} projects={projects}/></div>}
+    {(status==='archived'||visited.includes('archived'))&&<div hidden={status!=='archived'}><SessionArchives projectId={project?.id} routeId={routeId} projects={projects}/></div>}
+    {status==='pinned'&&<PinnedSessions project={project} projects={projects}/>}
+  </SessionPins>
 }
 function AllProjectSessions({projects,status='open'}:{
   projects:Project[];status?:SessionStatus
@@ -144,10 +193,10 @@ function ProjectRunScreen({projects}:{projects:Project[]}){
   useEffect(()=>{if(project?.identifier&&params.projectId===project.id&&params.runId)navigate({to:'/projects/$projectId/runs/$runId',params:{projectId:project.identifier,runId:params.runId},replace:true})},[project?.identifier,params.projectId,params.runId])
   return <div className="projects-layout"><ProjectSidebar projects={projects} selected={project?.id}/><section className="project-content">{project&&params.runId?<RunView projectId={project.id} routeId={project.identifier||project.id} runId={params.runId}/>:<h1>Projet introuvable</h1>}</section></div>
 }
-function ProjectScreen({projects,incidents=false,sessions,changes,forges=false,factory=false}:{projects:Project[];incidents?:boolean;sessions?:SessionStatus;changes?:SessionStatus;forges?:boolean;factory?:boolean}){
+function ProjectScreen({projects,incidents=false,sessions,changes,forges=false,factory=false}:{projects:Project[];incidents?:boolean;sessions?:SessionStatus;changes?:ChangeStatus;forges?:boolean;factory?:boolean}){
   const search=useSearch({strict:false});const params=useParams({strict:false});const requested=params.projectId||search.project;const selected=requested?projects.find(p=>p.id===requested||p.identifier===requested):incidents?projects[0]:undefined
   const navigate=useNavigate()
-  useEffect(()=>{if(selected?.identifier&&params.projectId===selected.id)navigate({to:factory?'/projects/$projectId/factory':forges?'/projects/$projectId/forges':incidents?'/projects/$projectId/incidents':sessions?'/projects/$projectId/sessions':changes?'/projects/$projectId/changes':'/projects/$projectId',params:{projectId:selected.identifier},search:sessions==='archived'||changes==='archived'?{status:'archived'}:{},replace:true})},[selected?.identifier,params.projectId,incidents,sessions,changes,forges,factory])
+  useEffect(()=>{if(selected?.identifier&&selected.identifier!==params.projectId&&params.projectId===selected.id)navigate({to:factory?'/projects/$projectId/factory':forges?'/projects/$projectId/forges':incidents?'/projects/$projectId/incidents':sessions?'/projects/$projectId/sessions':changes?'/projects/$projectId/changes':'/projects/$projectId',params:{projectId:selected.identifier},search:sessions?{status:sessions}:changes?{status:changes}:{},replace:true})},[selected?.identifier,params.projectId,incidents,sessions,changes,forges,factory])
   return <div className="projects-layout"><ProjectSidebar projects={projects} selected={selected?.id}/><section className="project-content">{selected?<ProjectNavigation projectId={selected.identifier||selected.id}/>:!requested?<ProjectsNavigation/>:null}{!selected?<section className="project-home project-forges-page">{requested&&<div className="section-heading"><div className="project-identity"><h1>Projet introuvable</h1></div></div>}<p>{requested?'Ce projet est introuvable ou ne fait pas partie de vos projets accessibles.':projects.length?'Sélectionnez un projet dans la colonne de gauche pour ouvrir sa page.':'Aucun projet enregistré. Utilisez le bouton + pour créer votre premier projet.'}</p></section>:selected.creation_state!=='READY'?<section><h1>{selected.name}</h1><p role="alert">La création de ce projet nécessite une vérification. Aucun dossier ne sera recréé automatiquement.</p></section>:factory?<><ProjectPageTitle project={selected} title="Fabrique"/><ProjectFactory project={selected}/></>:forges?<><ProjectPageTitle project={selected} title="Forges"/><ProjectForges project={selected}/></>:incidents?<><ProjectPageTitle project={selected} title="Incidents"/><ProjectIncidents project={selected}/></>:sessions?<><ProjectPageTitle project={selected} title="Sessions"/><SessionTabs key={selected.id} status={sessions} project={selected}/></>:changes?<><ProjectPageTitle project={selected} title="Changes"/><ProjectChanges key={selected.id} projectId={selected.id} routeId={selected.identifier||selected.id} status={changes}/></>:<ProjectHome project={selected}/>}</section></div>
 }
 function ProjectPageTitle({project,title}:{project:Project;title:string}){
@@ -163,7 +212,10 @@ function ProjectPageTitle({project,title}:{project:Project;title:string}){
 const rootRoute=createRootRoute({component:Layout})
 function ProjectsNavigation(){return <nav className="project-tabs" aria-label="Projets"><Link to="/projects" activeOptions={{exact:true}} className="project-home-link" aria-label="Accueil des projets" title="Accueil des projets"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="m3 11 9-8 9 8M5 9v12h5v-7h4v7h5V9"/></svg></Link><Link to="/projects/sessions">Sessions</Link><Link to="/projects/incidents">Incidents</Link><Link to="/projects/reservations">Réservations</Link></nav>}
 function ProjectNavigation({projectId}:{projectId:string}){return <nav className="project-tabs" aria-label="Projet"><Link to="/projects/$projectId" params={{projectId}} activeOptions={{exact:true}} className="project-home-link" aria-label="Accueil du projet" title="Accueil du projet"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="m3 11 9-8 9 8M5 9v12h5v-7h4v7h5V9"/></svg></Link><Link to="/projects/$projectId/changes" params={{projectId}}>Changes</Link><Link to="/projects/$projectId/factory" params={{projectId}}>Fabrique</Link><Link to="/projects/$projectId/forges" params={{projectId}}>Forges</Link><Link to="/projects/$projectId/incidents" params={{projectId}}>Incidents</Link><Link to="/projects/$projectId/sessions" params={{projectId}}>Sessions</Link></nav>}
-const sessionSearch=(search:Record<string,unknown>):{status?:SessionStatus}=>search.status==='open'||search.status==='archived'?{status:search.status}:{}
+const changeSearch=(search:Record<string,unknown>):{status?:ChangeStatus}=>
+  search.status==='open'||search.status==='archived'?{status:search.status}:{}
+const sessionSearch=(search:Record<string,unknown>):{status?:SessionStatus}=>
+  search.status==='pinned'?{status:'pinned'}:changeSearch(search)
 const projectSearch=(search:Record<string,unknown>):{project?:string}=>typeof search.project==='string'?{project:search.project}:{}
 const indexRoute=createRoute({getParentRoute:()=>rootRoute,path:'/',component:HomeVersionCheck})
 const devOpsRoute=createRoute({getParentRoute:()=>rootRoute,path:'/devops',component:()=> <Gate><DevOpsLayout/></Gate>})
@@ -233,7 +285,7 @@ function ProjectSessionsPage(){
 const projectChangesRoute=createRoute({
   getParentRoute:()=>rootRoute,
   path:'/projects/$projectId/changes',
-  validateSearch:sessionSearch,
+  validateSearch:changeSearch,
   component:ProjectChangesPage,
 })
 function ProjectChangesPage(){

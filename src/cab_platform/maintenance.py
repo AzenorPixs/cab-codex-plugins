@@ -42,7 +42,7 @@ def installed():
         # La publication appartient à Electric, pas au rôle de migration.
         # Seul l'installateur système administre sa liste de colonnes publiques.
         _psql(cfg['database_port'],ELECTRIC_MESSAGES_SQL+"""
-        GRANT SELECT ON mcp_connector_projection, agents, agent_users, cab_version_projection, interface_preferences_projection, cab_notifications, cab_binary_counts, cab_observed_binaries, project_forge_artifacts, agent_catalog_projection TO cab_electric;
+        GRANT SELECT ON mcp_connector_projection, agents, agent_users, cab_version_projection, interface_preferences_projection, cab_notifications, cab_binary_counts, cab_observed_binaries, project_forge_artifacts, agent_catalog_projection, session_pin_projection TO cab_electric;
         ALTER TABLE mcp_connector_projection REPLICA IDENTITY FULL;
         ALTER TABLE agents REPLICA IDENTITY FULL;
         ALTER TABLE agent_users REPLICA IDENTITY FULL;
@@ -53,6 +53,9 @@ def installed():
         ALTER TABLE cab_observed_binaries REPLICA IDENTITY FULL;
         ALTER TABLE project_forge_artifacts REPLICA IDENTITY FULL;
         DO $$ BEGIN
+            IF NOT EXISTS (SELECT 1 FROM pg_publication_tables WHERE pubname='electric_publication_default' AND tablename='session_pin_projection') THEN
+                ALTER PUBLICATION electric_publication_default ADD TABLE session_pin_projection;
+            END IF;
             IF NOT EXISTS (SELECT 1 FROM pg_publication_tables WHERE pubname='electric_publication_default' AND tablename='agent_catalog_projection') THEN
                 ALTER PUBLICATION electric_publication_default ADD TABLE agent_catalog_projection;
             END IF;

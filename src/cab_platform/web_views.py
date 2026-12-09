@@ -84,6 +84,8 @@ def sync_reservations(request):
 
 def sync_project_sessions(request):return sync_projection(request,'cab_core_sessionprojection',all_projects=True)
 
+def sync_session_pins(request):return sync_projection(request,'session_pin_projection',all_projects=True)
+
 def sync_project_archives(request):return sync_projection(request,'cab_core_sessionprojection',all_projects=True,archived=True)
 
 def sync_project_changes(request):return sync_projection(request,'changes')
@@ -170,7 +172,7 @@ def sync_projection(request,table,*,all_projects=False,archived=False):
         actor=None if table in ('cab_version_projection','interface_preferences_projection') else principal(request)
         if all_projects:
             if not actor.active:raise Refused('project-not-authorized',403)
-            if table not in ('cab_core_sessionprojection', 'resource_reservations', 'ccab'):raise Refused('session-projection-invalid',403)
+            if table not in ('cab_core_sessionprojection', 'resource_reservations', 'ccab', 'session_pin_projection'):raise Refused('session-projection-invalid',403)
             project=None
         elif table in ('cab_version_projection','interface_preferences_projection','actions'):project=None
         elif table in ('administration','agents','agent_users','agent_catalog_projection','cab_notifications','cab_binary_counts','cab_observed_binaries'):
@@ -184,6 +186,9 @@ def sync_projection(request,table,*,all_projects=False,archived=False):
     if table in ('cab_version_projection','interface_preferences_projection') and (not cfg.get('initialized') or not cfg.get('electric_secret')):return JsonResponse({'error':'sync-unavailable'},status=503)
     # L'identifiant est encodé comme littéral SQL même pour un catalogue importé.
     if table=='resource_reservations':where=all_sessions_where(actor,predicate='true')
+    elif table=='session_pin_projection':
+        account = actor.pk.replace("'", "''")
+        where = all_sessions_where(actor, predicate="actor_id = '"+account+"'")
     elif all_projects and table=='ccab':where=all_sessions_where(actor,predicate='project_id IS NOT NULL')
     elif all_projects:where=all_sessions_where(actor,archived=archived)
     elif table in ('cab_version_projection','interface_preferences_projection','cab_binary_counts'):where='id = 1'
@@ -197,6 +202,7 @@ def sync_projection(request,table,*,all_projects=False,archived=False):
     params.update(table=table,where=where,secret=cfg['electric_secret'])
     if table=='cab_core_sessionprojection':
         params['columns']='binding_id,project_id,run_id,session_id,mode,state,suspension,archived,change,generation,cycle_steps,cycle_profile,stage,phase,tasks_done,tasks_total,cycle_totals,updated'
+    if table=='session_pin_projection':params['columns']='id,project_id,run_key'
     if table=='resource_reservations':params['columns']='id,project_id,session_id,change,kind,description,count,started,expires'
     if table=='changes':params['columns']='id,project_id,catalogue'
     if table=='ccab':params['columns']='incident_id,project_id,state'

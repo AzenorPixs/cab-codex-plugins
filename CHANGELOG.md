@@ -1,5 +1,10 @@
 # Historique des versions
 
+    - 2026-12-09-15-52 - pin-project-sessions
+        * Ajouter l’étoile personnelle aux tableaux des sessions ouvertes et archivées.
+        * Réunir les sessions épinglées dans un onglet à la portée globale ou du projet.
+        * Conserver les épingles sur le RUN PostgreSQL et les synchroniser par Electric selon les accès du compte.
+
 ## 4.1.1 - 2026-12-09-15-22 - Publié
 
     - 2026-12-09-15-22 - reconcile-dirty-worktrees-before-verification

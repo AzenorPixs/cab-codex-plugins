@@ -561,6 +561,7 @@ class Run(models.Model):
     configuration=models.JSONField(default=dict)
     cycle_steps=models.PositiveSmallIntegerField(default=11,db_default=11)
     cycle_summary=models.JSONField(default=dict,db_default={})
+    pinned_by=models.JSONField(default=list,db_default=[])
     stage=models.PositiveSmallIntegerField(null=True,blank=True)
     phase=models.CharField(max_length=32,blank=True)
     state=models.CharField(max_length=32,default='WORKING')
@@ -732,6 +733,19 @@ class SessionProjection(models.Model):
     worktree_tasks=models.JSONField(default=dict,db_default={})
     cycle_totals=models.JSONField(default=dict,db_default={})
     updated=models.DateTimeField(auto_now=True)
+
+class SessionPinProjection(models.Model):
+    run = models.ForeignKey(Run, on_delete=models.CASCADE)
+    actor = models.ForeignKey(Actor, on_delete=models.CASCADE)
+    project_id = models.CharField(max_length=64)
+    run_key = models.CharField(max_length=128)
+
+    class Meta:
+        db_table = 'session_pin_projection'
+        constraints = [
+            models.UniqueConstraint(fields=['actor', 'run'], name='cab_session_pin_identity'),
+        ]
+
 
 class Incident(models.Model):
     incident_id=models.CharField(primary_key=True,max_length=200)

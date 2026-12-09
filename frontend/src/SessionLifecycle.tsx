@@ -9,6 +9,7 @@ import {useQuery,useQueryClient} from '@tanstack/react-query'
 import {api} from './api'
 import {Shape,ShapeStream} from '@electric-sql/client'
 import type {Project} from './Projects'
+import {SessionPinCell,SessionPinHeader} from './SessionPins'
 
 export type ClosedRecovery={run_id:string;closure_receipt:string}
 export type Evaluation={run_id:string;action:string;state:string;suspension:string;reasons:string[];archive_allowed:boolean;archive_index?:{id:number;state:string};archive_path?:string;evaluation_digest?:string;evidence_digest?:string;closed_recovery?:ClosedRecovery|null}
@@ -152,16 +153,20 @@ export function sessionProfileLabel(mode?:string){
 export function sessionTasksLabel(mode:string|undefined,done:number|null|undefined,total:number|null|undefined){
   return mode==='service'?'Sans objet':total==null||done==null?'—':`${done}/${total}`
 }
-export function SessionTableHeader({showProject,archived=false}:{showProject:boolean;archived?:boolean}){
-  const columns=[...(showProject?['Projets']:[]),'RUN / Session','Change','Profil','État','Étape',
-    'Tâches réalisées',archived?'Archivage':'Actualisations','Durée','Coût','Actions']
-  return <thead><tr>{columns.map(label=><th key={label} scope="col"><span>{label}</span></th>)}</tr></thead>
+export function SessionTableHeader({showProject,archived=false,pinned=false}:{
+  showProject:boolean;archived?:boolean;pinned?:boolean
+}){
+  const columns=['RUN / Session','Change','Profil','État','Étape','Tâches réalisées',
+    pinned?'Actualisation / Archivage':archived?'Archivage':'Actualisations','Durée','Coût','Actions']
+  return <thead><tr>{showProject&&<th scope="col"><span>Projets</span></th>}
+    <SessionPinHeader/>{columns.map(label=><th key={label} scope="col"><span>{label}</span></th>)}
+  </tr></thead>
 }
 export function SessionCycleCells({totals}:{totals?:SessionCycleTotals}){
   return <><td data-label="Durée">{cycleDuration(totals?.duration_seconds,totals?.duration_complete)}</td>
     <td data-label="Coût">{formatCostValue(totals?.total_cost)||'—'}</td></>
 }
-type ArchivedSession={replacement?:{run_id:string}|null;project_id:string;run_id:string;session_id:string;change:string;state:string;suspension?:string;mode?:string;stage:number|null;cycle_steps?:number;cycle_profile?:string;tasks_done?:number|null;tasks_total?:number|null;cycle_totals?:SessionCycleTotals;archived_at:string}
+export type ArchivedSession={replacement?:{run_id:string}|null;project_id:string;run_id:string;session_id:string;change:string;state:string;suspension?:string;mode?:string;stage:number|null;cycle_steps?:number;cycle_profile?:string;tasks_done?:number|null;tasks_total?:number|null;cycle_totals?:SessionCycleTotals;archived_at:string}
 type ArchivePage={sessions:ArchivedSession[];page:number;total_pages:number;total:number;has_next:boolean}
 export function SessionArchives({projectId,routeId,projects=[]}:{projectId?:string;routeId?:string;projects?:Project[]}){
   const pageSize=useTablePageSize('archives')
@@ -170,7 +175,7 @@ export function SessionArchives({projectId,routeId,projects=[]}:{projectId?:stri
   const search=navigation.query.trim()
   const [liveError,setLiveError]=useState('');const client=useQueryClient()
   const [liveTotals,setLiveTotals]=useState(new Map<string,SessionCycleTotals>())
-  const query=useQuery({queryKey:['session-archives',projectId||null,page,pageSize,search],queryFn:()=>{const params=new URLSearchParams({page:String(page),page_size:String(pageSize)});if(projectId)params.set('project_id',projectId);if(search)params.set('search',search);return api<ArchivePage>('session-archives?'+params)},refetchInterval:5000})
+  const query=useQuery({queryKey:['session-archives',projectId||null,page,pageSize,search],networkMode:'always',queryFn:()=>{const params=new URLSearchParams({page:String(page),page_size:String(pageSize)});if(projectId)params.set('project_id',projectId);if(search)params.set('search',search);return api<ArchivePage>('session-archives?'+params)},refetchInterval:5000})
   useEffect(()=>setPage(1),[projectId])
   useEffect(()=>{if(query.data&&query.data.page!==page)setPage(query.data.page)},[query.data?.page,page])
   useEffect(()=>{
@@ -190,9 +195,26 @@ export function SessionArchives({projectId,routeId,projects=[]}:{projectId?:stri
   },[projectId,client])
   const current=query.data?.page||page,pages=query.data?.total_pages||1
   return <section><p className="eyebrow">SESSIONS CONSERVÉES</p>{query.error&&<p role="alert">{query.error.message}</p>}{liveError&&<p role="status">{liveError}</p>}<div className="table-wrap"><table className="monitor-table"><SessionTableHeader showProject={!projectId} archived/><tbody>{query.data?.sessions.map(row=>{
-    const project=projects.find(project=>project.id===row.project_id),id=projectId||row.project_id,route=routeId||project?.identifier||id
+    const project=projects.find(project=>project.id===row.project_id)
+    return <ArchivedSessionRow key={JSON.stringify([row.project_id,row.run_id])} row={row}
+      project={project} routeId={routeId} showProject={!projectId}
+      totals={liveTotals.get(JSON.stringify([row.project_id,row.run_id]))}/>
+  })}
+    <TableFiller count={query.data?.sessions.length??0} columns={projectId?11:12}
+      empty={query.data?(search?'Aucun résultat.':'Aucune session archivée.'):undefined}/>
+    </tbody></table></div>
+    <TableNavigation {...navigation} label="Pagination des archives" searchLabel="Rechercher dans les archives"
+      current={current} pages={pages} total={query.data?.total} busy={query.isFetching||!query.data}/>
+  </section>
+}
+
+export function ArchivedSessionRow({row,project,routeId,showProject,totals}:{
+  row:ArchivedSession;project?:Project;routeId?:string;showProject:boolean;totals?:SessionCycleTotals
+}){
+    const id=row.project_id,route=routeId||project?.identifier||id
     return <tr key={`${id}:${row.run_id}`}>
-      {!projectId&&<td data-label="Projets"><Link className="text-button" to="/projects/$projectId" params={{projectId:route}}>{project?.identifier||id}</Link></td>}
+      {showProject&&<td data-label="Projets"><Link className="text-button" to="/projects/$projectId" params={{projectId:route}}>{project?.identifier||id}</Link></td>}
+      <SessionPinCell projectId={id} runId={row.run_id}/>
       <td data-label="RUN / Session"><Link className="text-button" to="/projects/$projectId/runs/$runId" params={{projectId:route,runId:row.run_id}}>{row.run_id}</Link><small>{row.session_id}</small></td>
       <td data-label="Change">{row.change}</td>
       <td data-label="Profil">{sessionProfileLabel(row.mode)}</td>
@@ -200,14 +222,7 @@ export function SessionArchives({projectId,routeId,projects=[]}:{projectId?:stri
       <td data-label="Étape">{stageLabel(row.stage,row.cycle_steps,undefined,row.cycle_profile)}</td>
       <td data-label="Tâches réalisées">{sessionTasksLabel(row.mode,row.tasks_done,row.tasks_total)}</td>
       <td data-label="Archivage">{new Date(row.archived_at).toLocaleString('fr-FR')}</td>
-      <SessionCycleCells totals={liveTotals.get(JSON.stringify([id,row.run_id]))??row.cycle_totals}/>
+      <SessionCycleCells totals={totals??row.cycle_totals}/>
       <td data-label="Actions"><div className="session-actions"><SessionTrash projectId={id} runId={row.run_id}/></div></td>
     </tr>
-  })}
-    <TableFiller count={query.data?.sessions.length??0} columns={projectId?10:11}
-      empty={query.data?(search?'Aucun résultat.':'Aucune session archivée.'):undefined}/>
-    </tbody></table></div>
-    <TableNavigation {...navigation} label="Pagination des archives" searchLabel="Rechercher dans les archives"
-      current={current} pages={pages} total={query.data?.total} busy={query.isFetching||!query.data}/>
-  </section>
 }
