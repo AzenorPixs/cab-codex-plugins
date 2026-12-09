@@ -73,6 +73,56 @@ def rewritten(raw,path,version):
     return updated.encode()
 
 
+
+def unframed_version_paths(run, paths):
+    return [path for path in paths
+            if not any(path == base or path.startswith(base + '/') for base in run.mandate['paths'])]
+
+
+def frame_version_paths(run, actor, paths, request_id):
+    extra = unframed_version_paths(run, paths)
+    if extra:
+        c.require(run.mode == 'direct', 'package-version-orchestrator-framing-required', 403)
+        old = run.mandate['framing_digest']
+        run.mandate = {**run.mandate, 'paths': [*run.mandate['paths'], *extra]}
+        run.mandate['framing_digest'] = c.digest({
+            key: value for key, value in run.mandate.items()
+            if key not in ('framing_digest', 'native_source', 'native_frozen_at', 'native_source_history')
+        })
+        run.save(update_fields=['mandate', 'updated'])
+        c.event(run, 'package-version-scope-prepared', {
+            'request_id': request_id, 'paths': extra, 'previous_framing_digest': old,
+            'framing_digest': run.mandate['framing_digest'], 'authority': actor.pk,
+        })
+
+
+def require_version_reservations(run, paths):
+    from .stage_reservations import require_uses
+
+    try:
+        require_uses(run, paths=paths)
+    except c.Refused as error:
+        if error.code not in ('stage-reservation-required', 'stage-reservations-waiting', 'reservation-expired'):
+            raise
+        raise c.Refused('package-version-stage-reservations-required', 409, details={
+            'write_paths': paths, 'reservation_error': error.code,
+        }) from error
+
+
+def proposed_preparation(run, actor, version):
+    from .git_workspaces import source_root
+    from .stage_actions import mandates_for
+    from .stage_reservations import enabled
+
+    mandates = set(mandates_for(run))
+    if not enabled(run) or not mandates & {'CICD', 'CICDF'} or mandates & {'GIT', 'GITF'}:
+        return None
+    paths = inspect(source_root(run), version)['mismatches']
+    if run.mode == 'direct':
+        frame_version_paths(run, actor, paths, 'version-proposal-' + version)
+    return {'version': version, 'write_paths': paths, 'outside_framing': unframed_version_paths(run, paths)}
+
+
 def prepare(actor,data):
     from .preexisting_git import git_guard
     with git_guard():return _prepare_locked(actor,data)
@@ -98,13 +148,8 @@ def _prepare_locked(actor,data):
         c.require(c.no_pending(run),'package-version-effect-protected')
         root=source_root(run)
         plan=inspect(root,data['version']);changes={}
-        extra=[path for path in plan['mismatches'] if not any(path==base or path.startswith(base+'/') for base in run.mandate['paths'])]
-        if extra:
-            c.require(run.mode=='direct','package-version-orchestrator-framing-required',403)
-            old=run.mandate['framing_digest'];run.mandate={**run.mandate,'paths':[*run.mandate['paths'],*extra]}
-            run.mandate['framing_digest']=c.digest({k:v for k,v in run.mandate.items() if k not in ('framing_digest','native_source','native_frozen_at','native_source_home','native_source_history')})
-            run.save(update_fields=['mandate','updated'])
-            c.event(run,'package-version-scope-prepared',{'request_id':key,'paths':extra,'previous_framing_digest':old,'framing_digest':run.mandate['framing_digest'],'authority':actor.pk})
+        require_version_reservations(run, plan['mismatches'])
+        frame_version_paths(run, actor, plan['mismatches'], key)
     from .session_git import finish_writes,reserve_files
     if plan['mismatches']:
         reserve_files(actor,{'project_id':run.project_id,'run_id':run.run_id,'request_id':'VER-'+c.digest([run.pk,key]),'paths':plan['mismatches']})
