@@ -213,10 +213,11 @@ courant. Aucun effet non terminal ni bail détenu ; identités, gel et reçus
 restent inchangés. Ne pas recréer la source ni utiliser run.adopt.
 
 Pour un RUN régi par le protocole des étapes, le codeur direct ou
-l’orchestrateur piloté annonce en texte « Début de l’étape N — nom » dans
-la session, puis appelle `run_stage_begin`. Pour l’initialisation, annoncer
-avant `run_begin` et enregistrer l’étape dès que le RUN existe. Reprendre le même identifiant si
-la réponse est perdue. Pour une réitération, annoncer le retour et utiliser
+l’orchestrateur piloté annonce le début du passage avant `run_stage_begin`.
+Appliquer [Messages visibles du LLM](references/protocol-core.md#messages-visibles-du-llm)
+pour le préfixe, l’étape et les résultats des actions entre les tâches.
+Pour l’Initialisation, annoncer avant `run_begin` et enregistrer l’étape dès
+que le RUN existe. Reprendre le même identifiant si la réponse est perdue. Pour une réitération, annoncer le retour et utiliser
 un nouvel identifiant. Pour recommencer le passage courant après un échec
 connu, préciser `restart=true`. CAB ouvre le passage et lance les tâches prévues.
 Consulter `run_stage_status` pendant l’attente et transmettre les retours

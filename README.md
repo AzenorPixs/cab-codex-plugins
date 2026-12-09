@@ -228,6 +228,14 @@ Pour une session Codex directe, demander explicitement CAB en mode direct.
 SGS et le Web Monitor suivent alors cette session sans créer de session
 OpenCode ou d’orchestrateur fictif.
 
+### Messages visibles du LLM
+
+Une fois le RUN rattaché, les messages affichent le prompt et les mandats
+confirmés par CAB, par exemple `[SCM - CAB GIT TED NV]`. Dans un cycle à douze
+étapes, `Étape N/12 — Libellé` suit le crochet. Avant de passer à la tâche
+suivante, l’agent présente une ligne par action observée avec son état en tête
+de ligne. Voir le [format dans le protocole CAB distribué](integrations/codex/cab/skills/cab/references/protocol-core.md#messages-visibles-du-llm).
+
 ## Étape Nettoyage
 
 RCAM et RCAMP qualifient les archives avec le même atelier de test sous

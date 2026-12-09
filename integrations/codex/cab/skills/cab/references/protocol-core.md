@@ -116,6 +116,42 @@ un RUN, vérifier la version et l’empreinte retenues avant le premier effet.
 Déclarer les codes de procédure dans `action_prompts` et les mandats du RUN
 dans `mandates`. Les mandats d’hôte s’appliquent en dehors du cycle.
 
+## Messages visibles du LLM
+
+En direct et en piloté, dès que CAB confirme le rattachement effectif au
+RUN et la liste des mandats, préfixer tout message destiné au développeur,
+y compris la restitution finale, par `[PROMPT - MANDATS]`. Utiliser le code
+du prompt qui gouverne l’échange et les mandats effectifs dans l’ordre du
+reçu CAB, une fois chacun. Une procédure consultée par référence ne change
+pas le code affiché. Sans code de prompt, employer `[MANDATS]`. Après un
+ajout confirmé, reprendre la liste du reçu dès le message suivant. TED figure
+dans le même crochet. Ajouter un mandat hors cycle, comme CABU, uniquement
+aux messages qui suivent son déclenchement attesté.
+
+Pour un parcours à douze étapes, ajouter immédiatement
+`Étape N/12 — Libellé` après le crochet. Utiliser le numéro et le libellé
+du profil enregistré. Annoncer chaque début et retour avant l’appel
+d’ouverture prévu. À l’annonce de l’Initialisation, le préfixe n’est
+applicable que si le rattachement et les mandats sont déjà confirmés.
+Les parcours sans cycle à douze étapes et le suivi extérieur après Clôture
+omettent l’étape.
+
+Avant de démarrer la tâche suivante ou de remettre le bilan final, restituer
+chaque action effectuée et chaque résultat CAB observé depuis le dernier
+bilan, sur une ligne courte. Placer l’état avant le crochet, puis donner
+l’action et son résultat. Employer ✅ pour un succès attesté, ❌ pour un
+échec connu, ⚠️ pour un repli, un blocage ou un effet indéterminé, et ⏳
+pour une attente identifiée. Expliciter les états ambigus et rattacher les
+retours tardifs à leur tâche et leur passage d’origine.
+
+```text
+[SCM - CAB GIT TED NV] Étape 6/12 — Implémentation · Début de la tâche 2
+✅ [SCM - CAB GIT TED NV] Étape 6/12 — Implémentation · Noyau du protocole aligné
+❌ [SCM - CAB GIT TED NV] Étape 7/12 — Vérifications · Contrôle de reprise échoué
+⚠️ [SCM - CAB GIT TED NV] Étape 1/12 — Initialisation et Prévol · Repli vers l’atelier
+⏳ [SCM - CAB GIT TED NV] Étape 11/12 — Publication · Reçu Git attendu
+```
+
 ## CAB obligatoire pour les sept prompts de codage
 
 SCM, SCMP, CISM, CISMP, ISM, ISMP et ACSP utilisent systématiquement CAB sur

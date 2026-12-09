@@ -1,5 +1,9 @@
 # Historique des versions
 
+    - 2026-12-09-11-07 - standardize-cab-agent-messages
+        * Afficher le prompt, les mandats confirmés et le passage CAB dans les messages des agents.
+        * Résumer les actions entre les tâches avec leur état observé.
+
 ## 4.0.11 - 2026-12-09-10-52 - Publié
 
     - 2026-12-09-10-52 - fix-forgejo-tag-pagination
