@@ -244,11 +244,12 @@ def project_published_tree(run, commit):
             Path(temporary).unlink(missing_ok=True)
 
 
-def refresh_baseline(run):
+def refresh_baseline(run, *, preview=False, resolutions=None, expected_digest=None):
     """Amène le worktree à la cible courante avant une nouvelle qualification."""
     from .core.models import GitSessionIndex
     from .git_commit_remove import context
     from .session_delivery import _git, _head
+    from .worktree_reconciliation import checkout
 
     workspace = run.configuration.get(KEY)
     if not workspace:
@@ -257,7 +258,7 @@ def refresh_baseline(run):
     target, head = _head(run.project, options, env)
     c.require(target == workspace['target'], 'git-worktree-target-changed')
     if head == workspace['base']:
-        return
+        return {'state': 'CURRENT', 'target': head}
     c.require(c.no_pending(run), 'git-worktree-reconciliation-effects-protected')
     index = GitSessionIndex.objects.select_for_update().filter(
         change_id=run.change_record_id, session_id=run.coding_session_id,
@@ -270,17 +271,70 @@ def refresh_baseline(run):
               'git-worktree-branch-changed')
     ancestor = _git(run.project, options, env, 'merge-base', '--is-ancestor', previous, head)
     c.require(ancestor.returncode == 0, 'git-worktree-target-divergent')
-    updated = _git(source, options, env, 'read-tree', '-m', '-u', previous, head)
-    c.require(updated.returncode == 0, 'git-worktree-content-conflict',
-              details={'previous': previous, 'target': head})
-    moved = _git(source, options, env, 'update-ref', branch, head, previous)
-    c.require(moved.returncode == 0, 'git-worktree-reconciliation-unconfirmed')
+
+    def advance_reference():
+        moved = _git(source, options, env, 'update-ref', branch, head, previous)
+        c.require(moved.returncode == 0, 'git-worktree-reconciliation-unconfirmed')
+
+    evidence = {}
+    updated = None if preview or resolutions else _git(
+        source, options, env, 'read-tree', '-m', '-u', previous, head)
+    if updated is not None and updated.returncode == 0:
+        advance_reference()
+    else:
+        finished = index.origin.get('finished_writes', {}) if index is not None else {}
+        recorded = {**workspace.get('initial_files', {}), **finished}
+        with checkout(source, run.project, options, env, target, previous, head, branch, recorded,
+                      preview=preview, resolutions=resolutions, expected_digest=expected_digest) as evidence:
+            if preview:
+                return evidence
+            advance_reference()
+        if index is not None:
+            index.origin = {**index.origin, 'finished_writes': {
+                **finished, **{path: value for path, value in evidence['after'].items() if path in finished},
+            }}
     if index is not None:
         index.base_head = head
-        index.save(update_fields=['base_head', 'updated'])
+        index.save(update_fields=['base_head', 'origin', 'updated'])
     run.configuration = {**run.configuration, KEY: {**workspace, 'base': head}}
     run.save(update_fields=['configuration', 'updated'])
-    c.event(run, 'git-worktree-baseline-refreshed', {'previous': previous, 'target': head})
+    receipt = {'state': 'RECONCILED', 'previous': previous, 'target': head}
+    c.event(run, 'git-worktree-baseline-refreshed', {**receipt, 'writes': evidence})
+    return receipt
+
+
+def reconcile(actor, data, *, preview):
+    from .preexisting_git import git_guard
+
+    required = {'project_id', 'run_id'}
+    if not preview:
+        required |= {'request_id', 'digest', 'authorization'}
+    c.require(required <= set(data) <= required | {'resolutions'}, 'git-worktree-reconciliation-fields-invalid', 400)
+    resolutions = data.get('resolutions')
+    with git_guard(), transaction.atomic():
+        run = c.run_scope(actor, data['run_id'], data['project_id'], lock=True)
+        if not preview:
+            from .core.models import Event
+            request_id = c.identifier(data['request_id'])
+            fingerprint = c.digest(data)
+            prior = Event.objects.filter(run=run, kind='git-worktree-reconciliation-applied',
+                                         data__request_id=request_id).first()
+            if prior:
+                c.require(prior.data['fingerprint'] == fingerprint, 'git-worktree-reconciliation-request-conflict')
+                return prior.data['receipt']
+            c.require(isinstance(resolutions, dict) and resolutions and isinstance(data['authorization'], str)
+                      and bool(data['authorization'].strip()), 'git-worktree-reconciliation-authorization-required', 403)
+        c.working(run)
+        c.require(run.stage is not None and run.stage <= 6 and view(run)['state'] == 'PREPARED',
+                  'git-worktree-reconciliation-stage-invalid')
+        receipt = refresh_baseline(run, preview=preview, resolutions=resolutions,
+                                   expected_digest=data.get('digest'))
+        if not preview:
+            c.event(run, 'git-worktree-reconciliation-applied', {
+                'request_id': request_id, 'fingerprint': fingerprint,
+                'authorization': data['authorization'], 'receipt': receipt,
+            })
+        return receipt
 
 
 def retire_closed(run_id):

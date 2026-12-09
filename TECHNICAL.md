@@ -51,6 +51,15 @@ métier. Le Changelog est validé sur la tête courante et les entrées de
 l’index commun qui lui sont identiques restent admissibles. La publication
 préserve les modifications hors diff et la version courante.
 
+Avant Vérifications, une avance compatible de la cible est fusionnée dans
+le worktree privé. CAB construit le résultat dans des index temporaires,
+compare les préimages et la tête, puis constate les écritures obtenues.
+L’API de commandes `run.worktree.reconcile_preview` montre les trois
+versions d’un conflit textuel et, après proposition, le diff exact et
+son empreinte. `run.worktree.reconcile_apply` applique ce candidat sur
+le même RUN avec l’empreinte revue et la référence de l’autorisation.
+Les sources du dépôt principal et sa branche restent protégées.
+
 ## Avancement des tâches d’un RUN
 
 CAB lit tasks.md depuis la racine d’écriture autorisée. Un worktree vérifié

@@ -1,5 +1,12 @@
 # Historique des versions
 
+## 4.1.1 - 2026-12-09-15-22 - Publié
+
+    - 2026-12-09-15-22 - reconcile-dirty-worktrees-before-verification
+        * Réconcilier automatiquement les modifications compatibles d’un worktree avant les vérifications.
+        * Permettre au propriétaire du RUN d’examiner un conflit et de soumettre une résolution exacte à CAB.
+        * Conserver les écritures et les références en cas de conflit ou d’aperçu périmé.
+
 ## 4.1.0 - 2026-12-09-14-58 - Publié
 
     - 2026-12-09-14-58 - project-worktree-run-progress-live

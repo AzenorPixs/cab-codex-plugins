@@ -65,6 +65,18 @@ CAB MUST préparer la réconciliation dans un candidat isolé à partir du trava
 - **WHEN** la mise à jour de la copie principale compromettrait ses fichiers ou son index local
 - **THEN** CAB conserve le travail local et indique les chemins qui attendent une synchronisation
 
+#### Scenario: Avance de la cible avant Vérifications
+- **WHEN** la cible a avancé et le worktree porte des écritures en attente de qualification
+- **THEN** CAB MUST préparer une fusion à trois voies dans des index temporaires et vérifier les préimages et la tête avant de l’appliquer
+- **AND** CAB MUST conserver le RUN, rattacher les changements compatibles aux écritures constatées et qualifier la révision résultante
+- **AND** un conflit réel MUST signaler les chemins concernés et conserver la base, l’index et les fichiers du worktree
+
+#### Scenario: Résolution d’un conflit du même RUN
+- **WHEN** le propriétaire propose une résolution des chemins en conflit après lecture de l’aperçu CAB
+- **THEN** CAB MUST présenter le diff du résultat et l’empreinte de ses préimages
+- **AND** CAB MUST appliquer uniquement le résultat revu et autorisé si la tête et les préimages concordent encore
+- **AND** le RUN MUST garder son identité et reprendre ses vérifications
+
 ### Requirement: Couverture OpenSpec du candidat à publier
 
 CAB MUST tracer les chemins et empreintes de l’archivage avant de publier le change. Il MUST vérifier la présence des pièces qualifiées de l’archive et des amendements documentaires du plan. Si une pièce manque à l’index, CAB MUST suspendre le commit et présenter le delta de reprise.

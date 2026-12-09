@@ -1774,6 +1774,9 @@ def command(request,body:Command):
                 current_worker_run(actor, getattr(request, 'cab_peer', None), native_thread=native_thread,
                                    project_id=target.project_id, run_id=target.run_id)
         return run_recovery(actor, action, data)
+    if name in ('run.worktree.reconcile_preview', 'run.worktree.reconcile_apply'):
+        from cab_platform.git_workspaces import reconcile
+        return reconcile(actor, data, preview=name.endswith('_preview'))
     if name in ('run.worktree.inspect', 'run.worktree.prepare'):
         from cab_platform.git_workspaces import prepare, view
         if name.endswith('.prepare'):

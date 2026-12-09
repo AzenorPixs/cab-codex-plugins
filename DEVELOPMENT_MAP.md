@@ -8,6 +8,12 @@
 
 [exclude-closed-session-indexes-from-full-delivery](openspec/changes/archive/2026-12-09-exclude-closed-session-indexes-from-full-delivery/), code non attribué. Les index isolés des RUN clôturés sont conservés dans le registre et exclus d’une nouvelle livraison intégrale.
 
+## Réconciliation des worktrees avant Vérifications
+
+[reconcile-dirty-worktrees-before-verification](openspec/changes/archive/2026-12-09-reconcile-dirty-worktrees-before-verification/), code non attribué.
+Correctif archivé le 9 décembre 2026 après la recette Git (CAB 2146) et OpenSpec strict (CAB 2147).
+Publication et activation suivent leurs reçus CAB.
+
 ## Concordance Git des worktrees qualifiés
 
 [reconcile-qualified-git-worktree-baselines](openspec/changes/archive/2026-12-09-reconcile-qualified-git-worktree-baselines/), code non attribué. Reprise d’une publication Git sous NV après une avancée compatible de la branche. Les preuves de l’incident suivent les reçus CAB.
