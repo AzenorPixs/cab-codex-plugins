@@ -1034,12 +1034,12 @@ CAB MUST vérifier les différences d’index au regard du résultat à publier.
 - **THEN** CAB MUST admettre cette concordance et conserver les autres entrées.
 
 ### Requirement: Versionnage CICD isolé dans le worktree
-CAB MUST qualifier la version d’une livraison CICD isolée dans son worktree et transmettre la version attestée aux opérations de construction et de publication du paquet. CAB MUST protéger le project.env de la copie principale et refuser une divergence de sa configuration.
+CAB MUST qualifier la version d’une livraison CICD isolée dans son worktree et transmettre la version attestée aux opérations de construction et de publication du paquet. CAB MUST réserver le project.env de la copie principale à Publication, n’aligner que PROJECT_VERSION après le commit local et refuser une divergence de configuration.
 
 #### Scenario: Livraison depuis un worktree
 - **WHEN** une livraison CICD a préparé ses versions publiques dans un worktree et utilise un commit gelé pour construire ses artefacts
 - **THEN** CAB vérifie le reçu de préparation et utilise cette version pour construire et publier
-- **AND** CAB ne modifie pas le project.env et ne projette pas l’arbre publié dans la copie principale.
+- **AND** CAB aligne uniquement PROJECT_VERSION après le commit local et ne projette pas l’arbre publié dans la copie principale.
 
 #### Scenario: Contrôle du Changelog isolé
 - **WHEN** le Changelog est réservé et indexé pour l’Action de Publication d’un RUN isolé
@@ -1056,12 +1056,12 @@ CAB MUST qualifier la version d’une livraison CICD isolée dans son worktree e
 
 ### Requirement: Versionnage CICDF à partir des sources qualifiées
 
-Une livraison CICDF du cycle Publication MUST prendre sa version depuis les sources préparées et leurs reçus. Les opérations du RUN MUST conserver les octets du project.env principal.
+Une livraison CICDF du cycle Publication MUST prendre sa version depuis les sources préparées et leurs reçus. CAB MUST réserver la configuration principale à Publication, préserver ses autres octets et aligner uniquement PROJECT_VERSION après le commit local.
 
 #### Scenario: Construction avec la version attestée
 - **WHEN** la version d’une publication CICDF est préparée et qualifiée
 - **THEN** CAB vérifie le reçu de préparation et le digest de la configuration principale
-- **AND** CAB transmet la version attestée au build du commit gelé et à la publication sans modifier project.env.
+- **AND** CAB transmet la version attestée au build du commit gelé et à la publication après alignement de la version déclarée.
 
 #### Scenario: Ancienne copie locale d’une livraison sans projection
 - **WHEN** une modification admissible figure dans le dossier de travail, l’index commun ou un index de session couvert par CICDF ou GITF

@@ -1,5 +1,11 @@
 # Historique des versions
 
+## 4.0.8 - 2026-12-09-09-43 - Publié
+
+    - 2026-12-09-09-43 - synchronize-project-env-version-at-publication
+        * Réserver la configuration du projet à Publication et aligner PROJECT_VERSION après le commit local, avant les envois.
+        * Préserver les autres octets, vérifier la projection et conserver les preuves en cas de divergence ou de reprise.
+
 ## 4.0.7 - 2026-12-09-09-14 - Publié
 
     - 2026-12-09-09-14 - recover-undispatched-cicdf-commit
