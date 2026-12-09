@@ -1,7 +1,8 @@
 """Projection des déclarations OpenSpec pour la page Changes."""
 
 from collections import defaultdict
-from datetime import datetime, time, timedelta, timezone as utc
+import re
+from datetime import date, datetime, time, timedelta, timezone as utc
 from pathlib import Path
 from secrets import randbelow
 
@@ -10,9 +11,91 @@ from django.utils import timezone
 
 from .core.commands import Refused
 from .core.models import Change, Project, ProjectStatistics
-from .core.monitor import identity
+from .core.monitor import identity, parse_tasks, published_task_observation, store_task_observation
 from .logging import redact
 from .statistics_documents import catalogue
+
+
+def published_archives(project, *, identifier=None, local=()):
+    """Lit les archives attestées que la projection Git n'a pas matérialisées."""
+    from django.db.models import F
+    from .core.models import GitDelivery
+    from .git_commit_remove import context, run as git
+    from .statistics_documents import sha
+
+    deliveries = GitDelivery.objects.filter(
+        project=project, state='COMPLETED', plan__workspace_projection__state='PENDING',
+        run__change_record__project=project, git_index__change_id=F('run__change_record_id'),
+    ).exclude(run__change__in=local).select_related('run', 'git_index').prefetch_related('steps')
+    if identifier is not None:
+        deliveries = deliveries.filter(run__change=identifier)
+    result = {}
+    for delivery in deliveries.order_by('-pk'):
+        slug = delivery.run.change
+        commit = delivery.commit_oid
+        if slug in result or not re.fullmatch(r'[0-9a-f]{40}|[0-9a-f]{64}', commit):
+            continue
+        if not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_.:-]{0,199}', slug):
+            continue
+        forges = {forge['name'] for forge in delivery.plan.get('forges', ())}
+        verified = {step.key.removeprefix('verify:') for step in delivery.steps.all()
+                    if step.key.startswith('verify:') and step.state == 'COMPLETED'
+                    and step.receipt.get('commit') == commit and step.receipt.get('verified') is True}
+        if not forges or not forges <= verified:
+            continue
+        records = delivery.run.mandate.get('archive_reconciliations', ())
+        if len(records) != 1:
+            continue
+        archive = records[0]['archive_path']
+        pattern = r'openspec/changes/archive/(\d{4}-\d{2}-\d{2})-' + re.escape(slug)
+        date_match = re.fullmatch(pattern, archive)
+        if date_match is None:
+            continue
+        archived_at = date.fromisoformat(date_match[1]).isoformat()
+        moves = delivery.git_index.origin.get('archive_publication_moves', {})
+        selected = set(delivery.plan.get('git', {}).get('paths', ()))
+        required = {archive + '/proposal.md', archive + '/tasks.md'}
+        if not required <= selected.intersection(moves):
+            continue
+        options, env = context(project)
+        manifest, documents = {}, {}
+        for path, proof in sorted(moves.items()):
+            if path not in selected or not path.startswith(archive + '/') or path not in records[0]['paths'].values():
+                continue
+            name = path.removeprefix(archive + '/')
+            if not re.fullmatch(r'proposal\.md|design\.md|tasks\.md|\.openspec\.yaml|specs/[A-Za-z0-9_.-]+/spec\.md', name):
+                continue
+            size = proof['size']
+            if not 0 <= size <= 1024 * 1024:
+                raise ValueError('published-change-document-too-large')
+            listing = git(project, options, env, 'ls-tree', '-z', commit, '--', path)
+            rows = listing.stdout.rstrip(b'\0').split(b'\0')
+            if listing.returncode or len(rows) != 1 or not rows[0].startswith((b'100644 blob ', b'100755 blob ')):
+                raise ValueError('published-change-document-invalid')
+            spec = commit + ':' + path
+            measured = git(project, options, env, 'cat-file', '-s', spec)
+            if measured.returncode or measured.stdout.strip() != str(size).encode('ascii'):
+                raise ValueError('published-change-document-size-divergent')
+            content = git(project, options, env, 'cat-file', 'blob', spec)
+            raw = content.stdout
+            if content.returncode or len(raw) != size or sha(raw) != proof['sha256']:
+                raise ValueError('published-change-document-divergent')
+            documents[name] = raw
+            manifest[name] = {'sha256': proof['sha256'], 'mtime': proof['mtime_ns']}
+        if not {'proposal.md', 'tasks.md'} <= documents.keys():
+            continue
+        tasks = parse_tasks(documents['tasks.md'])
+        if not tasks:
+            raise ValueError('published-change-tasks-empty')
+        title = re.search(r'^#\s+([^\n]+)', documents['proposal.md'].decode('utf-8'), re.MULTILINE)
+        item = {
+            'identifier': slug, 'path': archive, 'archived': True, 'archived_at': archived_at,
+            'manifest': manifest, 'directory_mtime': max(info['mtime'] for info in manifest.values()),
+            'metadata': {'title': title[1].strip() if title else None,
+                         'tasks_done': sum(task['completed'] for task in tasks), 'tasks_total': len(tasks)},
+        }
+        result[slug] = item, tasks
+    return result
 
 
 def next_daily_sync(now):
@@ -62,6 +145,9 @@ def refresh(project_id, *, identifier=None):
         raise Refused('change-catalogue-unavailable', 503)
     try:
         sources = catalogue(root, identifier=identifier, projection=True)
+        fallback = published_archives(
+            project, identifier=identifier, local={item['identifier'] for item in sources},
+        )
         directories = {(item['manifest']['_directory']['device'], item['manifest']['_directory']['inode'])
                        for item in sources}
         if len(directories) != len(sources):
@@ -72,6 +158,8 @@ def refresh(project_id, *, identifier=None):
     by_identifier = defaultdict(list)
     for item in sources:
         by_identifier[item['identifier']].append(item)
+    for key, (item, _) in fallback.items():
+        by_identifier[key].append(item)
     existing = Change.objects.filter(project=project)
     if identifier is not None:
         existing = existing.filter(identifier=identifier)
@@ -85,6 +173,9 @@ def refresh(project_id, *, identifier=None):
         rows, hashes = public_projection(change, by_identifier.get(key, []), now)
         if rows != change.catalogue or hashes != change.catalogue_hashes:
             Change.objects.filter(pk=change.pk).update(catalogue=rows, catalogue_hashes=hashes)
+        if key in fallback:
+            item, tasks = fallback[key]
+            store_task_observation(change, published_task_observation(item, tasks))
     if identifier is None:
         state, _ = ProjectStatistics.objects.get_or_create(project=project)
         if state.next_catalogue_sync is None or state.next_catalogue_sync <= now:

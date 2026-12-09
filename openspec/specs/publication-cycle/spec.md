@@ -1064,6 +1064,11 @@ Une livraison CICDF du cycle Publication MUST prendre sa version depuis les sour
 - **AND** CAB transmet la version attestée au build du commit gelé et à la publication sans modifier project.env.
 
 #### Scenario: Ancienne copie locale d’une livraison sans projection
-- **WHEN** un fichier local non indexé concorde avec sa version antérieure à une livraison CAB dont la projection reste en attente
-- **THEN** CAB conserve le fichier du commit déjà publié dans le candidat CICDF si la chaîne de livraisons et les empreintes concordent
-- **AND** les écritures qualifiées du RUN, les entrées indexées et les autres modifications admissibles restent dans le périmètre CICDF.
+- **WHEN** une modification admissible figure dans le dossier de travail, l’index commun ou un index de session couvert par CICDF ou GITF
+- **THEN** CAB MUST l’inclure dans la capture, quelles que soient son origine, sa date et sa ressemblance avec un état historique
+- **AND** les protections des fichiers, des index concurrents et des effets incertains MUST continuer à s’appliquer.
+
+#### Scenario: Livraison complète Git seule
+- **WHEN** la capture intégrale est demandée sous GITF
+- **THEN** CAB MUST appliquer les mêmes règles d’admissibilité qu’avec CICDF
+- **AND** CAB ne génère ni ne publie d’artefact.

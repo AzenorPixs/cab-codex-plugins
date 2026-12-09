@@ -5,8 +5,15 @@ import pwd
 import stat
 import subprocess
 from django.db import transaction
-from .core.commands import Refused, require
-from .core.models import Project
+from .core.commands import ID, Refused, identifier, require
+from .core.models import Change, Project
+
+
+def change_commit_message(message: str, change: str) -> str:
+    """Conserve le sujet et inscrit la référence OpenSpec en fin de message."""
+    if not change:
+        return message
+    return f'{message.rstrip()}\n\nOpenSpec-Change: {identifier(change)}'
 
 
 def git_version():
@@ -148,7 +155,7 @@ def measure(project):
 def commit_progress(project_id, request_id, stage):
     if not request_id:
         return
-    from .core.models import ProjectMetadataProjection
+    from .core.models import Change, ProjectMetadataProjection
     with transaction.atomic():
         project = Project.objects.select_for_update().get(pk=project_id)
         snapshot = dict(project.public_metadata or {})
@@ -159,7 +166,7 @@ def commit_progress(project_id, request_id, stage):
         ProjectMetadataProjection.objects.update_or_create(pk=project.pk, defaults={'public_metadata': snapshot})
 
 
-def commit_local(project_id, tag=None, description="", expected_tag="", request_id="", console=None, *, author=None, email=None, date=None, tag_description=None):
+def commit_local(project_id, tag=None, description="", expected_tag="", request_id="", console=None, *, author=None, email=None, date=None, tag_description=None, change=""):
     """Enregistre les modifications locales et, si demandé, un tag."""
     from django.db import connection
     project = Project.objects.get(pk=project_id)
@@ -172,6 +179,10 @@ def commit_local(project_id, tag=None, description="", expected_tag="", request_
     require(project.creation_state == 'READY', 'project-git-unavailable', 409)
     require(isinstance(tag, str) and len(tag) <= 200 and not tag.startswith('-') and isinstance(description, str) and len(description) <= 2000 and '\0' not in description, 'project-git-commit-input-invalid', 400)
     require(isinstance(expected_tag, str) and (not expected_tag or len(expected_tag) in (40, 64) and all(c in '0123456789abcdef' for c in expected_tag)), 'project-git-tag-invalid', 400)
+    if change:
+        identifier(change)
+        require(Change.objects.filter(project=project, identifier=change).exclude(catalogue=[]).exists(),
+                'project-git-change-not-found', 404)
     tag, description = tag.strip(), description.strip()
     require(not tag.startswith('-'), 'project-git-tag-invalid', 400)
     default_message = 'Mise à jour du projet'
@@ -280,7 +291,7 @@ def commit_local(project_id, tag=None, description="", expected_tag="", request_
                     require(has_history is not None, 'project-git-commit-failed', 409)
                     message = default_message if has_history else 'Initialisation du projet'
                 commit_progress(project_id, request_id, 'committing')
-                require(git('commit', '-m', message, timeout=120) == 0, 'project-git-commit-failed', 409)
+                require(git('commit', '-m', change_commit_message(message, change), timeout=120) == 0, 'project-git-commit-failed', 409)
                 created = True
                 if tag:
                     commit_progress(project_id, request_id, 'tagging')
@@ -439,15 +450,22 @@ def commit_history(project, page=1, head='', search=''):
             total_result = subprocess.run([*base, 'rev-list', '--count', head], cwd='/', env=env, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=20, **options)
             require(total_result.returncode == 0 and total_result.stdout.strip().isdigit(), 'project-git-history-unavailable', 409)
             total_pages = max(1, (int(total_result.stdout.strip()) + 24) // 25)
-        command = [*base, 'log', '-z', '--no-color', '--decorate=short', '--date=iso', '--format=%H%x00%cd%x00%an%x00%D%x00%s']
+        command = [*base, 'log', '-z', '--no-color', '--decorate=short', '--date=iso', '--format=%H%x00%cd%x00%an%x00%D%x00%s%x00%(trailers:key=OpenSpec-Change,valueonly,unfold)']
         if not search:
             command.extend(['--max-count=26', '--skip='+str((page-1)*25)])
         result = subprocess.run([*command, head, '--'], cwd='/', env=env, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=20, **options)
         require(result.returncode == 0 and len(result.stdout) <= (16777216 if search else 1048576), 'project-git-history-unavailable', 409)
         fields = result.stdout.split(b'\0')
         if fields and not fields[-1]: fields.pop()
-        require(len(fields) % 5 == 0, 'project-git-history-unavailable', 409)
-        entries = [dict(zip(('commit','date','author','refs','subject'), (field.decode('utf-8', 'replace') for field in fields[i:i+5]))) for i in range(0, len(fields), 5)]
+        require(len(fields) % 6 == 0, 'project-git-history-unavailable', 409)
+        entries = []
+        for offset in range(0, len(fields), 6):
+            commit, date, author, refs, subject, trailers = (
+                field.decode('utf-8', 'replace') for field in fields[offset:offset + 6]
+            )
+            change = trailers.rstrip('\n').rsplit('\n', 1)[-1]
+            entries.append({'commit': commit, 'date': date, 'author': author, 'refs': refs,
+                            'subject': subject, 'change': change if ID.fullmatch(change) else ''})
         if search:
             needle = search.casefold()
             entries = [entry for entry in entries if needle in ' | '.join(entry.values()).casefold()]
