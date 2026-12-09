@@ -279,7 +279,8 @@ def _require_cleanup_reservation(run, paths, stage_attempt, changelog):
             'cleanup-file-reservation-not-allowed')
 
 
-def _reserve_files_locked(actor, data, connector_id=None, *, stage_attempt=None, changelog=False):
+def _reserve_files_locked(actor, data, connector_id=None, *, stage_attempt=None, changelog=False,
+                          retry_files=None):
     """Réserve les fichiers propres du mandat avant leur modification."""
     from pathlib import Path
     from django.db import transaction
@@ -360,7 +361,12 @@ def _reserve_files_locked(actor, data, connector_id=None, *, stage_attempt=None,
         ).values_list('resource_id', flat=True)
         require(not any(overlaps('file:'+str(root/path), key) for key in other_effects for path in paths),
                 'session-git-resource-protected', 409)
+        retry_files = retry_files or {}
         for path in sorted(paths):
+            retry = retry_files.get(path)
+            if retry is not None:
+                require(_written_fingerprint(workspace, path) == retry['file'],
+                        'stage-write-retry-source-changed', 409, details={'path': path})
             key = reservation_digest(current, path)
             existing = GitFileReservation.objects.select_for_update().filter(project=project, path_digest=key, active=True).first()
             if existing is not None:
@@ -383,7 +389,7 @@ def _reserve_files_locked(actor, data, connector_id=None, *, stage_attempt=None,
                 )
                 proven = index.origin.get('finished_writes', {})
                 stage_owned = stage_attempt is not None and path in proven and _written_fingerprint(workspace,path)==proven[path]
-                require(git_authorized or direct or clean or granted or relocated or stage_owned or any(item.path==path and released_index_matches(project,item.git_index,path) for item in candidates),'session-git-file-preexisting',409)
+                require(git_authorized or direct or clean or granted or relocated or stage_owned or retry is not None or any(item.path==path and released_index_matches(project,item.git_index,path) for item in candidates),'session-git-file-preexisting',409)
                 if git_authorized:git_preexisting_paths.append(path)
                 elif direct:direct_preexisting_paths.append(path)
                 if relocated:relocated_paths.append(path)

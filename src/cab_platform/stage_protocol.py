@@ -308,15 +308,23 @@ def _begin(actor, data):
         changelog = _reuse_changelog_draft(run, changelog, previous_changelog)
         if changelog['state'] == 'PENDING':
             reservation_plan = {**reservation_plan, 'write_paths': [journal.PATH]}
-    covered_expiry = stage_reservations.check_retry(run, previous, stage, restart, reservation_plan,
-                                                   recovered=recovered_sources)
-    if covered_expiry:
-        recovered_sources = {**recovered_sources, 'covered_expirations': covered_expiry}
+    retry = stage_reservations.check_retry(run, previous, stage, restart, reservation_plan,
+                                           recovered=recovered_sources)
+    retry_files = retry if recovered_sources is None else None
+    if recovered_sources is not None and retry:
+        recovered_sources = {**recovered_sources, 'covered_expirations': retry}
     attempt = protocol.get('sequence',0)+1
     if reservation_plan is not None:
-        stage_reservations.release(run, previous)
+        if not retry_files:
+            stage_reservations.release(run, previous)
         try:
-            reservation_plan = stage_reservations.acquire(run, attempt, reservation_plan, key, changelog=changelog is not None)
+            with transaction.atomic():
+                if retry_files:
+                    stage_reservations.release(run, previous, retry_files=retry_files)
+                reservation_plan = stage_reservations.acquire(
+                    run, attempt, reservation_plan, key, changelog=changelog is not None,
+                    retry_files=retry_files,
+                )
         except c.Refused as error:
             if error.code not in stage_reservations.CONTENTION:
                 raise
@@ -325,6 +333,13 @@ def _begin(actor, data):
             _save(run, {**restored, 'waiting_reservations':{
                 'request_id':key, 'digest':fingerprint, 'result':waiting}})
             return waiting
+        if retry_files:
+            c.event(run, 'stage-write-reservations-reacquired', {
+                'stage': stage, 'attempt': attempt, 'previous_attempt': previous['attempt'],
+                'reacquired': [path for path, observed in retry_files.items() if observed is not None],
+                'withdrawn': [path for path, observed in retry_files.items() if observed is None],
+                'write_paths': reservation_plan['write_paths'],
+            })
     if previous and (previous['stage'] != stage or again):
         old = ChangeStageIteration.objects.filter(run=run,stage__key=keys[previous['stage']-1],
             parent__isnull=True,asynchronous=False,ended_at__isnull=True).first()

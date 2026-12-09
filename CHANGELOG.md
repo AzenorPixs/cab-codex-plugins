@@ -1,5 +1,91 @@
 # Historique des versions
 
+## 4.0.9 - 2026-12-09-10-24 - Publié
+
+    - 2026-12-09-10-24 - reacquire-expired-write-leases-in-same-run
+        * Réserver de nouveau les mêmes fichiers ou ajuster le lot autorisé sans quitter l’étape ni le RUN.
+        * Vérifier les nouvelles empreintes et maintenir la protection des index, des réservations concurrentes et des effets incertains.
+
+    - 2026-12-09-09-51 - synchronize-project-env-version-at-publication
+        * Utiliser l’empreinte attestée après alignement de la version pour publier les artefacts et reprendre le même reçu sans réécrire la configuration.
+
+## 4.0.8 - 2026-12-09-09-43 - Publié
+
+    - 2026-12-09-09-43 - synchronize-project-env-version-at-publication
+        * Réserver la configuration du projet à Publication et aligner PROJECT_VERSION après le commit local, avant les envois.
+        * Préserver les autres octets, vérifier la projection et conserver les preuves en cas de divergence ou de reprise.
+
+## 4.0.7 - 2026-12-09-09-14 - Publié
+
+    - 2026-12-09-09-14 - recover-undispatched-cicdf-commit
+        * Refuser une dépendance du moteur indisponible avant le dispatch et reprendre le même reçu lorsque l’absence d’effet Git est prouvée.
+        * Inclure les modifications et suppressions de tests suivis dans les lots CICDF et GITF en conservant la protection des artefacts temporaires.
+
+## 4.0.6 - 2026-12-09-09-03 - Publié
+
+    - 2026-12-09-09-03 - plan-public-version-reservations-before-preparation
+        * Annoncer les fichiers de version à réserver dès la proposition de version, avant l’implémentation.
+        * Signaler les réservations manquantes ou expirées avant toute écriture de métadonnées publiques.
+
+## 4.0.5 - 2026-12-09-07-56 - Publié
+
+    - 2026-12-09-07-56 - preserve-published-worktree-sources-in-cicdf
+        * Capturer toutes les modifications admissibles sous CICDF et GITF sans filtrage lié à leur origine ni à leur date.
+        * Rétablir la création et la recherche du trailer OpenSpec avec la protection lors de l’édition.
+
+## 4.0.4 - 2026-12-09-07-36 - Publié
+
+    - 2026-12-09-07-36 - preserve-openspec-change-on-commit-edit
+        * Préserver la valeur du trailer OpenSpec-Change lors de l’édition du message d’un commit CAB.
+        * Refuser une perte ou une réassociation implicite avant toute écriture d’objet ou modification de référence Git.
+
+## 4.0.3 - 2026-12-09-06-50 - Publié
+
+    - 2026-12-09-06-50 - reconcile-debian-web-payload
+        * Réconcilier le Web installé avec les seuls fichiers du paquet Debian validés par le manifeste.
+        * Publier par CICDF avec la version qualifiée des sources sans modifier le project.env principal.
+        * Préserver les sources et l’historique Changelog déjà publiés lorsque la copie principale conserve une projection antérieure.
+
+## 4.0.2 - 2026-12-08-21-54 - Publié
+
+    - 2026-12-08-21-54 - retain-verified-archive-tasks-after-requalification
+        * Conserver les tâches d’une archive publiée après requalification du RUN lorsque les fichiers attestés concordent avec le commit livré.
+        * Refuser le secours par Git lorsque le plan n’inclut pas les tâches, que leur empreinte diverge ou que le fichier ne déclare aucune tâche.
+
+## 4.0.1 - 2026-12-08-21-14 - Publié
+
+    - 2026-12-08-21-14 - project-published-worktree-change-tasks
+        * Afficher les tâches d’une archive OpenSpec depuis le commit vérifié quand le worktree publié n’a pas été projeté.
+        * Vérifier la spécification, les fichiers de version et le Changelog dans le worktree qui porte le RUN.
+        * Construire et publier avec la version qualifiée du worktree sans modifier le project.env ni projeter l’arbre dans la copie principale.
+
+    - 2026-12-08-18-30 - record-change-in-git-commits
+        * Inscrire l’identifiant OpenSpec dans les commits CAB associés à un change, avec ou sans tag.
+        * Permettre de choisir un change lors d’un commit manuel et de retrouver son identifiant dans l’historique Git local.
+
+## 4.0.0 - 2026-12-08-16-52 - Publié
+
+    - 2026-12-08-16-52 - add-resilient-run-recovery-and-isolate-git-worktrees
+        * Reprendre les RUNs sur leurs preuves et leurs reçus, même après un refus avant lancement ou une publication partielle.
+        * Isoler les changes GIT et CICD dans des worktrees et rapprocher la cible avant publication.
+        * Qualifier le déplacement des fichiers OpenSpec et vérifier la couverture de leur archive avant le commit.
+
+    - 2026-12-08-15-10 - align-openspec-prompts-with-acl
+        * Appliquer les conventions ACL aux prompts qui écrivent dans OpenSpec ou préparent un remplacement.
+        * Conserver les codes et sous-lots historiques et requalifier les changes repris sans remise à zéro.
+
+## 3.97.8 - 2026-12-08-14-55 - Publié
+
+    - 2026-12-08-14-55 - reconcile-ted-queued-before-dispatch
+        * Enregistrer un échec de prévol lorsqu’une opération TED en file perd sa réservation avant lancement.
+        * Reprendre un candidat TED sous NV après une mise à jour commune de l’hôte et des sources, avec ses empreintes vérifiées.
+
+## 3.97.7 - 2026-12-08-11-20 - Publié
+
+    - 2026-12-08-11-20 - authorize-codex-project-prompt-access
+        * Résoudre les prompts CAB et consulter le projet via MCP depuis les chats Codex du compte autorisé.
+        * Vérifier le contexte natif et la portée du droit révocable à chaque consultation.
+
     - 2026-12-08-11-12 - retire-factorized-project-overview-archives
         * Retirer les quatre anciennes archives de l’Overview après validation de la couverture et conservation des rapports SGS.
 
