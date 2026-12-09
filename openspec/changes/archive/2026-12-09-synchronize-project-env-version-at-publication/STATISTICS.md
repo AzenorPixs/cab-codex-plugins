@@ -2,7 +2,7 @@
 
 <!-- CAB_STATISTICS_CURRENT_V1 -->
 
-Change : `synchronize-project-env-version-at-publication` · état local : `working`. Les valeurs absentes restent N/A.
+Change : `synchronize-project-env-version-at-publication` · état local : `archived`. Les valeurs absentes restent N/A.
 
 ## 1. Statistiques générales et décisions
 
@@ -26,9 +26,15 @@ Change : `synchronize-project-env-version-at-publication` · état local : `work
 
 | Rôle | Agent | Modèle | Raisonnement |
 | --- | --- | --- | --- |
+| coder | codex | N/A | N/A |
 
 
-Provenance : change-periods:4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945
+Provenance : change-periods:42429a5dbfe01541054f847d74f64a65b99368311c0ed8037e5ce04fa0e12d4a
+
+| RUN | Rôle | Session | Fin native | Travail (s) | Entrants | Sortants | Cache lu | Cache écrit |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| SCM-PROJECT-VERSION-PUBLICATION-20261209-02 | coder | 01a25986-7226-76c3-b89d-19a1a2854ee9 | 2026-12-09T10:04:39.762000+00:00 | 1738.746101 | 93915915 | 55979 | 93835520 | 0 |
+
 
 ## 2. Messages et outils
 
@@ -91,4 +97,4 @@ Provenance : change-periods:4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f
 
 
 <!-- CAB_STATISTICS_CURRENT_END -->
-<!-- CAB_STATISTICS_DOCUMENT_V1 {"content_sha256": "89a8394641b4f54f385c9148dd0b55da68f7736a9cde832b98b217e04c079f52", "generated_at": "2026-12-09T09:35:16.354793+00:00", "revision": "89a8394641b4f54f385c9148dd0b55da68f7736a9cde832b98b217e04c079f52", "scope": "change"} -->
+<!-- CAB_STATISTICS_DOCUMENT_V1 {"content_sha256": "4965c33da2268820d79a2713f939286d9ae9bf098925e5d131033a3f6a0d9510", "generated_at": "2026-12-09T10:09:39.539586+00:00", "revision": "4965c33da2268820d79a2713f939286d9ae9bf098925e5d131033a3f6a0d9510", "scope": "change"} -->

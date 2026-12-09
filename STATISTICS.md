@@ -62180,6 +62180,12 @@ opérant de récupération restent des preuves distinctes.
 Le quota partagé et sa variation n’ont pas été mesurés et ne sont pas attribués à cette session. Au moment de rédaction, le change est qualifié et archivé ; commit, publication et CABU restent en attente. Aucun test métier C12 n’a été exécuté ici, aucune permission `once` n’a été rejouée et aucun secret n’a été consulté.
 
 
+## Change `reacquire-expired-write-leases-in-same-run` — openspec/changes/archive/2026-12-09-reacquire-expired-write-leases-in-same-run/STATISTICS.md
+
+
+STATISTICS.md missing ; aucune donnée inventée.
+
+
 ## Change `read-large-legacy-registry-for-private-migration` — openspec/changes/archive/2026-11-03-read-large-legacy-registry-for-private-migration/STATISTICS.md
 
 
@@ -91566,14 +91572,14 @@ Provenance : change-periods:3b9e529504a83bbc624025e10048f86f6381685233efcffab47f
 <!-- CAB_STATISTICS_DOCUMENT_V1 {"content_sha256": "d7e73be9ab332497ce756ea8449dfba800453a4200305aef834a9fc468ceaa64", "generated_at": "2026-11-23T08:28:09.151649+00:00", "revision": "d7e73be9ab332497ce756ea8449dfba800453a4200305aef834a9fc468ceaa64", "scope": "change"} -->
 
 
-## Change `synchronize-project-env-version-at-publication` — openspec/changes/synchronize-project-env-version-at-publication/STATISTICS.md
+## Change `synchronize-project-env-version-at-publication` — openspec/changes/archive/2026-12-09-synchronize-project-env-version-at-publication/STATISTICS.md
 
 
 # Statistiques du change — synchronize-project-env-version-at-publication
 
 <!-- CAB_STATISTICS_CURRENT_V1 -->
 
-Change : `synchronize-project-env-version-at-publication` · état local : `working`. Les valeurs absentes restent N/A.
+Change : `synchronize-project-env-version-at-publication` · état local : `archived`. Les valeurs absentes restent N/A.
 
 ## 1. Statistiques générales et décisions
 
@@ -91597,9 +91603,15 @@ Change : `synchronize-project-env-version-at-publication` · état local : `work
 
 | Rôle | Agent | Modèle | Raisonnement |
 | --- | --- | --- | --- |
+| coder | codex | N/A | N/A |
 
 
-Provenance : change-periods:4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945
+Provenance : change-periods:42429a5dbfe01541054f847d74f64a65b99368311c0ed8037e5ce04fa0e12d4a
+
+| RUN | Rôle | Session | Fin native | Travail (s) | Entrants | Sortants | Cache lu | Cache écrit |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| SCM-PROJECT-VERSION-PUBLICATION-20261209-02 | coder | 01a25986-7226-76c3-b89d-19a1a2854ee9 | 2026-12-09T10:04:39.762000+00:00 | 1738.746101 | 93915915 | 55979 | 93835520 | 0 |
+
 
 ## 2. Messages et outils
 
@@ -91662,7 +91674,7 @@ Provenance : change-periods:4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f
 
 
 <!-- CAB_STATISTICS_CURRENT_END -->
-<!-- CAB_STATISTICS_DOCUMENT_V1 {"content_sha256": "89a8394641b4f54f385c9148dd0b55da68f7736a9cde832b98b217e04c079f52", "generated_at": "2026-12-09T09:35:16.354793+00:00", "revision": "89a8394641b4f54f385c9148dd0b55da68f7736a9cde832b98b217e04c079f52", "scope": "change"} -->
+<!-- CAB_STATISTICS_DOCUMENT_V1 {"content_sha256": "4965c33da2268820d79a2713f939286d9ae9bf098925e5d131033a3f6a0d9510", "generated_at": "2026-12-09T10:09:39.539586+00:00", "revision": "4965c33da2268820d79a2713f939286d9ae9bf098925e5d131033a3f6a0d9510", "scope": "change"} -->
 
 
 ## Change `track-background-shell-lifecycle` — openspec/changes/archive/2026-11-02-track-background-shell-lifecycle/STATISTICS.md
@@ -94987,4 +94999,4 @@ ambigus/étrangers, ACK manquant, effets supplémentaires et frontières actives
 restent protégés. Les défauts optionnels ne sont pas normalisés rétroactivement.
 L’input d’une nouvelle proposition edit omet replaceAll faux par défaut.
 Le transfert SID C12 et l’exclusion Syncthing sont des sujets séparés.
-<!-- CAB_STATISTICS_DOCUMENT_V1 {"content_sha256": "9ed9d0c7f1a8b6d88df9a126b245ec2685476476e4f1a3b0c74f23e091cde91f", "generated_at": "2026-12-09T09:35:23.664129+00:00", "revision": "9ed9d0c7f1a8b6d88df9a126b245ec2685476476e4f1a3b0c74f23e091cde91f", "scope": "project"} -->
+<!-- CAB_STATISTICS_DOCUMENT_V1 {"content_sha256": "9b95ff08b16a0a203d3449c3ca048eb52d391a0a4f2814a433aeb2b56852a136", "generated_at": "2026-12-09T10:24:22.035620+00:00", "revision": "9b95ff08b16a0a203d3449c3ca048eb52d391a0a4f2814a433aeb2b56852a136", "scope": "project"} -->

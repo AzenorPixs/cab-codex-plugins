@@ -75,7 +75,7 @@ def deployment_conflict(run, key):
 
 
 @transaction.atomic
-def acquire(run, attempt, plan, request_id, *, changelog=False):
+def acquire(run, attempt, plan, request_id, *, changelog=False, retry_files=None):
     """Le savepoint empêche une acquisition partielle si le lot est contesté."""
     from .session_git import _reserve_files_locked, _written_fingerprint
 
@@ -93,7 +93,7 @@ def acquire(run, attempt, plan, request_id, *, changelog=False):
             'project_id': run.project_id, 'run_id': run.run_id,
             'request_id': 'stage-files-' + c.digest(request_id),
             'paths': plan['write_paths'],
-        }, stage_attempt=attempt, changelog=changelog)
+        }, stage_attempt=attempt, changelog=changelog, retry_files=retry_files)
     for key in resource_keys:
         Resource.objects.get_or_create(pk=key)
         resource = Resource.objects.select_for_update().get(pk=key)
@@ -128,7 +128,7 @@ def require_uses(run, paths=(), resources=(), *, allow_validated=False):
         c.require(set(resources) <= set(leases.values_list('resource_id', flat=True)), 'reservation-expired', 409)
 
 
-def write_snapshot(run, index, path):
+def write_snapshot(run, index, path, *, observe_file=True):
     """L’empreinte est une observation de la frontière, sans validation du code."""
     from .git_commit_remove import context
     from .session_delivery import _head, _index_digest
@@ -137,7 +137,8 @@ def write_snapshot(run, index, path):
     c.require(index.state in ('PENDING', 'OPEN'), 'stage-write-recovery-index-protected', 409)
     options, env = context(run.project)
     branch, head = _head(run.project, options, env)
-    return {'path': path, 'file': _written_fingerprint(source_project(run), path), 'index_id': index.pk,
+    return {'path': path, 'file': _written_fingerprint(source_project(run), path) if observe_file else None,
+            'index_id': index.pk,
             'branch': branch, 'head': head, 'base_head': index.base_head,
             'index_sha256': _index_digest(index.index_path, run.project.owner_uid) if index.state == 'OPEN' else None,
             'shared_index_digest': shared_scope_digest(run.project, options, env, [path])}
@@ -244,16 +245,25 @@ def check_retry(run, previous, stage, restart, plan, *, recovered=None):
                   path__in=current_proof, active=True).exists(), 'stage-write-retry-reserved', 409)
         return list(Event.objects.filter(run=run, kind=EXPIRED_WRITE, data__attempt=previous['attempt'])
                     .order_by('pk').values_list('pk', flat=True))
-    c.require(restart and stage == previous['stage'] and set(current_proof) <= set(plan['write_paths']),
-              'stage-write-retry-required', 409, details={'paths': sorted(current_proof)})
+    c.require(restart and stage == previous['stage'], 'stage-write-retry-required', 409,
+              details={'paths': sorted(current_proof)})
+    c.require(c.no_pending(run), 'stage-reservation-effects-unresolved')
     index = GitSessionIndex.objects.select_for_update().get(change_id=run.change_record_id,
                                                             session_id=run.coding_session_id)
+    requested = set(plan['write_paths'])
+    retry_files = {}
     for path, expected in sorted(current_proof.items()):
-        c.require(not GitFileReservation.objects.filter(project=run.project, path=path, active=True)
-                  .exclude(stage_run=run, stage_attempt=previous['attempt']).exists(),
-                  'stage-write-retry-reserved', 409, details={'path': path})
-        c.require(write_snapshot(run, index, path) == expected, 'stage-write-retry-divergent', 409,
-                  details={'path': path})
+        selected = path in requested
+        if selected:
+            c.require(not GitFileReservation.objects.filter(project=run.project, path=path, active=True)
+                      .exclude(stage_run=run, stage_attempt=previous['attempt']).exists(),
+                      'stage-write-retry-reserved', 409, details={'path': path})
+        snapshot = write_snapshot(run, index, path, observe_file=selected)
+        observed = snapshot.pop('file')
+        c.require(snapshot == {key: value for key, value in expected.items() if key != 'file'},
+                  'stage-write-retry-divergent', 409, details={'path': path, 'reason': 'git-boundary'})
+        retry_files[path] = {'file': observed} if selected else None
+    return retry_files
 
 
 def held_resources(run, attempt):
@@ -338,7 +348,7 @@ def _reconciled_changelog_matches(run, entry, fingerprint):
     return published.returncode == 0 and sha256(published.stdout).hexdigest() == fingerprint['sha256']
 
 
-def release(run, entry, *, closing=False):
+def release(run, entry, *, closing=False, retry_files=None):
     """Fige les preuves puis libère sans créer les avis des triggers historiques."""
     from .core.models import GitSessionIndex
     from .publication_changelog import PATH as changelog_path
@@ -358,6 +368,7 @@ def release(run, entry, *, closing=False):
         lease.save(update_fields=['evidence'])
     files = GitFileReservation.objects.filter(stage_run=run, stage_attempt=attempt)
     initial = entry.get('reservations', {}).get('initial', {})
+    retry_files = retry_files or {}
     if initial:
         index = GitSessionIndex.objects.select_for_update().get(change_id=run.change_record_id,
                                                                 session_id=run.coding_session_id)
@@ -366,6 +377,8 @@ def release(run, entry, *, closing=False):
         snapshots = {}
         expired = expired_writes(run, entry)
         for path, before in initial.items():
+            if path in retry_files:
+                continue
             workspace = source_project(run)
             fingerprint = _written_fingerprint(workspace, path)
             if fingerprint == before:
@@ -385,8 +398,9 @@ def release(run, entry, *, closing=False):
                       path in proven and proven[path] == fingerprint or
                       path in expired and expired[path]['file'] == fingerprint, 'stage-file-proof-unavailable')
             snapshots[path] = fingerprint
-        if snapshots:
-            index.origin = {**index.origin, 'finished_writes': {**proven, **snapshots}}
+        if snapshots or retry_files.keys() & proven.keys():
+            retained = {path: proof for path, proof in proven.items() if path not in retry_files}
+            index.origin = {**index.origin, 'finished_writes': {**retained, **snapshots}}
             index.save(update_fields=['origin', 'updated'])
     with connection.cursor() as cursor:
         cursor.execute("SELECT set_config('cab.stage_release', 'on', true)")

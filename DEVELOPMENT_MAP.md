@@ -395,6 +395,11 @@ La publication et l’activation sont suivies sur les reçus CICDF et CABU.
 
 ## Réservations de ressources
 
+[Reprise du bail avec un lot ajustable](openspec/specs/resource-reservations/spec.md).
+Le propriétaire peut redemander les mêmes fichiers ou soumettre un lot
+révisé dans la même étape du même RUN. CAB vérifie le contexte Git et les
+autorisations avant d’ouvrir la nouvelle tentative.
+
 [`recover-stage-writes-after-reservation-expiry`](openspec/changes/archive/2026-12-07-recover-stage-writes-after-reservation-expiry/),
 code non attribué. La recette PostgreSQL du 7 décembre 2026 vérifie la
 reprise de l’implémentation au même RUN après expiration, la conservation de
