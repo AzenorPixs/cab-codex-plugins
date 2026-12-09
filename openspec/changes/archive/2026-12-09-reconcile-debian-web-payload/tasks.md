@@ -1,0 +1,4 @@
+- [x] Réconcilier atomiquement le Web après extraction du paquet Debian.
+- [x] Vérifier la réinstallation, les résidus, le propriétaire divergent et le refus d’un fichier altéré.
+- [x] Vérifier le manifeste et le build de référence du prévol TED sur Debian 13.
+- [x] Qualifier et publier une version CICDF en protégeant project.env et les fichiers déjà livrés.

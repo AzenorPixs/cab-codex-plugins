@@ -61,6 +61,52 @@ def publication_report(path):
     return path.rsplit('/',1)[-1] in ('STATISTICS.md','BLOCKERS.md')
 
 
+def unprojected_preimages(git, project, options, env, head, paths):
+    """Repère les copies antérieures laissées par des livraisons en worktree."""
+    from .core.models import GitDelivery
+
+    origins = {}
+    cursor = head
+    for _ in range(64):
+        delivery = GitDelivery.objects.filter(
+            project=project, commit_oid=cursor, state='COMPLETED',
+            plan__workspace_projection__state='PENDING',
+        ).first()
+        if delivery is None:
+            break
+        parent = delivery.plan.get('git', {}).get('head', '')
+        if not OID.fullmatch(parent):
+            break
+        result = git(project, options, env, 'rev-parse', '--verify', cursor+'^')
+        if result.returncode != 0 or result.stdout.decode('ascii').strip() != parent:
+            break
+        result = git(project, options, env, 'diff-tree', '-r', '--no-commit-id', '--no-renames',
+                     '--name-only', '-z', parent, cursor)
+        require(result.returncode == 0, 'session-delivery-index-invalid', 409)
+        for raw in result.stdout.split(b'\0'):
+            name = raw.decode('utf-8')
+            if name in paths and not publication_report(name):
+                origins[name] = parent
+        cursor = parent
+    by_parent = {}
+    for path, parent in origins.items():
+        by_parent.setdefault(parent, []).append(path)
+    entries = dict.fromkeys(origins)
+    for parent, paths in by_parent.items():
+        result = git(project, options, {**env, 'GIT_LITERAL_PATHSPECS': '1'},
+                     'ls-tree', '-z', parent, '--', *sorted(paths))
+        require(result.returncode == 0, 'session-delivery-index-invalid', 409)
+        for raw in result.stdout.split(b'\0'):
+            if not raw:
+                continue
+            fields, name = raw.split(b'\t', 1)
+            mode, kind, oid = fields.decode('ascii').split()
+            path = name.decode('utf-8')
+            if kind == 'blob' and path in entries:
+                entries[path] = mode, oid
+    return entries
+
+
 def capture_full(project, own, options, env, head, gitdir,*,exclude_reports=False,reports_only=False):
     from .session_delivery import _changed_paths, _git, _index_digest, _temp_index
 
@@ -153,6 +199,16 @@ def capture_full(project, own, options, env, head, gitdir,*,exclude_reports=Fals
             pathspec = b'\0'.join(path.encode('utf-8') for path in sorted(work_entries)) + b'\0'
             require(_git(project, options, candidate, 'add', '-A', '-f', '--pathspec-from-file=-',
                          '--pathspec-file-nul', data=pathspec).returncode == 0, 'session-delivery-index-invalid', 409)
+        omitted = []
+        if not reports_only:
+            owned = own.origin.get('finished_writes', {}).keys() | set(own.origin.get('staged_sources', ()))
+            candidates = work_entries - staged - selected.keys() - owned
+            preimages = unprojected_preimages(_git, project, options, env, head, candidates)
+            observed = index_entries(_git, project, options, candidate, set(preimages))
+            omitted = sorted(path for path, original in preimages.items()
+                             if observed.get(path) == original)
+            write_entries(_git, project, options, candidate,
+                          {path:current_head.get(path.encode('utf-8')) for path in omitted}, len(head))
         changed = _changed_paths(project, options, candidate, head)
         if reports_only and not changed:
             return None
@@ -171,6 +227,7 @@ def capture_full(project, own, options, env, head, gitdir,*,exclude_reports=Fals
                 'session-delivery-full-source-changed', 409)
         paths = sorted(set(changed) | (staged & work))
         return {'head': head, 'tree': oid, 'paths': paths,
+                **({'unprojected_paths': omitted} if omitted else {}),
                 'adoption': {'complete': True, 'paths': paths,
                              'shared_digest': shared_scope_digest(project, options, env, paths)}}
     finally:

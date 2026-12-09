@@ -1,5 +1,12 @@
 # Historique des versions
 
+## 4.0.3 - 2026-12-09-06-50 - Publié
+
+    - 2026-12-09-06-50 - reconcile-debian-web-payload
+        * Réconcilier le Web installé avec les seuls fichiers du paquet Debian validés par le manifeste.
+        * Publier par CICDF avec la version qualifiée des sources sans modifier le project.env principal.
+        * Préserver les sources et l’historique Changelog déjà publiés lorsque la copie principale conserve une projection antérieure.
+
 ## 4.0.2 - 2026-12-08-21-54 - Publié
 
     - 2026-12-08-21-54 - retain-verified-archive-tasks-after-requalification

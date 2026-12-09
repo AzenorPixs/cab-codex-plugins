@@ -1,6 +1,6 @@
 {
   "name": "CICD",
-  "version": "4.0.2",
+  "version": "4.0.3",
   "description": "Livrer par CAB avec une version choisie par le codeur direct ou son orchestrateur, puis suivre le même reçu.",
   "author": {
     "name": "CAB"
