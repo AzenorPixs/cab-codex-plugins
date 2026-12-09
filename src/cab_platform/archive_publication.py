@@ -88,4 +88,44 @@ def record_moves(run, proof, archive):
 def require_staged(index, names):
     moves = index.origin.get('archive_publication_moves', {})
     missing = sorted(set(moves) - set(names))
+    if missing:
+        missing = unpublished_archive_paths(index, moves, missing)
     c.require(not missing, 'archive-publication-files-not-staged', details={'paths': missing})
+
+
+
+def unpublished_archive_paths(index, moves, missing):
+    from hashlib import sha256
+    from .core.models import GitDelivery
+    from .git_commit_remove import context
+    from .session_delivery import _git, _head
+
+    receipt = GitDelivery.objects.filter(
+        git_index=index, state='PARTIAL', steps__key='commit', steps__state='COMPLETED',
+    ).exclude(commit_oid='').select_related('run', 'project').first()
+    if not receipt or not receipt.run:
+        return missing
+    recovery = receipt.run.configuration.get('delivery_recovery', {})
+    if recovery.get('phase') != 'editing' or recovery.get('delivery_id') != receipt.pk:
+        return missing
+    project = receipt.project
+    options, env = context(project)
+    branch, head = _head(project, options, env)
+    if branch != receipt.plan['git']['branch'] or head != receipt.commit_oid:
+        return missing
+
+    admitted_tree = receipt.plan['git'].get('full', {}).get('tree')
+    if not admitted_tree:
+        return missing
+    unproven = []
+    for path in missing:
+        expected = moves[path]
+        entry = _git(project, options, {**env, 'GIT_LITERAL_PATHSPECS': '1'},
+                     'ls-tree', '-z', head, '--', path)
+        admitted = _git(project, options, {**env, 'GIT_LITERAL_PATHSPECS': '1'},
+                        'ls-tree', '-z', admitted_tree, '--', path)
+        blob = _git(project, options, env, 'show', head + ':' + path)
+        if (entry.returncode or admitted.returncode or not entry.stdout or entry.stdout != admitted.stdout or blob.returncode
+                or len(blob.stdout) != expected['size'] or sha256(blob.stdout).hexdigest() != expected['sha256']):
+            unproven.append(path)
+    return unproven

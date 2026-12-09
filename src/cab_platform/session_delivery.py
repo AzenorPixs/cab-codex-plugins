@@ -1747,6 +1747,9 @@ def align_committed_project_version(delivery):
         return None
 
     _set_step(delivery_id, 'project-version', 'COMPLETED', {**receipt, 'verified': True})
+    from .stage_reservations import release_project_version
+
+    release_project_version(delivery.run)
     return receipt['after_sha256']
 
 
@@ -1977,6 +1980,7 @@ def _continue_after_commit(delivery_id,receipt):
         version_digest = align_committed_project_version(delivery)
         if version_digest is None:
             return
+    publication_plan = {**plan, 'env_sha256': version_digest} if plan.get('project_version_after_commit') else plan
     if 'workspace_projection' not in plan:
         from .git_workspaces import project_published_tree
         if plan.get('worktree_version'):
@@ -2048,7 +2052,7 @@ def _continue_after_commit(delivery_id,receipt):
             _set_step(delivery_id,key,'RUNNING');started=[]
             def mark_release(value):
                 _update_step_receipt(delivery_id,key,value);started.append(True)
-            try:published=execute_native_publication(Project.objects.get(pk=project.pk),target,version,plan,mark_release)
+            try:published=execute_native_publication(Project.objects.get(pk=project.pk),target,version,publication_plan,mark_release)
             except Refused as error:
                 state='UNKNOWN' if started else 'FAILED'
                 _set_step(delivery_id,key,state,{'publisher':'cab','error':error.code,

@@ -460,7 +460,8 @@ def execute(intent_id):
                             target['previous_tag']=before['previous_tag']
                     row.plan=plan;row.save(update_fields=['commit_oid','tag_oid','plan','updated'])
                     for step in row.steps.all():
-                        if step.key in ('version','version-projection') or reuse and step.state in ('COMPLETED','SKIPPED'):continue
+                        version_attested = step.key == 'project-version' and step.state == 'COMPLETED'
+                        if step.key in ('version','version-projection') or version_attested or reuse and step.state in ('COMPLETED','SKIPPED'):continue
                         step.state='COMPLETED' if step.key=='commit' else 'PENDING'
                         if step.key=='commit':step.receipt={**receipt,'intent_id':intent.pk}
                         elif step.key not in ('version','version-projection'):step.receipt={'intent_id':intent.pk,'original_receipt_preserved':True}
