@@ -69,6 +69,8 @@ preuves manquantes sont visibles. Contrat indépendant de l'outil de publication
 CAB réévalue et clôture automatiquement les RUN normalement acceptés et archivés
 sur preuves, sans rejeu. L'interface propose Réévaluer/clôturer, les diagnostics
 de protection et Archives pour conserver les sessions CLOSED validées.
+Un index Git encore ouvert bloque l’archivage. La réévaluation indique
+l’identifiant et l’état de l’index du RUN.
 
 Les RUN directs historiques archivés disposent d'une régularisation explicite
 sur preuves, sans réexécution ni reçus de tests reconstruits. Procédure et

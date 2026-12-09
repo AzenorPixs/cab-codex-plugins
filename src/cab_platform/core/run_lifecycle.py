@@ -4,8 +4,11 @@ from pathlib import Path
 from types import SimpleNamespace
 from django.db import transaction
 from . import commands as c,historical,monitor
-from .models import Event,Lease,Maintenance,MeasurementPeriod,Run,SessionArchive
+from .models import Change,Event,GitSessionIndex,Lease,Maintenance,MeasurementPeriod,Run,SessionArchive
 from cab_platform.statistics_documents import read_source
+
+
+ARCHIVE_INDEX_OPEN = 'session-archive-index-open'
 
 
 def active_change(run):
@@ -106,7 +109,23 @@ def terminal_proof(run):
     return {'kind':'historical' if closure.get('kind')=='historical' else 'normal','receipt':closure}
 
 
-def evaluate(run):
+def archive_index(run, *, lock=False):
+    if run.change_record_id is None or run.coding_session_id is None:
+        return None
+    indexes = GitSessionIndex.objects.filter(change_id=run.change_record_id,
+                                             session_id=run.coding_session_id)
+    if lock:
+        indexes = indexes.select_for_update()
+    indexes = indexes.values('id', 'state')
+    index = indexes.first()
+    if lock and index is None:
+        # La réservation Git verrouille aussi le change avant de créer son index.
+        Change.objects.select_for_update().only('pk').get(pk=run.change_record_id)
+        index = indexes.first()
+    return index
+
+
+def evaluate(run, *, lock_archive_index=False):
     result={'project_id':run.project_id,'run_id':run.run_id,'state':run.state,'suspension':run.suspension,'action':'blocked','reasons':[],'archive_allowed':False,'historical':False}
     from .models import FinalizationPlan
     from .run_replacement import CANCELLED, closed_recovery
@@ -134,6 +153,11 @@ def evaluate(run):
             issue=closed_change_issue(run)
             c.require(issue is None,issue)
         if SessionArchive.objects.filter(run=run).exists():result['action']='archived';return result
+        if run.state == 'CLOSED':
+            index = archive_index(run, lock=lock_archive_index)
+            if index is not None:
+                result['archive_index'] = index
+                c.require(index['state'] != 'OPEN', ARCHIVE_INDEX_OPEN, details={'index': index})
         if run.mode=='service':
             result['tasks_applicable']=False
             try:
@@ -212,7 +236,9 @@ def archive_session(actor,data):
     if existing:
         c.require(existing.request_id==request and existing.evidence['evaluation']['evaluation_digest']==data.get('evaluation_digest'),'session-archive-receipt-conflict')
         return {'archived':True,'request_id':request,'run_id':run.run_id,'at':existing.created.isoformat()}
-    evaluation=evaluate(run)
+    evaluation=evaluate(run, lock_archive_index=True)
+    if ARCHIVE_INDEX_OPEN in evaluation['reasons']:
+        raise c.Refused(ARCHIVE_INDEX_OPEN, details={'index': evaluation['archive_index']})
     c.require(run.state=='CLOSED' and evaluation['archive_allowed'],'session-not-archivable')
     c.require(data.get('evaluation_digest')==evaluation['evaluation_digest'],'closure-evaluation-stale')
     row=SessionArchive.objects.create(run=run,actor=actor,request_id=request,evidence={'identity':{'project_id':run.project_id,'run_id':run.run_id,'session_id':run.session_id,'generation':run.generation},'evaluation':evaluation})

@@ -1,5 +1,9 @@
 # Historique des versions
 
+    - 2026-12-09-13-00 - prevent-session-archive-with-open-git-index
+        * Bloquer l’archivage d’un RUN dont l’index Git de session est encore ouvert.
+        * Afficher l’index concerné et revérifier son état sous verrou avant d’archiver.
+
     - 2026-12-09-12-42 - show-ted-preflight-outcome-in-cab-tracking
         * Afficher le verdict du prévol TED parmi les actions d’initialisation, avec le motif en cas de repli.
         * Retirer TED du crochet dès le premier message qui annonce un refus attesté.
