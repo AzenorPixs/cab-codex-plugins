@@ -67,6 +67,7 @@ const messages:Record<string,string>={
   'git-commit-edit-author-invalid':'Renseignez un auteur et un courriel valides.',
   'git-commit-edit-date-invalid':'Renseignez une date complète avec son fuseau, par exemple 2026-11-18T17:00:00+01:00.',
   'git-commit-edit-message-invalid':'Le message du commit est invalide ou trop long.',
+  'git-commit-edit-openspec-change':'Conservez le trailer OpenSpec-Change et sa valeur dans le message du commit.',
   'git-commit-edit-operation-active':'Une opération Git est en cours dans ce dépôt.',
   'git-commit-edit-request-conflict':'Cette demande a déjà été utilisée avec d’autres valeurs.',
   'git-commit-edit-uncertain':'Résultat incertain : vérifiez l’état Git avant toute nouvelle édition.',

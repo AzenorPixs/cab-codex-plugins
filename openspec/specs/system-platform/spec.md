@@ -2170,6 +2170,12 @@ distincts. L'historique parent MUST rester ouvert et être actualisé après éd
 - **AND** les autres branches et dépôts distants restent inchangés
 - **AND** les tags locaux concernés suivent les nouveaux commits
 
+#### Scenario: Préservation de l'association OpenSpec pendant l'édition
+
+- **WHEN** le développeur modifie le message d'un commit associé à un change OpenSpec
+- **THEN** CAB vérifie que le message soumis maintient la valeur effective du trailer `OpenSpec-Change` utilisée par l'historique
+- **AND** CAB refuse toute perte ou modification de l'association avec un diagnostic explicite avant d'écrire un objet Git ou de déplacer une référence
+
 #### Scenario: Édition ou création d'un tag
 - **WHEN** un nom et une description de tag sont fournis
 - **THEN** CAB crée ou modifie le tag choisi avec cette description

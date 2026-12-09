@@ -197,16 +197,13 @@ def matching_authorization(current, index, path, snapshot):
 
 def clean_at_head(current, path, snapshot):
     """Un ancien statut dirty ne constitue pas une modification actuelle."""
-    from .git_workspaces import source_project
-
     protected_boundary(current)
-    project = source_project(current)
-    target = c.safe_path(Path(project.root), path, exists=False)
+    target = c.safe_path(Path(current.project.root), path, exists=False)
     if not target.is_file():
         return False
-    observed = fingerprint(project.root, path)
-    options, env = context(project)
-    listed = git_run(project, options, {**env, 'GIT_LITERAL_PATHSPECS': '1'}, 'ls-tree', '-z', snapshot['head'], '--', path)
+    observed = fingerprint(current.project.root, path)
+    options, env = context(current.project)
+    listed = git_run(current.project, options, {**env, 'GIT_LITERAL_PATHSPECS': '1'}, 'ls-tree', '-z', snapshot['head'], '--', path)
     if listed.returncode != 0:
         return False
     entries = [entry for entry in listed.stdout.split(b'\0') if entry]
@@ -215,15 +212,15 @@ def clean_at_head(current, path, snapshot):
     header, name = entries[0].split(b'\t', 1)
     fields = header.split()
     mode = b'100755' if observed['mode'] & 0o111 else b'100644'
-    filemode = git_run(project, options, env, 'config', '--type=bool', '--get', 'core.filemode')
+    filemode = git_run(current.project, options, env, 'config', '--type=bool', '--get', 'core.filemode')
     if filemode.returncode not in (0, 1) or (filemode.returncode == 0 and filemode.stdout.strip() not in (b'true', b'false')):
         return False
     tracks_mode = filemode.returncode != 0 or filemode.stdout.strip() != b'false'
     if len(fields) != 3 or fields[0] not in (b'100644', b'100755') or (tracks_mode and fields[0] != mode) or fields[1] != b'blob' or name.decode('utf-8', 'strict') != path:
         return False
-    size = git_run(project, options, env, 'cat-file', '-s', fields[2].decode('ascii'))
+    size = git_run(current.project, options, env, 'cat-file', '-s', fields[2].decode('ascii'))
     if size.returncode != 0 or size.stdout.strip() != str(observed['size']).encode('ascii'):
         return False
-    blob = git_run(project, options, env, 'cat-file', 'blob', fields[2].decode('ascii'))
-    final_filemode = git_run(project, options, env, 'config', '--type=bool', '--get', 'core.filemode')
-    return blob.returncode == 0 and hashlib.sha256(blob.stdout).hexdigest() == observed['sha256'] and observed == fingerprint(project.root, path) and (filemode.returncode, filemode.stdout) == (final_filemode.returncode, final_filemode.stdout)
+    blob = git_run(current.project, options, env, 'cat-file', 'blob', fields[2].decode('ascii'))
+    final_filemode = git_run(current.project, options, env, 'config', '--type=bool', '--get', 'core.filemode')
+    return blob.returncode == 0 and hashlib.sha256(blob.stdout).hexdigest() == observed['sha256'] and observed == fingerprint(current.project.root, path) and (filemode.returncode, filemode.stdout) == (final_filemode.returncode, final_filemode.stdout)
