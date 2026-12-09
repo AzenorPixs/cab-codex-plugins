@@ -27,6 +27,27 @@ def git_version():
     return None
 
 
+def _empty_git_directory(target, options):
+    """Vérifie le répertoire avec l’identité utilisée par Git."""
+    result = subprocess.run(
+        ['/usr/bin/python3', '-I', '-c', '''
+import os
+import sys
+
+directory = os.open(sys.argv[1], os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+try:
+    with os.scandir(directory) as entries:
+        empty = os.access('.', os.X_OK, dir_fd=directory) and next(entries, None) is None
+finally:
+    os.close(directory)
+sys.exit(0 if empty else 1)
+''', str(target)],
+        cwd='/', env={'PATH': '/usr/bin:/bin'}, stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL, timeout=5, **options,
+    )
+    return result.returncode == 0
+
+
 def probe(project):
     root = Path(project.root)
     try:
@@ -45,7 +66,11 @@ def probe(project):
         if os.geteuid() not in (0, project.owner_uid):
             return None
         result = subprocess.run(['/usr/bin/git', '-C', str(root), 'rev-parse', '--resolve-git-dir', str(target)], cwd='/', env={'PATH': '/usr/bin:/bin', 'HOME': user.pw_dir, 'GIT_CONFIG_NOSYSTEM': '1', 'GIT_CONFIG_GLOBAL': '/dev/null'}, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=5, **options)
-        return 1 if result.returncode == 0 else None
+        if result.returncode == 0:
+            return 1
+        if stat.S_ISDIR(info.st_mode) and _empty_git_directory(target, options):
+            return 0
+        return None
     except (OSError, KeyError, subprocess.TimeoutExpired):
         return None
 
@@ -58,7 +83,6 @@ def initialize(project_id):
         require(state is not None, 'project-git-unavailable', 409)
         if state == 0:
             root = Path(project.root)
-            require(not os.path.lexists(root / '.git'), 'project-git-unavailable', 409)
             user = pwd.getpwuid(project.owner_uid)
             group = project.owner_gid if project.owner_gid is not None else user.pw_gid
             options = {'user': project.owner_uid, 'group': group, 'extra_groups': os.getgrouplist(user.pw_name, group)} if os.geteuid() == 0 else {}
@@ -380,14 +404,22 @@ def _refresh_status(project_id):
         project = Project.objects.select_for_update().get(pk=project_id)
         if project.root != root:
             return None
+        # Revalider sous le verrou commun à l’initialisation et aux métadonnées.
+        initialized = probe(project)
         row, _ = GitProject.objects.get_or_create(project=project)
-        state = observed if observed is not None else {**row.state, 'available': False}
+        state = observed if initialized == 1 and observed is not None else {**row.state, 'available': False}
         row.state = state
         row.checked_at = timezone.now()
         row.save(update_fields=['state', 'checked_at'])
-        snapshot = dict(project.public_metadata or {})
-        if snapshot.get('git_status') != state:
-            snapshot['git_status'] = state
+        previous = project.public_metadata or {}
+        snapshot = {**previous, 'git_status': state}
+        if initialized is not None:
+            snapshot['git_initialized'] = initialized
+            configuration = project.configuration or {}
+            if configuration.get('git_initialized') != initialized:
+                project.configuration = {**configuration, 'git_initialized': initialized}
+                project.save(update_fields=['configuration'])
+        if snapshot != previous:
             snapshot['revision'] = int(snapshot.get('revision', 0)) + 1
             project.public_metadata = snapshot
             project.save(update_fields=['public_metadata'])

@@ -1,5 +1,9 @@
 # Historique des versions
 
+    - 2026-12-09-14-34 - restore-git-initialization-after-purge
+        * Rétablit le bouton « Initialiser Git » après la purge d’un répertoire .git vide et actualise son état sur la page Forges.
+        * Autorise la réinitialisation d’un répertoire .git vide et conserve la protection des dépôts illisibles ou invalides.
+
 ## 4.0.15 - 2026-12-09-14-24 - Publié
 
     - 2026-12-09-14-24 - exclude-closed-session-indexes-from-full-delivery

@@ -400,6 +400,9 @@ Le contrôle forcé administratif est l’exception explicite au cache automatiq
 
 CAB surveille récursivement les projets enregistrés et regroupe les changements avant de réconcilier leur état Git. Administration / Git permet de régler les délais conservés en base : 7 secondes sans changement, 30 secondes entre analyses et 70 secondes d’attente maximale par défaut. Une seule analyse Git s’exécute à la fois.
 
+Dans le bloc Git de Forges, le bouton « Initialiser Git » réapparaît après
+le rafraîchissement si le dépôt a été purgé et que son répertoire `.git` est vide.
+
 Le mandat GIT publie la version finale complète de chaque fichier admissible
 effectivement modifié et qualifié par le RUN. Cela inclut les modifications
 présentes dans ces mêmes fichiers avant la session. Sous NV, la branche est
