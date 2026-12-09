@@ -1347,6 +1347,7 @@ def _delivery_view(delivery):
     public={'error','commit','branch','tag','version','exit_code','verified','reason','source_mode','source_commit','executed','kind','builder','publisher','progress','details','written'}
     return {'version':delivery.version or None,'state':delivery.state,'scope':delivery.plan.get('scope','change'),'commit':delivery.commit_oid or None,
             'git_only':delivery.plan.get('git_only',False),'preserve_version':delivery.plan.get('preserve_version',False),
+            **({'changelog_projection': delivery.plan['changelog_projection']} if 'changelog_projection' in delivery.plan else {}),
             'steps':[{'key':step.key,'state':step.state,'receipt':{key:value for key,value in step.receipt.items() if key in public}} for step in delivery.steps.order_by('pk')]}
 
 
@@ -2084,6 +2085,16 @@ def _continue_after_commit(delivery_id,receipt):
         except (ProofError,OSError,ValueError) as error:
             _set_step(delivery_id,'verify:package','FAILED',{'error':str(error) if isinstance(error,ProofError) else 'publication-package-verification-failed'})
             _set_delivery_state(delivery_id,'PARTIAL');return
+    if 'changelog_projection' not in plan:
+        from .publication_changelog import project_changelog
+        changelog_projection = project_changelog(run, receipt['commit'])
+        if changelog_projection is not None:
+            with transaction.atomic():
+                delivery = GitDelivery.objects.select_for_update().get(pk=delivery_id)
+                delivery.plan = {**delivery.plan, 'changelog_projection': changelog_projection}
+                delivery.save(update_fields=['plan', 'updated'])
+                from .core.commands import event
+                event(run, 'changelog-projection-observed', changelog_projection)
     _retire_index(delivery_id)
     attest_delivery(delivery_id)
     _set_delivery_state(delivery_id,'COMPLETED')

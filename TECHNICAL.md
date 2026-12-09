@@ -37,6 +37,14 @@ deux livraisons d’ancrage de même signature. Le reçu CAB lie les versions,
 empreintes, tags et identifiants de release observés. Le compteur applique
 ce lien aux seuls reçus attestés et conserve les preuves des livraisons.
 
+## Journal de publication des sources
+
+L’Action Changelog de l’étape 11 contrôle le journal dans le répertoire
+d’écriture du RUN, quelle que soit la procédure de travail. Le report
+vers le dépôt principal vérifie séparément le blob attesté, la tête Git,
+l’index commun et l’empreinte locale. Le reçu distingue ce report de la
+projection des autres fichiers.
+
 ## Baux de ressources
 
 Le profil TED `project-worktree` utilise le worktree privé de tout projet

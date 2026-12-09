@@ -53,6 +53,11 @@ Les RUN RCAM et RCAMP utilisent cette étape après leur revue d’audit.
 Les répertoires temporaires de construction des artefacts de livraison sont
 gérés par les constructeurs pendant la Publication.
 
+La validation de l’Action Changelog porte sur le fichier racine réservé
+à l’étape 11. Le reçu de livraison distingue l’état du journal local du
+report général du worktree. L’historique publié et une préimage locale
+attestée permettent de reporter le journal sans écraser un conflit réel.
+
 ## Livraison CAB — Debian et clients légers
 
 Pour qualifier l’ensemble d’un projet sur son hôte, utiliser le profil TED

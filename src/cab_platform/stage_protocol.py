@@ -131,6 +131,9 @@ def publication_passage(run, attempt, state='RUNNING'):
 def _reuse_changelog_draft(run, current, previous):
     from . import publication_changelog as journal
 
+    if previous and current.get('history_commit') and current['history_commit'] != previous.get('history_commit'):
+        return current
+
     if (not previous or current['state'] != 'PENDING' or previous.get('state') != 'PENDING'
             or (current['basis'] == previous.get('basis')
                 and current.get('format_version') == previous.get('format_version'))

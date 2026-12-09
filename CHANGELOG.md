@@ -1,5 +1,11 @@
 # Historique des versions
 
+## 4.0.12 - 2026-12-09-12-09 - Publié
+
+    - 2026-12-09-12-09 - validate-publication-changelog-in-run-workspace
+        * Vérifier l’Action Changelog de tout change qui modifie les sources du projet et conserver son éditabilité à l’étape 11.
+        * Reporter le journal des sources sur preuves du commit et des octets locaux, en préservant les éditions divergentes.
+
     - 2026-12-09-11-42 - qualify-whole-project-with-ted
         * Qualifier avec TED tout le projet depuis le worktree du RUN sur l’hôte.
         * Rattacher les écritures, les essais et le report à la même révision, y compris les intégrations d’agents.

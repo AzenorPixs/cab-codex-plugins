@@ -228,6 +228,14 @@ Pour une session Codex directe, demander explicitement CAB en mode direct.
 SGS et le Web Monitor suivent alors cette session sans créer de session
 OpenCode ou d’orchestrateur fictif.
 
+### Changelog des sources
+
+L’Action Changelog ouvre l’étape 11 pour les changes de sources CAB.
+Le journal est éditable pendant cette Action. Chaque entrée reprend le nom
+du change, son horodatage et les modifications réalisées. Après publication
+depuis un worktree, CAB compare le journal local au commit qualifié et
+reporte les octets attestés si la copie locale peut être identifiée.
+
 ## Étape Nettoyage
 
 RCAM et RCAMP qualifient les archives avec le même atelier de test sous

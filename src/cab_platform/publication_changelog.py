@@ -10,6 +10,7 @@ from .core import commands as c
 from . import changelog_refactoring as refactoring
 
 PATH = 'CHANGELOG.md'
+MAX_BYTES = 4 * 1024 * 1024
 TITLE = '# Historique des versions'
 DATE = r'[0-9]{4}-[0-9]{2}-[0-9]{2}-[0-9]{2}-[0-9]{2}'
 PUBLISHED = 'Publié'
@@ -111,7 +112,7 @@ def _source(run):
     target = c.safe_path(source_root(run), PATH, exists=False)
     if not target.exists():
         return None
-    c.require(target.is_file() and target.stat().st_size <= 4 * 1024 * 1024, 'changelog-file-invalid')
+    c.require(target.is_file() and target.stat().st_size <= MAX_BYTES, 'changelog-file-invalid')
     return target.read_bytes()
 
 
@@ -156,30 +157,117 @@ def _changed_sources(run, scope):
     return _source_paths(set(changed))
 
 
+def git_blob(git, project, options, env, reference, *, required=False):
+    result = git(project, options, env, 'cat-file', 'blob', reference)
+    if result.returncode and not required:
+        return None
+    c.require(result.returncode == 0 and len(result.stdout) <= MAX_BYTES,
+              'changelog-published-history-unavailable')
+    return result.stdout
+
+
 def publication_history(run, raw):
-    """Prend le journal publié si la copie locale correspond à un ancien état attesté."""
+    """Retrouve uniquement une base attestée qui correspond aux octets reçus."""
     from .delivery_scope import unprojected_preimages
     from .git_commit_remove import context
     from .session_delivery import _git, _head
 
-    if raw is None or run.configuration.get('git_worktree'):
-        return raw
+    if raw is None:
+        return raw, None
     project = run.project
     options, env = context(project)
     _, head = _head(project, options, env)
     staged = _git(project, options, env, 'diff', '--cached', '--quiet', '--', PATH)
     if staged.returncode != 0:
-        return raw
+        return raw, None
     old = unprojected_preimages(_git, project, options, env, head, {PATH}).get(PATH)
-    if old is None:
-        return raw
-    before = _git(project, options, env, 'cat-file', 'blob', old[1])
-    if before.returncode or before.stdout != raw:
-        return raw
-    published = _git(project, options, env, 'cat-file', 'blob', head + ':' + PATH)
-    c.require(published.returncode == 0 and len(published.stdout) <= 4 * 1024 * 1024,
-              'changelog-published-history-unavailable')
-    return published.stdout
+    if old is None or git_blob(_git, project, options, env, old[1]) != raw:
+        return raw, None
+    published = git_blob(_git, project, options, env, head + ':' + PATH, required=True)
+    return published, head if published != raw else None
+
+
+def project_changelog(run, commit):
+    """Reporte le seul journal sur preuves, même si d’autres chemins divergent."""
+    from subprocess import TimeoutExpired
+    import time
+
+    from .core.models import GitFileReservation
+    from .delivery_scope import unprojected_preimages
+    from .execution import BeforeEffect, child
+    from .git_commit_remove import context
+    from .preexisting_git import git_guard
+    from .session_delivery import _git, _head
+    from .stage_reservations import current
+
+    entry = current(run)
+    proof = entry.get('changelog', {})
+    if not enabled(run) or entry.get('stage') != 11 or proof.get('state') != 'COMPLETED':
+        return None
+
+    def result(state, reason=None):
+        return {'state': state, 'reason': reason, 'commit': commit, 'sha256': proof.get('sha256')}
+
+    project = run.project
+    with git_guard():
+        options, env = context(project)
+        _, head = _head(project, options, env)
+        if head != commit:
+            return result('PENDING', 'changelog-projection-head-changed')
+        published = git_blob(_git, project, options, env, commit + ':' + PATH)
+        if published is None or hashlib.sha256(published).hexdigest() != proof.get('sha256'):
+            return result('PENDING', 'changelog-projection-proof-divergent')
+        entry_mode = _git(project, options, env, 'ls-tree', '-z', commit, '--', PATH)
+        mode = entry_mode.stdout.split(b' ', 1)[0]
+        if entry_mode.returncode != 0 or mode not in (b'100644', b'100755'):
+            return result('PENDING', 'changelog-projection-proof-divergent')
+
+        staged = _git(project, options, env, 'diff', '--cached', '--quiet', commit, '--', PATH)
+        if staged.returncode != 0:
+            return result('PENDING', 'changelog-projection-index-divergent')
+        packet = {'action': 'changelog-file', 'directory': project.root, 'path': PATH}
+        try:
+            snapshot = child(packet, project.owner_uid, timeout=5)
+        except (BeforeEffect, OSError, TimeoutExpired):
+            return result('PENDING', 'changelog-projection-local-unavailable')
+        if snapshot['executable'] != (mode == b'100755'):
+            return result('PENDING', 'changelog-projection-local-divergent')
+        if snapshot['digest'] == proof['sha256']:
+            return result('SYNCHRONIZED')
+        foreign = GitFileReservation.objects.filter(project=project, path=PATH, active=True).exclude(
+            git_index__change_id=run.change_record_id, git_index__session_id=run.coding_session_id)
+        if foreign.exists():
+            return result('PENDING', 'changelog-projection-reserved')
+
+        prior = _git(project, options, env, 'rev-parse', '--verify', commit + '^')
+        if prior.returncode != 0:
+            return result('PENDING', 'changelog-projection-parent-unavailable')
+        parent = prior.stdout.decode('ascii').strip()
+        previous = git_blob(_git, project, options, env, parent + ':' + PATH)
+        raw = snapshot['text'].encode() if snapshot['digest'] is not None else None
+        if raw != previous:
+            older = unprojected_preimages(_git, project, options, env, parent, {PATH}).get(PATH)
+            if raw is None or older is None or git_blob(_git, project, options, env, older[1]) != raw:
+                return result('PENDING', 'changelog-projection-local-divergent')
+        if previous is None and raw is None:
+            present = _git(project, options, env, 'ls-tree', '-z', parent, '--', PATH)
+            if present.returncode != 0 or present.stdout:
+                return result('PENDING', 'changelog-projection-parent-unavailable')
+        if not snapshot['editable']:
+            return result('PENDING', 'changelog-projection-local-unavailable')
+        try:
+            child({**packet, 'content': published.decode(), 'digest': snapshot['digest'],
+                   'deadline': time.time() + 5}, project.owner_uid, timeout=5)
+            written = child(packet, project.owner_uid, timeout=5)
+        except BeforeEffect as error:
+            if str(error) == 'reservation-file-changed':
+                return result('PENDING', 'changelog-projection-local-divergent')
+            return result('UNKNOWN', 'changelog-projection-update-unconfirmed')
+        except (OSError, TimeoutExpired, UnicodeError):
+            return result('UNKNOWN', 'changelog-projection-update-unconfirmed')
+        if written['digest'] != proof['sha256'] or _head(project, options, env)[1] != commit:
+            return result('UNKNOWN', 'changelog-projection-update-unconfirmed')
+        return result('SYNCHRONIZED')
 
 
 def plan(run, scope, version, current_version, *, previous=None, artifact_publication=False):
@@ -191,10 +279,15 @@ def plan(run, scope, version, current_version, *, previous=None, artifact_public
                                     delivery_version_order(version) > delivery_version_order(current_version)))
     sources = c.digest(changed)
     basis = [scope, version, current_version, sources, artifact_publication]
+    raw = _source(run) if changed or increased else None
+    history, history_commit = publication_history(run, raw) if raw is not None else (raw, None)
     if (previous and previous.get('basis') == basis and previous['state'] == 'PENDING'
-            and previous.get('format_version') == PLAN_FORMAT):
+            and previous.get('format_version') == PLAN_FORMAT
+            and (history_commit is None or history_commit == previous.get('history_commit'))):
         return previous
     stamp = timezone.now().astimezone().strftime('%Y-%m-%d-%H-%M')
+    if previous and previous.get('basis', [])[:3] == basis[:3] and previous.get('change'):
+        stamp = previous['change'][0]
     heading = [version, stamp] if increased else None
     if heading and artifact_publication:
         heading.append(PUBLISHED)
@@ -213,10 +306,10 @@ def plan(run, scope, version, current_version, *, previous=None, artifact_public
     }
     if result['state'] == 'SKIPPED':
         return result
-    raw = _source(run)
     result['create'] = raw is None
-    if scope == 'project':
-        raw = publication_history(run, raw)
+    raw = history
+    if history_commit is not None:
+        result['history_commit'] = history_commit
     if previous and previous.get('state') == 'PENDING' and previous.get('refactoring'):
         result['migration_required'] = True
         result['refactoring'] = previous['refactoring']

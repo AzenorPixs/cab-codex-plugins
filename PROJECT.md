@@ -1440,6 +1440,11 @@ Sans état CAB utilisé, le nettoyage est déclaré non applicable.
 
 Le README décrit le projet et son utilisation courante, sans journal de versions ni accumulation de correctifs. L’historique des versions relève exclusivement du CHANGELOG ; les procédures détaillées sont distribuées dans les références du protocole.
 
+Chaque change qui modifie les sources d’un projet CAB inscrit son entrée
+horodatée dans le Changelog du projet. Le codeur la rédige pendant l’Action
+de l’étape 11. Le report de ce journal dispose de sa propre preuve, à
+côté de la publication et du report général de l’arborescence.
+
 ## Réconciliation après archivage
 Le propriétaire d’un RUN direct WORKING utilise la commande publique
 `run.reconcile_archive` pour substituer le chemin actif disparu par son archive

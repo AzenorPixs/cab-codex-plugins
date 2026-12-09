@@ -320,11 +320,12 @@ def begin_run(actor,data,*,stage_protocol=False):
         configuration['refactoring'] = True
     change_refactoring.check_admission(project, change, refactoring)
     revalidation = bool(prompts & {'RCAM','RCAMP'})
-    if stage_protocol and not revalidation and not refactoring:
+    if stage_protocol and not revalidation:
         from cab_platform.git_workspaces import requires_worktree
         configuration['stage_reservations'] = True
         configuration['publication_changelog'] = True
-        configuration['worktree_required'] = requires_worktree(data.get('mandates') or [])
+        if not refactoring:
+            configuration['worktree_required'] = requires_worktree(data.get('mandates') or [])
     if revalidation:
         expected = 'RCAM' if mode=='direct' else 'RCAMP'
         require(stage_protocol and expected in prompts and
