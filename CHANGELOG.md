@@ -1,5 +1,11 @@
 # Historique des versions
 
+## 4.0.6 - 2026-12-09-09-03 - Publié
+
+    - 2026-12-09-09-03 - plan-public-version-reservations-before-preparation
+        * Annoncer les fichiers de version à réserver dès la proposition de version, avant l’implémentation.
+        * Signaler les réservations manquantes ou expirées avant toute écriture de métadonnées publiques.
+
 ## 4.0.5 - 2026-12-09-07-56 - Publié
 
     - 2026-12-09-07-56 - preserve-published-worktree-sources-in-cicdf

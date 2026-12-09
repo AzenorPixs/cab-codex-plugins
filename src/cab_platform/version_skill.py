@@ -128,6 +128,11 @@ def propose(actor, data) -> dict:
     receipt = {'version': version, 'current_version': policy['current_version'],
                'policy': policy['numeric_components'], 'position': None if explicit else position,
                'coder': actor.pk, 'reason': reason.strip(), 'generation': run.generation}
+    from .package_versions import proposed_preparation
+
+    preparation = proposed_preparation(run, actor, version)
+    if preparation is not None:
+        receipt['public_version_preparation'] = preparation
     if not Event.objects.filter(run=run, kind='version-proposed', data=receipt).exists():
         c.event(run, 'version-proposed', receipt)
     return receipt

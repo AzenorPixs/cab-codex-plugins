@@ -1,6 +1,6 @@
 {
   "name": "CABU",
-  "version": "4.0.5",
+  "version": "4.0.6",
   "description": "Actualiser le paquet Debian CAB et vérifier le service sur le même reçu.",
   "author": {
     "name": "CAB"
