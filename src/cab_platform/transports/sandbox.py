@@ -239,7 +239,7 @@ def sandbox_command(args,grant):
         if not os.access(source,os.R_OK|os.X_OK):raise AtelierError("atelier-runtime-root-unavailable")
         command += ["--ro-bind",source,source]
     command += ["--ro-bind",str(workspace),str(workspace)]
-    if deployment is not None and not private_deployment:
+    if deployment is not None and target != workspace and not private_deployment:
         command += ['--ro-bind',deployment,deployment]
         mask_runtime(command,deployment)
     autonomy=grant.get('autonomy')
@@ -273,6 +273,8 @@ def sandbox_command(args,grant):
     for mount in resources['mounts']:mask_runtime(command,mount['destination'])
     # Masquage par noms uniquement ; aucun secret n'est lu ou copié.
     mask_workspace(command,workspace,workspace)
+    if deployment is not None and target == workspace and (workspace / '.git').is_file():
+        command += ['--ro-bind', '/dev/null', str(workspace / '.git')]
     test_root=workspace/".cab-tests"
     if test_root.is_dir():command += ["--tmpfs",str(test_root)]
     if test_root.is_dir() and not expected.is_relative_to(test_root):command += ['--remount-ro',str(test_root)]

@@ -237,6 +237,12 @@ Après Archivage, les nouveaux RUN nettoient leur atelier temporaire et vérifie
 
 ## Autonomie et atelier de test
 
+Le profil TED `project-worktree` permet de préparer et tester sur l’hôte
+l’ensemble du projet dans le worktree privé du RUN. Il couvre aussi les
+commandes, les skills, les plugins d’agents et les autres sources. CAB
+réserve les chemins d’écriture et atteste le report à partir de la révision
+lue par les tests. Voir les [modalités du mandat TED](integrations/mandats/TED.md).
+
 Avec le mandat **TED — Travail En Direct**, CAB qualifie le déploiement
 local avant l’intervention et vérifie que sa version effective correspond aux sources.
 Les essais s’exécutent depuis l’atelier du RUN sous /tmp et lisent le

@@ -20,6 +20,7 @@ from . import ted_package
 OPEN = ('ACTIVE', 'REVIEWED', 'REPORTED')
 TERMINAL_RUNS = ('CLOSED', 'BLOCKED', 'CANCELLED_BEFORE_START')
 CATALOGUE = 'cab-actions'
+PROJECT_WORKTREE = 'project-worktree'
 CATALOGUE_MANIFEST = Path('/usr/lib/cab/runtime-manifest.json')
 
 
@@ -63,6 +64,12 @@ def view(record, run=None):
     result = {**record, 'deployment_digest': deployment_digest(record)
               if record.get('files') else None,
               **({'reservation_key': deployment_key(record)} if record.get('files') else {})}
+    if record.get('profile') == PROJECT_WORKTREE:
+        proof = record.get('reported_revision')
+        if run is not None and run.state == 'WORKING':
+            proof = inspect_deployment(run, record)
+        result.update(deployment_digest=proof, reservation_key=deployment_key(record),
+                      test_target='candidate', portal_updated=False)
     if record.get('state') == 'FALLBACK':
         result.update(test_target='workshop', portal_updated=False,
                       message="Prévol TED refusé. Les essais utilisent l’atelier ; le portail sert le paquet installé.")
@@ -274,7 +281,55 @@ def package_profile(run, deployment):
     return {**record, 'root':directory}
 
 
+def worktree_project(run, record=None):
+    from .git_workspaces import source_project, view as worktree_view
+    from .stage_reservations import enabled
+
+    worktree = worktree_view(run)
+    c.require(enabled(run) and worktree['state'] == 'PREPARED', 'ted-project-worktree-required')
+    project = source_project(run)
+    if record is not None:
+        c.require(project.root == record['root'] and worktree['identity'] == record['identity'],
+                  'ted-project-worktree-divergent')
+    return project, worktree
+
+
+def worktree_snapshot(run, record, *, verify_writes=False):
+    from .core.models import GitSessionIndex
+    from .publication_changelog import PATH as changelog, enabled as managed_changelog
+    from .session_git import _git_content, _written_fingerprint, git_snapshot
+
+    project, worktree = worktree_project(run, record)
+    snapshot = git_snapshot(project)
+    c.require(snapshot['available'] and snapshot['branch'] == worktree['branch'],
+              'ted-project-worktree-divergent')
+    paths = {path for entry in snapshot['entries'] for path in (entry['path'], entry.get('previous')) if path}
+    if managed_changelog(run):
+        paths.discard(changelog)
+    c.require(all(framed(run, path) for path in paths), 'ted-project-worktree-outside-framing', 403)
+    fingerprints = {path: _written_fingerprint(project, path) for path in sorted(paths)}
+    if verify_writes:
+        index = GitSessionIndex.objects.filter(change_id=run.change_record_id,
+                                               session_id=run.coding_session_id).first()
+        finished = index.origin.get('finished_writes', {}) if index else {}
+        for path, current in fingerprints.items():
+            inherited = worktree.get('initial_files', {}).get(path)
+            c.require((path in finished and finished[path] == current)
+                      or (inherited is not None and _git_content(inherited) == _git_content(current)),
+                      'ted-project-worktree-write-unproven:' + path)
+    return c.digest({'root': project.root, 'identity': record['identity'], 'head': snapshot['head'],
+                     'source_revision': c.revision(run), 'changes': fingerprints})
+
+
 def qualify(run, deployment):
+    if isinstance(deployment, dict) and deployment.get('profile') == PROJECT_WORKTREE:
+        c.require(deployment == {'profile': PROJECT_WORKTREE}, 'ted-project-worktree-fields-invalid', 400)
+        project, worktree = worktree_project(run)
+        c.require(c.writable(run.actor, Path(project.root)), 'ted-rights-unavailable', 403)
+        record = {'state': 'ACTIVE', 'profile': PROJECT_WORKTREE, 'root': project.root,
+                  'identity': worktree['identity'], 'version': source_version(run)}
+        worktree_snapshot(run, record)
+        return record
     if isinstance(deployment, dict) and deployment.get('profile') == CATALOGUE:
         record, mappings = catalogue_profile(run, deployment)
         return qualify_files(run, record, mappings)
@@ -366,6 +421,8 @@ def require_current_web(record, deployment):
 
 
 def inspect_deployment(run, record):
+    if record.get('profile') == PROJECT_WORKTREE:
+        return worktree_snapshot(run, record)
     if record.get('profile') == ted_package.PROFILE:
         package_worker(run, 'verify', directory=record['root'],
                        marker_digest=record['marker_digest'], build_digest=record.get('build_digest'),
@@ -397,7 +454,11 @@ def route_operation(run, data):
     record = state(run)
     if record.get('state') in ('FALLBACK', 'RESTORED'):
         return data
-    c.require(record.get('state') in ('ACTIVE', 'REVIEWED', 'REPORTED'), 'ted-preflight-required')
+    c.require(record.get('state') in OPEN, 'ted-preflight-required')
+    if record.get('profile') == PROJECT_WORKTREE and data.get('phase') == 'write':
+        c.require(data['kind'] == 'local' and data.get('write_paths'), 'ted-write-protected')
+        worktree_project(run, record)
+        return data
     c.require(data['kind'] == 'local' and data.get('phase') in ('test', 'verification')
               and not data.get('write_paths') and not data.get('host_authorization'),
               'ted-host-test-required')
@@ -523,6 +584,9 @@ def command(actor, run, action, args):
     resource_guard()
     if action in ('edit', 'review', 'restore', 'report', 'build', 'preview', 'rebase') and record.get('state') in OPEN:
         require_uses(run, resources=[deployment_key(record)])
+    worktree = record.get('profile') == PROJECT_WORKTREE
+    if worktree:
+        c.require(action not in ('edit', 'restore', 'rebase'), 'ted-project-worktree-use-reserved-writes')
     if action == 'preflight':
         c.require(authority(actor, run) and not record and run.stage == 1
                   and not work_started(run), 'ted-preflight-protected')
@@ -556,14 +620,19 @@ def command(actor, run, action, args):
         c.require(actor.pk == run.actor_id and record.get('state') in OPEN, 'ted-preview-protected')
         record = capture_preview(run, record, args.get('request_id'))
     elif action == 'review':
-        c.require(authority(actor, run) and record.get('state') == 'ACTIVE', 'ted-review-protected')
-        deployment = deployment_digest(record)
+        states = OPEN if worktree else ('ACTIVE',)
+        c.require(authority(actor, run) and record.get('state') in states, 'ted-review-protected')
+        deployment = inspect_deployment(run, record) if worktree else deployment_digest(record)
         c.require(args.get('digest') == deployment and type(args.get('accept')) is bool, 'ted-review-stale')
         if args['accept']:
             inspect_deployment(run, record)
             require_current_web(record, deployment)
             c.require(passed(run, deployment), 'ted-tests-unproven')
             record = {**record, 'state': 'REVIEWED', 'review': deployment}
+        elif worktree:
+            record = {**record, 'state': 'ACTIVE', 'rejected_revision': deployment}
+            record.pop('review', None)
+            record.pop('reported_revision', None)
         else:
             record = restore(run, record)
     elif action == 'restore':
@@ -575,9 +644,14 @@ def command(actor, run, action, args):
         record = restore(run, record)
     elif action == 'report':
         c.require(actor.pk == run.actor_id and record.get('state') == 'REVIEWED', 'ted-report-protected')
-        require_uses(run, paths=[path for path, item in record['files'].items()
-                                if item['baseline'] != item['current']])
-        record = report(run, record)
+        if worktree:
+            deployment = worktree_snapshot(run, record, verify_writes=True)
+            c.require(record['review'] == deployment and passed(run, deployment), 'ted-report-unreviewed')
+            record = {**record, 'state': 'REPORTED', 'reported_revision': deployment}
+        else:
+            require_uses(run, paths=[path for path, item in record['files'].items()
+                                    if item['baseline'] != item['current']])
+            record = report(run, record)
     else:
         raise c.Refused('ted-action-invalid', 400)
     save(run, record)
@@ -599,6 +673,11 @@ def require_report(run):
 def require_reported_sources(run, paths):
     record = state(run)
     if record.get('state') in ('FALLBACK', 'RESTORED'):
+        return
+    if record.get('profile') == PROJECT_WORKTREE:
+        require_report(run)
+        candidate = inspect_deployment(run, record)
+        c.require(passed(run, candidate), 'ted-project-worktree-tests-stale')
         return
     for source in set(paths) & record.get('files', {}).keys():
         require_report(run)

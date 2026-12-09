@@ -55,6 +55,12 @@ gérés par les constructeurs pendant la Publication.
 
 ## Livraison CAB — Debian et clients légers
 
+Pour qualifier l’ensemble d’un projet sur son hôte, utiliser le profil TED
+`project-worktree` après préparation du worktree CAB. La recette peut
+charger les commandes, skills et plugins depuis `CAB_TEST_DEPLOYMENT`.
+Diriger les fichiers générés vers l’atelier. Le parcours de publication
+consomme le worktree après validation du candidat.
+
 Le prévol TED du paquet utilise `/usr/lib/cab/runtime-manifest.json` et
 les modules Python déclarés dans son payload. Le candidat reste dans
 l’atelier du RUN et l’installation du paquet qualifié suit le reçu CABU.

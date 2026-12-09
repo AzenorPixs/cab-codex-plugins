@@ -38,6 +38,11 @@ retient sa protection. Les anciens profils suivent leur cycle enregistré.
 La page Projet [Réservations](http://127.0.0.1:8790/projects/reservations)
 affiche les baux actifs via Electric, renouvelables à 240 secondes.
 
+Pour qualifier l’ensemble d’un projet sur l’hôte, TED peut utiliser le
+worktree isolé préparé par CAB. Les essais lisent la même arborescence,
+y compris les intégrations des agents de codage, et vérifient la révision
+avant le report des écritures réservées.
+
 Le parcours TED du paquet CAB prend pour base le manifeste Debian et ses
 payloads Python et Web. L’édition, le build et les essais utilisent une
 copie privée du RUN. La prévisualisation sur l’hôte montre le rendu de la

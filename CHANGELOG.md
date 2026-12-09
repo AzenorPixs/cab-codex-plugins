@@ -1,5 +1,9 @@
 # Historique des versions
 
+    - 2026-12-09-11-42 - qualify-whole-project-with-ted
+        * Qualifier avec TED tout le projet depuis le worktree du RUN sur l’hôte.
+        * Rattacher les écritures, les essais et le report à la même révision, y compris les intégrations d’agents.
+
     - 2026-12-09-11-25 - always-show-project-forges
         * Afficher en permanence Forgejo, GitHub et GitLab sur la page Forges, avec un accès à leur configuration.
         * Réserver les actions et les données distantes aux forges dont la cible est configurée.

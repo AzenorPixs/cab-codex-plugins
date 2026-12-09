@@ -39,6 +39,15 @@ ce lien aux seuls reçus attestés et conserve les preuves des livraisons.
 
 ## Baux de ressources
 
+Le profil TED `project-worktree` utilise le worktree privé de tout projet
+cadré avec ce support. L’identité de la racine, la révision Git, les
+empreintes des écritures et les preuves de test déterminent la révision
+qualifiée. Les changements visibles hors mandat interdisent la
+qualification. Le report scelle la preuve dans le worktree d’écriture
+existant. La publication vérifie la même révision, ou sa requalification
+après archivage. Les essais montent l’arborescence en lecture seule et
+utilisent l’atelier pour leurs résultats.
+
 TED reconnaît le manifeste officiel du paquet CAB et vérifie l’empreinte
 du payload Python sous l’UID du codeur. La copie sous l’atelier du RUN est
 contrôlée avant les essais et le report. Le montage de qualification

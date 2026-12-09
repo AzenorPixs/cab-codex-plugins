@@ -2,6 +2,26 @@
 
 Version : 0.1.5
 
+Pour intervenir sur l’ensemble des sources d’un projet, préparer le worktree
+privé du RUN avec CAB. Au prévol TED, transmettre
+`deployment={"profile":"project-worktree"}`. Ce profil utilise
+l’arborescence du projet présent sur l’hôte, y compris les commandes, les
+skills et les plugins. Il s’applique aux projets dont le RUN prépare un
+worktree CAB. Le périmètre d’écriture reste celui du RUN.
+
+Réserver les chemins à chaque passage, éditer dans le worktree et appeler
+`session_git_finish_write` sur les chemins concernés. Réserver la clé
+`reservation_key` retournée par TED pour les essais, la revue et les
+contrôles d’archivage. Les essais lisent le worktree via
+`CAB_TEST_DEPLOYMENT` en lecture seule et écrivent dans l’atelier.
+Relire l’empreinte via `status`, puis appeler `review` avec cette empreinte.
+Après acceptation, l’action `report` atteste les écritures vérifiées dans
+le worktree qui sert déjà de source au RUN. Une revue refusée conserve la
+copie isolée pour correction. L’installation d’un paquet reste une
+opération de déploiement distincte.
+
+Pour qualifier un déploiement existant, suivre le parcours ci-dessous.
+
 Au prévol du RUN, fournir à `ted_host` le répertoire absolu du projet
 déployé sur l’hôte, le chemin relatif du marqueur public de version et la
 correspondance entre les fichiers source cadrés et leurs fichiers déployés.
