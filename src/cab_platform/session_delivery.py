@@ -382,8 +382,20 @@ def include_change_statistics(project,index,options,env,own_env):
     return reports
 
 
+def require_delivery_runtime():
+    try:
+        from .project_git import _refresh_status, change_commit_message
+    except ImportError as error:
+        raise Refused('session-delivery-runtime-incompatible', 409, details={
+            'module': 'project_git',
+        }) from error
+    require(callable(_refresh_status) and callable(change_commit_message),
+            'session-delivery-runtime-incompatible', 409)
+
+
 def preflight_commit(project,index,version,reservations,*,complete=False,existing_tag=None,separate_reports=False,include_reports=False,without_tag=False):
     """Vérifications Git en lecture seule avant toute mutation de version."""
+    require_delivery_runtime()
     import os,stat
     from pathlib import Path
     from .git_commit_remove import context
@@ -522,11 +534,9 @@ def prepare_commit(project, index, version, reservations, *, full=None,tag_mode=
     else:
         names=_changed_paths(project,options,source_env,index.base_head)
         require(names and set(names).issubset(set(reservations)),'session-delivery-index-invalid',409)
-    from .artifact_paths import HISTORICAL_TEST_ROOTS
-    from .session_git import test_file
-    require(not any(test_file(path) and not (
-        full is not None and path.split('/',1)[0] in HISTORICAL_TEST_ROOTS
-    ) for path in names),'session-git-test-file-excluded',409)
+    if full is None:
+        from .session_git import test_file
+        require(not any(test_file(path) for path in names),'session-git-test-file-excluded',409)
     report_paths=[]
     if separate_reports and full is None:
         from .reports_git import report_path

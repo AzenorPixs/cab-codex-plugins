@@ -2600,6 +2600,15 @@ CAB MUST inspecter et reprendre, sous l’autorité du profil de reprise applica
 - **THEN** CAB crée un passage de reprise distinct et y rattache le commit récupéré avant toute opération aval
 - **AND** la livraison, le passage en échec et les reçus antérieurs conservent leur identité.
 
+#### Scenario: Dépendance du moteur indisponible avant admission
+- **WHEN** le moteur de livraison ne peut charger une fonction indispensable au commit
+- **THEN** CAB MUST refuser l’admission avant tout changement de version ou dispatch et indiquer la dépendance indisponible.
+
+#### Scenario: Arrêt après admission avec commit non dispatché
+- **WHEN** le reçu est UNKNOWN, l’exécuteur est arrêté, aucun effet de commit ou aval n’a été émis et le CAS du lot et des références concorde
+- **THEN** CAB MAY admettre sous autorité administrative une nouvelle tentative du seul commit sur le même reçu, avec un identifiant distinct
+- **AND** CAB MUST conserver le constat et le reçu d’origine et refuser tout changement concurrent ou toute divergence du CAS.
+
 ### Requirement: Résolution explicite et limitée des conflits
 CAB MAY résoudre automatiquement un scalaire de version déclaré égal à la cible si tout autre contenu et le mode sont identiques à HEAD. Un conflit de code MUST rester refusé sauf résolution manuelle portant chemin réservé, OID/modes et diff exacts approuvés par propriétaire et responsable. Le CAS MUST lier les références de revue ; CAB MUST NOT effectuer un choix ours implicite.
 

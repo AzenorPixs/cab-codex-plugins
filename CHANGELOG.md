@@ -1,5 +1,11 @@
 # Historique des versions
 
+## 4.0.7 - 2026-12-09-09-14 - Publié
+
+    - 2026-12-09-09-14 - recover-undispatched-cicdf-commit
+        * Refuser une dépendance du moteur indisponible avant le dispatch et reprendre le même reçu lorsque l’absence d’effet Git est prouvée.
+        * Inclure les modifications et suppressions de tests suivis dans les lots CICDF et GITF en conservant la protection des artefacts temporaires.
+
 ## 4.0.6 - 2026-12-09-09-03 - Publié
 
     - 2026-12-09-09-03 - plan-public-version-reservations-before-preparation
