@@ -228,14 +228,6 @@ Pour une session Codex directe, demander explicitement CAB en mode direct.
 SGS et le Web Monitor suivent alors cette session sans créer de session
 OpenCode ou d’orchestrateur fictif.
 
-### Messages visibles du LLM
-
-Une fois le RUN rattaché, les messages affichent le prompt et les mandats
-confirmés par CAB, par exemple `[SCM - CAB GIT TED NV]`. Dans un cycle à douze
-étapes, `Étape N/12 — Libellé` suit le crochet. Avant de passer à la tâche
-suivante, l’agent présente une ligne par action observée avec son état en tête
-de ligne. Voir le [format dans le protocole CAB distribué](integrations/codex/cab/skills/cab/references/protocol-core.md#messages-visibles-du-llm).
-
 ## Étape Nettoyage
 
 RCAM et RCAMP qualifient les archives avec le même atelier de test sous
@@ -343,11 +335,15 @@ de sa maison ; les sessions sont accessibles à `/projects/<ID>/sessions`.
 Les valeurs publiques de `project.env` sont mémorisées dans `projects` pour
 un premier affichage immédiat. La relecture à la sélection et la surveillance
 externe actualisent ensuite l’écran par Electric, sans bloquer l’affichage.
-Nom, version, types et cartes de forges sont filtrés ; les secrets ne figurent
+Le nom, la version et les types sont filtrés ; les secrets ne figurent
 pas dans la projection publique. L’édition des identifiants reste réservée à
 un administrateur authentifié.
 
-Sur la page **Forges**, la ligne **Tag** affiche les tags du dernier commit
+La page **Forges** affiche toujours Git local, Forgejo, GitHub et GitLab. Une
+forge sans cible de dépôt est indiquée **Non configurée**. L’administrateur
+peut ouvrir sa configuration depuis la carte.
+
+La ligne **Tag** affiche les tags du dernier commit
 de la branche observée, selon la même règle pour Forgejo, GitHub et GitLab.
 Si la lecture est indisponible, CAB l’indique et conserve la dernière
 observation valide lorsqu’elle concerne le même commit.

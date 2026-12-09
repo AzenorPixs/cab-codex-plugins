@@ -1,5 +1,9 @@
 # Historique des versions
 
+    - 2026-12-09-11-25 - always-show-project-forges
+        * Afficher en permanence Forgejo, GitHub et GitLab sur la page Forges, avec un accès à leur configuration.
+        * Réserver les actions et les données distantes aux forges dont la cible est configurée.
+
     - 2026-12-09-11-07 - standardize-cab-agent-messages
         * Afficher le prompt, les mandats confirmés et le passage CAB dans les messages des agents.
         * Résumer les actions entre les tâches avec leur état observé.

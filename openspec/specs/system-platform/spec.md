@@ -983,6 +983,7 @@ afficher PROJECT_NAME en grand et gras et PROJECT_VERSION ; PROJECT_LANGUAGES et
 - **THEN** le nom et la version sont affichés en titre et les langages et frameworks dans Configuration
 
 ### Requirement: Cartes et suppression des métadonnées
+La page Forges d’un projet prêt MUST afficher Git local, Forgejo, GitHub et GitLab, dans cet ordre, même lorsque les variables d’une forge sont absentes.
 Les cartes Forgejo, GitHub et GitLab MUST afficher les variables publiques
 présentes de leur famille REMOTE respective. Un fichier absent, ambigu ou
 inaccessible MUST être signalé sans contenu brut. Les variables retirées
@@ -1018,15 +1019,23 @@ MUST disparaître de l'instantané.
 - **AND** la révision MUST distinguer le fichier absent d’un fichier vide ou apparu depuis l’ouverture. CAB MUST refuser une création concurrente sans écraser son contenu et MUST synchroniser les métadonnées après un enregistrement réussi.
 
 #### Scenario: Métadonnées et cartes
-- **WHEN** le fichier contient une seule forge puis la retire
-- **THEN** seule sa carte est affichée puis elle disparaît
+
+- **WHEN** les variables d’une forge sont absentes ou insuffisantes pour identifier le dépôt distant
+- **THEN** la carte reste visible avec l’état « Non configurée » et l’administrateur peut ouvrir l’éditeur existant.
+- **AND** CAB ne lance aucune vérification distante depuis cette carte et ne présente ni action distante ni résultat distant périmé.
+
+#### Scenario: Configuration puis retrait d’une forge
+
+- **WHEN** les métadonnées publiques présentent une cible de dépôt valide
+- **THEN** la carte présente le lien du dépôt, ses données et les actions dont les prérequis sont satisfaits.
+- **AND** si la cible est retirée, la carte reste visible et revient à l’état « Non configurée ».
 
 ### Requirement: État des dépôts distants
 Les blocs Forgejo, GitHub et GitLab MUST afficher le dernier commit de la branche distante, son horodatage, ses versions, le nombre de commits et la taille du dépôt lorsque la forge fournit ces informations. CAB MUST conserver la dernière observation en PostgreSQL et diffuser ses changements par Electric, sans exposer les tokens.
 
 #### Scenario: Réconciliation des dépôts distants
 - **WHEN** un utilisateur ouvre la page Forges d’un projet
-- **THEN** CAB affiche les données enregistrées puis vérifie les dépôts en arrière-plan si le délai minimal automatique est écoulé.
+- **THEN** CAB affiche les données enregistrées puis vérifie les dépôts configurés en arrière-plan si le délai minimal automatique est écoulé.
 
 #### Scenario: Vérification quotidienne
 - **WHEN** l’horaire quotidien aléatoire mémorisé pour une forge et un projet est atteint
@@ -1052,7 +1061,7 @@ Les blocs Forgejo, GitHub et GitLab MUST afficher le dernier commit de la branch
 
 ### Requirement: Rafraîchissement manuel des forges
 
-Chaque bloc de forge MUST proposer un bouton de rafraîchissement manuel. Son icône MUST être animée pendant la vérification de cette forge, y compris lors de l’ouverture de la page et des vérifications automatiques. L’état de vérification MUST être diffusé aux pages ouvertes via PostgreSQL et Electric.
+Chaque bloc de forge avec une cible de dépôt configurée MUST proposer un bouton de rafraîchissement manuel. Son icône MUST être animée pendant la vérification de cette forge, y compris lors de l’ouverture de la page et des vérifications automatiques. L’état de vérification MUST être diffusé aux pages ouvertes via PostgreSQL et Electric.
 
 #### Scenario: Rafraîchissement demandé
 
@@ -1083,9 +1092,7 @@ CAB MUST limiter les vérifications automatiques de chaque forge et projet à un
 - **THEN** CAB affiche les valeurs mémorisées sans relancer la vérification automatique.
 
 ### Requirement: Synchronisation de branche et des tags vers une forge
-Chaque bloc de forge distante MUST proposer une action « Synchroniser » après « Envoyer ». CAB MUST présenter un aperçu de la branche cible, des commits et des tags à créer, modifier ou supprimer avant confirmation. La branche distante configurée MUST être alignée sur HEAD local et les tags distants sur tous les tags locaux ; les tags distants absents localement MUST être supprimés, sans déplacer d’autres branches. Un renommage de tag se traduit par la suppression de son ancien nom et la création du nouveau.
-
-CAB MUST utiliser les identifiants de forge qu’il gère, vérifier les références et tags locaux et distants observés, protéger chaque mise à jour par une lease explicite et demander une transaction Git atomique. CAB MUST vérifier l’état distant après l’envoi et signaler un résultat incertain sans rejeu automatique si la confirmation échoue. Les modifications non commitées MUST rester locales.
+Chaque bloc de forge distante avec une cible de dépôt configurée MUST proposer une action « Synchroniser » après « Envoyer ». CAB MUST présenter un aperçu de la branche cible, des commits et des tags à créer, modifier ou supprimer avant confirmation. La branche distante configurée MUST être alignée sur HEAD local et les tags distants sur tous les tags locaux ; les tags distants absents localement MUST être supprimés, sans déplacer d’autres branches. Un renommage de tag se traduit par la suppression de son ancien nom et la création du nouveau.
 
 #### Scenario: Examiner la synchronisation
 - **WHEN** l’administrateur ouvre la synchronisation d’une forge
@@ -1094,10 +1101,11 @@ CAB MUST utiliser les identifiants de forge qu’il gère, vérifier les référ
 #### Scenario: Confirmer la synchronisation
 - **WHEN** l’administrateur confirme un aperçu encore valide
 - **THEN** CAB synchronise la branche et les tags dans une transaction atomique et vérifie le résultat distant.
+- **AND** CAB MUST utiliser les identifiants de forge qu’il gère, vérifier les références et tags locaux et distants observés, protéger chaque mise à jour par une lease explicite et demander une transaction Git atomique. CAB MUST vérifier l’état distant après l’envoi et signaler un résultat incertain sans rejeu automatique si la confirmation échoue. Les modifications non commitées MUST rester locales.
 
 ### Requirement: Envoi manuel de branche vers les forges
 
-CAB MUST afficher le bouton « Envoyer » après le rafraîchissement de chaque forge et utiliser ses identifiants chiffrés. L’aperçu MUST indiquer branche cible, commit et tags. CAB MUST envoyer atomiquement la branche et les tags du commit, avec protection et vérification des références distantes. CAB MUST préserver les objets des tags annotés et contrôler la valeur distante de chaque référence modifiée.
+CAB MUST afficher le bouton « Envoyer » après le rafraîchissement de chaque forge ayant une cible de dépôt configurée et utiliser ses identifiants chiffrés. L’aperçu MUST indiquer branche cible, commit et tags. CAB MUST envoyer atomiquement la branche et les tags du commit, avec protection et vérification des références distantes. CAB MUST préserver les objets des tags annotés et contrôler la valeur distante de chaque référence modifiée.
 
 #### Scenario: Confirmation de l’envoi
 
@@ -1132,7 +1140,7 @@ Chaque bloc de forge MUST afficher après la branche un état comparant son comm
 - **THEN** CAB affiche les commits comparés, les nombres d’avance et de retard et les commits distincts disponibles localement.
 
 ### Requirement: Authentification des forges
-À l’ouverture de la page Forges d’un projet, CAB MUST afficher l’état d’authentification mémorisé pour chaque forge puis, lorsque l’intervalle automatique est écoulé, vérifier en arrière-plan l’identité avec ses données stockées. Le résultat MUST être conservé dans PostgreSQL et transmis par Electric. Les secrets MUST rester absents de la projection publique.
+À l’ouverture de la page Forges d’un projet, CAB MUST afficher l’état d’authentification mémorisé pour chaque forge ayant une cible de dépôt configurée puis, lorsque l’intervalle automatique est écoulé, vérifier en arrière-plan l’identité avec ses données stockées. Le résultat MUST être conservé dans PostgreSQL et transmis par Electric. Les secrets MUST rester absents de la projection publique.
 
 #### Scenario: Diagnostic interactif
 - **WHEN** un utilisateur sélectionne l’authentification d’une forge
