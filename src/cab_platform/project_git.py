@@ -450,7 +450,11 @@ def commit_history(project, page=1, head='', search=''):
             total_result = subprocess.run([*base, 'rev-list', '--count', head], cwd='/', env=env, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=20, **options)
             require(total_result.returncode == 0 and total_result.stdout.strip().isdigit(), 'project-git-history-unavailable', 409)
             total_pages = max(1, (int(total_result.stdout.strip()) + 24) // 25)
-        command = [*base, 'log', '-z', '--no-color', '--decorate=short', '--date=iso', '--format=%H%x00%cd%x00%an%x00%D%x00%s%x00%(trailers:key=OpenSpec-Change,valueonly,unfold)']
+        command = [
+            *base, 'log', '-z', '--no-color', '--decorate=short',
+            '--decorate-refs-exclude=refs/heads/cab/change/*', '--date=iso',
+            '--format=%H%x00%cd%x00%an%x00%D%x00%s%x00%(trailers:key=OpenSpec-Change,valueonly,unfold)',
+        ]
         if not search:
             command.extend(['--max-count=26', '--skip='+str((page-1)*25)])
         result = subprocess.run([*command, head, '--'], cwd='/', env=env, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=20, **options)

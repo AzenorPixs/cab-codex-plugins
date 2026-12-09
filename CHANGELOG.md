@@ -1,5 +1,10 @@
 # Historique des versions
 
+## 4.0.10 - 2026-12-09-10-35 - Publié
+
+    - 2026-12-09-10-35 - hide-private-change-refs-in-git-history
+        * Masquer les branches privées CAB dans les décorations de l’historique Git et conserver le nom du change OpenSpec après le sujet.
+
 ## 4.0.9 - 2026-12-09-10-24 - Publié
 
     - 2026-12-09-10-24 - reacquire-expired-write-leases-in-same-run
