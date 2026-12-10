@@ -1,5 +1,5 @@
 import {TableFiller,TableNavigation,useTableSearch} from './TableNavigation'
-import {cycleDuration,stageLabel} from './RunView'
+import {cycleDuration} from './RunView'
 import {formatCostValue} from './cycleTokens'
 import {useTablePageSize} from './Appearance'
 import {newRequestId} from './requestId'
@@ -147,6 +147,24 @@ export type SessionCycleTotals={duration_seconds?:number|null;duration_complete?
 export function readSessionCycleTotals(value:unknown):SessionCycleTotals|undefined{
   return value&&typeof value==='object'?value as SessionCycleTotals:undefined
 }
+export type SessionStageProgress={completed:number|null;total:number;last_stage:string}
+
+export function readSessionStageProgress(value:unknown):SessionStageProgress|undefined{
+  if(!value||typeof value!=='object')return undefined
+  const {completed,total,last_stage}=value as Partial<SessionStageProgress>
+  if(typeof total!=='number'||!Number.isInteger(total)||total<1||typeof last_stage!=='string')return undefined
+  if(completed!==null&&(typeof completed!=='number'||!Number.isInteger(completed)||completed<0||completed>total))return undefined
+  return {completed,total,last_stage}
+}
+
+export function sessionStageCount(progress?:SessionStageProgress){
+  return progress?.completed==null?'Non renseigné':`${progress.completed}/${progress.total}`
+}
+
+export function SessionStageCell({progress}:{progress?:SessionStageProgress}){
+  return <td data-label="Étape"><span>{sessionStageCount(progress)}</span><small>{progress?.last_stage||'—'}</small></td>
+}
+
 export function sessionProfileLabel(mode?:string){
   return mode==='service'?'Service':mode==='piloted'?'Pilotée':mode==='direct'?'Directe':'—'
 }
@@ -166,7 +184,7 @@ export function SessionCycleCells({totals}:{totals?:SessionCycleTotals}){
   return <><td data-label="Durée">{cycleDuration(totals?.duration_seconds,totals?.duration_complete)}</td>
     <td data-label="Coût">{formatCostValue(totals?.total_cost)||'—'}</td></>
 }
-export type ArchivedSession={replacement?:{run_id:string}|null;project_id:string;run_id:string;session_id:string;change:string;state:string;suspension?:string;mode?:string;stage:number|null;cycle_steps?:number;cycle_profile?:string;tasks_done?:number|null;tasks_total?:number|null;cycle_totals?:SessionCycleTotals;archived_at:string}
+export type ArchivedSession={replacement?:{run_id:string}|null;project_id:string;run_id:string;session_id:string;change:string;state:string;suspension?:string;mode?:string;stage:number|null;cycle_steps?:number;cycle_profile?:string;tasks_done?:number|null;tasks_total?:number|null;cycle_totals?:SessionCycleTotals;stage_progress?:SessionStageProgress;archived_at:string}
 type ArchivePage={sessions:ArchivedSession[];page:number;total_pages:number;total:number;has_next:boolean}
 export function SessionArchives({projectId,routeId,projects=[]}:{projectId?:string;routeId?:string;projects?:Project[]}){
   const pageSize=useTablePageSize('archives')
@@ -174,21 +192,25 @@ export function SessionArchives({projectId,routeId,projects=[]}:{projectId?:stri
   const {page,setPage}=navigation
   const search=navigation.query.trim()
   const [liveError,setLiveError]=useState('');const client=useQueryClient()
-  const [liveTotals,setLiveTotals]=useState(new Map<string,SessionCycleTotals>())
+  const [liveMetrics,setLiveMetrics]=useState(new Map<string,{
+    totals?:SessionCycleTotals;progress?:SessionStageProgress
+  }>())
   const query=useQuery({queryKey:['session-archives',projectId||null,page,pageSize,search],networkMode:'always',queryFn:()=>{const params=new URLSearchParams({page:String(page),page_size:String(pageSize)});if(projectId)params.set('project_id',projectId);if(search)params.set('search',search);return api<ArchivePage>('session-archives?'+params)},refetchInterval:5000})
   useEffect(()=>setPage(1),[projectId])
   useEffect(()=>{if(query.data&&query.data.page!==page)setPage(query.data.page)},[query.data?.page,page])
   useEffect(()=>{
-    const controller=new AbortController();setLiveTotals(new Map())
+    const controller=new AbortController();setLiveMetrics(new Map())
     const stream=new ShapeStream({url:new URL(projectId?'/api/v1/sync/sessions':'/api/v1/sync/project-archives',location.origin).href,params:projectId?{project_id:projectId}:undefined,signal:controller.signal,onError:()=>{setLiveError('Suivi temporairement indisponible · reconnexion en cours');return {}}})
     const shape=new Shape(stream)
     const unsubscribe=shape.subscribe(({rows})=>{
-      const totals=new Map<string,SessionCycleTotals>()
+      const metrics=new Map<string,{totals?:SessionCycleTotals;progress?:SessionStageProgress}>()
       for(const row of rows){
-        const value=readSessionCycleTotals(row.cycle_totals)
-        if(value)totals.set(JSON.stringify([row.project_id,row.run_id]),value)
+        metrics.set(JSON.stringify([row.project_id,row.run_id]),{
+          totals:readSessionCycleTotals(row.cycle_totals),
+          progress:readSessionStageProgress(row.stage_progress),
+        })
       }
-      setLiveTotals(totals);setLiveError('')
+      setLiveMetrics(metrics);setLiveError('')
       void client.invalidateQueries({queryKey:['session-archives',projectId||null]}).catch(()=>setLiveError('Actualisation des archives temporairement indisponible.'))
     })
     return ()=>{unsubscribe();controller.abort()}
@@ -196,9 +218,11 @@ export function SessionArchives({projectId,routeId,projects=[]}:{projectId?:stri
   const current=query.data?.page||page,pages=query.data?.total_pages||1
   return <section><p className="eyebrow">SESSIONS CONSERVÉES</p>{query.error&&<p role="alert">{query.error.message}</p>}{liveError&&<p role="status">{liveError}</p>}<div className="table-wrap"><table className="monitor-table"><SessionTableHeader showProject={!projectId} archived/><tbody>{query.data?.sessions.map(row=>{
     const project=projects.find(project=>project.id===row.project_id)
-    return <ArchivedSessionRow key={JSON.stringify([row.project_id,row.run_id])} row={row}
+    const key=JSON.stringify([row.project_id,row.run_id])
+    const metrics=liveMetrics.get(key)
+    return <ArchivedSessionRow key={key} row={row}
       project={project} routeId={routeId} showProject={!projectId}
-      totals={liveTotals.get(JSON.stringify([row.project_id,row.run_id]))}/>
+      totals={metrics?.totals} progress={metrics?.progress}/>
   })}
     <TableFiller count={query.data?.sessions.length??0} columns={projectId?11:12}
       empty={query.data?(search?'Aucun résultat.':'Aucune session archivée.'):undefined}/>
@@ -208,8 +232,8 @@ export function SessionArchives({projectId,routeId,projects=[]}:{projectId?:stri
   </section>
 }
 
-export function ArchivedSessionRow({row,project,routeId,showProject,totals}:{
-  row:ArchivedSession;project?:Project;routeId?:string;showProject:boolean;totals?:SessionCycleTotals
+export function ArchivedSessionRow({row,project,routeId,showProject,totals,progress}:{
+  row:ArchivedSession;project?:Project;routeId?:string;showProject:boolean;totals?:SessionCycleTotals;progress?:SessionStageProgress
 }){
     const id=row.project_id,route=routeId||project?.identifier||id
     return <tr key={`${id}:${row.run_id}`}>
@@ -219,7 +243,7 @@ export function ArchivedSessionRow({row,project,routeId,showProject,totals}:{
       <td data-label="Change">{row.change}</td>
       <td data-label="Profil">{sessionProfileLabel(row.mode)}</td>
       <td data-label="État"><span className="badge">{runStateLabel(row.state,row.suspension)}</span>{runProtection(row.suspension||'')&&<small className="protection-label">{runProtection(row.suspension||'')}</small>}{row.replacement&&<small><Link to="/projects/$projectId/runs/$runId" params={{projectId:route,runId:row.replacement.run_id}}>Replacement</Link></small>}</td>
-      <td data-label="Étape">{stageLabel(row.stage,row.cycle_steps,undefined,row.cycle_profile)}</td>
+      <SessionStageCell progress={progress??readSessionStageProgress(row.stage_progress)}/>
       <td data-label="Tâches réalisées">{sessionTasksLabel(row.mode,row.tasks_done,row.tasks_total)}</td>
       <td data-label="Archivage">{new Date(row.archived_at).toLocaleString('fr-FR')}</td>
       <SessionCycleCells totals={totals??row.cycle_totals}/>

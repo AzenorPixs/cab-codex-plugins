@@ -243,6 +243,11 @@ def archive_session(actor,data):
     c.require(data.get('evaluation_digest')==evaluation['evaluation_digest'],'closure-evaluation-stale')
     row=SessionArchive.objects.create(run=run,actor=actor,request_id=request,evidence={'identity':{'project_id':run.project_id,'run_id':run.run_id,'session_id':run.session_id,'generation':run.generation},'evaluation':evaluation})
     c.event(run,'session-archived',{'request_id':request,'archive_id':row.pk})
+    from cab_platform.session_stage_progress import incomplete
+    from .models import SessionProjection
+    if incomplete(SessionProjection.objects.get(binding=run).stage_progress):
+        from cab_platform.session_pins import record_pin
+        record_pin(run, run.actor_id, True)
     return {'archived':True,'request_id':request,'run_id':run.run_id,'at':row.created.isoformat()}
 
 

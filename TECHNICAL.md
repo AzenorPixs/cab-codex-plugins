@@ -2730,3 +2730,6 @@ Pour une sélection préparée dans Actions, l’appel MCP `run_begin` reçoit
 révisions exactes à appliquer au cadrage. Les mandats ajoutés à un RUN issu du
 catalogue sont résolus et conservés dans le même cadrage. Les mandats d’hôte
 restent disponibles sur leurs parcours natifs.
+
+CAB dérive le décompte des passages principaux attestés. La table `sessions` conserve le décompte et son profil par RUN. La projection des sessions transmet les données par l’API et Electric.
+CAB met à jour l’épingle du propriétaire et sa projection personnelle dans la transaction d’archivage.

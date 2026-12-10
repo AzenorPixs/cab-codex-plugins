@@ -1731,3 +1731,5 @@ réconciliation des mandats dédiés passe par les comptes déclarés. Les
 composants système protégés continuent à être installés lors de la
 finalisation du paquet.
 
+La migration additive `0083_session_stage_progress` reprend le décompte par RUN à partir des passages et des événements historiques. Le retour retire les colonnes dérivées de `sessions` et de la projection Electric. Les passages et reçus historiques restent disponibles.
+La reprise ajoute les épingles personnelles correspondant aux archives vérifiables incomplètes. Le retour ne supprime pas les épingles personnelles.

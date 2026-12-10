@@ -71,7 +71,9 @@ def phase(run,key,reference,state,receipt=None):
         tracking = row.receipt.get('token_tracking')
         row.receipt = {**receipt, 'token_tracking': tracking} if tracking else receipt
     row.save(update_fields=['state','receipt'])
-    if state in ('COMPLETED','FAILED','CANCELLED','SKIPPED'):finish_iteration(row,now,state,state)
+    if state in ('COMPLETED','FAILED','CANCELLED','SKIPPED'):
+        finish_iteration(row,now,state,state)
+        c.projection(run, refresh_stage_progress=True)
     else:refresh_total(row.stage_id)
     Run.objects.filter(pk=run.pk).update(updated=now)
     return row

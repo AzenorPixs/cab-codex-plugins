@@ -95,13 +95,16 @@ def revision(run,relocations=None):
         if relocations:entries[start:]=sorted(entries[start:],key=lambda entry:entry[0])
     return digest(entries)
 
-def projection(run):
+def projection(run, *, refresh_stage_progress=False):
     from .monitor import ensure_records
     ensure_records(run)
     change=run.change_record if run.state!='CANCELLED_BEFORE_START' else None
     from .models import SessionArchive
     values={'project_id':run.project_id,'run_id':run.run_id,'session_id':run.session_id,'mode':run.mode,'state':run.state,'suspension':run.suspension,'archived':SessionArchive.objects.filter(run=run).exists(),'change':run.change,'generation':run.generation,'cycle_steps':run.cycle_steps,'cycle_profile':run.configuration.get('cycle_profile',''),'stage':run.stage,'phase':run.phase,'tasks_done':change.tasks_done if change else None,'tasks_total':change.tasks_total if change else None}
     existing=SessionProjection.objects.filter(binding=run).first()
+    if refresh_stage_progress:
+        from cab_platform.session_stage_progress import refresh_progress
+        values['stage_progress'] = refresh_progress(run)
     from cab_platform.git_workspaces import KEY
     if KEY in run.configuration and change is not None:
         if existing and existing.generation == run.generation:
@@ -115,9 +118,11 @@ def projection(run):
 def event(run,kind,data):
     record=Event.objects.create(project=run.project if run else None,run=run,kind=kind,data=data)
     if run:
-        projection(run)
+        from .monitor import ensure_records
+        ensure_records(run)
+        from cab_platform.session_stage_progress import BOUNDARY_EVENTS
+        from cab_platform.change_stage_metrics import STOP_STATES,TRANSITIONS,observe,finish_iteration
         if run.cycle_steps == 12:
-            from cab_platform.change_stage_metrics import STOP_STATES,TRANSITIONS,observe,finish_iteration
             if kind=='review-decided':
                 from .models import ChangeStageIteration
                 with transaction.atomic():
@@ -128,6 +133,10 @@ def event(run,kind,data):
             from cab_platform.stage_actions import TRACKED, observe_event
             if kind in TRACKED:
                 observe_event(record)
+        projection(run, refresh_stage_progress=(
+            kind in TRANSITIONS or kind in BOUNDARY_EVENTS
+            or kind in ('stage-agent-started', 'stage-agent-validated', 'session-archived')
+        ))
         Run.objects.filter(pk=run.pk).update(updated=timezone.now())
 
 def no_pending(run,*,terminal_git=False):

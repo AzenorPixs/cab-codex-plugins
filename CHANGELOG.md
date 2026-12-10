@@ -1,5 +1,12 @@
 # Historique des versions
 
+## 4.4.0 - 2026-12-10-09-18 - Publié
+
+    - 2026-12-10-09-18 - track-completed-run-stages
+        * Compter une seule fois les étapes terminées et afficher la dernière étape jouée sur une deuxième ligne.
+        * Persister le décompte par RUN dans PostgreSQL et mettre à jour les tableaux Sessions via Electric.
+        * Reprendre les archives vérifiables et épingler les RUN incomplets pour leur propriétaire.
+
 ## 4.3.0 - 2026-12-10-06-53 - Publié
 
     - 2026-12-10-06-53 - create-and-bootstrap-project-forge-repositories

@@ -23,8 +23,8 @@ import {ProjectFactory} from './ProjectFactory'
 import {ProjectIncidents} from './ProjectIncidents'
 import {ProjectReservations} from './ProjectReservations'
 import {UpdateBadge,HomeVersionCheck,SystemUpdatePage} from './SystemUpdate'
-import {RunView,stageLabel} from './RunView'
-import {ArchivedSessionRow,type ArchivedSession,ClosedRecoveryLink,SessionActions,SessionArchives,SessionCycleCells,SessionTableHeader,readSessionCycleTotals,sessionProfileLabel,sessionTasksLabel,useEvaluations,runStateLabel,runProtection,type SessionCycleTotals} from './SessionLifecycle'
+import {RunView} from './RunView'
+import {ArchivedSessionRow,type ArchivedSession,ClosedRecoveryLink,SessionActions,SessionArchives,SessionCycleCells,SessionTableHeader,readSessionCycleTotals,sessionProfileLabel,sessionTasksLabel,useEvaluations,runStateLabel,runProtection,type SessionCycleTotals,SessionStageCell,sessionStageCount,readSessionStageProgress,type SessionStageProgress} from './SessionLifecycle'
 import {McpConnectionsProvider,McpVersions} from './McpConnections'
 import {CabVersionProvider,useCabVersion} from './CabVersion'
 import {Notifications} from './Notifications'
@@ -33,7 +33,7 @@ import './style.css'
 import './MonitorTable.css'
 
 type Health={state:string;initialized:boolean;version:string;csrf_token:string}
-type Session={project_id:string;run_id:string;session_id:string;mode:string;state:string;suspension:string;archived:boolean;change:string;generation:number|string;updated:string;stage:number|null;cycle_steps?:number;cycle_profile?:string;tasks_done:number|null;tasks_total:number|null;cycle_totals?:SessionCycleTotals}
+type Session={project_id:string;run_id:string;session_id:string;mode:string;state:string;suspension:string;archived:boolean;change:string;generation:number|string;updated:string;stage:number|null;cycle_steps?:number;cycle_profile?:string;tasks_done:number|null;tasks_total:number|null;cycle_totals?:SessionCycleTotals;stage_progress?:SessionStageProgress}
 const client=new QueryClient({defaultOptions:{queries:{retry:false,refetchOnWindowFocus:false}}})
 function Layout(){
   const header=useRef<HTMLElement>(null)
@@ -72,7 +72,7 @@ function SessionRows({project,rows,showProject}:{project:Project;rows:Session[];
   const evaluations=useEvaluations(project.id)
   return <>{rows.map(row=>{
     const evaluation=evaluations.data?.evaluations.find(item=>item.run_id===row.run_id)
-    return <tr key={`${project.id}:${row.run_id}`}>{showProject&&<td data-label="Projets"><Link className="text-button" to="/projects/$projectId" params={{projectId:project.identifier||project.id}}>{project.identifier||project.id}</Link></td>}<SessionPinCell projectId={project.id} runId={row.run_id}/><td data-label="RUN / Session"><Link className="text-button" to="/projects/$projectId/runs/$runId" params={{projectId:project.identifier||project.id,runId:row.run_id}}>{row.run_id}</Link><small>{row.session_id}</small></td><td data-label="Change">{row.change}{evaluation?.closed_recovery&&<small><ClosedRecoveryLink projectId={project.identifier||project.id} recovery={evaluation.closed_recovery}/></small>}</td><td data-label="Profil">{sessionProfileLabel(row.mode)}</td><td data-label="État"><span className="badge">{runStateLabel(row.state,row.suspension)}</span>{runProtection(row.suspension)&&<small className="protection-label">{runProtection(row.suspension)}</small>}</td><td data-label="Étape">{stageLabel(row.stage,row.cycle_steps,undefined,row.cycle_profile)}</td><td data-label="Tâches réalisées">{sessionTasksLabel(row.mode,row.tasks_done,row.tasks_total)}</td><td data-label="Actualisations">{new Date(row.updated).toLocaleString('fr-FR')}</td><SessionCycleCells totals={row.cycle_totals}/><td data-label="Actions"><SessionActions projectId={project.id} runId={row.run_id} evaluation={evaluation}/></td></tr>})}</>
+    return <tr key={`${project.id}:${row.run_id}`}>{showProject&&<td data-label="Projets"><Link className="text-button" to="/projects/$projectId" params={{projectId:project.identifier||project.id}}>{project.identifier||project.id}</Link></td>}<SessionPinCell projectId={project.id} runId={row.run_id}/><td data-label="RUN / Session"><Link className="text-button" to="/projects/$projectId/runs/$runId" params={{projectId:project.identifier||project.id,runId:row.run_id}}>{row.run_id}</Link><small>{row.session_id}</small></td><td data-label="Change">{row.change}{evaluation?.closed_recovery&&<small><ClosedRecoveryLink projectId={project.identifier||project.id} recovery={evaluation.closed_recovery}/></small>}</td><td data-label="Profil">{sessionProfileLabel(row.mode)}</td><td data-label="État"><span className="badge">{runStateLabel(row.state,row.suspension)}</span>{runProtection(row.suspension)&&<small className="protection-label">{runProtection(row.suspension)}</small>}</td><SessionStageCell progress={readSessionStageProgress(row.stage_progress)}/><td data-label="Tâches réalisées">{sessionTasksLabel(row.mode,row.tasks_done,row.tasks_total)}</td><td data-label="Actualisations">{new Date(row.updated).toLocaleString('fr-FR')}</td><SessionCycleCells totals={row.cycle_totals}/><td data-label="Actions"><SessionActions projectId={project.id} runId={row.run_id} evaluation={evaluation}/></td></tr>})}</>
 }
 function SessionList({project,projects=[]}:{project?:Project;projects?:Project[]}){
   const pageSize=useTablePageSize('sessions')
@@ -82,7 +82,7 @@ function SessionList({project,projects=[]}:{project?:Project;projects?:Project[]
     const controller=new AbortController();setRows([]);setStatus('')
     const stream=new ShapeStream({url:new URL(project?'/api/v1/sync/sessions':'/api/v1/sync/project-sessions',location.origin).href,params:project?{project_id:project.id}:undefined,signal:controller.signal,onError:()=>{setStatus('Suivi temporairement indisponible · reconnexion en cours');return {}}})
     const shape=new Shape(stream)
-    const unsubscribe=shape.subscribe(({rows})=>{setRows(rows.map(row=>({project_id:String(row.project_id||project?.id||''),run_id:String(row.run_id),session_id:String(row.session_id),mode:String(row.mode),state:String(row.state),suspension:String(row.suspension||''),archived:row.archived===true||String(row.archived)==='true',change:String(row.change),generation:String(row.generation),updated:String(row.updated),cycle_profile:String(row.cycle_profile||''),cycle_steps:Number(row.cycle_steps)||11,stage:row.stage==null?null:Number(row.stage),tasks_done:row.tasks_done==null?null:Number(row.tasks_done),tasks_total:row.tasks_total==null?null:Number(row.tasks_total),cycle_totals:readSessionCycleTotals(row.cycle_totals)})));setStatus('')})
+    const unsubscribe=shape.subscribe(({rows})=>{setRows(rows.map(row=>({project_id:String(row.project_id||project?.id||''),run_id:String(row.run_id),session_id:String(row.session_id),mode:String(row.mode),state:String(row.state),suspension:String(row.suspension||''),archived:row.archived===true||String(row.archived)==='true',change:String(row.change),generation:String(row.generation),updated:String(row.updated),cycle_profile:String(row.cycle_profile||''),cycle_steps:Number(row.cycle_steps)||11,stage:row.stage==null?null:Number(row.stage),tasks_done:row.tasks_done==null?null:Number(row.tasks_done),tasks_total:row.tasks_total==null?null:Number(row.tasks_total),cycle_totals:readSessionCycleTotals(row.cycle_totals),stage_progress:readSessionStageProgress(row.stage_progress)})));setStatus('')})
     return ()=>{unsubscribe();controller.abort()}
   },[project?.id])
   const available=project?[project]:projects
@@ -91,7 +91,7 @@ function SessionList({project,projects=[]}:{project?:Project;projects?:Project[]
     value.identifier,value.name,row.run_id,row.session_id,row.change,
     sessionProfileLabel(row.mode),
     runStateLabel(row.state,row.suspension),runProtection(row.suspension),
-    stageLabel(row.stage,row.cycle_steps,undefined,row.cycle_profile),new Date(row.updated).toLocaleString('fr-FR'),
+    sessionStageCount(row.stage_progress),row.stage_progress?.last_stage,new Date(row.updated).toLocaleString('fr-FR'),
     sessionTasksLabel(row.mode,row.tasks_done,row.tasks_total),
   ])
   const {rows:visible,current,pages}=tablePage(matching,navigation.page,pageSize)
@@ -111,6 +111,7 @@ type PinnedPage={
 }
 
 function PinnedSessions({project,projects=[]}:{project?:Project;projects?:Project[]}){
+  const client=useQueryClient()
   const navigation=useTableSearch()
   const {page,setPage}=navigation
   const pageSize=useTablePageSize('sessions')
@@ -128,6 +129,20 @@ function PinnedSessions({project,projects=[]}:{project?:Project;projects?:Projec
   useEffect(()=>{
     if(query.data&&query.data.page!==page)setPage(query.data.page)
   },[query.data?.page,page])
+  useEffect(()=>{
+    const controller=new AbortController()
+    const stream=new ShapeStream({
+      url:new URL(project?'/api/v1/sync/sessions':'/api/v1/sync/project-sessions',location.origin).href,
+      params:project?{project_id:project.id}:undefined,
+      signal:controller.signal,
+      onError:()=>({}),
+    })
+    const shape=new Shape(stream)
+    const unsubscribe=shape.subscribe(()=>{
+      void client.invalidateQueries({queryKey:['session-pins',project?.id??null]})
+    })
+    return ()=>{unsubscribe();controller.abort()}
+  },[project?.id,client])
   const available=project?[project]:projects
   const rows=query.data?.sessions??[]
   return <section>

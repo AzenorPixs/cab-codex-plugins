@@ -1533,3 +1533,6 @@ Les tableaux Mandats et Prompts reprennent les styles des onglets et liens RUN
 des Sessions. Ils affichent les compteurs de mots et de tokens estimés. La
 fiche donne accès au Markdown intégral et présente quatre niveaux de titres.
 L’enregistrement vérifie la révision et la version.
+
+Les tableaux Sessions affichent le nombre d’étapes terminées par RUN et la dernière étape jouée sur deux lignes. CAB actualise cette colonne via Electric.
+Les archives dont le décompte est vérifiable et incomplet sont épinglées pour le propriétaire du RUN.

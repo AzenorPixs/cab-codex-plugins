@@ -866,7 +866,8 @@ def run_data(run):
     done = change.tasks_done if tasks is None and change else (tasks or {}).get('tasks_done')
     total = change.tasks_total if tasks is None and change else (tasks or {}).get('tasks_total')
 
-    return {'project_id':run.project_id,'run_id':run.run_id,'session_id':run.session_id,'mode':run.mode,'change':run.change,'state':run.state,'suspension':run.suspension,'generation':run.generation,'cycle_steps':run.cycle_steps,'cycle_profile':run.configuration.get('cycle_profile',''),'stage':run.stage,'phase':run.phase or None,'tasks_done':done,'tasks_total':total,'updated':run.updated.isoformat(),'replacement':run.configuration.get('replacement'),'closed_recovery':closed_recovery(run)}
+    projection = getattr(run, 'sessionprojection', None)
+    return {'project_id':run.project_id,'run_id':run.run_id,'session_id':run.session_id,'mode':run.mode,'change':run.change,'state':run.state,'suspension':run.suspension,'generation':run.generation,'cycle_steps':run.cycle_steps,'cycle_profile':run.configuration.get('cycle_profile',''),'stage':run.stage,'stage_progress':projection.stage_progress if projection else {},'phase':run.phase or None,'tasks_done':done,'tasks_total':total,'updated':run.updated.isoformat(),'replacement':run.configuration.get('replacement'),'closed_recovery':closed_recovery(run)}
 
 def operation_data(op):
     resolution=Event.objects.filter(run=op.run,kind='operation-reconciled-stopped',data__operation_id=op.pk).order_by('-pk').first()

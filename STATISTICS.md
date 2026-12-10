@@ -30773,6 +30773,12 @@ SCM directe Codex, sans agent OpenCode ni orchestrateur fictif. Mesures arrêté
 -->
 
 
+## Change `create-and-bootstrap-project-forge-repositories` — openspec/changes/archive/2026-12-10-create-and-bootstrap-project-forge-repositories/STATISTICS.md
+
+
+STATISTICS.md missing ; aucune donnée inventée.
+
+
 ## Change `decouple-docker-factory-and-diagnose-builds` — openspec/changes/archive/2026-11-23-decouple-docker-factory-and-diagnose-builds/STATISTICS.md
 
 
@@ -92914,6 +92920,12 @@ restent N/A. La compilation Node et les tests ont réussi ; cette limite de
 mesure n'est pas un échec de compilation du produit.
 
 
+## Change `track-completed-run-stages` — openspec/changes/archive/2026-12-10-track-completed-run-stages/STATISTICS.md
+
+
+STATISTICS.md missing ; aucune donnée inventée.
+
+
 ## Change `track-forge-artifact-publication` — openspec/changes/archive/2026-11-24-track-forge-artifact-publication/STATISTICS.md
 
 
@@ -96183,4 +96195,4 @@ ambigus/étrangers, ACK manquant, effets supplémentaires et frontières actives
 restent protégés. Les défauts optionnels ne sont pas normalisés rétroactivement.
 L’input d’une nouvelle proposition edit omet replaceAll faux par défaut.
 Le transfert SID C12 et l’exclusion Syncthing sont des sujets séparés.
-<!-- CAB_STATISTICS_DOCUMENT_V1 {"content_sha256": "8888e53b27332b3923ae2062480428d309ec6d85a576a9ae9a0da6422cf88398", "generated_at": "2026-12-09T20:30:01.442017+00:00", "revision": "8888e53b27332b3923ae2062480428d309ec6d85a576a9ae9a0da6422cf88398", "scope": "project"} -->
+<!-- CAB_STATISTICS_DOCUMENT_V1 {"content_sha256": "94c788aa5461c9a6f218719c45a3f3f9d5937dca674102941d2485a2b1ffc90e", "generated_at": "2026-12-10T09:16:35.426773+00:00", "revision": "94c788aa5461c9a6f218719c45a3f3f9d5937dca674102941d2485a2b1ffc90e", "scope": "project"} -->

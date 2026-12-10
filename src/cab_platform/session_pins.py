@@ -8,22 +8,27 @@ from .core.models import Project, Run, SessionPinProjection
 @transaction.atomic
 def set_pin(actor, project_id, run_id, pinned):
     run = run_scope(actor, run_id, project_id, lock=True, owner=False)
+    record_pin(run, actor.pk, pinned)
+    return {'pinned': pinned}
+
+
+def record_pin(run, actor_id, pinned, projection_model=SessionPinProjection):
+    """Persiste l’épingle sous le verrou du RUN détenu par l’appelant."""
     members = set(run.pinned_by)
-    if pinned != (actor.pk in members):
+    if pinned != (actor_id in members):
         if pinned:
-            members.add(actor.pk)
+            members.add(actor_id)
         else:
-            members.remove(actor.pk)
+            members.remove(actor_id)
         run.pinned_by = sorted(members)
         run.save(update_fields=['pinned_by'])
 
-    projection = SessionPinProjection.objects.filter(actor=actor, run=run)
+    projection = projection_model.objects.filter(actor_id=actor_id, run_id=run.pk)
     if pinned:
         projection.get_or_create(defaults={'project_id': run.project_id, 'run_key': run.run_id},
-                                 actor=actor, run=run)
+                                 actor_id=actor_id, run_id=run.pk)
     else:
         projection.delete()
-    return {'pinned': pinned}
 
 
 def pinned_page(actor, project_id, page, page_size, search):

@@ -281,7 +281,7 @@ def sync_projection(request,table,*,all_projects=False,archived=False):
         where=("id" if table=='project_metadata_projection' else 'project_id')+" = '"+identity+"'"
     params.update(table=table,where=where,secret=cfg['electric_secret'])
     if table=='cab_core_sessionprojection':
-        params['columns']='binding_id,project_id,run_id,session_id,mode,state,suspension,archived,change,generation,cycle_steps,cycle_profile,stage,phase,tasks_done,tasks_total,cycle_totals,updated'
+        params['columns']='binding_id,project_id,run_id,session_id,mode,state,suspension,archived,change,generation,cycle_steps,cycle_profile,stage,stage_progress,phase,tasks_done,tasks_total,cycle_totals,updated'
     if table=='session_pin_projection':params['columns']='id,project_id,run_key'
     if table=='resource_reservations':params['columns']='id,project_id,session_id,change,kind,description,count,started,expires'
     if table=='changes':params['columns']='id,project_id,catalogue'
