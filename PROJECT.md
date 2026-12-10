@@ -1527,7 +1527,10 @@ du développeur. DOP et DOPP orientent vers ces prompts à partir d’indices.
 
 Le catalogue réunit les prompts du référentiel et les mandats CAB. Un lancement
 depuis le catalogue repose sur au moins un prompt et peut être complété par des
-mandats autorisés. Les révisions sont conservées dans le RUN.
+mandats autorisés. Tout nouveau RUN inclut le mandat CAB avec sa révision.
+Le service utilise le cadrage enregistré à la reprise. Le catalogue indique
+les parcours d’exécution des prompts distribués et les procédures continuent
+à déterminer les autorisations applicables.
 
 Les tableaux Mandats et Prompts reprennent les styles des onglets et liens RUN
 des Sessions. Ils affichent les compteurs de mots et de tokens estimés. La

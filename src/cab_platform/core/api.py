@@ -286,7 +286,7 @@ def action_redeem_export_folder(request, body: ActionExportFolderTicket):
 def action_compose(request, body: ActionSelection):
     from cab_platform.action_catalog import selection
     principal(request)
-    return {'actions': selection(body.prompts, body.mandates)}
+    return {'actions': selection(body.prompts, body.mandates, include_base=True)}
 
 
 @api.get('/actions/trash')

@@ -1,5 +1,7 @@
 # Registre des codes de lot — Codex Approval Bridge
 
+[standardize-cab-run-mandate](changes/archive/2026-12-10-standardize-cab-run-mandate/), code non attribué. Change archivé.
+
 [track-completed-run-stages](changes/archive/2026-12-10-track-completed-run-stages/), code non attribué. Change archivé.
 
 [enforce-ted-live-host-first](changes/archive/2026-12-09-enforce-ted-live-host-first/), code non attribué. Change archivé.

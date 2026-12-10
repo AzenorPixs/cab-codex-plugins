@@ -18,6 +18,7 @@ from .core.commands import Refused, require
 from .core.models import ActionMarkdown, CatalogAction
 from .paths import STATE, private_dir
 from .prompt_dispatch import CATALOG_CODE as CODE
+from .prompt_dispatch import execution_paths
 
 
 BUNDLED = Path('/usr/share/cab')
@@ -150,13 +151,21 @@ DISTRIBUTED_PREVIOUS_DOCUMENTS = {
             'f8e383eaef659412655640c5eb42bbb7eb5657df2e657836ed7c99235e5665f3',
         ),
         'RCAM.md': (
+            '6f156119b73dcdb1f6ac2cb02de852997c2d1becbcac9a88dbb640a539635aef',
             'b0b9372b1e798d2f7c007b20759423aaec0c0c3d769a817e3b860b4fa642ad4d',
             '9cff21bbcae743261c9f2d9d2937fcde695bbf5fca0bd6b53c52b4a1b006dba5',
             '542fd889f9b67201b88480ec77ec5c9e1f552fd44cc4e03f2688f47e64f9977c',
         ),
         'RCAMP.md': (
+            '20015cdda6139626ba21f99310bf586d12a5b80d6031da1c21415bebfa70a1b1',
             '3a51a4b24e48fb8ea142fd6d710d5fb10a993223b0ffc2211897f007c94c6806',
             '184361d7002d29c76733836484c1c878c9e5f41bd1052e2a20854cc0dca3a897',
+        ),
+        'RCF.md': (
+            '964a59398e5b2886921eda5e784b0b07aa9ab7d3489dcde699671e472c14dea9',
+        ),
+        'RCFP.md': (
+            '37cc41d803e0bb5798597e5adb669d53d2cb726e5c2089b19a895bc1c82d2d36',
         ),
         'RDB.md': (
             '25e370e696744f3304ab1c49cf9b92cef4d73daa5b54458d8dbfc8b6cbfca229',
@@ -677,6 +686,8 @@ def row_data(row, *, content=False):
         'updated': row.markdown.updated.isoformat(),
         'word_count': row.word_count, 'token_count': row.token_count,
     }
+    if row.type == 'prompt':
+        result['execution_paths'] = execution_paths(row.code)
     if content:
         result['content'] = row.markdown.content
     return result
@@ -901,13 +912,15 @@ def ted_prompt_document(name, *, expected=None, content=None):
         return {'text': content, 'digest': digest, 'editable': True}
 
 
-def selection(prompts: list[str], mandates: list[str], *, require_prompt=True):
+def selection(prompts: list[str], mandates: list[str], *, require_prompt=True, include_base=False):
     require(isinstance(prompts, list) and isinstance(mandates, list) and
             len(prompts) + len(mandates) <= 32 and
             all(isinstance(code, str) and CODE.fullmatch(code) for code in [*prompts, *mandates]) and
             len(set(prompts)) == len(prompts) and len(set(mandates)) == len(mandates),
             'action-selection-invalid', 400)
     require(prompts or not require_prompt, 'action-prompt-required', 400)
+    if include_base:
+        mandates = ['CAB', *(code for code in mandates if code != 'CAB')]
     synchronize()
     result = []
     for kind, codes in (('prompt', prompts), ('mandat', mandates)):

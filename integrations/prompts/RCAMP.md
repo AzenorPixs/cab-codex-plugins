@@ -1,6 +1,6 @@
 # orchestrated-archived-change-revalidation-model
 
-Version : 0.0.4
+Version : 0.0.5
 
 ## Commits sur demande explicite uniquement
 
@@ -199,7 +199,8 @@ ou extension du périmètre.
 
 Vérifier la racine réelle, la session et la cible selon
 `PROTOCOLE_PILOTAGE`, en appliquant le noyau du protocole et le mandat CAB.
-Ouvrir un RUN piloté de revalidation avec `RCAMP` dans le cadrage.
+Ouvrir un RUN piloté de revalidation avec `RCAMP` dans le cadrage et vérifier
+la révision du mandat `CAB` enregistrée à l’ouverture.
 Utiliser les étapes 1 Initialisation, 7 Vérifications, 8 Revue,
 10 Nettoyage et 12 Clôture. Transmettre intégralement ACSP, RCAMP et le contrat
 métier de RCAM avant le premier mandat. Les restrictions d'audit priment

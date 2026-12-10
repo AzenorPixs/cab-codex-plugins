@@ -2228,6 +2228,11 @@ Le change `add-action-catalog` relie l’import des référentiels Markdown,
 leur projection en base, la navigation Actions et la conservation des révisions
 avec le RUN. Ses tâches précisent les contrôles avant publication et activation.
 
+[standardize-cab-run-mandate](openspec/changes/archive/2026-12-10-standardize-cab-run-mandate/),
+code non attribué. Le change rend systématique la révision du mandat CAB
+dans les nouveaux RUN et documente les parcours du catalogue. Le RUN
+`SCM-STANDARDIZE-CAB-RUN-MANDATE-20261210` porte la qualification.
+
 Le change `refine-action-catalog-navigation` couvre le menu dans le corps, les
 fiches et la création sur des routes dédiées ainsi que la projection des
 versions Markdown dans PostgreSQL et leur synchronisation Electric.

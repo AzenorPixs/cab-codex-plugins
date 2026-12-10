@@ -1,6 +1,6 @@
 # archived-change-revalidation-model
 
-Version : 0.0.5
+Version : 0.0.6
 
 ## Commits sur demande explicite uniquement
 
@@ -172,6 +172,7 @@ Chaque résultat est examiné avant la commande suivante.
 Appliquer le noyau du protocole CAB distribué (`protocol-core.md` du
 skill CAB) et le mandat CAB. Ouvrir un RUN direct de revalidation avec
 `RCAM` dans les prompts du cadrage et le change archivé comme cible.
+Vérifier la révision du mandat `CAB` enregistrée à l’ouverture.
 Utiliser les étapes 1 Initialisation, 7 Vérifications, 8 Revue,
 10 Nettoyage et 12 Clôture. Les permissions natives restent applicables.
 Préserver les sources exclues, les secrets et les journaux sensibles.

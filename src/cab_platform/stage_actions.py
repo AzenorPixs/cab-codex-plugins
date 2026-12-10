@@ -54,9 +54,9 @@ AGENT_EVENTS = {
 }
 
 
-def normalize_mandates(values):
+def normalize_mandates(values, *, limit=32):
     import re
-    c.require(isinstance(values,list) and 0 < len(values) <= 32
+    c.require(isinstance(values,list) and 0 < len(values) <= limit
               and all(isinstance(value,str) and re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_.:-]{0,79}',value)
                       for value in values) and len(set(values))==len(values),
               'stage-mandates-invalid',400)
@@ -368,10 +368,11 @@ def _declare(actor,data):
                   'cleanup-inventory-review-not-ready')
         receipt['inventory_digest'] = inventory['digest']
     if action=='mandats':
-        provided=normalize_mandates(data.get('mandates'))
-        c.require(set(provided)==set(mandates_for(run)),'stage-mandates-divergent')
+        mandates = mandates_for(run)
+        provided = normalize_mandates(data.get('mandates'), limit=max(32, len(mandates)))
+        c.require(set(provided)==set(mandates),'stage-mandates-divergent')
         c.require(not mandates_validated(run,current['attempt']),'stage-mandates-already-confirmed')
-        receipt['mandates']=mandates_for(run)
+        receipt['mandates'] = mandates
     else:
         c.require('mandates' not in data,'stage-action-fields-invalid',400)
     if action=='blocage':

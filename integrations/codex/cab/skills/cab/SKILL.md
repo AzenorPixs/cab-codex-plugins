@@ -231,7 +231,9 @@ utiles au développeur. Si un retour échoue, revenir à l’étape à reprendre
 Déclarer à `run_begin` les prompts dans `action_prompts` et les mandats
 de RUN effectivement autorisés dans `mandates`. Pour SCM avec CICDF,
 utiliser `action_prompts=["SCM"]` et `mandates=["CAB","CICDF"]`.
-Si aucun mandat n’est nommé, CAB expose son cadrage sous le nom `CAB`.
+Chaque nouveau RUN inclut `CAB` une seule fois et fixe la révision de son
+mandat, même si la demande indique seulement des mandats complémentaires.
+À la reprise, utiliser le cadrage et les révisions enregistrés.
 Avant de terminer l’Initialisation,
 vérifier cette liste, l’annoncer dans la session, puis la confirmer avec
 `run_stage_action(action="mandats", mandates=[…])` et la tentative courante.

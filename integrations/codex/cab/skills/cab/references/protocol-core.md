@@ -113,8 +113,19 @@ historiques à l’index DEVOPS.md sont remplacées par cette consultation. Les
 préconditions du protocole technique et l’inventaire d’outils du projet restent
 applicables. La consultation ne crée pas de RUN. Lorsque des actions cadrent
 un RUN, vérifier la version et l’empreinte retenues avant le premier effet.
+Le champ `execution_paths` indique les parcours déclarés pour les prompts
+distribués. La valeur `chat` permet l’exécution dans la conversation,
+`open_run` l’ouverture, `resume_run` la reprise et `attached_run` la
+contribution à un RUN déjà rattaché. Une liste vide conserve le parcours
+de l’entrée locale. Le texte du prompt fixe les préconditions de chaque parcours.
+
 Déclarer les codes de procédure dans `action_prompts` et les mandats du RUN
-dans `mandates`. Les mandats d’hôte s’appliquent en dehors du cycle.
+dans `mandates`. Le service inclut le mandat `CAB` et fixe sa révision dans
+chaque nouveau RUN direct ou piloté. Les autres mandats et les permissions du
+développeur continuent à déterminer les actions autorisées. À la reprise,
+conserver les révisions et le cadrage enregistrés. L’ajout de `CAB` à un
+RUN historique relève d’un amendement autorisé. Les mandats d’hôte s’appliquent
+en dehors du cycle.
 
 ## Messages visibles du LLM
 

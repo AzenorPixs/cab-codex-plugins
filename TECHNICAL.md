@@ -2660,8 +2660,15 @@ d’empreinte que les autres révisions de prompts.
 projection du catalogue. LIST lit les métadonnées. Une résolution de code lit
 une révision active et restitue mode, version, SHA-256 et Markdown. Le CLI
 `cab prompt CODE --project-root RACINE` emploie le client CAB authentifié et
-accepte les alias et variantes historiques. Le service de synchronisation
-maintient la projection indépendamment de la consultation.
+accepte les alias et variantes historiques. Le champ `execution_paths`
+déclare les parcours disponibles pour une procédure distribuée. Le service
+de synchronisation maintient la projection indépendamment de la consultation.
+
+La composition Actions et l’admission utilisent la même sélection des révisions.
+À l’ouverture, le service insère CAB en tête des mandats, enregistre sa
+révision et calcule les contrôles du profil sur le cadrage effectif.
+L’empreinte d’idempotence demeure celle de la demande d’ouverture. La reprise
+n’effectue aucune nouvelle résolution du catalogue.
 
 CAB enregistre une autorisation de consultation par projet et par identité
 Codex. Le créateur Web est enregistré avec l’intention de création. Une

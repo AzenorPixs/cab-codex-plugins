@@ -7,6 +7,20 @@ RUN_CODE = re.compile(r'(1)?(CISMP?)([1-9][0-9]*)')
 ALIASES = {'GCM': 'GSCM', 'GCMP': 'GSCMP'}
 CHANGE = re.compile(r'[A-Za-z0-9][A-Za-z0-9_.:-]{0,199}')
 REFACTORING = {'RCF': 'direct', 'RCFP': 'piloté'}
+DISTRIBUTED_EXECUTION_PATHS = {
+    ('chat',): ('ACL', 'ACSM', 'CGP', 'CSP', 'DIC', 'DOP', 'EDP', 'GSCM', 'IDP',
+                'NCP', 'PPSC', 'RDB', 'RSM', 'SIP', 'SPCM'),
+    ('open_run', 'resume_run'): ('ACSMP', 'CISM', 'CISMP', 'CSPP', 'DICP', 'DOPP',
+                                 'GSCMP', 'ISM', 'ISMP', 'NCPP', 'PPSCP', 'RCAM',
+                                 'RCAMP', 'RSMP', 'SCM', 'SCMP', 'SIPP', 'SPCMP'),
+    ('chat', 'open_run', 'resume_run'): ('FCM', 'FCMP', 'RCF', 'RCFP'),
+    ('attached_run',): ('ACSP',),
+}
+
+
+def execution_paths(code):
+    return next((list(paths) for paths, codes in DISTRIBUTED_EXECUTION_PATHS.items()
+                 if code in codes), [])
 
 
 class PromptError(ValueError):
@@ -54,6 +68,6 @@ def dispatch(argument, project_root, list_prompts, get_prompt, *, change=None):
     return {**result, 'mode': 'execute', 'status': 'ready', 'canonical': canonical,
             'catalog_mode': mode, 'protocol': mode,
             'version': row['version'], 'sha256': row['sha256'], 'prompt_text': row['content'],
-            'run': run, 'max_changes': 1 if single or canonical in REFACTORING else None,
+            'execution_paths': execution_paths(canonical), 'run': run, 'max_changes': 1 if single or canonical in REFACTORING else None,
             'finish_actions': ['complete_change', 'archive', 'statistics', 'stop_coding_session']
             if single else []}

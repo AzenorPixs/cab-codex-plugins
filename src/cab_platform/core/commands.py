@@ -295,9 +295,10 @@ def begin_run(actor,data,*,stage_protocol=False):
         require(data.get('orchestrator_id')==actor.pk,'orchestrator-required',400)
         actor=Actor.objects.get(pk=data['coder_id']);scope(actor,project)
     if mode=='direct':Actor.objects.select_for_update().get(pk=actor.pk)
+    framing_digest = digest(data)
     prior=Run.objects.filter(project=project,run_id=run_id).first()
     if prior:
-        require(prior.actor_id==actor.pk and prior.session_id==sid and prior.mandate.get('framing_digest')==digest(data),'run-identity-conflict');return prior
+        require(prior.actor_id==actor.pk and prior.session_id==sid and prior.mandate.get('framing_digest')==framing_digest,'run-identity-conflict');return prior
     require(not any(mandate.casefold()=='cabu' for mandate in data.get('mandates',[])),
             'host-update-outside-change-cycle',400)
     change=identifier(data['change'])
@@ -324,11 +325,12 @@ def begin_run(actor,data,*,stage_protocol=False):
         configuration['git_at_publication']=True
         if data.get('archive_retirements'):
             configuration['archive_retirement_cleanup']=True
-    if 'action_prompts' in data:
-        from cab_platform.action_catalog import selection
-        configuration['catalog_actions'] = selection(data['action_prompts'], data.get('mandates') or [])
-    prompts = {entry['code'] for entry in configuration.get('catalog_actions', ())
-               if entry['type']=='prompt'}
+    from cab_platform.action_catalog import selection
+    actions = selection(data.get('action_prompts', []), data.get('mandates', []),
+                        require_prompt='action_prompts' in data, include_base=True)
+    configuration['catalog_actions'] = actions
+    data = {**data, 'mandates': [entry['code'] for entry in actions if entry['type'] == 'mandat']}
+    prompts = {entry['code'] for entry in actions if entry['type'] == 'prompt'}
     from . import change_refactoring
     refactoring = bool(prompts & change_refactoring.PROMPTS)
     if refactoring:
@@ -356,7 +358,7 @@ def begin_run(actor,data,*,stage_protocol=False):
         require(isinstance(policy,dict) and policy.get('nature','development')=='development'
                 and not policy.get('post_close_cabu'),'revalidation-contract-invalid',400)
         configuration['archive_revalidation']=True
-    r=Run.objects.create(project=project,run_id=run_id,session_id=sid,actor=actor,mode=mode,change=change,cycle_steps=12,stage=1,configuration=configuration,mandate={**data,'framing_digest':digest(data)})
+    r=Run.objects.create(project=project,run_id=run_id,session_id=sid,actor=actor,mode=mode,change=change,cycle_steps=12,stage=1,configuration=configuration,mandate={**data,'framing_digest':framing_digest})
     from .run_evidence import initialize
     initialize(r,data.get('finalization'))
     r.source_revision=revision(r);r.save();event(r,'run-created',{'mode':mode})

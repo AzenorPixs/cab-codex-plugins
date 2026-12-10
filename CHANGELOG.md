@@ -1,5 +1,11 @@
 # Historique des versions
 
+## 4.9.0 - 2026-12-10-18-38 - Publié
+
+    - 2026-12-10-18-38 - standardize-cab-run-mandate
+        * Inclure le mandat CAB et fixer sa révision dans chaque nouveau RUN, avec les mandats complémentaires autorisés.
+        * Conserver le cadrage enregistré à la reprise et exposer les parcours des prompts distribués dans le catalogue.
+
 ## 4.8.0 - 2026-12-10-17-32 - Publié
 
     - 2026-12-10-17-32 - enable-concurrent-project-deliveries

@@ -1,6 +1,6 @@
 # Reprise complète d’un change pour refactorisation
 
-Version : 0.0.3
+Version : 0.0.4
 
 ## Development Map et registre des codes de lot
 
@@ -40,7 +40,8 @@ preuves historiques. Appliquer ACL à la carte, au registre et aux sous-lots
 concernés.
 
 Ouvrir le RUN de douze étapes de la cible approuvée par le parcours direct
-SCM sous NV. Déclarer `action_prompts=["SCM"]` pour ce RUN et conserver
+SCM avec les mandats `CAB` et `NV`. Déclarer `action_prompts=["SCM"]`
+pour ce RUN et conserver
 la révision et le SHA-256 de RCF dans les décisions du cadrage, avec la
 cible d’origine et la filiation. L’action automatique de remise à zéro
 n’est pas utilisée. Annoncer chaque étape.

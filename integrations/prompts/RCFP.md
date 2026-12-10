@@ -1,6 +1,6 @@
 # Reprise complète pilotée d’un change pour refactorisation
 
-Version : 0.0.3
+Version : 0.0.4
 
 ## Development Map et registre des codes de lot
 
@@ -24,8 +24,8 @@ cible ouverte, réutiliser la cible. Préserver les cases, preuves et
 statistiques historiques. Transmettre au codeur la cible approuvée, les
 révisions, les chemins, les critères et les contrôles ACL du mandat.
 
-Rattacher le RUN de cette cible sous NV par le parcours piloté SCMP,
-avec `action_prompts=["SCMP"]`. Conserver la révision et le SHA-256 de RCFP
+Rattacher le RUN de cette cible avec les mandats `CAB` et `NV` par le
+parcours piloté SCMP, avec `action_prompts=["SCMP"]`. Conserver la révision et le SHA-256 de RCFP
 dans les décisions du cadrage, avec la cible d’origine et la filiation.
 Annoncer les douze étapes. Le codeur produit les preuves actuelles et
 les rattache aux tâches de requalification. Tout essai utilise l’atelier
