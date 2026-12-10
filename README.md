@@ -42,6 +42,22 @@ Pour une session Codex directe, demander explicitement CAB en mode direct.
 SGS et le Web Monitor suivent alors cette session sans créer de session
 OpenCode ou d’orchestrateur fictif.
 
+### Publication Docker vers GitLab
+
+CAB vérifie avant l’envoi si GitLab est antérieur à 19.6, si le build de
+l’image est lié à BuildKit 0.32 ou ultérieur et si l’index source contient
+une attestation au format artefact OCI liée à un manifeste de plateforme.
+Si une condition manque, le reçu affiche le motif et CAB emprunte le
+parcours standard. Si les trois conditions sont remplies, CAB vérifie le
+support de `docker image push --platform` et publie le manifeste d’origine.
+Pour une image multiarchitecture, l’Overview demande de choisir explicitement
+la plateforme. Le reçu permet de comparer l’index local, la plateforme choisie
+et le digest confirmé sur les tags GitLab.
+
+Un reçu Docker GitLab incertain se vérifie dans l’Overview de GitLab. Une
+fois sa protection levée par la réconciliation, une nouvelle demande peut
+cibler cette forge seule.
+
 ### Changelog des sources
 
 L’Action Changelog ouvre l’étape 11 pour les changes de sources CAB.
@@ -49,14 +65,6 @@ Le journal est éditable pendant cette Action. Chaque entrée reprend le nom
 du change, son horodatage et les modifications réalisées. Après publication
 depuis un worktree, CAB compare le journal local au commit qualifié et
 reporte les octets attestés si la copie locale peut être identifiée.
-
-### Reprendre une publication interrompue
-
-`run.recovery.inspect` indique les actions encore possibles pour la
-publication du RUN, avec l’identité de son reçu. Une livraison restée
-UNKNOWN avant son premier effet peut être réconciliée par l’administrateur
-local sur l’empreinte des preuves. Le même RUN reprend la Publication
-ou le passage à requalifier indiqué par CAB.
 
 ## Étape Nettoyage
 
@@ -304,7 +312,3 @@ mandats actifs facultatifs. CAB conserve les révisions retenues.
 
 Dans Sessions, la colonne Étape affiche d’abord le nombre d’étapes réalisées, puis la dernière étape jouée. La valeur se met à jour automatiquement.
 Lorsque CAB archive un RUN au décompte vérifiable incomplet, le propriétaire le retrouve dans Épinglées et peut retirer l’épingle.
-
-Une avance de branche après expiration d’un bail peut être réconciliée par
-`run.recovery.inspect` si les preuves concordent. CAB indique alors le passage
-à reprendre dans le même RUN et conserve ses reçus.

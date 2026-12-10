@@ -964,14 +964,19 @@ def reconcile_project_artifacts(request,project_id:str,body:ArtifactReconciliati
     return reconcile_docker(project,body.request_id,body.tag,body.image_id)
 
 
+class ArtifactPublicationInput(ArtifactBuildInput):
+    platform: str | None = None
+    source_digest: str | None = None
+
+
 @api.post('/projects/{project_id}/published-artifacts/{forge}')
-def publish_project_artifacts(request,project_id:str,forge:str,body:ArtifactBuildInput):
+def publish_project_artifacts(request,project_id:str,forge:str,body:ArtifactPublicationInput):
     actor=principal(request,admin=True)
     project=Project.objects.filter(pk=project_id).first()
     commands.require(project is not None,'project-not-authorized',403)
     commands.scope(actor,project)
     from cab_platform.forge_publish_artifacts import request as enqueue
-    return enqueue(project,forge.upper(),body.request_id)
+    return enqueue(project,forge.upper(),body.request_id,platform=body.platform,source_digest=body.source_digest)
 
 
 @api.post('/projects/{project_id}/artifacts/{kind}/build')

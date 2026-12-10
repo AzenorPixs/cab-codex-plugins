@@ -402,6 +402,36 @@ def build_docker(project, metadata, mark):
         return _build_docker(snapshot, metadata, mark)
 
 
+def execute_docker_build(argv, arguments, ref, mark, options, env):
+    from .gitlab_docker_compatibility import bind_builder, builder_observation, docker_output, image_descriptor
+
+    # docker build utilise le builder par défaut avec l’environnement CAB.
+    builder = builder_observation(DOCKER, env, options, 'default')
+    help_text = docker_output([*DOCKER, 'build', '--help'], env, options) if builder else None
+    if not help_text or '--metadata-file ' not in help_text:
+        return execute([*argv, *arguments], mark, options=options, env=env, diagnostic_phase='docker-build')
+    with TemporaryDirectory(prefix='cab-docker-build-') as directory:
+        if options:
+            os.chown(directory, options['user'], options['group'])
+        metadata_file = Path(directory) / 'metadata.json'
+        code = execute([*argv, '--metadata-file', str(metadata_file), *arguments], mark,
+                       options=options, env=env, diagnostic_phase='docker-build')
+        if code:
+            return code
+        if builder_observation(DOCKER, env, options, 'default') != builder:
+            return code
+        try:
+            with opened(metadata_file) as fd:
+                metadata = json.loads(read_small(fd, 1024 * 1024))
+        except (OSError, ValueError, Refused):
+            return code
+        descriptor = image_descriptor(DOCKER, env, ref, options)
+        evidence = bind_builder(metadata, builder, descriptor['digest']) if descriptor else None
+        if evidence:
+            mark({'docker_builder': evidence})
+        return code
+
+
 def _build_docker(project, metadata, mark):
     root = project_root(project)
     image = metadata.get('PROJECT_ID') or project.identifier or ''
@@ -438,7 +468,7 @@ def _build_docker(project, metadata, mark):
     argv = [*DOCKER, 'build', '--file', str(root / dockerfile), '--tag', temporary or latest]
     if tagged and not temporary:
         argv += ['--tag', tagged]
-    code = execute([*argv, *args, str(root)], mark, options=options, env=env, diagnostic_phase='docker-build')
+    code = execute_docker_build(argv, [*args, str(root)], temporary or tagged, mark, options, env)
     if not temporary:
         return code
     try:

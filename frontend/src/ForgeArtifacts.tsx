@@ -14,9 +14,34 @@ type Row={forge:string;source:string[];artifacts:Partial<Record<Format,Observati
 export type PublicationDiagnostic={phase?:string;reason?:string;tag?:string;missing?:string[];exit_code?:number;http_status?:number;publication_confirmed?:boolean;remaining_count?:number;required_scopes?:string[]}
 type Step={key:string;state:string;error?:string;details?:PublicationDiagnostic}
 export type ArtifactPublication={kind:Format;forge:string;state:string;at?:string;error?:string;details?:PublicationDiagnostic;step?:string}
-type Job={id:string;forge:string;state:string;error?:string|null;details?:PublicationDiagnostic|null;progress?:{kinds:Format[];steps:Step[]}|null;reconcilable?:boolean}
+type DockerCompatibility={
+  mode:'standard'|'platform'|'blocked'
+  reason:string
+  gitlab_version?:string|null
+  buildkit_version?:string|null
+  build_engine_version?:string|null
+  source_digest?:string|null
+  platform?:string
+  platforms?:string[]
+  expected_digest?:string
+  published_digest?:string
+}
+type PlatformDecision={platform:string;source_digest:string}
+type Job={id:string;forge:string;state:string;error?:string|null;details?:PublicationDiagnostic|null;progress?:{kinds:Format[];steps:Step[];docker_compatibility?:DockerCompatibility}|null;reconcilable?:boolean}
 type Snapshot={rows:Row[];jobs:Record<string,Job>}
 
+const compatibilityReasons:Record<string,string>={
+  'gitlab-version-unknown':'Parcours standard. La version GitLab est inconnue.',
+  'gitlab-version-compatible':'Parcours standard. Cette version GitLab accepte la publication complète.',
+  'buildkit-version-below-threshold':'Parcours standard. BuildKit est antérieur à 0.32.0.',
+  'buildkit-version-unknown':'Parcours standard. La version du builder de cette image est inconnue.',
+  'oci-attestation-absent':'Parcours standard. L’index ne contient pas d’attestation OCI liée à un manifeste de plateforme.',
+  'oci-index-unverified':'Parcours standard. L’index OCI et son attestation restent à vérifier.',
+  'gitlab-oci-attestation-incompatible':'Mode de compatibilité GitLab par plateforme.',
+  'platform-decision-required':'Choisissez explicitement une plateforme à publier sur GitLab.',
+  'platform-decision-stale':'La plateforme choisie ou le digest de l’index source a changé.',
+  'platform-push-unsupported':'Le client ou le moteur Docker ne prend pas en charge l’envoi par plateforme.',
+}
 const busy=(job?:Job)=>job?.state==='PENDING'||job?.state==='RUNNING'
 const on=(value?:string)=>['yes','1'].includes((value||'').toLowerCase())
 
@@ -30,7 +55,8 @@ export function useForgeArtifacts(projectId:string){
     refetchInterval:query=>Object.values(query.state.data?.jobs||{}).some(busy)?1500:15000,
   })
   const publish=useMutation({
-    mutationFn:({forge,id}:{forge:string;id:string})=>api<Job>(`${path}/${forge}`,{request_id:id}),
+    mutationFn:({forge,id,decision}:{forge:string;id:string;decision?:PlatformDecision})=>
+      api<Job>(`${path}/${forge}`,{request_id:id,...decision}),
     onSettled:()=>client.invalidateQueries({queryKey}),
   })
   const reconcile=useMutation({
@@ -158,6 +184,7 @@ export function PublishForgeArtifacts({state,forge,values,label}:{state:State;fo
     retry:false,
   })
   const job=view.data?.id===request?view.data:matched||submitted
+  const compatibility=job?.progress?.docker_compatibility
   const failed=job?.state==='FAILED'||job?.state==='UNKNOWN'
   const requestError=!job&&current?state.publish.error:null
   const reconciliationError=state.reconcile.variables?.id===request?state.reconcile.error:null
@@ -193,6 +220,27 @@ export function PublishForgeArtifacts({state,forge,values,label}:{state:State;fo
         error={requestError instanceof ApiError?requestError.code:null}
         details={requestError instanceof ApiError?requestError.details as PublicationDiagnostic:null}/>}
       {view.isError&&!requestError&&<p role="alert">Le suivi est temporairement indisponible. La lecture du reçu reprend automatiquement.</p>}
+      {compatibility&&<div>
+        <p>{compatibilityReasons[compatibility.reason]||compatibility.reason}</p>
+        <dl>
+          <div><dt>GitLab</dt><dd>{compatibility.gitlab_version||'Inconnue'}</dd></div>
+          <div><dt>BuildKit</dt><dd>{compatibility.buildkit_version||'Inconnue'}</dd></div>
+          {compatibility.build_engine_version&&<div><dt>Docker Engine du build</dt><dd>{compatibility.build_engine_version}</dd></div>}
+          {compatibility.source_digest&&<div><dt>Index source</dt><dd><code>{compatibility.source_digest}</code></dd></div>}
+          {compatibility.platform&&<div><dt>Plateforme</dt><dd>{compatibility.platform}</dd></div>}
+          {compatibility.published_digest&&<div><dt>Digest publié</dt><dd><code>{compatibility.published_digest}</code></dd></div>}
+          {compatibility.expected_digest&&!compatibility.published_digest&&
+            <div><dt>Digest attendu</dt><dd><code>{compatibility.expected_digest}</code></dd></div>}
+        </dl>
+        {job?.state==='FAILED'&&compatibility.reason==='platform-decision-required'&&compatibility.source_digest&&
+          <div className="form-actions">{compatibility.platforms?.map(platform=>
+            <button type="button" key={platform} disabled={disabled} onClick={()=>{
+              const id=newRequestId()
+              setRequest(id)
+              state.publish.mutate({forge,id,decision:{platform,source_digest:compatibility.source_digest!}})
+            }}>Publier uniquement {platform} sur GitLab</button>
+          )}</div>}
+      </div>}
       {job?.progress&&<ol className="publication-steps" aria-label="Étapes de publication">
         {job.progress.steps.map(step=>{
           const state=step.state==='PENDING'&&!busy(job)?'SKIPPED':step.state

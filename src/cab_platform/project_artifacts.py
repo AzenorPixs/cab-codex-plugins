@@ -94,6 +94,18 @@ def _debian_directory(directory):
     return latest
 
 
+def docker_builder_evidence(project, digest):
+    manual = ProjectArtifactBuild.objects.filter(
+        project=project, kind='docker', state='COMPLETED', receipt__docker_builder__source_digest=digest,
+    ).order_by('-created').values_list('receipt', flat=True).first()
+    if manual:
+        return manual['docker_builder']
+    delivery = GitDeliveryStep.objects.filter(
+        delivery__project=project, state='COMPLETED', receipt__docker_builder__source_digest=digest,
+    ).order_by('-created').values_list('receipt', flat=True).first()
+    return delivery['docker_builder'] if delivery else None
+
+
 def docker_inventory(project, metadata, *, tag=None):
     name = metadata.get('PROJECT_ID') or project.identifier or ''
     if not DOCKER_NAME.fullmatch(name):
@@ -273,7 +285,7 @@ def run_build(build_id):
         if phase and phase != receipt['phase']:
             receipt['phase'] = phase
             receipt['steps'].append(phase)
-        for key in ('child', 'diagnostic'):
+        for key in ('child', 'diagnostic', 'docker_builder'):
             if key in payload:
                 receipt[key] = payload[key]
         if 'child' in payload:

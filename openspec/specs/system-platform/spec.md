@@ -4628,31 +4628,36 @@ Lors de la création d’une archive de session au décompte vérifiable inféri
 - **WHEN** le propriétaire désépingle une archive incomplète
 - **THEN** la relecture du reçu d’archivage conserve ce choix.
 
-### Requirement: Sélection du Dockerfile dans les livraisons CI/CD
+### Requirement: Compatibilité de publication Docker GitLab par plateforme
 
-CAB MUST appliquer la même sélection et les mêmes contrôles de fichier en CI/CD et dans la Fabrique.
+CAB MUST activer la compatibilité de publication Docker exclusivement sur GitLab lorsque la version du serveur est strictement inférieure à 19.6, que la version BuildKit liée à l’image qualifiée est au moins 0.32.0 et que l’index source contient une attestation au format artefact OCI avec un sujet qui référence un manifeste de plateforme de cet index.
 
-#### Scenario: Dockerfile dans un instantané Git
+#### Scenario: Une condition est fausse ou non vérifiable
 
-- **WHEN** CAB construit une image depuis un instantané Git
-- **THEN** CAB sélectionne et contrôle le fichier dans la racine de l'instantané, avec priorité à `dockerfile` sur `Dockerfile`
-- **AND THEN** Docker reçoit pour `--file` le chemin contrôlé dans cet instantané
+- **WHEN** la version GitLab, la version BuildKit liée au build ou l’attestation ne satisfait pas le prévol, ou quand sa preuve est indisponible
+- **THEN** CAB conserve le parcours de publication standard et indique la condition dans le prévol.
 
-### Requirement: Constat d’une livraison interrompue avant le premier effet
+#### Scenario: Builder confirmé pour l’image
 
-CAB MUST proposer une inspection des livraisons UNKNOWN dont les étapes
-restent en attente. La réconciliation MUST établir l’arrêt du worker,
-l’absence d’intention d’effet et la concordance des références locales et
-distantes sous verrou. Le constat MUST s’appliquer aux portées et mandats
-admis, y compris Git seul avec version conservée.
+- **WHEN** CAB a établi que le build de l’image a utilisé le BuildKit embarqué de Docker Engine
+- **THEN** un moteur de build en version 29.7 ou ultérieure prouve le seuil BuildKit.
+- **AND WHEN** le builder est externe
+- **THEN** CAB vérifie la version propre du builder qui a produit l’image.
 
-#### Scenario: Worker vivant ou preuve manquante
+#### Scenario: Publication du manifeste d’une plateforme
 
-- **WHEN** la fin du worker ou l’absence d’effet reste à établir
-- **THEN** l’inspection expose le point à résoudre et CAB préserve le reçu UNKNOWN
+- **WHEN** les trois conditions sont vérifiées et que l’index contient une plateforme de publication unique
+- **THEN** CAB vérifie la disponibilité de `docker image push --platform` côté client et moteur avant tout envoi et refuse le push si elle est indisponible.
+- **AND THEN** CAB publie le manifeste existant, préserve l’image locale et ses attestations, et confirme chaque tag attendu par le digest exact du manifeste original.
+- **AND THEN** CAB conserve dans le reçu les versions observées, le digest de l’index source, la plateforme, le digest publié et le motif d’activation.
 
-#### Scenario: Absence d’effet prouvée
+#### Scenario: Index contenant plusieurs plateformes
 
-- **WHEN** une autorisation administrative confirme l’empreinte d’un constat encore valide
-- **THEN** CAB conserve le reçu initial et enregistre le constat FAILED_NO_EFFECTS
-- **AND** cette action ne lance aucun commit, envoi ni changement de version
+- **WHEN** les trois conditions sont vérifiées et que l’index contient plusieurs plateformes de publication
+- **THEN** CAB exige une décision explicite avant toute publication limitée à une plateforme.
+
+#### Scenario: Reprise limitée à GitLab après un résultat incertain
+
+- **WHEN** une reprise GitLab est demandée après un push au résultat incertain
+- **THEN** CAB réconcilie le même reçu sur les preuves du registre GitLab avant d’admettre une nouvelle demande ciblée.
+- **AND THEN** une observation divergente ou insuffisante conserve la protection du reçu et CAB préserve les publications Forgejo et GitHub.

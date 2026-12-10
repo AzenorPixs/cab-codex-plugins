@@ -26,7 +26,13 @@ from .forge_artifacts import DEB, TAG, docker_versions, github_version_tags, pag
 from .forge_repository import FORGES, configured, get_json, identity, missing_configuration, refresh_one
 from .forge_settings import crypt, forge_client
 from .forge_version import base_for
-from .project_artifacts import debian_inventory, docker_inventory, enabled, require_available, require_artifact_delivery_available
+from .gitlab_docker_compatibility import (
+    PLATFORM, image_descriptor, inspect_index, preflight as gitlab_preflight, supports_platform_push, version_number,
+)
+from .project_artifacts import (
+    debian_inventory, docker_builder_evidence, docker_inventory, enabled, require_available,
+    require_artifact_delivery_available,
+)
 from .project_metadata import DEBIAN_RETENTION, DOCKER_RETENTION, REGISTRY, artifact_retention
 from .versioning import VersionError, canonical_version, historical_version
 
@@ -64,6 +70,7 @@ class PublicationProgress:
             *(key for kind in self.kinds for key in PUBLICATION_STEPS[kind]),
         )}
         self.save = save
+        self.docker_compatibility = None
 
     def set(self,key,state,**details):
         self.steps[key] = {'key':key,'state':state,**details}
@@ -89,7 +96,15 @@ class PublicationProgress:
                     self.set(key,'SKIPPED')
 
     def snapshot(self):
-        return {'kinds':self.kinds,'steps':list(self.steps.values())}
+        data = {'kinds': self.kinds, 'steps': list(self.steps.values())}
+        if self.docker_compatibility is not None:
+            data['docker_compatibility'] = self.docker_compatibility
+        return data
+
+    def record_compatibility(self, evidence):
+        self.docker_compatibility = evidence
+        if self.save is not None:
+            self.save(self.snapshot())
 
 
 def track(progress,key):
@@ -524,7 +539,8 @@ REGISTRY_MANIFEST_TYPES = ', '.join((
 ))
 
 
-def confirm_gitlab_registry(base, registry, repository, username, token, labels, image_id, *, allow_missing_version=False, allow_missing_pair=False):
+def confirm_gitlab_registry(base, registry, repository, username, token, labels, image_id, *, allow_missing_version=False, allow_missing_pair=False,
+                            platform_digest=None, observed_absence=None):
     details = {'phase': 'registry-confirmation'}
     code = 'artifact-forge-publication-unconfirmed'
     require(REGISTRY.fullmatch(registry) and REPO_PATH.fullmatch(repository), code, 409, details=details)
@@ -563,18 +579,7 @@ def confirm_gitlab_registry(base, registry, repository, username, token, labels,
                 manifests[ref] = manifest, digest
             return manifests[ref]
 
-        if allow_missing_version:
-            try:
-                observe(labels[0])
-            except httpx.HTTPStatusError as error:
-                if error.response.status_code != 404:
-                    raise
-                # L'accès à l'autre référence distingue une version manquante
-                # d'un dépôt ou d'un registre inaccessible.
-                observe('latest')
-                return None
-
-        if allow_missing_pair:
+        if allow_missing_version or allow_missing_pair:
             missing = []
             for label in labels:
                 try:
@@ -584,17 +589,25 @@ def confirm_gitlab_registry(base, registry, repository, username, token, labels,
                         raise
                     missing.append(label)
             if missing:
-                require(len(labels) == len(missing) == 2, code, 409, details=details)
-                listing, _ = get_json(client, endpoint + repository + '/tags/list', headers=headers)
-                require(isinstance(listing, dict) and listing.get('name') == repository
-                        and 'tags' in listing, code, 409, details=details)
-                tags = listing['tags']
-                require(tags is None or isinstance(tags, list)
-                        and all(isinstance(tag, str) and tag not in missing for tag in tags),
-                        code, 409, details=details)
+                first_only = allow_missing_version and missing == [labels[0]] and len(labels) == 2
+                both = len(labels) == len(missing) == 2
+                require(first_only or both, code, 409, details=details)
+                if both:
+                    listing, _ = get_json(client, endpoint + repository + '/tags/list', headers=headers)
+                    require(isinstance(listing, dict) and listing.get('name') == repository
+                            and 'tags' in listing, code, 409, details=details)
+                    tags = listing['tags']
+                    require(tags is None or isinstance(tags, list)
+                            and all(isinstance(tag, str) and tag not in missing for tag in tags),
+                            code, 409, details=details)
+                if observed_absence is not None:
+                    observed_absence.extend(missing)
                 return None
 
         digests = [observe(label)[1] for label in labels]
+        if platform_digest is not None:
+            require(all(digest == platform_digest for digest in digests), code, 409, details=details)
+            return {platform_digest}
         require(all(digest == digests[0] for digest in digests), code, 409, details=details)
         return confirm_docker([], registry + '/' + repository, labels, image_id,
                               read_manifest=lambda ref: observe(ref)[0],
@@ -673,7 +686,33 @@ def registry_login(registry,owner,token):
         yield args,{**ENV,'DOCKER_CONFIG':config}
 
 
-def release_docker(client,base,api,root,forge,owner,repo,token,github_public,metadata,image,mark,progress=None):
+def prepare_gitlab_docker(project, client, api, image, decision, progress):
+    with track(progress, 'docker-prepare'):
+        try:
+            response = existing(client, api + '/version', max_bytes=32768)
+        except (httpx.HTTPError, Refused, ValueError):
+            response = None
+        version = response.get('version') if isinstance(response, dict) else None
+        version = version if version_number(version) else None
+        reference = image['image_id']
+        descriptor = image_descriptor(DOCKER, ENV, reference) if version and version_number(version) < (19, 6, 0) else None
+        builder = docker_builder_evidence(project, descriptor['digest']) if descriptor else None
+        evidence = gitlab_preflight(
+            version, builder, descriptor,
+            lambda: inspect_index(DOCKER, ENV, reference, descriptor['digest']),
+            lambda: supports_platform_push(DOCKER, ENV), decision,
+        )
+        if progress is not None:
+            progress.record_compatibility(evidence)
+        require(evidence['mode'] != 'blocked', 'artifact-gitlab-' + evidence['reason'], 409,
+                details={'phase': 'docker-prepare', 'reason': evidence['reason']})
+        require(not decision or evidence['mode'] == 'platform', 'artifact-gitlab-platform-decision-stale', 409,
+                details={'phase': 'docker-prepare', 'reason': 'platform-decision-stale'})
+        return evidence
+
+
+def release_docker(client,base,api,root,forge,owner,repo,token,github_public,metadata,image,mark,progress=None, *,
+                   compatibility=None):
     policy = artifact_retention(metadata.get(DOCKER_RETENTION,''))
     with track(progress,'docker-prepare'):
         registry=docker_registry(base,forge,github_public,metadata)
@@ -708,13 +747,21 @@ def release_docker(client,base,api,root,forge,owner,repo,token,github_public,met
             }) from error
         previous={key:tags for key,(tags,_,_) in rows.items() if tags}
 
+    expected_digest = (compatibility or {}).get('expected_digest')
+
+    def confirm(args):
+        if expected_digest:
+            return confirm_gitlab_registry(base, registry, (owner + '/' + repo).lower(), owner.rsplit('/', 1)[-1],
+                                           token, labels, image['image_id'], platform_digest=expected_digest)
+        return confirm_forge_docker(args, base, registry, owner, repo, forge, token, labels, image['image_id'])
+
     with ExitStack() as stack:
         with track(progress,'docker-login'):
             args,env=stack.enter_context(registry_login(registry,owner,token))
         # Un même artefact confirmé est déjà publié, même si le registre
         # interdit de réécrire un tag existant.
         try:
-            references = confirm_forge_docker(args, base, registry, owner, repo, forge, token, labels, image['image_id'])
+            references = confirm(args)
         except PUBLICATION_ERRORS:
             references = None
         if references is not None:
@@ -728,12 +775,20 @@ def release_docker(client,base,api,root,forge,owner,repo,token,github_public,met
                     tagged=subprocess.run([*args,'tag',image['image_id'],target],env=env,capture_output=True,timeout=10)
                     require(tagged.returncode==0,'artifact-local-changed',409,
                             details={'phase':'local-tag','tag':label,'exit_code':tagged.returncode})
+                    push = [*args, 'push', '--quiet', target]
+                    if expected_digest:
+                        descriptor = image_descriptor(args, env, target)
+                        require(descriptor and descriptor['digest'] == compatibility['source_digest'],
+                                'artifact-local-changed', 409, details={'phase': 'local-tag', 'tag': label})
+                        push = [*args, 'image', 'push', '--platform', compatibility['platform'], '--quiet', target]
                     mark()
-                    pushed=subprocess.run([*args,'push','--quiet',target],env=env,capture_output=True,timeout=1800)
+                    pushed = subprocess.run(push, env=env, capture_output=True, timeout=1800)
                     require(pushed.returncode==0,'artifact-forge-publication-unconfirmed',409,
                             details=docker_failure(pushed,'registry-push',label))
             with track(progress,'docker-confirm'):
-                references=confirm_forge_docker(args,base,registry,owner,repo,forge,token,labels,image['image_id'])
+                references = confirm(args)
+        if expected_digest and progress is not None:
+            progress.record_compatibility({**compatibility, 'published_digest': expected_digest})
         if policy != (0,None):
             with track(progress,'docker-retention'):
                 prune_docker(client,inventory,forge,labels,references,previous,mark,policy)
@@ -773,16 +828,24 @@ def reconcile_docker(project,request_id,tag,image_id):
             'artifact-forge-config-changed',409)
     observed=docker_inventory(project,values,tag=tag).get('local')
     require(observed and observed[1]['image_id']==image_id,'artifact-local-changed',409)
+    observed_absence = []
+    compatibility = (job.receipt.get('progress') or {}).get('docker_compatibility') or {}
+    expected_digest = compatibility.get('expected_digest') if job.forge == 'GITLAB' else None
+    if expected_digest:
+        descriptor = image_descriptor(DOCKER, ENV, image_id)
+        require(descriptor and descriptor['digest'] == compatibility.get('source_digest'),
+                'artifact-local-changed', 409)
     try:
         with remote(project,values,job.forge) as (_,base,_,_,owner,repo,token,github_public):
             registry=docker_registry(base,job.forge,github_public,values)
             labels=tuple(dict.fromkeys([tag,'latest']))
             first_tag_failed = gitlab_first_tag_failed(job)
             check_missing_pair = gitlab_push_confirm_missing(job)
-            if first_tag_failed or check_missing_pair:
+            if first_tag_failed or check_missing_pair or expected_digest:
                 references = confirm_gitlab_registry(
                     base, registry, (owner + '/' + repo).lower(), owner.rsplit('/', 1)[-1], token, labels, image_id,
                     allow_missing_version=first_tag_failed, allow_missing_pair=check_missing_pair,
+                    platform_digest=expected_digest, observed_absence=observed_absence,
                 )
             else:
                 with registry_login(registry,owner,token) as (args,_):
@@ -793,10 +856,10 @@ def reconcile_docker(project,request_id,tag,image_id):
     if references is None:
         result = {
             **job.receipt, 'previous': {'state': job.state, **job.receipt},
-            'error': 'artifact-forge-tags-absent' if check_missing_pair else 'artifact-forge-version-unpublished',
+            'error': 'artifact-forge-tags-absent' if len(observed_absence) == 2 else 'artifact-forge-version-unpublished',
             'reconciliation': evidence,
             'details': {'phase': 'registry-confirmation', 'tag': tag, 'reason': 'manifest-missing'},
-            'observed_absent_tags': list(labels) if check_missing_pair else [tag],
+            'observed_absent_tags': observed_absence,
         }
         job.receipt, job.state = result, 'FAILED'
         job.save(update_fields=['state', 'receipt'])
@@ -810,6 +873,8 @@ def reconcile_docker(project,request_id,tag,image_id):
             {'key':'docker-confirm','state':'COMPLETED','at':confirmed_at} if step['key']=='docker-confirm' else
             {'key':'docker-retention','state':'SKIPPED'} if step['key']=='docker-retention' else step
             for step in progress['steps']]}
+        if expected_digest:
+            progress['docker_compatibility'] = {**compatibility, 'published_digest': expected_digest}
     job.receipt={'issued':True,'previous':{'state':job.state,**job.receipt},
                  'reconciliation':evidence,
                  **({'progress':progress} if progress else {}),
@@ -904,34 +969,47 @@ def publish(project,values,forge,plan,mark,progress=None):
     with ExitStack() as stack:
         with track(progress,'connection'):
             client,base,api,root,owner,repo,token,public_github=stack.enter_context(remote(project,values,forge))
+        compatibility = None
+        if forge == 'GITLAB' and plan.get('docker'):
+            compatibility = prepare_gitlab_docker(project, client, api, plan['docker'], plan.get('platform_decision'), progress)
         if plan.get('debian'):
             release_debian(project,client,base,root,forge,public_github,plan['debian'],mark,progress,policy=debian_policy)
         if plan.get('docker'):
-            release_docker(client,base,api,root,forge,owner,repo,token,public_github,values,plan['docker'],mark,progress)
+            release_docker(client,base,api,root,forge,owner,repo,token,public_github,values,plan['docker'],mark,progress,
+                           compatibility=compatibility)
 
 
 PUBLISHERS={'FORGEJO':release_forgejo,'GITHUB':release_github,'GITLAB':release_gitlab}
 
 
 @transaction.atomic
-def request(project,forge,request_id):
+def request(project,forge,request_id,*,platform=None,source_digest=None):
     identifier(request_id)
     require(forge in FORGES,'forge-not-supported',400)
+    decision = None
+    if platform is not None or source_digest is not None:
+        require(forge == 'GITLAB' and isinstance(platform, str) and PLATFORM.fullmatch(platform)
+                and isinstance(source_digest, str) and DIGEST.fullmatch(source_digest),
+                'artifact-gitlab-platform-decision-invalid', 400)
+        decision = {'platform': platform, 'source_digest': source_digest}
     with connection.cursor() as cursor:
         cursor.execute('SELECT pg_advisory_xact_lock(%s)',[300001])
     project=Project.objects.select_for_update(no_key=True).get(pk=project.pk)
     previous=ProjectForgeArtifactPublication.objects.filter(pk=request_id).first()
     if previous:
-        require(previous.project_id==project.pk and previous.forge==forge,'artifact-publication-request-conflict',409)
+        require(previous.project_id==project.pk and previous.forge==forge
+                and previous.plan.get('platform_decision') == decision,'artifact-publication-request-conflict',409)
         return public(previous)
     require(not Maintenance.objects.filter(state__in=('PREPARED','INSTALLING')).exists(),'maintenance-in-progress',503)
     require_available(project)
     require_artifact_delivery_available(project,'artifact-build-active')
     values=project.public_metadata.get('values',{})
     kinds=[kind for kind in PUBLICATION_STEPS if enabled(values,kind)]
+    require(not decision or 'docker' in kinds, 'artifact-gitlab-platform-decision-invalid', 400)
     job=ProjectForgeArtifactPublication.objects.create(pk=request_id,project=project,forge=forge,
           plan={'signature':identity(project,values,forge),'kinds':kinds,
-                **({'registry':values.get('REMOTE_GITLAB_REGISTRY','')} if forge=='GITLAB' else {})},
+                **({'registry':values.get('REMOTE_GITLAB_REGISTRY','')} if forge=='GITLAB' else {}),
+                **({'platform_decision': decision} if decision else {})},
           receipt={'progress':PublicationProgress(kinds).snapshot()})
     return public(job)
 
@@ -989,6 +1067,8 @@ def worker(key):
         if 'docker' in plan and job.forge=='GITLAB' and not REGISTRY.fullmatch(values.get('REMOTE_GITLAB_REGISTRY','')):
             with progress.step('docker-prepare'):
                 raise Refused('artifact-forge-registry-invalid',409,details={'phase':'registry-configuration'})
+        if job.plan.get('platform_decision'):
+            plan['platform_decision'] = job.plan['platform_decision']
         PUBLISHERS[job.forge](project,values,plan,mark,progress)
     except PUBLICATION_ERRORS as error:
         state='UNKNOWN' if issued else 'FAILED'

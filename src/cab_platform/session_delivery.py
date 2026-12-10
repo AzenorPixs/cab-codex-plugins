@@ -1040,6 +1040,8 @@ def execute_native_build(project,kind,version,before_execute,*,reference=None,wo
     def mark(value):
         nonlocal started
         started=True
+        if 'docker_builder' in value:
+            receipt['docker_builder'] = value['docker_builder']
         before_execute({**receipt,'phase':'started',**value})
 
     try:
@@ -1071,7 +1073,7 @@ def execute_native_publication(project,target,version,plan,before_execute):
     def mark():
         nonlocal issued
         if not issued:
-            before_execute({**receipt,'executed':True})
+            before_execute({**receipt,'executed':True,'progress':progress.snapshot()})
             issued=True
 
     try:

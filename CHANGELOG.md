@@ -1,5 +1,12 @@
 # Historique des versions
 
+## 4.4.4 - 2026-12-10-11-56 - Publié
+
+    - 2026-12-10-11-56 - publish-gitlab-docker-platform-compatibility
+        * Vérifier les versions de GitLab et de BuildKit ainsi que l’attestation de l’index OCI avant de sélectionner la compatibilité.
+        * Publier le manifeste d’origine par plateforme et confirmer le digest de tous les tags attendus dans le reçu.
+        * Qualifier la réconciliation des publications incertaines et les parcours Forgejo et GitHub.
+
     - 2026-12-10-10-08 - factorize-incident-register-layout-and-links
         * Accueillir les preuves de lisibilité et de navigation des registres d’incidents.
         * Conserver les reçus, la provenance SGS et la preuve de l’index de session pour le retrait contrôlé.
