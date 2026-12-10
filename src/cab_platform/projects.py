@@ -64,6 +64,7 @@ def project_data(project):
 def create_project(actor,name,folder,request_id,project_path=''):
     from .forge_settings import file_operation
     from .project_metadata import initialize_version_policy,public_value,synchronize
+    from .core.codex_web_project_access import reconcile_project
 
     require(actor.role=='admin','administrator-required',403)
     require(isinstance(name,str) and public_value('PROJECT_NAME',name.strip()),'project-name-invalid',400)
@@ -89,7 +90,7 @@ def create_project(actor,name,folder,request_id,project_path=''):
         from .project_ids import valid
         identifier=folder if valid(folder) else None
         require(identifier is None or not Project.objects.filter(Q(identifier=identifier)|Q(pk=identifier)).exists(),'project-identifier-conflict')
-        project=Project.objects.create(identifier=identifier,pk=identity,name=name,root=str(path),owner_uid=user.pw_uid,owner_gid=group.gr_gid,creation_state='CREATING',creation_request_id=request_id)
+        project=Project.objects.create(identifier=identifier,pk=identity,name=name,root=str(path),owner_uid=user.pw_uid,owner_gid=group.gr_gid,creation_state='CREATING',creation_request_id=request_id,web_creator=actor if actor.agent=='web' else None)
     parent=None;directory=None
     try:
         parent=os.open(root,os.O_RDONLY|os.O_DIRECTORY|os.O_NOFOLLOW)
@@ -107,6 +108,8 @@ def create_project(actor,name,folder,request_id,project_path=''):
             project=Project.objects.select_for_update().get(pk=identity)
             project.public_metadata=synchronize(project.pk,include_forges=False,include_git=False)
             project.creation_state='READY';project.save(update_fields=['creation_state']);actor.projects.add(project)
+            if project.web_creator_id:
+                reconcile_project(project.pk)
         return project,True
     except (OSError,Refused) as error:
         Project.objects.filter(pk=identity).update(creation_state='FAILED')

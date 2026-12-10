@@ -10,6 +10,7 @@ import {Link,useRouterState} from '@tanstack/react-router'
 import {useMutation,useQuery,useQueryClient} from '@tanstack/react-query'
 import {api,ApiError} from './api'
 import {InterfaceSettings} from './InterfaceSettings'
+import {CodexWebProjectAccess} from './CodexWebProjectAccess'
 
 type Section='agents'|'agent-administration'|'database'|'interface'|'projects'|'web-server'
 const pages=[['agents','Agents'],['database','Base de données'],['binaries','Binaires'],['git','Git'],['interface','Interface'],['update','Mise à jour'],['projects','Projets'],['web-server','Serveur Web']] as const
@@ -116,6 +117,7 @@ function ProjectSettings({login}:{login:ReactNode}){
       {saveError&&!stale&&<p role="alert">{saveError}</p>}
       <button disabled={save.isPending||stale} type="submit">{save.isPending?'Enregistrement…':'Enregistrer'}</button>
     </form>}
+    <CodexWebProjectAccess/>
   </section>
 }
 

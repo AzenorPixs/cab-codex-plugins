@@ -963,6 +963,13 @@ existantes. Elle n’ajoute ni script, ni dépendance, ni migration runtime.
 La préparation 1.10.6 reste une modification source ; l’installation dans un
 profil et la mise en service des composants sont des opérations distinctes.
 
+## Rattrapage de la consultation Codex
+
+Après la migration de la base initialisée, la configuration du paquet Debian
+réconcilie les projets Web prêts dont la provenance et les associations sont
+vérifiées. Le traitement peut être relancé et conserve les révocations. Les
+projets qui demandent un contrôle apparaissent dans Administration → Projets.
+
 ## 7. Versionnement
 
 CAB utilise une version de projet explicite et cohérente entre ses artefacts.

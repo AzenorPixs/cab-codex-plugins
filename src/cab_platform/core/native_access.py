@@ -3,14 +3,14 @@ from pathlib import Path
 from uuid import UUID
 from django.db import transaction
 from . import commands as c
-from .models import Actor, CodexProjectReadGrant, Event, Project, Run
+from .models import Actor, CodexProjectReadGrant, CodexProjectReadRevocation, Event, Project, Run
 from cab_platform.native_sources import inspect,NativeSourceError
 
 KINDS=('native-project-granted','native-project-revoked')
 CODEX_AGENTS = ('codex', 'codex-cli')
 READ_HELP = (
     'Ouvrir un chat Codex à la racine du projet READY et demander à un administrateur CAB '
-    'de vérifier le droit de consultation du compte avec project.codex_read.grant.'
+    'de vérifier les associations Web–Codex et le droit de consultation dans Administration → Projets.'
 )
 
 
@@ -52,13 +52,23 @@ def manage_project_read(actor, data, *, revoke=False):
     account = Actor.objects.filter(pk=c.identifier(data['actor_id']), agent__in=CODEX_AGENTS).first()
     c.require(account is not None, 'codex-account-not-found', 404)
     if revoke:
-        changed, _ = CodexProjectReadGrant.objects.filter(project=project, account=account).delete()
+        _, recorded = CodexProjectReadRevocation.objects.update_or_create(
+            project=project, account=account, defaults={'revoked_by': actor},
+        )
+        deleted, _ = CodexProjectReadGrant.objects.filter(project=project, account=account).delete()
+        changed = recorded or deleted
     else:
         c.require(project.creation_state == 'READY', 'project-creation-needs-reconciliation', 409)
         c.require(account.active and account.role != 'admin', 'codex-account-not-eligible', 409)
-        _, changed = CodexProjectReadGrant.objects.get_or_create(
+        CodexProjectReadRevocation.objects.filter(project=project, account=account).delete()
+        grant, changed = CodexProjectReadGrant.objects.get_or_create(
             project=project, account=account, defaults={'granted_by': actor},
         )
+        if grant.web_association_id is not None:
+            grant.web_association = None
+            grant.granted_by = actor
+            grant.save(update_fields=['web_association', 'granted_by'])
+            changed = True
     return {'project_id': project.pk, 'actor_id': account.pk, 'granted': not revoke, 'changed': bool(changed)}
 
 

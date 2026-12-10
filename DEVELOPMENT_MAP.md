@@ -1,5 +1,9 @@
 # DEVELOPMENT_MAP.md - Codex Approval Bridge
 
+## Consultation Codex des projets créés dans CAB
+
+[automate-web-project-codex-read-access](openspec/changes/archive/2026-12-10-automate-web-project-codex-read-access/), code non attribué. Association Web–Codex vérifiée, attribution de consultation et rattrapage des projets prêts dans CAB. Recette PostgreSQL (2224), OpenSpec strict et build (2225), rendu Chromium (2226). La publication et l’installation suivent les reçus CAB.
+
 ## Suivi des tâches des RUN isolés
 
 [project-worktree-run-progress-live](openspec/changes/archive/2026-12-09-project-worktree-run-progress-live/), code non attribué. Observation en direct du fichier de tâches du RUN et relais par son archive vérifiée après publication.

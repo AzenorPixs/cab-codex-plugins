@@ -1,5 +1,12 @@
 # Historique des versions
 
+## 4.6.0 - 2026-12-10-15-24 - Publié
+
+    - 2026-12-10-15-24 - automate-web-project-codex-read-access
+        * Vérifier les associations entre comptes Web et profils Codex depuis Administration → Projets.
+        * Attribuer et rattraper automatiquement la consultation des projets Web prêts avec une association vérifiée.
+        * Préserver les révocations et signaler les projets dont les preuves historiques demandent une vérification.
+
 ## 4.5.3 - 2026-12-10-14-55 - Publié
 
     - 2026-12-10-14-55 - reconcile-gitlab-docker-historical-evidence

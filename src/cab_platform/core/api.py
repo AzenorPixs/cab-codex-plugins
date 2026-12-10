@@ -37,6 +37,18 @@ class WebSession(APIKeyCookie):
         if key and request.user.is_authenticated:return principal(request)
 
 api=NinjaAPI(title='CAB',version='1.0.0',description='Contrat CAB système ; règles métier Django. Bearer lié au pair Unix, administration locale explicite ou session Web avec CSRF.',auth=[LocalBearer(),AdministratorKey(),WebSession()])
+class CodexWebAssociationRequest(Schema):
+    web_account_id: str
+    profile_id: str
+
+
+class CodexWebCreatorResolution(Schema):
+    web_account_id: str
+    evidence: str = Field(max_length=1000)
+    revocations_verified: StrictBool
+    revoked_profile_ids: list[str] = Field(default_factory=list, max_length=128)
+
+
 class Command(Schema):
     name:str
     data:dict[str,Any]
@@ -829,6 +841,35 @@ def save_administration_configuration(request,body:ServiceConfiguration):
         import os,signal
         os.kill(os.getppid(),signal.SIGHUP)
     return result
+
+@api.get('/administration/codex-project-access')
+def administration_codex_project_access(request):
+    from .codex_web_project_access import administration_view
+    return administration_view(principal(request, admin=True))
+
+
+@api.post('/administration/codex-project-access/associations')
+def request_codex_web_association(request, body: CodexWebAssociationRequest):
+    from .codex_web_project_access import request_association
+    result = request_association(principal(request, admin=True), body.web_account_id, body.profile_id)
+    response = JsonResponse({**result, 'expires_at': result['expires_at'].isoformat()})
+    response['Cache-Control'] = 'no-store'
+    return response
+
+
+@api.post('/administration/codex-project-access/associations/{association_id}/{operation}')
+def manage_codex_web_association(request, association_id: int, operation: Literal['activate', 'revoke']):
+    from .codex_web_project_access import manage_association
+    return manage_association(principal(request, admin=True), association_id, revoke=operation == 'revoke')
+
+
+@api.post('/administration/codex-project-access/projects/{project_id}/creator')
+def resolve_codex_web_project_creator(request, project_id: str, body: CodexWebCreatorResolution):
+    actor = principal(request, admin=True)
+    commands.require(body.revocations_verified, 'codex-web-revocation-history-unverified', 409)
+    from .codex_web_project_access import resolve_historical_creator
+    return resolve_historical_creator(actor, project_id, body.web_account_id, body.evidence, body.revoked_profile_ids)
+
 
 @api.get('/administration/project-settings')
 def administration_project_settings(request):
@@ -1847,6 +1888,9 @@ def command(request,body:Command):
         p=commands.register_project(actor,data['root'])
         from cab_platform.session_delivery import ensure_delivery_producer
         return {'project_id':p.pk,'root':p.root,'delivery_producer':ensure_delivery_producer(p)}
+    if name == 'codex.web_association.confirm':
+        from .codex_web_project_access import confirm_association
+        return confirm_association(actor, data)
     if name in ('project.codex_read.grant', 'project.codex_read.revoke'):
         from .native_access import manage_project_read
         return manage_project_read(actor, data, revoke=name.endswith('.revoke'))

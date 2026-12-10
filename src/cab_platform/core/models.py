@@ -168,6 +168,10 @@ class Project(models.Model):
     project_state_facts=models.JSONField(default=dict)
     creation_state=models.CharField(max_length=16,default='READY')
     creation_request_id=models.CharField(max_length=36,blank=True,null=True,unique=True)
+    web_creator = models.ForeignKey('Actor', null=True, on_delete=models.PROTECT, related_name='+')
+    web_creator_verified_by = models.ForeignKey('Actor', null=True, on_delete=models.PROTECT, related_name='+')
+    web_creator_verified_at = models.DateTimeField(null=True)
+    web_creator_evidence = models.CharField(max_length=1000, blank=True, default='')
     created=models.DateTimeField(auto_now_add=True)
     class Meta:
         db_table='projects'
@@ -256,10 +260,40 @@ class Actor(models.Model):
     active=models.BooleanField(default=True)
 
 
+class CodexWebAssociation(models.Model):
+    web_account = models.ForeignKey(Actor, on_delete=models.PROTECT, related_name='+')
+    profile = models.ForeignKey(Actor, on_delete=models.PROTECT, related_name='+')
+    changed_by = models.ForeignKey(Actor, on_delete=models.PROTECT, related_name='+')
+    changed_at = models.DateTimeField(auto_now_add=True)
+    state = models.CharField(max_length=12, default='PENDING')
+    confirmation_digest = models.CharField(max_length=64, unique=True, null=True)
+    history = models.JSONField(default=list)
+    expires_at = models.DateTimeField(null=True)
+    confirmed_at = models.DateTimeField(null=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=['web_account', 'profile'], name='codex_web_association_unique'),
+        ]
+
+
+class CodexProjectReadRevocation(models.Model):
+    account = models.ForeignKey(Actor, on_delete=models.CASCADE)
+    project = models.ForeignKey(Project, on_delete=models.CASCADE)
+    revoked_by = models.ForeignKey(Actor, on_delete=models.PROTECT, related_name='+')
+    revoked_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=['account', 'project'], name='codex_project_read_revocation_unique'),
+        ]
+
+
 class CodexProjectReadGrant(models.Model):
     account = models.ForeignKey(Actor, on_delete=models.CASCADE)
     project = models.ForeignKey(Project, on_delete=models.CASCADE, related_name='codex_read_grants')
     granted_by = models.ForeignKey(Actor, on_delete=models.PROTECT, related_name='+')
+    web_association = models.ForeignKey(CodexWebAssociation, on_delete=models.PROTECT, null=True, related_name='+')
     created = models.DateTimeField(auto_now_add=True)
 
     class Meta:

@@ -246,9 +246,15 @@ Depuis un chat Codex ouvert à la racine d’un projet `READY`,
 `cab prompt DOP --project-root "$PWD"` résout DOP. L’outil MCP
 `project_read` consulte les métadonnées du même projet.
 
-Si le compte CAB Codex a besoin d’un droit de consultation, un administrateur
-le déclare une fois par projet et par compte. Utiliser l’identifiant du profil
-CAB enregistré dans `actor_id`.
+Dans **Administration → Projets → Associations Web–Codex**, l’administrateur
+sélectionne le compte créateur et le profil Codex. Le profil confirme la demande
+avec la commande affichée, puis l’administrateur active l’association. CAB attribue
+la consultation aux projets Web vérifiés lorsqu’ils sont prêts, y compris les
+projets existants. La liste des projets à résoudre précise la preuve manquante.
+Une révocation explicite sur un projet est conservée lors des rattrapages.
+
+Un administrateur peut également gérer un droit manuel en utilisant
+l’identifiant du profil CAB enregistré dans `actor_id`.
 
 ```sh
 sudo cab call --admin project.codex_read.grant <<'JSON'

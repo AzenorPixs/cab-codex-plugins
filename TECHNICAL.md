@@ -2663,8 +2663,13 @@ une révision active et restitue mode, version, SHA-256 et Markdown. Le CLI
 accepte les alias et variantes historiques. Le service de synchronisation
 maintient la projection indépendamment de la consultation.
 
-Un administrateur CAB enregistre une autorisation de consultation par projet
-et par identité CAB Codex. L’identité est vérifiée par le jeton du profil et
+CAB enregistre une autorisation de consultation par projet et par identité
+Codex. Le créateur Web est enregistré avec l’intention de création. Une
+association attend une confirmation authentifiée du profil et l’activation
+administrative. Les droits automatiques identifient l’association d’origine.
+Une révocation par projet conserve sa trace et prime sur le rattrapage. Les
+attributions manuelles sont indépendantes de la révocation d’une association.
+L’identité du profil est vérifiée par son jeton et
 le pair Unix. Le CLI transmet le SID natif disponible dans
 `CODEX_THREAD_ID`. Pour `project_read`, le service exige le contexte natif
 de l’appel et vérifie le processus du connecteur MCP partagé. Le service
@@ -2676,7 +2681,9 @@ par `project_read`. Il reste valable jusqu’à révocation, tant que le compte
 est actif et que le projet est prêt. L’appel ne change pas `Actor.projects`,
 ne donne aucun droit de travail et n’ouvre aucun RUN. Un nouveau chat sur le
 même projet réutilise la même autorisation. `project.codex_read.revoke`
-retire le droit à partir de l’appel suivant.
+retire le droit à partir de l’appel suivant. Un projet historique sans créateur
+persisté demande une preuve de provenance et une vérification des révocations
+antérieures dans Administration → Projets.
 
 Les fichiers actifs sous `/var/lib/cab/prompts/` et `/var/lib/cab/mandats/`
 font foi. La table `action_markdown` projette chaque document Markdown avec son
