@@ -398,31 +398,27 @@ def reconcile_scoped(event, delivery):
               'archive-retirement-publication-unverified')
     archive = event.data['archive']
     options, env = context(project)
-    env = {**env, 'GIT_LITERAL_PATHSPECS': '1'}
+    env = {**env, 'GIT_LITERAL_PATHSPECS': '1', 'GIT_OPTIONAL_LOCKS': '0'}
     with project_guard(project), git_guard():
         c.require(_head(project, options, env)[1] == delivery.commit_oid,
                   'archive-retirement-publication-divergent')
         tree = _git(project, options, env, 'ls-tree', '-r', '-z', delivery.commit_oid, '--', archive)
         c.require(tree.returncode == 0 and not tree.stdout, 'archive-retirement-publication-divergent')
         try:
-            if (Path(project.root) / archive).exists() or any(
-                not (Path(project.root) / path).is_dir() for path in replacement_paths(event.data['replacement'])
-            ):
-                projection = project_published_tree(delivery.run, delivery.commit_oid)
-                c.require(projection and projection.get('state') == 'SYNCHRONIZED',
-                          'archive-retirement-projection-pending')
-            paths = [archive, *replacement_paths(event.data['replacement'])]
-            check = _git(project, options, env, 'diff', '--quiet', '--no-ext-diff',
-                         delivery.commit_oid, '--', *paths)
-            c.require(check.returncode == 0 and not os.path.lexists(Path(project.root) / archive),
+            projection = project_published_tree(delivery.run, delivery.commit_oid, verify_delta=True)
+            c.require(projection and projection.get('state') == 'SYNCHRONIZED',
+                      'archive-retirement-projection-pending', details=projection)
+            c.require(not os.path.lexists(Path(project.root) / archive),
                       'archive-retirement-projection-pending')
-            for path in paths[1:]:
+            for path in replacement_paths(event.data['replacement']):
                 verified_archive(project, path, completed=True)
         except (c.Refused, OSError, ValueError) as error:
             write_state(event, 'WORKTREE_RETIRED', statistics='PROJECT_PENDING',
-                        statistics_error=getattr(error, 'code', type(error).__name__))
+                        statistics_error=getattr(error, 'code', type(error).__name__),
+                        projection_details=getattr(error, 'details', None))
             return
-        write_state(event, 'RETIRED', statistics='PENDING', publication_commit=delivery.commit_oid)
+        write_state(event, 'RETIRED', statistics='PENDING', publication_commit=delivery.commit_oid,
+                    projection_details=None)
     with project_guard(project):
         reconcile(event, project)
 

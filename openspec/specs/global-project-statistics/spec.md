@@ -184,3 +184,13 @@ sans numéro et conserver les références numérotées existantes.
 - **WHEN** l’effet reste isolé dans le worktree
 - **THEN** SGS MUST conserver l’origine dans la copie principale
 - **AND** SGS MUST vérifier une seule contribution conservée après la publication.
+
+### Requirement: SGS après projection vérifiée d’un retrait Git
+
+CAB MUST réconcilier SGS sur le même reçu après avoir vérifié l’ensemble
+du delta publié, y compris les amendements des archives partielles.
+
+#### Scenario: Projection interrompue après disparition de l’origine
+
+- **WHEN** l’archive retirée a déjà disparu mais que le report n’est pas encore vérifié
+- **THEN** CAB MUST revérifier le delta avant de déclarer SGS réconcilié.

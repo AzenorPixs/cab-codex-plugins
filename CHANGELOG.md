@@ -1,5 +1,11 @@
 # Historique des versions
 
+## 4.5.2 - 2026-12-10-14-39 - Publié
+
+    - 2026-12-10-14-39 - reconcile-published-archive-transfers
+        * Réconcilier la copie principale après un retrait FCM publié sous GIT en vérifiant les préimages et les fichiers déjà reportés.
+        * Préserver les écarts locaux et l’index partagé, puis vérifier le rapport SGS sur le même reçu.
+
 ## 4.5.1 - 2026-12-10-14-09 - Publié
 
     - 2026-12-10-14-09 - publish-archive-transfers-with-scoped-git

@@ -213,7 +213,49 @@ def adopt_blocked_worktree(run):
     return {'state': 'PREPARED', **inherited}
 
 
-def project_published_tree(run, commit):
+def verified_projection_base(project, options, env, isolated, commit, names):
+    from .delivery_scope import index_entries, write_entries
+    from .git_commit_remove import OID
+    from .session_delivery import _git
+
+    literal = {**env, 'GIT_LITERAL_PATHSPECS': '1', 'GIT_OPTIONAL_LOCKS': '0'}
+    shared = _git(project, options, literal, 'diff', '--cached', '--quiet',
+                  '--no-ext-diff', commit, '--', *names)
+    c.require(shared.returncode == 0, 'git-worktree-projection-shared-index-divergent')
+    before = index_entries(_git, project, options, isolated, set(names))
+    published = index_entries(_git, project, options, literal, set(names))
+    filemode = _git(project, options, env, 'config', '--bool', 'core.filemode')
+    c.require(filemode.returncode in (0, 1), 'git-worktree-projection-mode-unavailable')
+    check_mode = filemode.stdout.strip() != b'false'
+    root = Path(project.root)
+    keep = {}
+    for path in names:
+        local = c.safe_path(root, path, exists=False)
+        old, new = before.get(path), published.get(path)
+        matches = [item for item in (new, old) if item is None]
+        if local.exists():
+            c.require(local.is_file(), 'git-worktree-local-edits-protected', details={'path': path})
+            object_id = _git(project, options, literal, 'hash-object', '--path=' + path, '--', path)
+            oid = object_id.stdout.decode('ascii', 'strict').strip()
+            c.require(object_id.returncode == 0 and OID.fullmatch(oid),
+                      'git-worktree-projection-file-unavailable', details={'path': path})
+            mode = '100755' if local.stat().st_mode & 0o100 else '100644'
+            matches = [item for item in (new, old) if item and item[1] == oid
+                       and item[0] in ('100644', '100755') and (not check_mode or item[0] == mode)]
+        c.require(matches, 'git-worktree-local-edits-protected', details={'path': path})
+        if matches[0] != old:
+            keep[path] = matches[0]
+    write_entries(_git, project, options, isolated, keep, len(commit))
+    # Les écarts étrangers au delta restent non synchronisés dans cet index temporaire.
+    refreshed = _git(project, options, isolated, 'update-index', '-q', '--refresh')
+    c.require(refreshed.returncode == 0, 'git-worktree-projection-refresh-failed')
+    observed = _git(project, options, isolated, 'write-tree')
+    tree = observed.stdout.decode('ascii', 'strict').strip()
+    c.require(observed.returncode == 0 and OID.fullmatch(tree), 'git-worktree-projection-baseline-failed')
+    return tree, [path for path in names if path not in published]
+
+
+def project_published_tree(run, commit, *, verify_delta=False):
     """Applique le delta publié à la copie principale seulement si Git le permet."""
     from .git_commit_remove import context
     from .preexisting_git import git_guard
@@ -236,12 +278,34 @@ def project_published_tree(run, commit):
         try:
             baseline = _git(project, options, isolated, 'read-tree', previous)
             c.require(baseline.returncode == 0, 'git-worktree-projection-baseline-failed')
-            applied = _git(project, options, isolated, 'read-tree', '-m', '-u', previous, commit)
-            return {'state': 'SYNCHRONIZED' if applied.returncode == 0 else 'PENDING',
-                    'reason': None if applied.returncode == 0 else 'git-worktree-local-edits-protected',
-                    'commit': commit, 'parent': previous}
+            start = previous
+            if verify_delta:
+                delta = _git(project, options, env, 'diff', '--name-only', '--no-renames',
+                             '-z', previous, commit, '--')
+                c.require(delta.returncode == 0, 'git-worktree-projection-baseline-failed')
+                names = [name.decode('utf-8', 'strict') for name in delta.stdout.split(b'\0') if name]
+                if not names:
+                    return {'state': 'SYNCHRONIZED', 'reason': None, 'commit': commit, 'parent': previous}
+                start, absent = verified_projection_base(project, options, env, isolated, commit, names)
+            applied = _git(project, options, isolated, 'read-tree', '-m', '-u', start, commit)
+            c.require(applied.returncode == 0, 'git-worktree-local-edits-protected')
+            if verify_delta:
+                checked = _git(project, options, {**isolated, 'GIT_LITERAL_PATHSPECS': '1'},
+                               'diff', '--quiet', '--no-ext-diff', commit, '--', *names)
+                shared = _git(project, options, {**env, 'GIT_LITERAL_PATHSPECS': '1'},
+                              'diff', '--cached', '--quiet', commit, '--', *names)
+                c.require(checked.returncode == shared.returncode == 0 and all(
+                    not os.path.lexists(Path(project.root)/path) for path in absent
+                ), 'git-worktree-projection-unconfirmed')
+            return {'state': 'SYNCHRONIZED', 'reason': None, 'commit': commit, 'parent': previous}
+        except c.Refused as error:
+            if not verify_delta and error.code != 'git-worktree-local-edits-protected':
+                raise
+            return {'state': 'PENDING', 'reason': error.code, 'commit': commit, 'parent': previous,
+                    **({'details': error.details} if error.details else {})}
         finally:
             Path(temporary).unlink(missing_ok=True)
+            Path(temporary + '.lock').unlink(missing_ok=True)
 
 
 def refresh_baseline(run, *, preview=False, resolutions=None, expected_digest=None):

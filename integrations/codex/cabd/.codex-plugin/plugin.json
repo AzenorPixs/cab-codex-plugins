@@ -1,6 +1,6 @@
 {
   "name": "CABD",
-  "version": "4.5.1",
+  "version": "4.5.2",
   "description": "Configurer le lancement GNOME de Codex Desktop sur son daemon local.",
   "author": {
     "name": "CAB"
