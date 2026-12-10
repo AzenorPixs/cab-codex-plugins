@@ -2670,6 +2670,11 @@ révision et calcule les contrôles du profil sur le cadrage effectif.
 L’empreinte d’idempotence demeure celle de la demande d’ouverture. La reprise
 n’effectue aucune nouvelle résolution du catalogue.
 
+SCM et SCMP cadrent la publication et la livraison seulement si le développeur
+les autorise par demande ou par mandat applicable. La seule demande de
+commit local ne couvre ni tag ni envoi. Le passage Publication sans livraison
+applique le parcours local du protocole.
+
 CAB enregistre une autorisation de consultation par projet et par identité
 Codex. Le créateur Web est enregistré avec l’intention de création. Une
 association attend une confirmation authentifiée du profil et l’activation

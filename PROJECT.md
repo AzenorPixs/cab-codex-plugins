@@ -1530,7 +1530,9 @@ depuis le catalogue repose sur au moins un prompt et peut être complété par d
 mandats autorisés. Tout nouveau RUN inclut le mandat CAB avec sa révision.
 Le service utilise le cadrage enregistré à la reprise. Le catalogue indique
 les parcours d’exécution des prompts distribués et les procédures continuent
-à déterminer les autorisations applicables.
+à déterminer les autorisations applicables. SCM et SCMP exigent une demande
+explicite pour un commit local et une autorisation explicite de publication
+ou de livraison, donnée directement ou au moyen du mandat applicable.
 
 Les tableaux Mandats et Prompts reprennent les styles des onglets et liens RUN
 des Sessions. Ils affichent les compteurs de mots et de tokens estimés. La

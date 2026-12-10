@@ -1,5 +1,11 @@
 # Historique des versions
 
+## 4.10.0 - 2026-12-10-19-05 - Publié
+
+    - 2026-12-10-19-05 - require-explicit-scm-publication-and-delivery
+        * Exiger une autorisation explicite pour publier ou livrer sous SCM et SCMP, et borner le commit local à sa demande.
+        * Mettre à niveau les révisions officielles des deux prompts en préservant les révisions locales divergentes.
+
 ## 4.9.0 - 2026-12-10-18-38 - Publié
 
     - 2026-12-10-18-38 - standardize-cab-run-mandate

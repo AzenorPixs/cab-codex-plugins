@@ -1,5 +1,8 @@
 # Registre des codes de lot — Codex Approval Bridge
 
+[require-explicit-scm-publication-and-delivery](changes/archive/2026-12-10-require-explicit-scm-publication-and-delivery/),
+code non attribué. Change archivé.
+
 [standardize-cab-run-mandate](changes/archive/2026-12-10-standardize-cab-run-mandate/), code non attribué. Change archivé.
 
 [track-completed-run-stages](changes/archive/2026-12-10-track-completed-run-stages/), code non attribué. Change archivé.

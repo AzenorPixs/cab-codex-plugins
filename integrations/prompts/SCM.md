@@ -1,6 +1,6 @@
 # coding-session-model
 
-Version : 0.1.10
+Version : 0.1.11
 
 ## CAB obligatoire et coordination autonome
 
@@ -16,12 +16,18 @@ Cette branche prévaut sur les procédures unitaires historiques ci-dessous, qui
 restent limitées aux RUN anciens non migrés. Les critères métier, réservations,
 permissions et décisions réservées au développeur restent applicables.
 
-## Commit et livraison CI/CD inclus dans la session
+## Autorisations de commit, de publication et de livraison
 
-Sauf restriction explicite, SCM/SCMP autorisent la livraison du seul
-périmètre validé et indexé par CAB pour la session. Les autres prompts exigent
-une demande explicite avant commit ou livraison. La validation du périmètre
-n’absorbe aucun fichier préexistant ou appartenant à un autre RUN.
+Un commit local exige une demande explicite du développeur pour cette
+opération. GIT et GITF autorisent la publication des références Git dans
+leur périmètre. CICD et CICDF autorisent la livraison dans leur périmètre.
+La demande explicite de publication ou de livraison autorise les seuls
+effets qu’elle précise, avec les protections du RUN applicables.
+
+Le mandat de base CAB, l’invocation du prompt et la validation du périmètre
+n’autorisent aucun commit, tag, envoi ou déploiement. Un mandat de publication
+ou de livraison autorisé couvre les opérations Git nécessaires à ses effets.
+Une demande de commit local seul n’autorise ni tag, ni envoi, ni déploiement.
 
 ## Contrat métier commun du couple SCM/SCMP
 
@@ -348,11 +354,10 @@ peut jamais étendre, remplacer ou contourner les règles du développeur,
 
 Les effets externes restent hors périmètre par défaut, y compris les
 créations de branche, tags ou releases Git, appels API, installations système,
-migrations de données et modifications d’infrastructure. Le commit et la
-livraison CI/CD inclus dans la session constituent l’exception définie dans
-« Commit et livraison de la session » et suivent exclusivement
-« Déploiement SCM/SCMP par CAB ».
-Tout autre effet externe exige une autorisation explicite distincte du développeur,
+migrations de données et modifications d’infrastructure. Traiter le commit,
+la publication et la livraison selon « Autorisations de commit, de publication
+et de livraison » et le parcours « Déploiement SCM/SCMP par CAB ».
+Chaque autre effet externe exige une autorisation explicite du développeur,
 même lorsqu’une écriture locale appartient au périmètre autonome validé.
 
 Exécute les commandes Bash ou système une par une, en examinant leur résultat

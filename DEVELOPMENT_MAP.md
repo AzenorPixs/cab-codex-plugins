@@ -2233,6 +2233,10 @@ code non attribué. Le change rend systématique la révision du mandat CAB
 dans les nouveaux RUN et documente les parcours du catalogue. Le RUN
 `SCM-STANDARDIZE-CAB-RUN-MANDATE-20261210` porte la qualification.
 
+[require-explicit-scm-publication-and-delivery](openspec/changes/archive/2026-12-10-require-explicit-scm-publication-and-delivery/),
+code non attribué. Ce change aligne les autorisations de SCM et SCMP sur le
+défaut local et actualise les révisions officielles du catalogue.
+
 Le change `refine-action-catalog-navigation` couvre le menu dans le corps, les
 fiches et la création sur des routes dédiées ainsi que la projection des
 versions Markdown dans PostgreSQL et leur synchronisation Electric.
