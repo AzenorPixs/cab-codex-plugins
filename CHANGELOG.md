@@ -1,5 +1,12 @@
 # Historique des versions
 
+## 4.3.0 - 2026-12-10-06-53 - Publié
+
+    - 2026-12-10-06-53 - create-and-bootstrap-project-forge-repositories
+        * Créer en privé les dépôts absents de GitHub, Forgejo et GitLab après le premier commit local.
+        * Distinguer les états distants et présenter la branche, le SHA, les tags et la visibilité avant le premier push.
+        * Reprendre le premier envoi à partir des reçus de création, de push et de vérification.
+
 ## 4.2.0 - 2026-12-09-20-24 - Publié
 
     - 2026-12-09-20-24 - enforce-ted-live-host-first

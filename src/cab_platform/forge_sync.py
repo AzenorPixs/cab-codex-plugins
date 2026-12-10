@@ -15,6 +15,7 @@ from django.utils.dateparse import parse_datetime
 from .core.commands import Refused, digest, require
 from .core.models import Event, Project
 from .forge_artifacts import pages
+from . import forge_bootstrap
 from .forge_push import OID, context, identity, local_git, push_rejection, remote_git, remote_head, remote_refs, require_no_pending_transfer, transfer_receipts
 from .forge_repository import get_json
 from .forge_settings import crypt, forge_client
@@ -83,6 +84,21 @@ def gitlab_sync_preflight(project,values,branch,head,observed,options,env):
 def reconcile(project_id, forge, actor, confirmation=None):
     project = Project.objects.get(pk=project_id)
     receipts = transfer_receipts(project, forge)
+    bootstrap = receipts['forge_bootstrap']
+    sync = receipts['forge_sync']
+    if sync.get('first_push') and sync.get('state') == 'RUNNING':
+        with forge_bootstrap.operation_lock(project, forge), transaction.atomic():
+            current = Project.objects.select_for_update().get(pk=project_id)
+            claims = transfer_receipts(current, forge)
+            if claims['forge_sync'].get('state') == 'RUNNING':
+                active = claims['forge_sync']
+                update_sync(current, forge, {**active,
+                            'state': 'FAILED' if active.get('push') == 'NOT_SENT' else 'UNKNOWN'})
+        project.refresh_from_db()
+        receipts = transfer_receipts(project, forge)
+        bootstrap = receipts['forge_bootstrap']
+    if bootstrap.get('state') in forge_bootstrap.PENDING:
+        return forge_bootstrap.reconcile_creation(project, forge)
     require(all(receipt.get('state') != 'RUNNING' for receipt in receipts.values()), 'forge-reconcile-running', 409)
     uncertain = [key for key, receipt in receipts.items() if receipt.get('state') == 'UNKNOWN']
     require(bool(uncertain), 'forge-reconcile-not-pending', 409)
@@ -106,6 +122,15 @@ def reconcile(project_id, forge, actor, confirmation=None):
             require(local_branch == receipt.get('local_branch'), 'forge-push-head-changed', 409)
             require_local_ready(project, options, env)
             tags = local_tags(project, options, env, observed)
+        elif kind == 'forge_sync' and receipt.get('first_push'):
+            observed_repo = forge_bootstrap.observe(project, values, forge)
+            require(observed_repo.get('repository_id') == receipt.get('repository_id')
+                    and observed_repo.get('visibility') == receipt.get('visibility'),
+                    'forge-bootstrap-repository-changed', 409)
+            all_observed = forge_bootstrap.all_refs(project, forge, owner, group, options, env, url)
+            observed = all_observed.pop('refs/heads/' + branch, '')
+            tags = {ref: oid for ref, oid in all_observed.items() if ref.startswith('refs/tags/')}
+            extra_refs = {ref: oid for ref, oid in all_observed.items() if ref not in tags}
         elif kind == 'forge_sync':
             observed, tags, _ = refs(project, forge, owner, group, options, env, url, branch)
         elif expected_tags is not None:
@@ -121,13 +146,17 @@ def reconcile(project_id, forge, actor, confirmation=None):
     if expected_tags is not None:
         observed_refs['tags'] = tags
         changes = tag_changes(expected_tags, tags)
-    diverged = observed != expected or bool(changes)
+    if receipt.get('first_push'):
+        observed_refs['extra_refs'] = extra_refs
+    diverged = observed != expected or bool(changes) or bool(observed_refs.get('extra_refs'))
     fingerprint = digest([project_id, forge, str(actor), project.root, receipts, observed_refs])
     if confirmation is not None:
         require(confirmation == fingerprint, 'forge-reconcile-observation-changed', 409)
     elif diverged:
         return {'reconciled': False,
-                'error': 'forge-reconcile-branch-diverged' if observed != expected else 'forge-reconcile-tags-diverged',
+                'error': ('forge-reconcile-branch-diverged' if observed != expected else
+                          'forge-sync-refs-changed' if observed_refs.get('extra_refs') else
+                          'forge-reconcile-tags-diverged'),
                 'details': {'branch': observed_refs['branch'], 'expected': expected, 'observed': observed,
                             'tag_count': len(changes), 'tags': changes[:1000], 'confirmation': fingerprint,
                             'cause': receipt.get('diagnostic')}}
@@ -240,7 +269,7 @@ def receive(project, forge, owner, group, options, env, url, branch, record):
     require_local_ready(project, options, env)
 
 
-def prepare(project_id, forge, actor, *, source='local'):
+def prepare(project_id, forge, actor, *, source='local', visibility='private'):
     project = Project.objects.get(pk=project_id)
     require_no_pending_transfer(project, forge)
     values, owner, branch, url, group, options, env = context(project, forge)
@@ -249,7 +278,24 @@ def prepare(project_id, forge, actor, *, source='local'):
     if source == 'remote':
         require_local_ready(project, options, env)
     dirty = bool(local_git(project, options, env, 'status', '--porcelain=v1', '--untracked-files=normal', '--ignore-submodules=all'))
-    remote, remote_tags, peeled = refs(project, forge, owner, group, options, env, url, branch)
+    first = {}
+    if source == 'local':
+        observed = forge_bootstrap.observe(project, values, forge)
+        previous = transfer_receipts(project, forge)['forge_sync']
+        if previous.get('first_push') and previous.get('state') == 'FAILED' and previous.get('repository_id'):
+            require(observed.get('repository_id') == previous['repository_id'],
+                    'forge-bootstrap-repository-changed', 409)
+        if observed['state'] == 'absent':
+            require(visibility in ('private', 'public'), 'forge-bootstrap-visibility-invalid', 400)
+            first = {'first_push': True, 'create_repository': True, 'visibility': visibility}
+        elif observed['state'] == 'present':
+            found = forge_bootstrap.all_refs(project, forge, owner, group, options, env, url)
+            if not found:
+                first = {'first_push': True, 'create_repository': False,
+                         'visibility': observed['visibility'], 'repository_id': observed['repository_id']}
+    remote, remote_tags, _ = ('', {}, {}) if first else refs(project, forge, owner, group, options, env, url, branch)
+    if source == 'local' and not first and not remote and not remote_tags and observed['state'] != 'present':
+        raise Refused('forge-bootstrap-namespace-or-rights', 409)
     source_tags = local_tags(project, options, env, head)
     if source == 'remote':
         require(bool(remote), 'forge-sync-remote-branch-missing', 409)
@@ -267,16 +313,139 @@ def prepare(project_id, forge, actor, *, source='local'):
         config = dict(current.configuration or {})
         records = dict(config.get('forge_sync') or {})
         require_no_pending_transfer(current, forge)
-        records[forge] = {'nonce': nonce, 'actor': str(actor), 'state': 'READY', 'head': head, 'remote': remote, 'branch': branch, 'local_branch': current_branch, 'source': source, 'signature': signature, 'changes': changes, 'source_tags': source_tags, 'remote_tags': remote_tags, 'expires': (timezone.now() + timedelta(minutes=5)).isoformat()}
+        records[forge] = {'nonce': nonce, 'actor': str(actor), 'state': 'READY', 'head': head, 'remote': remote, 'branch': branch, 'local_branch': current_branch, 'source': source, 'signature': signature, 'changes': changes, 'source_tags': source_tags, 'remote_tags': remote_tags, **first, 'expires': (timezone.now() + timedelta(minutes=5)).isoformat()}
         config['forge_sync'] = records
         current.configuration = config
         current.save(update_fields=['configuration'])
-    return {'nonce': nonce, 'branch': branch, 'local_branch': current_branch, 'source': source, 'head': head, 'remote': remote or None, 'dirty': dirty, 'changes': changes}
+    destination = forge_bootstrap.target(project, values, forge) if first else None
+    return {'nonce': nonce, 'branch': branch, 'local_branch': current_branch, 'source': source,
+            'head': head, 'remote': remote or None, 'dirty': dirty, 'changes': changes,
+            **first, **({'owner': destination.owner, 'repository': destination.name} if first else {})}
+
+
+def update_sync(project, forge, record):
+    config = dict(project.configuration or {})
+    records = dict(config.get('forge_sync') or {})
+    records[forge] = record
+    config['forge_sync'] = records
+    project.configuration = config
+    project.save(update_fields=['configuration'])
+
+
+def claim_first(project, forge, actor, nonce, values, branch, local_branch, head, tags):
+    with transaction.atomic():
+        current = Project.objects.select_for_update().get(pk=project.pk)
+        record = transfer_receipts(current, forge)['forge_sync']
+        expires = parse_datetime(record.get('expires', ''))
+        require(record.get('first_push') and record.get('state') == 'READY'
+                and secrets.compare_digest(str(record.get('nonce', '')), nonce)
+                and record.get('actor') == str(actor) and expires is not None
+                and timezone.is_aware(expires) and expires > timezone.now(),
+                'forge-push-preview-invalid', 409)
+        require(current.root == project.root and identity(current, (current.public_metadata or {}).get('values', {}), forge)
+                == identity(project, values, forge) == record.get('signature') and record.get('branch') == branch,
+                'forge-push-configuration-changed', 409)
+        require((record.get('local_branch'), record.get('head'), record.get('source_tags')) == (local_branch, head, tags),
+                'forge-push-head-changed', 409)
+        require_no_pending_transfer(current, forge)
+        result = {**record, 'state': 'RUNNING', 'push': 'NOT_SENT', 'verification': 'PENDING'}
+        update_sync(current, forge, result)
+        return result
+
+
+def save_first(project, forge, record, **outcome):
+    with transaction.atomic():
+        current = Project.objects.select_for_update().get(pk=project.pk)
+        require(transfer_receipts(current, forge)['forge_sync'] == record, 'forge-bootstrap-receipt-changed', 409)
+        updated = {**record, **outcome}
+        update_sync(current, forge, updated)
+        if updated['state'] != 'RUNNING':
+            proof = {key: value for key, value in updated.items() if key != 'nonce'}
+            Event.objects.create(project=current, kind='forge-first-push', data={'forge': forge, 'receipt': proof})
+        return updated
+
+
+def execute_first(project, forge, actor, nonce):
+    with forge_bootstrap.operation_lock(project, forge), git_guard():
+        return first_push(project, forge, actor, nonce)
+
+
+def first_push(project, forge, actor, nonce):
+    values, owner, branch, url, group, options, env = context(project, forge)
+    current_branch, head = local_position(project, options, env)
+    tags = local_tags(project, options, env, head)
+    record = claim_first(project, forge, actor, nonce, values, branch, current_branch, head, tags)
+    push = 'NOT_SENT'
+    verification = 'UNCONFIRMED'
+    diagnostic = None
+    state = 'FAILED'
+    try:
+        if record['create_repository']:
+            created = forge_bootstrap.create(project, values, forge, record['visibility'], head, sync_nonce=nonce)
+            if created['state'] != 'COMPLETE':
+                error = 'forge-push-result-unknown' if created['state'] == 'UNKNOWN' else 'forge-bootstrap-creation-refused'
+                raise Refused(error, 409)
+            record = save_first(project, forge, record, repository_id=created['repository_id'],
+                                creation_id=created['id'])
+        else:
+            creation = forge_bootstrap.receipt(project, forge)
+            if creation.get('repository_id') == record['repository_id']:
+                record = save_first(project, forge, record, creation_id=creation['id'])
+        observed = forge_bootstrap.observe(project, values, forge)
+        require(observed.get('repository_id') == record['repository_id']
+                and observed.get('visibility') == record['visibility'],
+                'forge-bootstrap-repository-changed', 409)
+        require(not forge_bootstrap.all_refs(project, forge, owner, group, options, env, url),
+                'forge-sync-refs-changed', 409)
+        require(local_position(project, options, env) == (current_branch, head)
+                and local_tags(project, options, env, head) == tags, 'forge-push-head-changed', 409)
+        project.refresh_from_db()
+        require(identity(project, (project.public_metadata or {}).get('values', {}), forge) == record['signature'],
+                'forge-push-configuration-changed', 409)
+        expected = {'refs/heads/' + branch: head, **tags}
+        leases = ['--force-with-lease=' + ref + ':' for ref in expected]
+        updates = [oid + ':' + ref for ref, oid in expected.items()]
+        record = save_first(project, forge, record, push='RUNNING')
+        push = 'UNKNOWN'
+        state = 'UNKNOWN'
+        result = remote_git(project, forge, owner, group, options, env, 'push', '--atomic', '--porcelain',
+                            '--no-follow-tags', *leases, url, *updates, timeout=120)
+        if result.returncode == 0:
+            push = 'COMPLETE'
+        else:
+            diagnostic, rejected = push_rejection(result, expected)
+            if rejected:
+                push = 'REJECTED'
+        final = forge_bootstrap.all_refs(project, forge, owner, group, options, env, url)
+        final_repo = forge_bootstrap.observe(project, values, forge)
+        require(final_repo.get('repository_id') == record['repository_id']
+                and final_repo.get('visibility') == record['visibility'],
+                'forge-bootstrap-repository-changed', 409)
+        if final == expected:
+            state, verification = 'COMPLETE', 'MATCHED'
+        elif not final and push == 'REJECTED':
+            state, verification = 'FAILED', 'EMPTY'
+        else:
+            diagnostic = diagnostic or 'forge-sync-refs-changed'
+            verification = 'DIVERGED'
+    except Refused as error:
+        diagnostic = error.code
+    save_first(project, forge, record, state=state, push=push, verification=verification, diagnostic=diagnostic)
+    if state == 'UNKNOWN':
+        raise Refused('forge-push-result-unknown', 409, details={'cause': diagnostic})
+    if state != 'COMPLETE':
+        raise Refused(diagnostic or 'forge-bootstrap-creation-refused', 409)
+    from .forge_repository import enqueue
+    enqueue(project.pk, (forge,), automatic=False)
+    return {'synchronized': True, 'head': head}
 
 
 def execute(project_id, forge, actor, nonce):
     require(isinstance(nonce, str) and 16 <= len(nonce) <= 100, 'forge-push-preview-invalid', 409)
     project = Project.objects.get(pk=project_id)
+    record = (project.configuration or {}).get('forge_sync', {}).get(forge) or {}
+    if record.get('first_push'):
+        return execute_first(project, forge, actor, nonce)
     values, owner, branch, url, group, options, env = context(project, forge)
     current_branch, head = local_position(project, options, env)
     source_tags = local_tags(project, options, env, head)
@@ -292,7 +461,7 @@ def execute(project_id, forge, actor, nonce):
         require(record.get('head') == head and record.get('source_tags') == source_tags
                 and record.get('local_branch', current_branch) == current_branch, 'forge-push-head-changed', 409)
         require(record.get('remote') == observed_remote and record.get('remote_tags') == observed_tags, 'forge-sync-refs-changed', 409)
-        require((config.get('forge_push', {}).get(forge) or {}).get('state') not in ('RUNNING', 'UNKNOWN'), 'forge-push-pending', 409)
+        require_no_pending_transfer(current, forge)
         reverse = record.get('source') == 'remote'
         if reverse:
             require_local_ready(project, options, env)

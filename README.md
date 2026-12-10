@@ -161,6 +161,13 @@ La page **Forges** affiche toujours Git local, Forgejo, GitHub et GitLab. Une
 forge sans cible de dépôt est indiquée **Non configurée**. L’administrateur
 peut ouvrir sa configuration depuis la carte.
 
+Le premier commit effectué dans CAB initialise automatiquement en privé les
+dépôts distants absents dont la forge peut attester l’absence. Le commit reste
+en local. L’aperçu « Git local → Forge distante » présente le SHA, la branche,
+les tags et la visibilité avant confirmation du premier push. Si le dépôt
+manque encore, cet aperçu peut aussi demander sa création. Les cartes
+indiquent l’état du dépôt et le résultat de l’initialisation.
+
 La ligne **Tag** affiche les tags du dernier commit
 de la branche observée, selon la même règle pour Forgejo, GitHub et GitLab.
 Si la lecture est indisponible, CAB l’indique et conserve la dernière

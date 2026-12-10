@@ -31,9 +31,10 @@ esac
 '''
 
 
-def context(project, forge):
+def context(project, forge, *, require_git=True):
     require(forge in FORGES and project.creation_state == 'READY', 'forge-push-unavailable', 409)
-    require(probe(project) == 1, 'forge-push-git-unavailable', 409)
+    if require_git:
+        require(probe(project) == 1, 'forge-push-git-unavailable', 409)
     values = (project.public_metadata or {}).get('values', {})
     missing = missing_configuration(project, values, forge)
     require(not missing, 'forge-push-configuration-missing', 409, details={'missing': missing})
@@ -46,11 +47,12 @@ def context(project, forge):
     require(os.geteuid() in (0, project.owner_uid), 'forge-push-git-unavailable', 409)
     options = {'user': project.owner_uid, 'group': group, 'extra_groups': os.getgrouplist(user.pw_name, group)} if os.geteuid() == 0 else {}
     env = {'PATH': '/usr/bin:/bin', 'HOME': user.pw_dir, 'GIT_CONFIG_NOSYSTEM': '1', 'GIT_CONFIG_GLOBAL': '/dev/null', 'GIT_TERMINAL_PROMPT': '0', 'GIT_NO_LAZY_FETCH': '1', 'GIT_OPTIONAL_LOCKS': '0', 'LANG': 'C'}
-    try:
-        unsafe = subprocess.run(['/usr/bin/git', '-C', project.root, 'config', '--local', '--name-only', '--get-regexp', r'^(url\..*\.(insteadof|pushinsteadof)|http\..*\.(extraheader|proxy|sslverify)|credential\..*\.helper)$'], cwd='/', env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=10, **options)
-    except (OSError, subprocess.TimeoutExpired):
-        raise Refused('forge-push-local-unavailable', 409) from None
-    require(unsafe.returncode == 1, 'forge-push-git-config-unsafe', 409)
+    if require_git:
+        try:
+            unsafe = subprocess.run(['/usr/bin/git', '-C', project.root, 'config', '--local', '--name-only', '--get-regexp', r'^(url\..*\.(insteadof|pushinsteadof)|http\..*\.(extraheader|proxy|sslverify)|credential\..*\.helper)$'], cwd='/', env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=10, **options)
+        except (OSError, subprocess.TimeoutExpired):
+            raise Refused('forge-push-local-unavailable', 409) from None
+        require(unsafe.returncode == 1, 'forge-push-git-config-unsafe', 409)
     url = base + '/' + '/'.join(quote(part, safe='') for part in owner.split('/')) + '/' + quote(repo, safe='') + '.git'
     return values, owner, branch, url, group, options, env
 
@@ -92,11 +94,11 @@ def git_credentials(project, forge, owner, group):
             finally:os.rmdir(directory)
 
 
-def remote_git(project, forge, owner, group, options, env, *args, timeout=30):
+def remote_git(project, forge, owner, group, options, env, *args, timeout=30, repository=True):
     with git_credentials(project, forge, owner, group) as (fd, askpass):
         process_env = {**env, 'GIT_ASKPASS': askpass, 'CAB_FORGE_USER': owner, 'CAB_FORGE_TOKEN_FD': str(fd)}
         try:
-            return subprocess.run(['/usr/bin/git', '-C', project.root, '-c', 'credential.helper=', '-c', 'http.extraHeader=', '-c', 'http.proxy=', '-c', 'http.sslVerify=false', '-c', 'http.followRedirects=false', *args], cwd='/', env=process_env, stdout=subprocess.PIPE, stderr=subprocess.PIPE if args[0]=='push' else subprocess.DEVNULL, timeout=timeout, pass_fds=(fd,), **options)
+            return subprocess.run(['/usr/bin/git', '-C', project.root if repository else '/', '-c', 'credential.helper=', '-c', 'http.extraHeader=', '-c', 'http.proxy=', '-c', 'http.sslVerify=false', '-c', 'http.followRedirects=false', *args], cwd='/', env=process_env, stdout=subprocess.PIPE, stderr=subprocess.PIPE if args[0]=='push' else subprocess.DEVNULL, timeout=timeout, pass_fds=(fd,), **options)
         except (OSError, subprocess.TimeoutExpired):
             raise Refused('forge-push-transport-unknown', 409) from None
 
@@ -188,7 +190,7 @@ def commit_tags(project, options, env, head):
 
 def transfer_receipts(project, forge):
     configuration = project.configuration or {}
-    return {key: dict((configuration.get(key) or {}).get(forge) or {}) for key in ('forge_push', 'forge_sync')}
+    return {key: dict((configuration.get(key) or {}).get(forge) or {}) for key in ('forge_push', 'forge_sync', 'forge_bootstrap')}
 
 
 def require_no_pending_transfer(project, forge):
@@ -238,7 +240,7 @@ def execute(project_id, forge, actor, nonce):
         current = Project.objects.select_for_update().get(pk=project_id)
         config = dict(current.configuration or {})
         records = dict(config.get('forge_push') or {})
-        require((config.get('forge_sync', {}).get(forge) or {}).get('state') not in ('RUNNING', 'UNKNOWN'), 'forge-push-pending', 409)
+        require_no_pending_transfer(current, forge)
         record = dict(records.get(forge) or {})
         expires = parse_datetime(record.get('expires', ''))
         require(record.get('state') == 'READY' and secrets.compare_digest(str(record.get('nonce', '')), nonce) and record.get('actor') == str(actor) and expires is not None and timezone.is_aware(expires) and expires > timezone.now(), 'forge-push-preview-invalid', 409)

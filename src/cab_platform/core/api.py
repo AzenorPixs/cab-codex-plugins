@@ -1489,6 +1489,7 @@ class ForgePushInput(Schema):
 
 class ForgeSyncInput(Schema):
     source:Literal['local','remote']='local'
+    visibility:Literal['private','public']='private'
 
 class ForgeReconcileInput(Schema):
     confirmation:str|None=None
@@ -1509,7 +1510,7 @@ def execute_forge_push(request,project_id:str,forge:str,body:ForgePushInput):
 def prepare_forge_sync(request,project_id:str,forge:str,body:ForgeSyncInput):
     actor=principal(request,admin=True)
     from cab_platform.forge_sync import prepare
-    return prepare(project_id,forge.upper(),actor.pk,source=body.source)
+    return prepare(project_id,forge.upper(),actor.pk,source=body.source,visibility=body.visibility)
 
 @api.post('/projects/{project_id}/forges/{forge}/sync')
 def execute_forge_sync(request,project_id:str,forge:str,body:ForgePushInput):

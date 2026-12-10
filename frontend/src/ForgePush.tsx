@@ -14,8 +14,8 @@ export function VerifyForgeOperation({path,busy,onBusy,onVerified,onPrepare}:{pa
   const verify=async(confirmation?:string)=>{
     onBusy(true);setError(null);setDivergence(null)
     try{
-      const result=await api<{closed_unconfirmed?:boolean}>(`${path}/reconcile`,confirmation?{confirmation}:{})
-      setNotice(result.closed_unconfirmed?'Tentative close. Son résultat reste incertain dans l’historique.':'L’état cible est confirmé.')
+      const result=await api<{closed_unconfirmed?:boolean;creation_observed?:boolean}>(`${path}/reconcile`,confirmation?{confirmation}:{})
+      setNotice(result.closed_unconfirmed?'Tentative close. Son résultat reste incertain dans l’historique.':result.creation_observed?'Dépôt observé. Vérifier le nouvel aperçu avant envoi.':'L’état cible est confirmé.')
       onVerified()
     }catch(reason){
       const details=reason instanceof ApiError?reason.details as Divergence|undefined:undefined
@@ -33,7 +33,7 @@ export function VerifyForgeOperation({path,busy,onBusy,onVerified,onPrepare}:{pa
       </ul>{divergence.tag_count>divergence.tags.length&&<p>Liste limitée à {divergence.tags.length} tags.</p>}</>}
       <button type="button" onClick={()=>void verify(divergence.confirmation)} disabled={busy}>Clore la tentative incertaine</button>
     </div>}
-    <button type="button" onClick={()=>void verify()} disabled={busy}>Vérifier l’envoi précédent</button>
+    <button type="button" onClick={()=>void verify()} disabled={busy}>Vérifier l’opération précédente</button>
   </>
 }
 

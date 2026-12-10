@@ -327,7 +327,9 @@ def refresh_one(project_id, forge, *, wait=False, managed=True, automatic=True, 
             current.save(update_fields=['configuration'])
         publish_refresh(project_id, forge, True)
         announced = True
-        observed = observe(project, values, forge, report=report) if report else observe(project, values, forge)
+        from .forge_bootstrap import card_state
+        status = card_state(project, values, forge)
+        observed = (observe(project, values, forge, report=report) if report else observe(project, values, forge)) if status['state'] == 'populated' else None
         with transaction.atomic():
             project = Project.objects.select_for_update().get(pk=project_id)
             snapshot = dict(project.public_metadata or {})
@@ -351,7 +353,8 @@ def refresh_one(project_id, forge, *, wait=False, managed=True, automatic=True, 
             records[forge] = record
             config['forge_repositories'] = records
             if observed is None:
-                value = {**previous, 'available': False, 'versions_available': False}
+                value = {**(previous if status['state'] in ('populated', 'unknown') else {}),
+                         'available': False, 'versions_available': False}
             else:
                 value = observed
                 if value.get('repository_size') is None and previous.get('repository_size') is not None:
@@ -360,6 +363,7 @@ def refresh_one(project_id, forge, *, wait=False, managed=True, automatic=True, 
                     for key in ('commit_count', 'versions'):
                         if value.get(key) is None and previous.get(key) is not None:
                             value[key] = previous[key]
+            value = {**value, 'repository_status': status}
             if value != previous:
                 states[forge] = value
                 snapshot['forge_repositories'] = states
@@ -379,10 +383,13 @@ def refresh_one(project_id, forge, *, wait=False, managed=True, automatic=True, 
             else:
                 refresh_auth(project_id, forge, managed=False)
         elif report:
-            report('Actualisation indisponible. Les dernières données valides sont conservées.\n')
+            messages = {'absent': 'Absence du dépôt confirmée.', 'empty': 'Dépôt distant vide.',
+                        'populated': 'Le dépôt contient des références. Les détails du dernier commit sont indisponibles.',
+                        'unknown': 'État non vérifiable. Vérifier le namespace, le jeton et ses droits.'}
+            report(messages[status['state']] + '\n')
         from .forge_comparison import enqueue
         enqueue(project_id)
-        return observed is not None
+        return status['state'] != 'unknown'
     finally:
         try:
             if announced:
@@ -397,7 +404,7 @@ def refresh_one(project_id, forge, *, wait=False, managed=True, automatic=True, 
                     _running.discard((str(project_id), forge))
 
 
-def enqueue(project_id, forges=FORGES):
+def enqueue(project_id, forges=FORGES, *, automatic=True):
     project = Project.objects.filter(pk=project_id, creation_state='READY').first()
     if not project:
         return
@@ -411,7 +418,7 @@ def enqueue(project_id, forges=FORGES):
                 continue
             _running.add(key)
             try:
-                _pool.submit(refresh_one, project_id, forge)
+                _pool.submit(refresh_one, project_id, forge, automatic=automatic)
             except RuntimeError:
                 _running.discard(key)
 

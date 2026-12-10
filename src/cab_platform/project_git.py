@@ -192,7 +192,7 @@ def commit_progress(project_id, request_id, stage):
 
 def commit_local(project_id, tag=None, description="", expected_tag="", request_id="", console=None, *, author=None, email=None, date=None, tag_description=None, change=""):
     """Enregistre les modifications locales et, si demandé, un tag."""
-    from django.db import connection
+    from django.db import DatabaseError, connection
     project = Project.objects.get(pk=project_id)
     from .versioning import version_tag,validate_new_tag,VersionError
     try:
@@ -236,6 +236,8 @@ def commit_local(project_id, tag=None, description="", expected_tag="", request_
         env = {'PATH': '/usr/bin:/bin', 'HOME': user.pw_dir, 'GIT_CONFIG_NOSYSTEM': '1', 'GIT_CONFIG_GLOBAL': '/dev/null', 'GIT_TERMINAL_PROMPT': '0', 'GIT_NO_LAZY_FETCH': '1', **metadata_env}
     except (OSError, KeyError):
         raise Refused('project-git-unavailable', 409) from None
+    first_commit = ''
+    initialized_forges = {}
     commit_progress(project_id, request_id, 'waiting')
     with connection.cursor() as cursor:
         cursor.execute('SELECT pg_advisory_lock(%s, %s)', [7348501, 7348502])
@@ -309,14 +311,16 @@ def commit_local(project_id, tag=None, description="", expected_tag="", request_
             difference = git('diff', '--cached', '--quiet')
             require(difference in (0, 1), 'project-git-commit-failed', 409)
             if difference == 1:
-                message = description
-                if not message:
-                    has_history = _has_commit_history(project.root, env, options)
-                    require(has_history is not None, 'project-git-commit-failed', 409)
-                    message = default_message if has_history else 'Initialisation du projet'
+                has_history = _has_commit_history(project.root, env, options)
+                require(has_history is not None, 'project-git-commit-failed', 409)
+                message = description or (default_message if has_history else 'Initialisation du projet')
                 commit_progress(project_id, request_id, 'committing')
                 require(git('commit', '-m', change_commit_message(message, change), timeout=120) == 0, 'project-git-commit-failed', 409)
                 created = True
+                if not has_history:
+                    initial_head = git_output('rev-parse', '--verify', 'HEAD^{commit}')
+                    if initial_head.returncode == 0:
+                        first_commit = initial_head.stdout.decode('ascii').strip()
                 if tag:
                     commit_progress(project_id, request_id, 'tagging')
                 if tag and existing_tag:
@@ -337,8 +341,17 @@ def commit_local(project_id, tag=None, description="", expected_tag="", request_
     finally:
         with connection.cursor() as cursor:
             cursor.execute('SELECT pg_advisory_unlock(%s, %s)', [7348501, 7348502])
+        if first_commit:
+            from .forge_bootstrap import initialize_after_first_commit
+            commit_progress(project_id, request_id, 'initializing-forges')
+            try:
+                initialized_forges = initialize_after_first_commit(project_id, first_commit, console)
+            except DatabaseError:
+                initialized_forges = {'state': 'unknown'}
+                if console:
+                    console('Résultat de l’initialisation des forges non vérifiable.\n')
     commit_progress(project_id, request_id, 'completed' if created else 'unchanged')
-    return {'created': created}
+    return {'created': created, **({'forge_initialization': initialized_forges} if initialized_forges else {})}
 
 
 def clean_packed_objects(project_id):
