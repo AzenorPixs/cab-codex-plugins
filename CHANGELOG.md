@@ -1,5 +1,9 @@
 # Historique des versions
 
+    - 2026-12-10-10-08 - factorize-incident-register-layout-and-links
+        * Accueillir les preuves de lisibilité et de navigation des registres d’incidents.
+        * Conserver les reçus, la provenance SGS et la preuve de l’index de session pour le retrait contrôlé.
+
 ## 4.4.3 - 2026-12-10-11-24 - Publié
 
     - 2026-12-10-11-24 - recover-expired-write-leases-after-git-advance

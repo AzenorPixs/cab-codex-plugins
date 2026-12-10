@@ -831,3 +831,5 @@ PostgreSQL/Electric.
 [show-template-section-headings](changes/archive/2026-12-03-show-template-section-headings/), code non attribué. Change archivé. Attribution ultérieure par ACL.
 
 [add-template-navigation](changes/archive/2026-12-03-add-template-navigation/) est archivé et suivi dans le RUN `CAB-TEMPLATES-NAVIGATION-20261203`. Attribution ultérieure par ACL.
+
+[`factorize-incident-register-layout-and-links`](changes/archive/2026-12-10-factorize-incident-register-layout-and-links/), code non attribué. Accueil documentaire de `refine-incident-tables-and-links`.

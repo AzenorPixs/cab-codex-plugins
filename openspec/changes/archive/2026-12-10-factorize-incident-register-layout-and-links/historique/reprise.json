@@ -1,0 +1,39 @@
+{
+  "openspec/changes/archive/2026-12-07-refine-incident-tables-and-links": [
+    {
+      "source": "1.1",
+      "target": "1.1",
+      "operation": 1796,
+      "path": "historique/2026-12-07-refine-incident-tables-and-links/review.md",
+      "sha256": "aa2397bd4d6d6c19c0ae727cfb9d2cad6b778abd04a541f3e6d9d0dc8d24162e"
+    },
+    {
+      "source": "1.2",
+      "target": "1.2",
+      "operation": 1796,
+      "path": "historique/2026-12-07-refine-incident-tables-and-links/review.md",
+      "sha256": "aa2397bd4d6d6c19c0ae727cfb9d2cad6b778abd04a541f3e6d9d0dc8d24162e"
+    },
+    {
+      "source": "1.3",
+      "target": "1.3",
+      "operation": 1798,
+      "path": "historique/2026-12-07-refine-incident-tables-and-links/review.md",
+      "sha256": "aa2397bd4d6d6c19c0ae727cfb9d2cad6b778abd04a541f3e6d9d0dc8d24162e"
+    },
+    {
+      "source": "2.1",
+      "target": "2.1",
+      "operation": 1796,
+      "path": "historique/2026-12-07-refine-incident-tables-and-links/review.md",
+      "sha256": "aa2397bd4d6d6c19c0ae727cfb9d2cad6b778abd04a541f3e6d9d0dc8d24162e"
+    },
+    {
+      "source": "2.2",
+      "target": "2.2",
+      "operation": 1797,
+      "path": "historique/2026-12-07-refine-incident-tables-and-links/review.md",
+      "sha256": "aa2397bd4d6d6c19c0ae727cfb9d2cad6b778abd04a541f3e6d9d0dc8d24162e"
+    }
+  ]
+}
