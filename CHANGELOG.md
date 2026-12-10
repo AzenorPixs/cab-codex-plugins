@@ -1,5 +1,9 @@
 # Historique des versions
 
+    - 2026-12-10-13-16 - track-incident-archive-factorization
+        * Retirer l’archive Incidents après vérification des preuves reprises par le change d’accueil.
+        * Conserver sa contribution SGS avec la même empreinte et garder l’index 526 comme preuve historique.
+
 ## 4.4.4 - 2026-12-10-11-56 - Publié
 
     - 2026-12-10-11-56 - publish-gitlab-docker-platform-compatibility

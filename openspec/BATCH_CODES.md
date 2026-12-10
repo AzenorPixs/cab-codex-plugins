@@ -833,3 +833,5 @@ PostgreSQL/Electric.
 [add-template-navigation](changes/archive/2026-12-03-add-template-navigation/) est archivé et suivi dans le RUN `CAB-TEMPLATES-NAVIGATION-20261203`. Attribution ultérieure par ACL.
 
 [`factorize-incident-register-layout-and-links`](changes/archive/2026-12-10-factorize-incident-register-layout-and-links/), code non attribué. Accueil documentaire de `refine-incident-tables-and-links`.
+Le [suivi du retrait](changes/archive/2026-12-10-track-incident-archive-factorization/proposal.md)
+conserve le reçu et la provenance.

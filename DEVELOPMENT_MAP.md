@@ -496,6 +496,8 @@ projets autorisés. Voir le
 
 [`factorize-incident-register-layout-and-links`](openspec/changes/archive/2026-12-10-factorize-incident-register-layout-and-links/), code non attribué.
 Provenance : `refine-incident-tables-and-links`.
+Le retrait autorisé et l’index historique 526 sont tracés dans le
+[suivi du lot](openspec/changes/archive/2026-12-10-track-incident-archive-factorization/proposal.md).
 La qualification du 7 décembre 2026 couvre la coche de résolution, les largeurs
 et la troncature des deux registres ainsi que les liens de l’overview vers le
 projet et la session sous Chromium et Firefox.
