@@ -103,7 +103,10 @@ def docker_builder_evidence(project, digest):
     delivery = GitDeliveryStep.objects.filter(
         delivery__project=project, state='COMPLETED', receipt__docker_builder__source_digest=digest,
     ).order_by('-created').values_list('receipt', flat=True).first()
-    return delivery['docker_builder'] if delivery else None
+    if delivery:
+        return delivery['docker_builder']
+    from .gitlab_docker_compatibility import historical_builder
+    return historical_builder(DOCKER, ENV, digest)
 
 
 def docker_inventory(project, metadata, *, tag=None):

@@ -152,7 +152,8 @@ def docker_confirmation_required(job):
 def public(job):
     return {'id':job.pk,'forge':job.forge,'state':job.state,'error':job.receipt.get('error'),
             'details':job.receipt.get('details'),'progress':job.receipt.get('progress'),
-            'reconcilable':docker_confirmation_required(job)}
+            'reconcilable':docker_confirmation_required(job),
+            **({'absence_proof': job.receipt['absence_proof']} if job.receipt.get('absence_proof') else {})}
 
 
 def local_plan(project, values, *, version=None):
@@ -539,8 +540,51 @@ REGISTRY_MANIFEST_TYPES = ', '.join((
 ))
 
 
-def confirm_gitlab_registry(base, registry, repository, username, token, labels, image_id, *, allow_missing_version=False, allow_missing_pair=False,
-                            platform_digest=None, observed_absence=None):
+def gitlab_api_absence(client, project_url, registry, repository, labels):
+    """Confirme l’absence sur l’inventaire authentifié du projet exact."""
+    details = {'phase': 'registry-confirmation', 'reason': 'gitlab-api-absence-unverified'}
+    code = 'artifact-forge-publication-unconfirmed'
+    project = existing(client, project_url)
+    require(isinstance(project, dict) and type(project.get('id')) is int and project['id'] > 0
+            and isinstance(project.get('path_with_namespace'), str)
+            and project['path_with_namespace'].lower() == repository
+            and project.get('container_registry_enabled') is not False
+            and project.get('container_registry_access_level') != 'disabled', code, 409, details=details)
+
+    def read_page(client, url, *, params):
+        require(params['page'] <= 64, code, 409, details=details)
+        return get_json(client, url, params=params)
+
+    endpoint = project_url + '/registry/repositories'
+    matched = []
+    identifiers = set()
+    for item in pages(client, read_page, endpoint, 'GITLAB', exhaustive=True):
+        path, key = item.get('path'), item.get('id')
+        require(isinstance(path, str) and REPO_PATH.fullmatch(path)
+                and type(key) is int and key > 0 and key not in identifiers
+                and item.get('project_id', project['id']) == project['id'], code, 409, details=details)
+        identifiers.add(key)
+        if path.lower() == repository:
+            require(item.get('location') == registry + '/' + repository, code, 409, details=details)
+            matched.append(key)
+    require(len(matched) <= 1, code, 409, details=details)
+    proof = {'source': 'gitlab-project-api', 'oci_list_status': 404, 'project_id': project['id'],
+             'registry': registry, 'repository': repository, 'repository_id': matched[0] if matched else None}
+    if matched:
+        seen = set()
+        for item in pages(client, read_page, f'{endpoint}/{matched[0]}/tags', 'GITLAB', exhaustive=True):
+            tag = item.get('name')
+            require(isinstance(tag, str) and TAG.fullmatch(tag) and tag not in seen and tag not in labels
+                    and item.get('path') == repository + ':' + tag
+                    and item.get('location') == registry + '/' + repository + ':' + tag,
+                    code, 409, details=details)
+            seen.add(tag)
+    return proof
+
+
+def confirm_gitlab_registry(base, registry, repository, username, token, labels, image_id, *,
+                            allow_missing_version=False, allow_missing_pair=False, platform_digest=None,
+                            observed_absence=None, verify_absence=None, absence_proof=None):
     details = {'phase': 'registry-confirmation'}
     code = 'artifact-forge-publication-unconfirmed'
     require(REGISTRY.fullmatch(registry) and REPO_PATH.fullmatch(repository), code, 409, details=details)
@@ -593,13 +637,23 @@ def confirm_gitlab_registry(base, registry, repository, username, token, labels,
                 both = len(labels) == len(missing) == 2
                 require(first_only or both, code, 409, details=details)
                 if both:
-                    listing, _ = get_json(client, endpoint + repository + '/tags/list', headers=headers)
-                    require(isinstance(listing, dict) and listing.get('name') == repository
-                            and 'tags' in listing, code, 409, details=details)
-                    tags = listing['tags']
-                    require(tags is None or isinstance(tags, list)
-                            and all(isinstance(tag, str) and tag not in missing for tag in tags),
-                            code, 409, details=details)
+                    try:
+                        listing, _ = get_json(client, endpoint + repository + '/tags/list', headers=headers)
+                    except httpx.HTTPStatusError as error:
+                        if error.response.status_code != 404 or verify_absence is None:
+                            raise
+                        proof = verify_absence(tuple(missing))
+                        if absence_proof is not None:
+                            absence_proof.update(proof)
+                    else:
+                        require(isinstance(listing, dict) and listing.get('name') == repository
+                                and 'tags' in listing, code, 409, details=details)
+                        tags = listing['tags']
+                        require(tags is None or isinstance(tags, list)
+                                and all(isinstance(tag, str) and tag not in missing for tag in tags),
+                                code, 409, details=details)
+                        if absence_proof is not None:
+                            absence_proof.update(source='oci-tags-list', repository=repository, registry=registry)
                 if observed_absence is not None:
                     observed_absence.extend(missing)
                 return None
@@ -829,6 +883,7 @@ def reconcile_docker(project,request_id,tag,image_id):
     observed=docker_inventory(project,values,tag=tag).get('local')
     require(observed and observed[1]['image_id']==image_id,'artifact-local-changed',409)
     observed_absence = []
+    absence_proof = {}
     compatibility = (job.receipt.get('progress') or {}).get('docker_compatibility') or {}
     expected_digest = compatibility.get('expected_digest') if job.forge == 'GITLAB' else None
     if expected_digest:
@@ -836,23 +891,27 @@ def reconcile_docker(project,request_id,tag,image_id):
         require(descriptor and descriptor['digest'] == compatibility.get('source_digest'),
                 'artifact-local-changed', 409)
     try:
-        with remote(project,values,job.forge) as (_,base,_,_,owner,repo,token,github_public):
+        with remote(project,values,job.forge) as (client,base,_,project_url,owner,repo,token,github_public):
             registry=docker_registry(base,job.forge,github_public,values)
             labels=tuple(dict.fromkeys([tag,'latest']))
             first_tag_failed = gitlab_first_tag_failed(job)
             check_missing_pair = gitlab_push_confirm_missing(job)
             if first_tag_failed or check_missing_pair or expected_digest:
+                repository = (owner + '/' + repo).lower()
                 references = confirm_gitlab_registry(
-                    base, registry, (owner + '/' + repo).lower(), owner.rsplit('/', 1)[-1], token, labels, image_id,
+                    base, registry, repository, owner.rsplit('/', 1)[-1], token, labels, image_id,
                     allow_missing_version=first_tag_failed, allow_missing_pair=check_missing_pair,
-                    platform_digest=expected_digest, observed_absence=observed_absence,
+                    platform_digest=expected_digest, observed_absence=observed_absence, absence_proof=absence_proof,
+                    verify_absence=lambda tags: gitlab_api_absence(client, project_url, registry, repository, tags),
                 )
             else:
                 with registry_login(registry,owner,token) as (args,_):
                     references = confirm_forge_docker(args,base,registry,owner,repo,job.forge,token,labels,image_id)
     except (httpx.HTTPError,OSError,ValueError,subprocess.SubprocessError) as error:
-        raise Refused('artifact-forge-publication-unconfirmed',409,
-                      details={'phase':'registry-confirmation'}) from error
+        diagnostic = {'phase': 'registry-confirmation'}
+        if isinstance(error, httpx.HTTPStatusError):
+            diagnostic['http_status'] = error.response.status_code
+        raise Refused('artifact-forge-publication-unconfirmed', 409, details=diagnostic) from error
     if references is None:
         result = {
             **job.receipt, 'previous': {'state': job.state, **job.receipt},
@@ -860,6 +919,7 @@ def reconcile_docker(project,request_id,tag,image_id):
             'reconciliation': evidence,
             'details': {'phase': 'registry-confirmation', 'tag': tag, 'reason': 'manifest-missing'},
             'observed_absent_tags': observed_absence,
+            **({'absence_proof': {**absence_proof, 'manifest_status': 404}} if absence_proof else {}),
         }
         job.receipt, job.state = result, 'FAILED'
         job.save(update_fields=['state', 'receipt'])
@@ -887,12 +947,13 @@ def reconcile_docker(project,request_id,tag,image_id):
     return public(job)
 
 
-GITLAB_RECONCILIATION_PROBE = 'gitlab-pair-absence-v1'
+GITLAB_RECONCILIATION_PROBE = 'gitlab-pair-absence-v2'
 
 
 def reconciliation_attempts(job):
     current = job.receipt.get('automatic_reconciliation') or {}
-    if gitlab_push_confirm_missing(job) and current.get('probe') != GITLAB_RECONCILIATION_PROBE:
+    if ((gitlab_first_tag_failed(job) or gitlab_push_confirm_missing(job))
+            and current.get('probe') != GITLAB_RECONCILIATION_PROBE):
         return {'probe': GITLAB_RECONCILIATION_PROBE, **({'previous': current} if current else {})}
     return current
 

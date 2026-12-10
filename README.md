@@ -56,7 +56,14 @@ et le digest confirmé sur les tags GitLab.
 
 Un reçu Docker GitLab incertain se vérifie dans l’Overview de GitLab. Une
 fois sa protection levée par la réconciliation, une nouvelle demande peut
-cibler cette forge seule.
+cibler cette forge seule. Si la liste OCI renvoie HTTP 404, CAB peut
+confirmer l’absence à partir de l’API GitLab authentifiée et des deux
+lectures des manifestes du même dépôt.
+
+Pour une image historique qui n’a pas de reçu de build CAB, l’historique
+Buildx peut établir le lien avec le moteur Docker embarqué si le résultat
+porte le digest exact de l’index et que l’invocation du moteur est restée
+la même depuis le build. Une version actuelle sans ce lien est insuffisante.
 
 ### Changelog des sources
 

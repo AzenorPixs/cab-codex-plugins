@@ -3554,6 +3554,12 @@ CAB MUST permettre de republier un artefact Docker ou Debian sous un tag de vers
 - **AND** `0,700D` applique uniquement la garantie de 700 jours
 - **AND** les artefacts à date inconnue sont conservés lorsqu’une durée est appliquée
 
+#### Scenario: Liste OCI absente et inventaire GitLab autorisé
+
+- **WHEN** la réconciliation GitLab du même reçu constate deux manifestes absents et reçoit HTTP 404 sur la liste OCI du dépôt ciblé
+- **THEN** CAB peut confirmer l’absence si l’API GitLab authentifiée répond avec un inventaire exhaustif qui identifie le projet, le chemin du registre et l’absence des références attendues.
+- **AND THEN** CAB conserve les observations dans le reçu et conserve UNKNOWN si l’API échoue ou présente un résultat incomplet ou divergent.
+
 ### Requirement: Détail de la dernière construction d’artefact
 
 La Fabrique MUST présenter par format Debian et Docker la construction la plus récente documentée par un reçu manuel ou une étape native CICD ou CICDF. Son détail MUST indiquer son origine, son état et sa version lorsqu’ils sont connus.
@@ -4661,3 +4667,10 @@ CAB MUST activer la compatibilité de publication Docker exclusivement sur GitLa
 - **WHEN** une reprise GitLab est demandée après un push au résultat incertain
 - **THEN** CAB réconcilie le même reçu sur les preuves du registre GitLab avant d’admettre une nouvelle demande ciblée.
 - **AND THEN** une observation divergente ou insuffisante conserve la protection du reçu et CAB préserve les publications Forgejo et GitHub.
+
+#### Scenario: Build historique dont le moteur embarqué est encore attestable
+
+- **WHEN** le reçu de construction ne porte pas la preuve du builder
+- **THEN** CAB peut retenir une observation Buildx native dont le résultat contient le digest exact de l’index source, si le record est terminé et se rattache sans interruption au même moteur embarquant BuildKit depuis ce build.
+- **AND THEN** CAB conserve la référence, l’identité et les versions observées avec la qualification, puis exige les autres preuves du mode GitLab.
+- **AND THEN** CAB conserve le parcours standard si la preuve historique est absente ou divergente. Un builder externe exige une preuve propre de version liée à ce build.

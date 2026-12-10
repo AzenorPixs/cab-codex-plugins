@@ -1,5 +1,12 @@
 # Historique des versions
 
+## 4.5.3 - 2026-12-10-14-55 - Publié
+
+    - 2026-12-10-14-55 - reconcile-gitlab-docker-historical-evidence
+        * Confirmer par l’API du projet l’absence des références GitLab quand le registre ne présente pas la liste OCI.
+        * Relier la preuve d’un build Docker historique au digest exact de son index et à l’invocation du moteur embarqué.
+        * Préserver le reçu incertain si une observation diverge et conserver les preuves utilisées pour la reprise.
+
 ## 4.5.2 - 2026-12-10-14-39 - Publié
 
     - 2026-12-10-14-39 - reconcile-published-archive-transfers
