@@ -2074,7 +2074,10 @@ def _continue_after_commit(delivery_id,receipt):
         if version_digest is None:
             return
     publication_plan = {**plan, 'env_sha256': version_digest} if plan.get('project_version_after_commit') else plan
-    if 'workspace_projection' not in plan:
+    from .core.archive_retirement import scoped_worktree
+
+    deferred_projection = scoped_worktree(run)
+    if 'workspace_projection' not in plan and not deferred_projection:
         from .git_workspaces import project_published_tree
         if plan.get('worktree_version'):
             projection = {'state': 'PENDING', 'reason': 'git-worktree-published-without-projection',
@@ -2177,6 +2180,10 @@ def _continue_after_commit(delivery_id,receipt):
         except (ProofError,OSError,ValueError) as error:
             _set_step(delivery_id,'verify:package','FAILED',{'error':str(error) if isinstance(error,ProofError) else 'publication-package-verification-failed'})
             _set_delivery_state(delivery_id,'PARTIAL');return
+    if deferred_projection:
+        from .core.archive_retirement import reconcile_scoped_publication
+
+        reconcile_scoped_publication(delivery)
     if 'changelog_projection' not in plan:
         from .publication_changelog import project_changelog
         changelog_projection = project_changelog(run, receipt['commit'])

@@ -207,9 +207,12 @@ def archive_tasks(root, archive):
     tasks, completed = {}, set()
     for task in parse_tasks(raw):
         match = re.match(r'^([0-9]+(?:\.[0-9]+)*)(?:\.\s+|\s+)', task['label'])
-        c.require(match and match[1] not in tasks, 'archive-task-identity-invalid')
-        number = match[1]
-        tasks[number] = task['label'][match.end():]
+        label = task['label']
+        number = match[1] if match else 'legacy-' + c.digest([
+            documents.sha(raw), task['line'], label,
+        ])
+        c.require(number not in tasks, 'archive-task-identity-invalid')
+        tasks[number] = label[match.end():] if match else label
         if task['completed']:
             completed.add(number)
     return raw, tasks, completed
@@ -321,6 +324,119 @@ def require_same_run_archive(run, replacements):
     c.require(own == [archive], 'archive-replacement-not-archived')
 
 
+def scoped_worktree(run):
+    if run is None or not run.configuration.get('archive_retirement_cleanup'):
+        return None
+    from cab_platform.git_workspaces import source_project
+    from cab_platform.session_delivery import git_only_scope
+
+    if git_only_scope(run) != 'change':
+        return None
+    workspace = source_project(run)
+    c.require(workspace.root != run.project.root, 'archive-retirement-worktree-required')
+    return workspace
+
+
+def scoped_archive_files(project, workspace, run, archive):
+    from cab_platform.git_commit_remove import context
+    from cab_platform.session_delivery import _git, _head
+    from cab_platform.session_git import test_file
+
+    options, env = context(project)
+    head = _head(project, options, env)[1]
+    c.require(head == _head(workspace, options, env)[1], 'archive-retirement-worktree-base-changed')
+    env = {**env, 'GIT_LITERAL_PATHSPECS': '1'}
+    tree = _git(project, options, env, 'ls-tree', '-r', '-z', '--name-only', head, '--', archive)
+    c.require(tree.returncode == 0, 'archive-retirement-source-unavailable')
+    files = sorted(name.decode('utf-8') for name in tree.stdout.split(b'\0') if name)
+    c.require(files and not any(test_file(path) for path in files), 'archive-retirement-paths-invalid')
+    c.require(all(any(path == scope or path.startswith(scope + '/') for scope in run.mandate['paths'])
+                  for path in files), 'archive-retirement-outside-mandate', 403)
+    for source in (project, workspace):
+        root = Path(source.root)
+        visible = sorted(str(path.relative_to(root)) for path in (root / archive).rglob('*')
+                         if not path.is_dir() or path.is_symlink())
+        clean = _git(source, options, env, 'diff', '--quiet', '--no-ext-diff', head, '--', archive)
+        c.require(visible == files and clean.returncode == 0, 'archive-retirement-source-divergent')
+    return {'base': head, 'files': files}
+
+
+def record_scoped_removal(event):
+    from .models import GitSessionIndex
+
+    run = event.run
+    files = event.data['worktree']['files']
+    with transaction.atomic():
+        index = GitSessionIndex.objects.select_for_update().get(
+            change_id=run.change_record_id, session_id=run.coding_session_id)
+        c.require(index.state in ('OPEN', 'PENDING'), 'archive-retirement-index-protected')
+        origin = index.origin
+        index.origin = {**origin, 'finished_writes': {
+            **origin.get('finished_writes', {}), **dict.fromkeys(files),
+        }, 'archive_retirement_removals': sorted(
+            set(origin.get('archive_retirement_removals', ())) | set(files))}
+        index.save(update_fields=['origin', 'updated'])
+        write_state(event, 'WORKTREE_RETIRED', retired=True, statistics='PROJECT_PENDING')
+
+
+def scoped_projection_pending(run):
+    return Event.objects.filter(run=run, kind=EVENT, data__worktree__isnull=False).exclude(
+        data__state='COMPLETED', data__statistics='VERIFIED').exclude(
+        data__state='REFUSED_NO_EFFECT').exists()
+
+
+def reconcile_scoped(event, delivery):
+    from cab_platform.git_commit_remove import context
+    from cab_platform.git_workspaces import project_published_tree
+    from cab_platform.session_delivery import _git, _head
+
+    project = delivery.project
+    c.require(event.run_id == delivery.run_id and delivery.commit_oid and delivery.plan.get('git_only')
+              and delivery.plan.get('scope') == 'change', 'archive-retirement-publication-unverified')
+    steps = list(delivery.steps.filter(key__startswith='verify:').values_list('state', flat=True))
+    c.require(steps and all(state == 'COMPLETED' for state in steps),
+              'archive-retirement-publication-unverified')
+    archive = event.data['archive']
+    options, env = context(project)
+    env = {**env, 'GIT_LITERAL_PATHSPECS': '1'}
+    with project_guard(project), git_guard():
+        c.require(_head(project, options, env)[1] == delivery.commit_oid,
+                  'archive-retirement-publication-divergent')
+        tree = _git(project, options, env, 'ls-tree', '-r', '-z', delivery.commit_oid, '--', archive)
+        c.require(tree.returncode == 0 and not tree.stdout, 'archive-retirement-publication-divergent')
+        try:
+            if (Path(project.root) / archive).exists() or any(
+                not (Path(project.root) / path).is_dir() for path in replacement_paths(event.data['replacement'])
+            ):
+                projection = project_published_tree(delivery.run, delivery.commit_oid)
+                c.require(projection and projection.get('state') == 'SYNCHRONIZED',
+                          'archive-retirement-projection-pending')
+            paths = [archive, *replacement_paths(event.data['replacement'])]
+            check = _git(project, options, env, 'diff', '--quiet', '--no-ext-diff',
+                         delivery.commit_oid, '--', *paths)
+            c.require(check.returncode == 0 and not os.path.lexists(Path(project.root) / archive),
+                      'archive-retirement-projection-pending')
+            for path in paths[1:]:
+                verified_archive(project, path, completed=True)
+        except (c.Refused, OSError, ValueError) as error:
+            write_state(event, 'WORKTREE_RETIRED', statistics='PROJECT_PENDING',
+                        statistics_error=getattr(error, 'code', type(error).__name__))
+            return
+        write_state(event, 'RETIRED', statistics='PENDING', publication_commit=delivery.commit_oid)
+    with project_guard(project):
+        reconcile(event, project)
+
+
+def reconcile_scoped_publication(delivery):
+    events = Event.objects.filter(run=delivery.run, kind=EVENT, data__worktree__isnull=False,
+                                  data__state__in=('WORKTREE_RETIRED', 'RETIRED')).order_by('pk')
+    for event in events:
+        try:
+            reconcile_scoped(event, delivery)
+        except (c.Refused, OSError, ValueError) as error:
+            write_state(event, event.data['state'], statistics_error=getattr(error, 'code', type(error).__name__))
+
+
 def snapshot(actor, project, run, archive, replacement, *, legacy_recovery=False):
     change = slug(archive)
     replacements = replacement_paths(replacement)
@@ -331,9 +447,12 @@ def snapshot(actor, project, run, archive, replacement, *, legacy_recovery=False
         c.require(run.change != change, 'archive-retirement-current-change')
         require_same_run_archive(run, replacements)
     require_idle(project, archive, change)
-    verified_archive(project, archive)
-    root = Path(project.root)
-    archive_digest = inspect_worker(project, archive)['digest']
+    workspace = scoped_worktree(run)
+    scoped = scoped_archive_files(project, workspace, run, archive) if workspace else None
+    review_project = workspace or project
+    verified_archive(review_project, archive)
+    root = Path(review_project.root)
+    archive_digest = inspect_worker(review_project, archive)['digest']
     replacement_digests = {}
     copies = {}
     for path in replacements:
@@ -342,12 +461,12 @@ def snapshot(actor, project, run, archive, replacement, *, legacy_recovery=False
         c.require(not (root/'openspec/changes'/replacement_id).exists(), 'archive-replacement-not-archived')
         candidates = list((root/'openspec/changes/archive').glob('????-??-??-'+replacement_id))
         c.require(candidates == [root/path], 'archive-replacement-not-archived')
-        verified_archive(project, path, completed=True)
-        replacement_digests[path] = inspect_worker(project, path)['digest']
+        verified_archive(review_project, path, completed=True)
+        replacement_digests[path] = inspect_worker(review_project, path)['digest']
         for origin, report in historical_reports(root, path).items():
             c.require(origin not in copies, 'archive-statistics-history-ambiguous')
             copies[origin] = report
-    verify_coverage(project, archive, replacements, legacy_recovery=legacy_recovery)
+    verify_coverage(review_project, archive, replacements, legacy_recovery=legacy_recovery)
     if run and run.configuration.get('archive_retirement_cleanup') and (root / archive / 'STATISTICS.md').is_file():
         c.require(archive in copies, 'archive-statistics-preservation-required')
     hosted = historical_reports(root, archive)
@@ -362,15 +481,15 @@ def snapshot(actor, project, run, archive, replacement, *, legacy_recovery=False
     if expected:
         state = ProjectStatistics.objects.filter(project=project).first()
         c.require(state is not None and state.inventory_complete
-                  and state.sha256 == sgs.file_hash(project, root / 'STATISTICS.md'),
+                  and state.sha256 == sgs.file_hash(project, Path(project.root) / 'STATISTICS.md'),
                   'archive-statistics-origin-unverified')
         sources = list(ChangeSource.objects.filter(change__project=project, present=True, archived=True))
-        c.require(set(replacements) <= {source.path for source in sources},
+        c.require(scoped or set(replacements) <= {source.path for source in sources},
                   'archive-statistics-replacement-unverified')
         historical_entries(project, sources, state.manifest)
         for origin, path in expected.items():
             digest = copies[origin]['sha256']
-            c.require(sgs.file_hash(project, root / path) == digest and sum(
+            c.require(sgs.file_hash(project, Path(project.root) / path) == digest and sum(
                 row['path'] == path and row['sha256'] == digest and row['status'] == 'ready'
                 for row in state.manifest
             ) == 1, 'archive-statistics-origin-unverified')
@@ -386,6 +505,8 @@ def snapshot(actor, project, run, archive, replacement, *, legacy_recovery=False
         facts['retained_statistics'] = retained.pop(archive)
     if retained:
         facts['retained_contributions'] = list(retained.values())
+    if scoped:
+        facts['worktree'] = scoped
     binding = {'actor': actor.pk, 'framing': run.mandate.get('framing_digest') if run else None}
     return {**facts, 'preview_digest': c.digest({**facts, **binding})}
 
@@ -445,6 +566,7 @@ def command(actor, action, data):
     allowed = {'project_id', 'run_id'}
     fields = {
         'preview': {'archive', 'replacement'},
+        'tasks': {'archive'},
         'remove': {'archive', 'replacement', 'request_id', 'preview_digest', 'confirm'},
         'status': {'request_id'},
         'resume': {'request_id'},
@@ -457,9 +579,27 @@ def command(actor, action, data):
     replacement = data.get('replacement', '')
     if action == 'preview':
         return snapshot(actor, project, run, archive, replacement)
+    if action == 'tasks':
+        slug(archive)
+        root = Path(project.root)
+        try:
+            raw, tasks, completed = archive_tasks(root, archive)
+        except (OSError, ValueError, UnicodeError) as error:
+            raise c.Refused('archive-coverage-invalid') from error
+        return {'archive': archive, 'tasks_sha256': documents.sha(raw),
+                'tasks': [{'reference': reference, 'label': label, 'completed': reference in completed}
+                          for reference, label in tasks.items()]}
     request_id = c.identifier(data.get('request_id'))
     if action == 'status':
         return read_receipt(record_for(project, request_id), actor, run)
+    if action == 'resume' and run is not None:
+        event = record_for(project, request_id)
+        if event is not None and event.data.get('worktree') and event.data.get('state') in ('WORKTREE_RETIRED','RETIRED'):
+            read_receipt(event, actor, run)
+            delivery = GitDelivery.objects.filter(run=run, state='COMPLETED').order_by('-pk').first()
+            c.require(delivery is not None, 'archive-retirement-publication-unverified')
+            reconcile_scoped(event, delivery)
+            return read_receipt(event, actor, run)
     with project_guard(project):
         event = record_for(project, request_id)
         if action == 'reconcile':
@@ -493,7 +633,7 @@ def command(actor, action, data):
                 project, run = actor_scope(actor, data, working=True)
                 c.require(not Event.objects.filter(
                     project=project, kind=EVENT, data__archive=archive,
-                    data__state__in=('PREPARED', 'UNKNOWN', 'RETIRED'),
+                    data__state__in=('PREPARED', 'UNKNOWN', 'RETIRED', 'WORKTREE_RETIRED'),
                 ).exists(), 'archive-retirement-uncertain')
                 facts = snapshot(actor, project, run, archive, replacement)
                 c.require(facts['preview_digest'] == data.get('preview_digest'), 'archive-preview-stale')
@@ -503,31 +643,37 @@ def command(actor, action, data):
                 })
             if not dispatch_removal(project, event):
                 return read_receipt(event, actor, run)
-        reconcile(event, project)
+        if not event.data.get('worktree'):
+            reconcile(event, project)
         return read_receipt(event, actor, run)
 
 
 def dispatch_removal(project, event, replacement_digest=None):
     facts = event.data
+    workspace = scoped_worktree(event.run) if facts.get('worktree') else None
+    target = workspace or project
     expected = facts.get('replacement_digests', {})
     if isinstance(facts['replacement'], str) and facts['replacement']:
         expected = {facts['replacement']: replacement_digest or facts['replacement_digest']}
     try:
-        c.require(all(inspect_worker(project, path)['digest'] == digest
+        c.require(all(inspect_worker(target, path)['digest'] == digest
                       for path, digest in expected.items()), 'archive-preview-stale')
     except c.Refused as error:
         write_state(event, 'REFUSED_NO_EFFECT', error=error.code)
         return False
     write_state(event, 'UNKNOWN', dispatched=True, error=None)
     try:
-        result = inspect_worker(project, facts['archive'], {
+        result = inspect_worker(target, facts['archive'], {
             'expected': facts['archive_digest'], 'slot': facts['slot'],
         })
         c.require(result.get('removed') is True, 'archive-retirement-uncertain')
     except c.Refused as error:
         write_state(event, 'UNKNOWN', error=error.code)
         return False
-    write_state(event, 'RETIRED', retired=True)
+    if workspace:
+        record_scoped_removal(event)
+    else:
+        write_state(event, 'RETIRED', retired=True)
     return True
 
 

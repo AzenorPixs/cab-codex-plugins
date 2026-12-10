@@ -1,6 +1,6 @@
 # Factorisation contrôlée des changes OpenSpec archivés
 
-Version : 0.0.5
+Version : 0.0.6
 
 ## Development Map et registre des codes de lot
 
@@ -100,9 +100,12 @@ ou une tâche non reprise maintient l’archive et explique le reste à traiter.
 Préparer `historique/reprise.json` pour toutes les tâches d’origine et
 `historique/sgs.json` pour les contributions des seules archives entièrement
 reprises. Une tâche encore ouverte à l’origine doit avoir une preuve de
-qualification de sa destination. Reporter aussi les contributions déjà
-hébergées par une archive remplacée. Demander à SGS la synchronisation
-de l’inventaire après archivage de l’accueil.
+qualification de sa destination. Pour une ancienne tâche sans numéro,
+consulter `statistics.archive.tasks` avec le projet, le RUN et le chemin
+canonique de l’archive. Inscrire la référence `legacy-…` retournée dans
+`historique/reprise.json` sans renuméroter les tâches historiques.
+Reporter aussi les contributions déjà hébergées par une archive remplacée.
+Pour une publication projet, synchroniser SGS après archivage de l’accueil.
 
 À l’étape 10 Nettoyage du RUN d’accueil, produire l’aperçu CAB par archive
 et comparer ses preuves à l’autorisation. Confirmer seulement les retraits
@@ -111,6 +114,15 @@ couverts. Consulter le même reçu. En cas de retrait acquis et de recalcul en
 interdit le rejeu. La publication autorisée de l’étape 11 couvre ensemble
 l’accueil, les amendements et les retraits. Si elle s’interrompt, garder le
 même RUN et les reçus de retrait existants jusqu’à sa clôture.
+
+Sous GIT, CAB retire à l’étape 10 dans le worktree isolé. Le reçu
+`WORKTREE_RETIRED` atteste les suppressions à inclure dans l’index.
+Si la révision qualifiée a changé, revenir à l’étape 7, revalider l’archive
+existante et relire le reçu à l’étape 10. À l’étape 11, indexer les
+suppressions exactes avec le remplacement et les amendements. CAB
+réconcilie la copie principale et SGS après vérification des forges.
+En cas de réconciliation en attente, reprendre par le reçu de retrait
+existant avant de valider la Clôture.
 
 Vérifier le reçu `COMPLETED`, l’absence de l’ancien chemin comme
 source active et l’absence de son ancienne rubrique de change

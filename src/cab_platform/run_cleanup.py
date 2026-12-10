@@ -122,8 +122,15 @@ def execute(run, attempt):
         missing = []
         for archive, replacements in run.mandate['archive_retirements'].items():
             receipt = receipts.get(archive, {})
-            if (receipt.get('replacement') != replacements or receipt.get('state') != 'COMPLETED'
-                    or receipt.get('statistics') != 'VERIFIED' or lexists(Path(run.project.root) / archive)):
+            if receipt.get('worktree'):
+                from .core.archive_retirement import scoped_worktree
+                workspace = scoped_worktree(run)
+                ready = (workspace and receipt.get('state') in ('WORKTREE_RETIRED', 'COMPLETED')
+                         and not lexists(Path(workspace.root) / archive))
+            else:
+                ready = (receipt.get('state') == 'COMPLETED' and receipt.get('statistics') == 'VERIFIED'
+                         and not lexists(Path(run.project.root) / archive))
+            if receipt.get('replacement') != replacements or not ready:
                 missing.append({'archive': archive, 'replacement': replacements,
                                 'state': receipt.get('state', 'NOT_REQUESTED'),
                                 'request_id': receipt.get('request_id')})

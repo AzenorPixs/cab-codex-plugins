@@ -86,6 +86,18 @@ def record_moves(run, proof, archive):
 
 
 def require_staged(index, names):
+    removals = index.origin.get('archive_retirement_removals', ())
+    if removals:
+        from .git_commit_remove import context
+        from .session_delivery import _git
+
+        missing = sorted(set(removals) - set(names))
+        c.require(not missing, 'archive-retirement-files-not-staged', details={'paths': missing})
+        project = index.initial_run.project
+        options, env = context(project)
+        env = {**env, 'GIT_INDEX_FILE': index.index_path, 'GIT_LITERAL_PATHSPECS': '1'}
+        staged = _git(project, options, env, 'ls-files', '-z', '--', *removals)
+        c.require(staged.returncode == 0 and not staged.stdout, 'archive-retirement-removals-divergent')
     moves = index.origin.get('archive_publication_moves', {})
     missing = sorted(set(moves) - set(names))
     if missing:

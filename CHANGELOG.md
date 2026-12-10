@@ -1,5 +1,11 @@
 # Historique des versions
 
+## 4.5.1 - 2026-12-10-14-09 - Publié
+
+    - 2026-12-10-14-09 - publish-archive-transfers-with-scoped-git
+        * Publier sous GIT le remplacement et le retrait exact des archives dans le même RUN, puis réconcilier la copie principale et SGS.
+        * Accepter les références stables de tâches historiques sans numéro et refuser le retrait des archives partiellement reprises.
+
 ## 4.5.0 - 2026-12-10-13-46 - Publié
 
     - 2026-12-10-13-46 - unify-change-transfer-and-retirement

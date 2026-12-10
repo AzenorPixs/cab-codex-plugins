@@ -1,6 +1,6 @@
 # Factorisation contrôlée pilotée des changes OpenSpec archivés
 
-Version : 0.0.5
+Version : 0.0.6
 
 ## Development Map et registre des codes de lot
 
@@ -36,6 +36,10 @@ l’autorisation du développeur. Consulter les mêmes reçus de retrait et de
 recalcul SGS. À l’étape 11, publier ensemble le remplacement, les retraits
 et les amendements. Vérifier les liens finaux, la carte, le registre et le
 rapport SGS à la clôture du RUN.
+
+Sous GIT, utiliser le reçu du retrait dans le worktree et vérifier les
+suppressions exactes dans la publication. Contrôler la réconciliation
+de la copie principale et de SGS avant la clôture, selon FCM.
 
 Tout essai du codeur ou de l’orchestrateur, TED compris, écrit dans
 l’atelier CAB sous `/tmp`. Vérifier son nettoyage à l’étape 10. Les

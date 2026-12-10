@@ -32,7 +32,9 @@ archive. Le remplacement porte `historique/reprise.json`, indexé par
 chemin d’origine. Chaque entrée contient `source`, `target`,
 `operation`, `path` et `sha256`. Une preuve héritée concerne une tâche
 validée à l’identique. Une tâche d’origine ouverte doit être qualifiée
-à destination. Une archive partiellement reprise reste en place et
+à destination. Pour une tâche historique non numérotée, lire la référence
+retournée par `statistics.archive.tasks` via `cab call`, avec le projet,
+le RUN et le chemin de l’archive. Une archive partiellement reprise reste en place et
 conserve sa contribution propre. La publication suit le Nettoyage.
 
 L’outil `statistics_archive_retirement` utilise le même projet et RUN pour
@@ -56,3 +58,8 @@ Pour un reçu historique protégé avant l’effet, `archive-reconcile --admin`
 exige aussi le RUN d’origine, l’empreinte d’aperçu et la confirmation. CAB
 vérifie l’absence d’effet et les preuves de reprise avant de continuer sur
 ce reçu. Un effet lancé et incertain reste protégé.
+
+Sous GIT, le reçu `WORKTREE_RETIRED` conserve le retrait dans le worktree
+jusqu’à la publication. Après vérification des forges, CAB réconcilie la
+copie principale et SGS. Si la réconciliation reste en attente, reprendre
+le même reçu par `statistics_archive_retirement` avec l’action `resume`.

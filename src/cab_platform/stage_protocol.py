@@ -109,7 +109,8 @@ def _publication_parameters(run, data):
 
     scope = data.get('scope', git_only_scope(run) or 'change')
     c.require(scope in ('change', 'project'), 'stage-delivery-scope-invalid', 400)
-    c.require(not run.configuration.get('archive_retirement_cleanup') or scope == 'project',
+    c.require(not run.configuration.get('archive_retirement_cleanup') or scope == 'project'
+              or scope == git_only_scope(run) == 'change',
               'archive-retirement-project-delivery-required')
     policy = _plan(run)
     behavior = delivery_behavior(run, scope, policy)
@@ -647,6 +648,10 @@ def _validate(actor, data):
         c.require(not Operation.objects.filter(run=run,pk__in=current['cab']['operations'])
                   .exclude(source_revision=revision).exists(),'stage-verification-source-changed')
     if name=='closure':
+        from .core.archive_retirement import scoped_projection_pending
+        if scoped_projection_pending(run):
+            return {'validated':False,'stage':12,'missing':['archive-retirement-sgs-reconciliation-required'],
+                    'reports':reports(run)}
         from .core.run_finalization import dossier
         plan=FinalizationPlan.objects.get(run=run)
         missing=[item for item in dossier(run,plan)['missing'] if item!='stage:12:agent-validation-required']
