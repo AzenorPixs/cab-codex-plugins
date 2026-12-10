@@ -8,6 +8,7 @@ from .core.models import Event, Operation
 CONFIRM_JOURNAL = 'confirm-published-journal'
 REFUSE_QUEUED = 'record-undispatched-refusal'
 CONTINUE_FORGES = 'continue-unissued-forges'
+RECONCILE_EXPIRED_WRITE = 'reconcile-expired-write'
 APPLIED = 'run-recovery-applied'
 
 
@@ -24,12 +25,19 @@ def undispatched_refusal(run, operation):
 
 def choices(run, operation=None):
     from .stage_protocol import KEY
-    from .stage_reservations import published_journal_proof
+    from .stage_reservations import expired_advance_proof, published_journal_proof
 
     current = run.configuration.get(KEY, {}).get('current') or {}
     if run.state not in ('WORKING', 'FINALIZATION_PENDING') or run.suspension:
         return []
     offered = []
+    if operation is None:
+        try:
+            proof = expired_advance_proof(run, current)
+        except c.Refused:
+            pass
+        else:
+            offered.append({'action': RECONCILE_EXPIRED_WRITE, **proof})
     if (current.get('stage') == 11 and not current.get('validated')
             and published_journal_proof(run, current)):
         offered.append({'action': CONFIRM_JOURNAL, 'attempt': current['attempt'],
@@ -123,9 +131,14 @@ def continue_forges(run, proof, key):
 
 
 def preview(run, data, operation=None):
-    offered = [item for item in choices(run, operation)
-               if item['action'] == data['recovery']
-               and item.get('operation_request_id') == data.get('operation_request_id')]
+    if data['recovery'] == RECONCILE_EXPIRED_WRITE:
+        from .stage_reservations import current, expired_advance_proof
+
+        offered = [{'action': RECONCILE_EXPIRED_WRITE, **expired_advance_proof(run, current(run))}]
+    else:
+        offered = [item for item in choices(run, operation)
+                   if item['action'] == data['recovery']
+                   and item.get('operation_request_id') == data.get('operation_request_id')]
     c.require(len(offered) == 1, 'run-recovery-not-admissible')
     proof = {**offered[0], 'project_id': run.project_id, 'run_id': run.run_id,
              'generation': run.generation, 'session_id': run.session_id, 'actor': run.actor_id,
@@ -179,7 +192,7 @@ def command(actor, action, data):
                                        data__request_id=c.identifier(data['request_id'])).first()
         c.require(receipt is not None, 'run-recovery-receipt-not-found', 404)
         return receipt.data['receipt']
-    if data['recovery'] in (CONFIRM_JOURNAL, CONTINUE_FORGES):
+    if data['recovery'] in (CONFIRM_JOURNAL, CONTINUE_FORGES, RECONCILE_EXPIRED_WRITE):
         from .preexisting_git import git_guard
         with git_guard():
             return apply(actor, data)
@@ -215,6 +228,10 @@ def apply(actor, data):
         outcome = {'operation_state': operation.state, 'operation_receipt': operation.receipt_digest}
     elif data['recovery'] == CONTINUE_FORGES:
         outcome = continue_forges(run, plan['proof'], key)
+    elif data['recovery'] == RECONCILE_EXPIRED_WRITE:
+        outcome = {'state': 'RETRY_ALLOWED', 'stage': plan['proof']['resume_stage'],
+                   'restart': plan['proof']['resume_stage'] == plan['proof']['previous_stage'],
+                   'effects_issued': False}
     else:
         outcome = _validate(actor, {
             'project_id': run.project_id, 'run_id': run.run_id,

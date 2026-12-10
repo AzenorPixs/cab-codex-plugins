@@ -128,6 +128,41 @@ def publication_passage(run, attempt, state='RUNNING'):
     return phase(run, 'publication', 'publication-stage-' + str(attempt), state)
 
 
+def _recovered_changelog(run, plan):
+    from .publication_changelog import PATH
+    from .run_recovery import APPLIED, RECONCILE_EXPIRED_WRITE
+
+    receipt = Event.objects.filter(run=run, kind=APPLIED,
+        data__proof__action=RECONCILE_EXPIRED_WRITE, data__proof__previous_stage=11,
+    ).order_by('-pk').first()
+    if receipt is None or plan['state'] != 'PENDING':
+        return plan
+    proof = receipt.data['proof']
+    snapshot = proof['snapshots'].get(PATH, {})
+    if 'draft_object' not in snapshot:
+        return plan
+    c.require(proof['head'] == plan.get('history_commit'), 'stage-write-recovery-preview-stale')
+    old_change = proof.get('draft_change')
+    if old_change and plan['change'] and old_change[1] == plan['change'][1]:
+        plan = {**plan, 'change': old_change}
+    return {**plan, 'recovery_draft_object': snapshot['draft_object']}
+
+
+def _verify_recovered_changelog(run, plan):
+    if 'recovery_draft_object' not in plan:
+        return
+    from .git_commit_remove import context
+    from .publication_changelog import _source, git_blob
+    from .publication_history import _journal_contains
+    from .session_delivery import _git
+
+    options, env = context(run.project)
+    draft = git_blob(_git, run.project, options, env, plan['recovery_draft_object'], required=True)
+    source = _source(run)
+    c.require(source is not None and _journal_contains(draft, source),
+              'stage-write-recovery-journal-incomplete')
+
+
 def _reuse_changelog_draft(run, current, previous):
     from . import publication_changelog as journal
 
@@ -201,6 +236,7 @@ def complete_changelog(run, entry, note, parent):
     c.require(not plan['migration_required'] or isinstance(note, str) and note.strip(),
               'changelog-migration-evidence-required')
     journal.require_access(run, [journal.PATH])
+    _verify_recovered_changelog(run, plan)
     proof = {**plan, 'state': 'COMPLETED', 'sha256': journal.validate_index(run, plan)}
     if plan['migration_required']:
         proof['migration_evidence'] = note
@@ -312,6 +348,7 @@ def _begin(actor, data):
                                  publication.get('version'), current_version,
                                  previous=previous_changelog,
                                  artifact_publication=planned_artifact_publication(run, publication))
+        changelog = _recovered_changelog(run, changelog)
         changelog = _reuse_changelog_draft(run, changelog, previous_changelog)
         if changelog['state'] == 'PENDING':
             reservation_plan = {**reservation_plan, 'write_paths': [journal.PATH]}

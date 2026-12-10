@@ -569,3 +569,14 @@ revue réservée en mode piloté. L’étape 10 doit être vérifiée pour tous 
 essais, y compris ceux en échec. Un effet indéterminé conserve ses protections.
 Le RUN conserve l’archive et ses décisions d’origine. La clôture d’un audit
 ne déclenche ni nouvel archivage, ni modification de version, ni publication.
+
+### Bail expiré après une avance de branche
+
+Si un bail expiré bloque une transition après une avance Git, consulter
+`run.recovery.inspect`. L’action `reconcile-expired-write` permet d’inspecter
+l’aperçu puis de l’appliquer avec son empreinte et un identifiant stable.
+Reprendre le même RUN au passage prévu par le reçu. CAB revérifie l’état
+avant la transition. Une avance incompatible, un effet incertain ou une
+réservation concurrente demande une résolution explicite.
+Après le retour au Nettoyage, reprendre Publication et fusionner le brouillon
+du journal avec l’historique scellé sur la tête courante sous son nouveau bail.

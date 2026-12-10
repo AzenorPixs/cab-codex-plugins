@@ -304,3 +304,7 @@ mandats actifs facultatifs. CAB conserve les révisions retenues.
 
 Dans Sessions, la colonne Étape affiche d’abord le nombre d’étapes réalisées, puis la dernière étape jouée. La valeur se met à jour automatiquement.
 Lorsque CAB archive un RUN au décompte vérifiable incomplet, le propriétaire le retrouve dans Épinglées et peut retirer l’épingle.
+
+Une avance de branche après expiration d’un bail peut être réconciliée par
+`run.recovery.inspect` si les preuves concordent. CAB indique alors le passage
+à reprendre dans le même RUN et conserve ses reçus.

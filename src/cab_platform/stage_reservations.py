@@ -219,6 +219,106 @@ def recovery_status(run, entry):
     return None
 
 
+def expiry_resume_stage(stage):
+    # Le Nettoyage doit être revalidé avant de réserver le journal de Publication.
+    return 10 if stage == 11 else stage
+
+
+def expired_advance_proof(run, entry):
+    """Observe une avance de branche compatible avec les écritures expirées."""
+    from hashlib import sha256
+    from .core.models import GitDelivery
+    from .git_commit_remove import context
+    from .publication_changelog import PATH, git_blob
+    from .publication_history import _journal_contains
+    from .session_delivery import _git, _head
+    from .session_git import shared_entry_matches
+
+    status = recovery_status(run, entry)
+    c.require(status and status['state'] == 'RETRY_REQUIRED', 'stage-write-recovery-unavailable')
+    c.require(run.state in ('WORKING', 'FINALIZATION_PENDING') and not run.suspension
+              and not run.review and c.no_pending(run)
+              and not GitDelivery.objects.filter(run=run, state__in=(
+                  'PENDING', 'RUNNING', 'PARTIAL', 'UNKNOWN')).exists(),
+              'stage-write-recovery-effects-protected')
+    if entry['stage'] == 11:
+        deliveries = GitDelivery.objects.filter(run=run)
+        reconciled = entry['cab'].get('before_effect_reconciliation', {})
+        c.require(not deliveries.exists() or (
+            reconciled.get('state') == 'FAILED_NO_EFFECTS'
+            and reconciled.get('effects_issued') is False
+            and not deliveries.exclude(pk=reconciled['delivery_id']).exists()
+            and deliveries.filter(pk=reconciled['delivery_id'], state='FAILED',
+                                  commit_oid='', tag_oid='').exists()),
+            'stage-write-recovery-publication-unproven')
+    observed = expired_writes(run, entry)
+    paths = sorted(observed)
+    c.require(not GitFileReservation.objects.filter(project=run.project, path__in=paths, active=True).exists()
+              and not held_resources(run, entry['attempt']).exists(), 'stage-write-recovery-reserved')
+    index = GitSessionIndex.objects.get(change_id=run.change_record_id, session_id=run.coding_session_id)
+    options, env = context(run.project)
+    branch, head = _head(run.project, options, env)
+    env = {**env, 'GIT_LITERAL_PATHSPECS': '1'}
+    snapshots = {}
+    for path in paths:
+        before = observed[path]
+        now = write_snapshot(run, index, path)
+        stable = ('branch', 'index_id', 'base_head', 'index_sha256', 'file')
+        c.require(all(before[key] == now[key] for key in stable),
+                  'stage-write-recovery-source-divergent', details={'path': path})
+        c.require(before['head'] != head and now['head'] == head and now['branch'] == branch
+                  and _git(run.project, options, env, 'merge-base', '--is-ancestor',
+                           before['head'], head).returncode == 0,
+                  'stage-write-recovery-head-divergent', details={'path': path})
+        changed = _git(run.project, options, env, 'diff', '--quiet', '--no-ext-diff',
+                       before['head'], head, '--', path)
+        if changed.returncode == 0:
+            c.require(before['shared_index_digest'] == now['shared_index_digest'],
+                      'stage-write-recovery-shared-index-divergent', details={'path': path})
+        else:
+            c.require(changed.returncode == 1 and path == PATH and entry['stage'] == 11
+                      and source_project(run).root != run.project.root and index.state == 'OPEN'
+                      and now['file'] is not None
+                      and shared_entry_matches(run.project, options, env, path, commit=head),
+                      'stage-write-recovery-upstream-conflict', details={'path': path})
+            old = git_blob(_git, run.project, options, env, before['head'] + ':' + path, required=True)
+            published = git_blob(_git, run.project, options, env, head + ':' + path, required=True)
+            draft = git_blob(_git, run.project, options, {**env, 'GIT_INDEX_FILE': index.index_path},
+                             ':' + path, required=True)
+            c.require(sha256(draft).hexdigest() == now['file']['sha256']
+                      and _journal_contains(old, draft) and _journal_contains(old, published),
+                      'stage-write-recovery-journal-conflict', details={'path': path})
+            object_id = _git(run.project, options, {**env, 'GIT_INDEX_FILE': index.index_path},
+                             'rev-parse', '--verify', ':' + path)
+            c.require(object_id.returncode == 0, 'stage-write-recovery-journal-conflict')
+            now['draft_object'] = object_id.stdout.decode('ascii').strip()
+            now['published_journal_sha256'] = sha256(published).hexdigest()
+        snapshots[path] = now
+    return {'attempt': entry['attempt'], 'previous_stage': entry['stage'],
+            'resume_stage': expiry_resume_stage(entry['stage']), 'head': head,
+            'observed': observed, 'snapshots': snapshots,
+            'draft_change': entry.get('changelog', {}).get('change'),
+            'previous_publication': entry['cab'].get('before_effect_reconciliation')}
+
+
+def approved_expired_advance(run, previous, stage, plan):
+    from .run_recovery import APPLIED, RECONCILE_EXPIRED_WRITE
+
+    approval = Event.objects.filter(run=run, kind=APPLIED,
+        data__proof__action=RECONCILE_EXPIRED_WRITE, data__proof__attempt=previous['attempt'],
+    ).order_by('-pk').first()
+    if approval is None:
+        return None
+    proof = expired_advance_proof(run, previous)
+    c.require(all(approval.data['proof'].get(key) == value for key, value in proof.items()),
+              'stage-write-recovery-preview-stale')
+    c.require(stage == proof['resume_stage'], 'stage-write-recovery-resume-stage-required',
+              details={'stage': proof['resume_stage']})
+    requested = set(plan['write_paths'])
+    return {path: {'file': snapshot['file']} if path in requested else None
+            for path, snapshot in proof['snapshots'].items()}
+
+
 def check_retry(run, previous, stage, restart, plan, *, recovered=None):
     if not enabled(run) or not previous:
         return
@@ -245,6 +345,9 @@ def check_retry(run, previous, stage, restart, plan, *, recovered=None):
                   path__in=current_proof, active=True).exists(), 'stage-write-retry-reserved', 409)
         return list(Event.objects.filter(run=run, kind=EXPIRED_WRITE, data__attempt=previous['attempt'])
                     .order_by('pk').values_list('pk', flat=True))
+    approved = approved_expired_advance(run, previous, stage, plan)
+    if approved is not None:
+        return approved
     c.require(restart and stage == previous['stage'], 'stage-write-retry-required', 409,
               details={'paths': sorted(current_proof)})
     c.require(c.no_pending(run), 'stage-reservation-effects-unresolved')

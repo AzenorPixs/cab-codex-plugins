@@ -1215,3 +1215,14 @@ La nouvelle tentative MUST être corrélée à la livraison interrompue.
 
 - **WHEN** le worker s’arrête avec une erreur non résolue
 - **THEN** CAB journalise la phase et le code d’erreur disponible, y compris le SQLSTATE lorsqu’il est connu
+
+### Requirement: Retour après réconciliation du bail de Publication
+
+Après réconciliation sur preuves d’un bail de Publication, CAB MUST permettre
+le retour au passage nécessaire du même RUN. Le journal de publication MUST
+être requalifié à partir de la tête courante et les reçus antérieurs conservés.
+
+#### Scenario: Retour après livraison sans effet
+
+- **WHEN** le bail est expiré, le reçu de livraison établit l’absence d’effet et les preuves Git et du journal sont compatibles
+- **THEN** CAB MUST permettre le retour au Nettoyage pour requalifier le passage Publication sans recommencer le RUN.

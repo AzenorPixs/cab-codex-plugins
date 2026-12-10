@@ -1,5 +1,11 @@
 # Historique des versions
 
+## 4.4.3 - 2026-12-10-11-24 - Publié
+
+    - 2026-12-10-11-24 - recover-expired-write-leases-after-git-advance
+        * Réconcilier un bail expiré sur preuves après une avance de branche compatible et reprendre le même RUN au passage prévu.
+        * Contrôler les écritures concurrentes, remises en cause et effets incertains, puis préserver le brouillon et le journal publié.
+
 ## 4.4.2 - 2026-12-10-10-57 - Publié
 
     - 2026-12-10-10-57 - recover-interrupted-publication-before-dispatch
