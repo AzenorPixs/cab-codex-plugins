@@ -13,7 +13,7 @@ Ne créer automatiquement ni tag ni publication Git. Une demande de commit
 n’autorise pas à elle seule un tag, un push ou un déploiement.
 En pilotage, l’orchestrateur fait respecter cette limite dans tous les mandats.
 
-Version : 0.0.3
+Version : 0.0.4
 
 ## Ordre de lecture et place de la Development Map
 
@@ -148,6 +148,13 @@ Un successeur utilise son propre code attesté ou un repère provisoire.
 Reporter les anciens identifiants de sous-lots dans les correspondances
 historiques, sans les réutiliser comme identifiants de nouvelles unités.
 Ne pas effacer l’identité d’origine en remplaçant son lien actif.
+
+Pour FCM et FCMP, qualifier le remplacement à l’étape 9 du RUN d’accueil
+puis effectuer le retrait intégral approuvé à l’étape 10 du même RUN.
+Une reprise partielle conserve l’archive, son code, ses liens nécessaires
+et son rapport SGS. Documenter dans ses tâches les parties reprises,
+leurs destinations et les parties restantes, en préservant les cases
+et les libellés d’origine.
 
 Avant retrait, vérifier les pièces et liens finaux, la couverture et les
 supports nécessaires à la conservation vérifiable des repères. Si l’un

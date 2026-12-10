@@ -1,6 +1,6 @@
 # Factorisation contrôlée pilotée des changes OpenSpec archivés
 
-Version : 0.0.4
+Version : 0.0.5
 
 ## Development Map et registre des codes de lot
 
@@ -25,24 +25,17 @@ au développeur. La décision sur
 chaque lot de retrait appartient au développeur et porte sur des
 chemins exacts, leur justification et leurs effets.
 
-Pour chaque remplacement approuvé, ouvrir un change et vérifier les
-preuves de ses 12 étapes dans son RUN CAB, jusqu’à son `STATISTICS.md`.
-Le codeur conserve les empreintes avant Publication et indexe les chemins
-archivés à l’étape 11. Le commit et l’envoi relèvent du même passage.
-Consigner l’avancement des lots dans le change dédié de factorisation.
-Soumettre les correspondances ACL pour chaque lot, avec les repères
-historiques, leurs réservations, leurs destinations et l’état des supports.
-Après le reçu, faire vérifier le delta de la carte et du registre.
-Une correspondance indémontrable conserve l’archive source.
+Pour chaque lot approuvé, ouvrir un seul change d’accueil et un seul RUN,
+nommés d’après le résultat des tâches. L’orchestrateur valide les preuves
+d’Archivage à l’étape 9 et les correspondances ACL. Le codeur amende les
+tâches des archives partiellement reprises sans toucher à leur historique.
 
-Avant le retrait, vérifier les destinations des liens et l’intégrité des
-preuves hors SGS conservées par le codeur. Tant qu’un élément manque,
-conserver l’archive source et identifier le travail restant. Assigner au
-codeur le retrait approuvé dans le RUN distinct prévu par
-FCM, uniquement après la clôture des remplacements. À l’étape 10,
-vérifier le Nettoyage, le reçu du retrait, le rapport global recalculé,
-l’absence des anciennes rubriques autonomes et la présence unique
-des contributions historiques sous les changes d’accueil.
+À l’étape 10 du même RUN, le codeur présente l’aperçu du retrait des seules
+archives entièrement reprises. L’orchestrateur confronte les effets à
+l’autorisation du développeur. Consulter les mêmes reçus de retrait et de
+recalcul SGS. À l’étape 11, publier ensemble le remplacement, les retraits
+et les amendements. Vérifier les liens finaux, la carte, le registre et le
+rapport SGS à la clôture du RUN.
 
 Tout essai du codeur ou de l’orchestrateur, TED compris, écrit dans
 l’atelier CAB sous `/tmp`. Vérifier son nettoyage à l’étape 10. Les

@@ -202,16 +202,22 @@ def verified_archive(project, archive, *, completed=False):
     return directory
 
 
-def completed_tasks(root, archive):
+def archive_tasks(root, archive):
     raw, _ = documents.read_source(root, root / archive / 'tasks.md', 1024 * 1024)
-    tasks = {}
+    tasks, completed = {}, set()
     for task in parse_tasks(raw):
-        if not task['completed']:
-            continue
         match = re.match(r'^([0-9]+(?:\.[0-9]+)*)(?:\.\s+|\s+)', task['label'])
         c.require(match and match[1] not in tasks, 'archive-task-identity-invalid')
-        tasks[match[1]] = task['label'][match.end():]
-    return raw, tasks
+        number = match[1]
+        tasks[number] = task['label'][match.end():]
+        if task['completed']:
+            completed.add(number)
+    return raw, tasks, completed
+
+
+def completed_tasks(root, archive):
+    raw, tasks, completed = archive_tasks(root, archive)
+    return raw, {number: label for number, label in tasks.items() if number in completed}
 
 
 def successful_operations(project, change, ids):
@@ -224,10 +230,10 @@ def successful_operations(project, change, ids):
 def verify_coverage(project, archive, replacements, *, legacy_recovery=False):
     root = Path(project.root)
     try:
-        original, tasks = completed_tasks(root, archive)
-        if not tasks:
-            return
         if legacy_recovery:
+            original, tasks = completed_tasks(root, archive)
+            if not tasks:
+                return
             path, = replacements
             archived = root / path / 'historique' / Path(archive).name / 'tasks.md'
             preserved, _ = documents.read_source(root, archived, 1024 * 1024)
@@ -238,6 +244,9 @@ def verify_coverage(project, archive, replacements, *, legacy_recovery=False):
                                        or targets[number].startswith(label + ' '))
                 for number, label in tasks.items()
             ) and successful_operations(project, slug(path), operations), 'archive-coverage-incomplete')
+            return
+        _, tasks, completed = archive_tasks(root, archive)
+        if not tasks:
             return
         seen = set()
         for path in replacements:
@@ -258,13 +267,14 @@ def verify_coverage(project, archive, replacements, *, legacy_recovery=False):
                 proof = c.safe_path(root, f'{path}/{row["path"]}')
                 c.require(proof.is_relative_to(root / path) and proof != document, 'archive-coverage-invalid')
                 proof_raw, _ = documents.read_source(root, proof, 1024 * 1024)
-                inherited = targets[target] == tasks[origin]
+                inherited = origin in completed and targets[target] == tasks[origin]
                 c.require(documents.sha(proof_raw) == row['sha256']
                           and (successful_operations(project, slug(path), [operation])
                                or inherited and successful_operations(project, slug(archive), [operation])),
                           'archive-task-proof-required')
                 seen.add(origin)
-        c.require(seen == set(tasks), 'archive-coverage-incomplete')
+        c.require(seen == set(tasks), 'archive-coverage-incomplete',
+                  details={'uncovered_tasks': sorted(set(tasks) - seen)})
     except (OSError, ValueError, UnicodeError):
         raise c.Refused('archive-coverage-invalid') from None
 
@@ -291,6 +301,26 @@ def require_idle(project, archive, change):
     ), 'archive-retirement-protected')
 
 
+def require_same_run_archive(run, replacements):
+    """Le retrait peut suivre l’archivage qualifié du RUN d’accueil."""
+    own = [path for path in replacements if slug(path) == run.change]
+    if not own:
+        return
+    from .run_lifecycle import archive_state
+    from cab_platform.stage_protocol import KEY, reports
+
+    protocol = run.configuration.get(KEY, {})
+    current = protocol.get('current', {})
+    archival = protocol.get('active', {}).get('9', {})
+    c.require(current.get('stage') == 10 and not current.get('validated')
+              and archival.get('validated')
+              and any(report['stage'] == 9 and report['attempt'] == archival['attempt']
+                      and report['state'] == 'COMPLETED' for report in reports(run)),
+              'archive-retirement-same-run-qualification-required')
+    archive, _ = archive_state(run)
+    c.require(own == [archive], 'archive-replacement-not-archived')
+
+
 def snapshot(actor, project, run, archive, replacement, *, legacy_recovery=False):
     change = slug(archive)
     replacements = replacement_paths(replacement)
@@ -299,6 +329,7 @@ def snapshot(actor, project, run, archive, replacement, *, legacy_recovery=False
         c.require(archive in entries and entries[archive] == replacement,
                   'archive-retirement-outside-mandate', 403)
         c.require(run.change != change, 'archive-retirement-current-change')
+        require_same_run_archive(run, replacements)
     require_idle(project, archive, change)
     verified_archive(project, archive)
     root = Path(project.root)

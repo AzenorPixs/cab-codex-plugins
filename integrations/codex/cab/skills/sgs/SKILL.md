@@ -25,15 +25,15 @@ des remplacements attendus. Une chaîne reste admise pour un seul remplacement
 historique. Sans remplacement, seules les archives sans tâche validée sont
 admissibles. En piloté, l’autorité responsable inscrit cette portée au cadrage.
 
-Après Archivage, ouvrir l’étape 10 Nettoyage. CAB attend un reçu de retrait
-et un recalcul SGS vérifié pour chacun des chemins approuvés. Le remplacement
-porte `historique/reprise.json`, un objet indexé par chemin de l’archive
-d’origine. Chaque entrée contient les champs `source` et `target` (numéros de
-tâche sous forme de chaînes), `operation` (identifiant du contrôle CAB réussi),
-`path` (fichier de preuve relatif au remplacement) et `sha256`. La couverture
-de toutes les tâches validées est contrôlée au moment de l’effet. Avec plusieurs
-remplacements, répartir les tâches sans doublon. Le Nettoyage précède la
-publication du périmètre projet par CICDF.
+Pour FCM ou FCMP, qualifier l’archive d’accueil à l’étape 9 du même RUN et
+synchroniser l’inventaire SGS, puis ouvrir le Nettoyage à l’étape 10.
+CAB vérifie la couverture de toutes les tâches d’origine et le reçu par
+archive. Le remplacement porte `historique/reprise.json`, indexé par
+chemin d’origine. Chaque entrée contient `source`, `target`,
+`operation`, `path` et `sha256`. Une preuve héritée concerne une tâche
+validée à l’identique. Une tâche d’origine ouverte doit être qualifiée
+à destination. Une archive partiellement reprise reste en place et
+conserve sa contribution propre. La publication suit le Nettoyage.
 
 L’outil `statistics_archive_retirement` utilise le même projet et RUN pour
 `preview`, puis `remove` avec l’empreinte obtenue, `confirm=true` et un

@@ -1,6 +1,6 @@
 # Factorisation contrôlée des changes OpenSpec archivés
 
-Version : 0.0.4
+Version : 0.0.5
 
 ## Development Map et registre des codes de lot
 
@@ -51,26 +51,31 @@ ainsi que les chemins dont le retrait sera demandé.
 
 ## 3. Réalisation par lots approuvés
 
-Soumettre la proposition au développeur avant toute écriture. Utiliser
-un change OpenSpec de factorisation dédié pour tracer l’inventaire,
-les lots, leurs décisions et leurs reçus. Reprendre ce change tant
-qu’il reste ouvert pour poursuivre les lots approuvés. Pour une
-campagne future après archivage, ouvrir un nouveau change de suivi et
-référencer le précédent.
+Soumettre la proposition au développeur avant toute écriture. Pour chaque lot
+cohérent approuvé, ouvrir un seul change d’accueil et un seul RUN. Le dossier
+du change d’accueil porte l’inventaire, les décisions et les correspondances
+du lot. Pour des résultats indépendants, proposer des lots distincts.
 
-Pour chaque nouveau change de remplacement approuvé, créer un change
-ouvert et lui rattacher un RUN CAB propre. Appliquer le cycle complet
-des 12 étapes. Archiver à l’étape 9 puis obtenir la clôture du RUN à
-l’étape 12 et vérifier son `STATISTICS.md` produit par SGS, avec son
-empreinte. Conserver les preuves d’origine durant cette phase. Appliquer
-les mandats SCM et de livraison seulement dans la portée autorisée.
-Conserver les pièces de provenance dans le remplacement. Quand la pièce
-est une preuve d’origine, conserver ses octets et son empreinte, ainsi que
-le RUN et le reçu qui lui correspondent. Réécrire les liens entrants dans
-les documents concernés dès que leur destination est connue. Vérifier que
-les cibles et ancres existent sous les chemins finaux avant la clôture du
-remplacement. Si une référence reste à réparer ou une pièce à conserver,
-consigner le point et maintenir l’archive source.
+Proposer un intitulé et un identifiant OpenSpec décrivant l’action et le
+résultat attendu des tâches. Utiliser cet identifiant comme base du RUN,
+avec un suffixe de date ou d’unicité si nécessaire. Construire les noms à
+partir des objectifs du lot. Les préfixes automatiques tirés du prompt, du
+projet ou de l’identifiant d’une archive source sont interdits. Vérifier
+l’unicité dans les changes actifs et archivés avant soumission.
+
+Rattacher le RUN et appliquer les 12 étapes. Archiver l’accueil à l’étape 9
+après qualification des tâches, des preuves et des liens. Préserver les
+octets, empreintes, RUNs et reçus des pièces utiles. Réécrire les liens
+entrants avec leurs cibles finales. Déclarer avant effet les seuls chemins
+de retrait approuvés dans `archive_retirements`, avec le chemin final
+de l’archive d’accueil de ce RUN.
+
+Une archive partiellement reprise reste en place. Amender son `tasks.md`
+sous réservation dans une section « Reprise partielle », en indiquant pour
+chaque tâche reprise son identifiant, la destination et la preuve, puis les
+tâches restantes. Préserver les libellés, identifiants et cases historiques.
+Le rapport SGS reste rattaché à l’archive conservée. Ne déclarer cette
+archive ni dans `archive_retirements` ni dans une prise en charge SGS.
 
 Tout essai écrit exclusivement dans l’atelier CAB sous `/tmp`. À l’étape 9,
 réconcilier les chemins archivés et qualifier leurs empreintes. Vérifier
@@ -85,30 +90,27 @@ restent réservés au titre de leur attribution d’origine.
 
 ## 4. Retrait et réconciliation du rapport global
 
-Avant le retrait, présenter les chemins exacts, leurs remplacements,
-les preuves de couverture et les effets Git et SGS. Attendre la
-validation explicite du développeur pour chaque lot de retrait. Relire
-la version effective des documents et vérifier la couverture complète,
-les reçus de clôture, le SGS et les preuves hors SGS. Contrôler que les
-liens actifs ne dépendent plus des chemins à retirer. Les mentions
-historiques des chemins et des reçus restent conservées dans la provenance.
-Si une correspondance ACL manque, un support nécessaire est inutilisable
-ou l’un des autres éléments diverge, maintenir l’archive et signaler la
-cause, même si l’aperçu CAB du retrait réussit.
+Avant le retrait, présenter les chemins exacts, leurs remplacements, les
+preuves de couverture et les effets Git et SGS. Attendre la validation
+explicite du développeur pour chaque lot de retrait. Relire les documents,
+la qualification de l’étape 9 du même RUN, le SGS et les preuves hors SGS.
+Contrôler les liens actifs et les correspondances ACL. Une pièce manquante
+ou une tâche non reprise maintient l’archive et explique le reste à traiter.
 
-Utiliser un RUN de retrait distinct des RUNs des remplacements. Déclarer
-les correspondances exactes avec `archive_retirements`. Appliquer le
-contrat de reprise SCM et la procédure CAB/SGS. Préparer
-`historique/reprise.json` pour les tâches validées avec l’identifiant
-du contrôle et ses preuves. Préserver les rapports et leurs empreintes
-via `historique/sgs.json` dans les changes d’accueil. Reporter aussi les
-contributions déjà hébergées par une archive remplacée.
+Préparer `historique/reprise.json` pour toutes les tâches d’origine et
+`historique/sgs.json` pour les contributions des seules archives entièrement
+reprises. Une tâche encore ouverte à l’origine doit avoir une preuve de
+qualification de sa destination. Reporter aussi les contributions déjà
+hébergées par une archive remplacée. Demander à SGS la synchronisation
+de l’inventaire après archivage de l’accueil.
 
-À l’étape 10 Nettoyage, utiliser le prévol du retrait, puis confirmer
-uniquement sur la base de son empreinte et de l’autorisation reçue.
-Consulter le même reçu. En cas de retrait acquis et de recalcul en
-échec, reprendre la réconciliation SGS seule selon ce reçu. Un état
-`UNKNOWN` interdit le rejeu.
+À l’étape 10 Nettoyage du RUN d’accueil, produire l’aperçu CAB par archive
+et comparer ses preuves à l’autorisation. Confirmer seulement les retraits
+couverts. Consulter le même reçu. En cas de retrait acquis et de recalcul en
+échec, reprendre la réconciliation SGS seule sur ce reçu. Un état `UNKNOWN`
+interdit le rejeu. La publication autorisée de l’étape 11 couvre ensemble
+l’accueil, les amendements et les retraits. Si elle s’interrompt, garder le
+même RUN et les reçus de retrait existants jusqu’à sa clôture.
 
 Vérifier le reçu `COMPLETED`, l’absence de l’ancien chemin comme
 source active et l’absence de son ancienne rubrique de change

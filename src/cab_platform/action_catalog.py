@@ -29,6 +29,7 @@ WORD = re.compile(r"[^\W_]+(?:[’'-][^\W_]+)*")
 DISTRIBUTED_PREVIOUS_DOCUMENTS = {
     'prompt': {
         'ACL.md': (
+            '1570c0d2e9fa4e724b0fa43e42088f21bd4cb7fd487a133d02754be9e166a13b',
             '743675af7f9d31abca29640bbcd6807a417458bc97d3c7287336e2b699973b3d',
         ),
         'ACSM.md': (
@@ -90,10 +91,12 @@ DISTRIBUTED_PREVIOUS_DOCUMENTS = {
             '16d84fc32c0f4afacb99b6dc144acddd10564de11e3ba1f6ed60ea17856585f0',
         ),
         'FCM.md': (
+            '303ffab223ce82af00d3a58924e1b1ccfb345fe4622a33df483ccd8155a0c4b0',
             'a7394ac36da9fe0c61d899035313368035e27a25f92195a94e790c5001481405',
             '4333d3c016a56b740efe7b6c133efd903259da9ce8df85bfb11f2e325ef74b60',
         ),
         'FCMP.md': (
+            '3439c51b4e2f17f8744c796a4dc507b6dcfd1ac413ec3a6886e2244ee94e2376',
             '3d39c9a8228fc0a64c55b4c52d64f46e9d6bdfe929fdf65cca0fdd25805b4e50',
             '9cba34fadf27fcfa324c091b1781c031e3e420ef77e92ffc9071d410cc21497f',
         ),

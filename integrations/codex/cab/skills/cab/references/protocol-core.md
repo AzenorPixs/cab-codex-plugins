@@ -580,3 +580,13 @@ avant la transition. Une avance incompatible, un effet incertain ou une
 réservation concurrente demande une résolution explicite.
 Après le retour au Nettoyage, reprendre Publication et fusionner le brouillon
 du journal avec l’historique scellé sur la tête courante sous son nouveau bail.
+
+### Accueil et retrait d’un lot FCM ou FCMP
+
+Le change d’accueil et le RUN portent le résultat des tâches. Déclarer les
+chemins de retrait intégral approuvés au cadrage. L’étape 9 qualifie
+l’archive d’accueil. Avant le Nettoyage du même RUN, mettre à jour
+l’inventaire SGS. À l’étape 10, CAB exige la couverture intégrale par
+archive. Les origines partiellement reprises restent présentes avec les
+correspondances et le reste à traiter dans leur suivi des tâches. Le reçu
+de retrait sert de preuve à la Publication et aux reprises du même RUN.

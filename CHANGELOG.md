@@ -1,5 +1,11 @@
 # Historique des versions
 
+## 4.5.0 - 2026-12-10-13-46 - Publié
+
+    - 2026-12-10-13-46 - unify-change-transfer-and-retirement
+        * Utiliser le même RUN pour l’accueil et le retrait FCM ou FCMP. Nommer le change et le RUN d’après le résultat des tâches.
+        * Retirer au Nettoyage les seules archives entièrement reprises et préserver les autres archives et leur contribution SGS.
+
     - 2026-12-10-13-16 - track-incident-archive-factorization
         * Retirer l’archive Incidents après vérification des preuves reprises par le change d’accueil.
         * Conserver sa contribution SGS avec la même empreinte et garder l’index 526 comme preuve historique.
