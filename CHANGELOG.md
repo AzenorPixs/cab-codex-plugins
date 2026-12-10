@@ -1,5 +1,11 @@
 # Historique des versions
 
+## 4.4.2 - 2026-12-10-10-57 - Publié
+
+    - 2026-12-10-10-57 - recover-interrupted-publication-before-dispatch
+        * Réconcilier sur preuves les livraisons interrompues avant le premier effet, y compris sous GIT et NV.
+        * Indiquer au LLM le passage à reprendre et conserver le reçu initial et le diagnostic du worker.
+
 ## 4.4.1 - 2026-12-10-09-43 - Publié
 
     - 2026-12-10-09-43 - fix-dockerfile-case-in-artifact-builds

@@ -332,6 +332,27 @@ conserver les données et les mesures inconnues, sans reconstruction implicite.
 Une télémétrie quantitative indisponible ne supprime pas, à elle seule, un
 rattachement CAB déjà vérifié ; signaler sa couverture sans inventer de compteurs.
 
+## Interruption du worker de publication
+
+Pour une livraison UNKNOWN, consulter le même reçu puis
+`run.recovery.inspect` pour identifier les actions proposées. Ses
+`next_actions` sont des indications de reprise du cycle. Pour une
+livraison durable avant le premier effet, l’administrateur local utilise
+`session.delivery.policy` avec `inspect_unstarted_delivery`,
+`project_id`, `run_id` et `delivery_id`. CAB peut établir la fin d’un
+worker ancien par son reçu serveur du passage exact si toutes les étapes
+sont encore en attente, sans intention d’effet. Si la fin du worker ou
+la concordance des références reste à établir, l’aperçu conserve la protection.
+
+Si l’aperçu est prêt et autorisé, `reconcile_unstarted_delivery`
+reprend les identifiants, un `request_id`, l’`expected_digest` et
+l’`authorization`. CAB conserve le reçu initial et atteste
+`FAILED_NO_EFFECTS`. Cette action ne déclenche aucun effet externe.
+Ouvrir ensuite le passage `resume_stage` du même RUN, puis suivre
+les reçus jusqu’à la clôture. Les preuves modifiées demandent leur
+requalification. Les preuves d’un effet déjà émis suivent le parcours
+de réconciliation correspondant.
+
 ## Action Changelog de l’étape 11
 
 Sur un RUN dont l’ouverture de Publication retourne `changelog`, traiter

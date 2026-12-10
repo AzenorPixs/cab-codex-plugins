@@ -269,6 +269,10 @@ def _begin(actor, data):
         # ne valident plus les étapes à partir du point de reprise.
         c.require(not any(step['cab'].get('state')=='DISPATCHING' for step in active.values()),'stage-cab-dispatch-in-flight')
         publication=active.get('11',{}).get('cab',{})
+        recovery = publication.get('before_effect_reconciliation')
+        if recovery:
+            c.require(stage <= recovery['resume_stage'], 'unstarted-delivery-requalification-required',
+                      details={'stage': recovery['resume_stage'], 'delivery_id': recovery['delivery_id']})
         c.require(stage>11 or publication.get('state')!='UNKNOWN','stage-return-effects-protected')
         if stage <= 11 and publication.get('state') in ('QUEUED', 'CHANGELOG_WAITING'):
             from .stage_substeps import cancel_publication_attempt
@@ -848,7 +852,7 @@ def start_queued_publication(run_id):
     from .core.connectors import publication_connectors
     from .core.models import Maintenance
     from .preexisting_git import git_guard
-    from .session_delivery import start_delivery, worktree_version_retry
+    from .session_delivery import start_delivery, publication_retry
 
     with git_guard(),transaction.atomic():
         run=Run.objects.select_for_update().get(pk=run_id)
@@ -865,7 +869,7 @@ def start_queued_publication(run_id):
         if cab.get('retry_after',0)>timezone.now().timestamp():
             return
         prior=GitDelivery.objects.filter(run=run,version=cab['version']).first()
-        if prior and not (worktree_version_retry(prior) and prior.plan['publication_ref'] != cab['reference']):
+        if prior and not (publication_retry(prior) and prior.plan['publication_ref'] != cab['reference']):
             if _compatible_delivery(prior,cab):
                 _set_publication(run,step['attempt'],'ADMITTED',delivery_id=prior.pk)
             else:

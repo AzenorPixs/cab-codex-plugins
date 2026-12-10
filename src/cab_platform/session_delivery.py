@@ -1254,6 +1254,15 @@ def worktree_version_retry(delivery):
                 and delivery.plan.get('worktree_reconciliation'))
 
 
+def before_effect_retry(delivery):
+    return bool(delivery and delivery.state == 'FAILED' and not delivery.commit_oid and not delivery.tag_oid
+                and delivery.plan.get('before_effect_reconciliation', {}).get('state') == 'FAILED_NO_EFFECTS')
+
+
+def publication_retry(delivery):
+    return worktree_version_retry(delivery) or before_effect_retry(delivery)
+
+
 def reconcile_worktree_version(actor, data):
     """Conserve l'interruption et admet la seule requalification avant commit."""
     from django.db import transaction
@@ -1341,6 +1350,9 @@ def reconcile_worktree_version(actor, data):
 def configure_delivery_policy(actor,data):
     """Politique de publication et reprise administrative strictement bornée."""
     if isinstance(data,dict) and "action" in data:
+        from .undispatched_delivery_recovery import BEFORE_EFFECT_ACTIONS, dispatch_before_effect
+        if data['action'] in BEFORE_EFFECT_ACTIONS:
+            return dispatch_before_effect(actor, data)
         if data['action'] == 'resume_project_version':
             return resume_project_version(actor, data)
         if data['action'] in ('inspect_worktree_version_interruption', 'reconcile_worktree_version_interruption'):
@@ -1441,13 +1453,20 @@ def _update_step_receipt(delivery_id,key,receipt):
         delivery_step(step.delivery,key,step.state,receipt)
 
 
-def _set_delivery_state(delivery_id,state):
+def _set_delivery_state(delivery_id,state,*,worker_interruption=None):
     from django.db import transaction
-    from .core.models import GitDelivery
+    from .core.models import Event,GitDelivery
     with transaction.atomic():
         delivery=GitDelivery.objects.select_for_update().get(pk=delivery_id)
         if delivery.state=='COMPLETED' and state!='COMPLETED':return
         delivery.state=state;delivery.save(update_fields=['state','updated'])
+        if worker_interruption is not None:
+            from .undispatched_delivery_recovery import WORKER_INTERRUPTED
+            active = list(delivery.steps.filter(state='RUNNING').values_list('key', flat=True))
+            Event.objects.create(project=delivery.project, run=delivery.run, kind=WORKER_INTERRUPTED,
+                                 data={**worker_interruption, 'delivery_id':delivery.pk,
+                                       'executor':delivery.executor, 'plan_digest':digest(delivery.plan),
+                                       'active_steps':active})
     if state in ('COMPLETED','PARTIAL','FAILED','UNKNOWN'):
         from .stage_substeps import phase
         reference=delivery.plan.get('publication_ref')
@@ -1488,7 +1507,7 @@ def start_delivery(actor, run, version, connector_id, *, complete=False, stage_a
     require(not update_project_version or not preserve, 'session-version-preserved', 409)
     version = publication_version(run, version, preserve)
     existing=GitDelivery.objects.filter(run=run,version=version).first()
-    retry = worktree_version_retry(existing)
+    retry = publication_retry(existing)
     if existing is not None and not retry:
         require((existing.plan.get('scope')=='project')==complete,'session-delivery-scope-conflict',409)
         require(all(existing.plan.get(key, False) == flag for key, flag in behavior.items()),
@@ -1596,19 +1615,39 @@ def start_delivery(actor, run, version, connector_id, *, complete=False, stage_a
             if retry:
                 delivery = GitDelivery.objects.select_for_update().get(pk=existing.pk, run=current)
                 old = delivery.plan
-                require(worktree_version_retry(delivery) and old == existing.plan and locked_index.pk == delivery.git_index_id
-                        and plan.get('worktree_version') and plan['publication_ref'] != old['publication_ref']
-                        and plan['env_sha256'] == old['env_sha256'] and plan['git']['head'] == old['git']['head']
-                        and plan['git']['branch'] == old['git']['branch'] and plan['forges'] == old['forges'],
+                require(publication_retry(delivery) and old == existing.plan
+                        and locked_index.pk == delivery.git_index_id
+                        and plan['publication_ref'] != old['publication_ref'],
                         'worktree-delivery-reconciliation-snapshot-divergent', 409)
-                plan['worktree_reconciliation'] = old['worktree_reconciliation']
+                if before_effect_retry(delivery):
+                    from .undispatched_delivery_recovery import unstarted_steps
+                    steps = delivery.steps.values('key', 'state', 'receipt')
+                    forge_identity = lambda value: [(item['name'], item['signature'], item['branch']) for item in value]
+                    require(unstarted_steps(list(steps))
+                            and set(steps.values_list('key',flat=True)) == set(_delivery_keys(plan))
+                            and plan['scope'] == old['scope']
+                            and forge_identity(plan['forges']) == forge_identity(old['forges']),
+                            'unstarted-delivery-retry-divergent', 409)
+                    receipt_key, event_kind = 'before_effect_reconciliation', 'unstarted-delivery-readmitted'
+                else:
+                    require(plan.get('worktree_version') and plan['env_sha256'] == old['env_sha256']
+                            and plan['git']['head'] == old['git']['head']
+                            and plan['git']['branch'] == old['git']['branch'] and plan['forges'] == old['forges'],
+                            'worktree-delivery-reconciliation-snapshot-divergent', 409)
+                    receipt_key, event_kind = 'worktree_reconciliation', 'worktree-version-delivery-readmitted'
+                plan[receipt_key] = old[receipt_key]
                 delivery.state, delivery.executor, delivery.plan = 'PENDING', executor, plan
                 delivery.save(update_fields=['state', 'executor', 'plan', 'updated'])
                 from .core.commands import event
-                event(current, 'worktree-version-delivery-readmitted',
-                      {'delivery_id': delivery.pk, 'preserved_receipt': old['worktree_reconciliation'],
-                       'publication_ref': plan['publication_ref'], 'source_revision': current_revision})
+                event(current, event_kind,
+                      {'delivery_id':delivery.pk, 'preserved_receipt':old[receipt_key],
+                       'publication_ref':plan['publication_ref'], 'source_revision':current_revision})
             else:
+                prior_reconciled = GitDelivery.objects.filter(
+                    run=current, state='FAILED', plan__before_effect_reconciliation__state='FAILED_NO_EFFECTS',
+                ).exclude(version=version).order_by('-pk').first()
+                if prior_reconciled is not None:
+                    plan['prior_unstarted_delivery'] = prior_reconciled.plan['before_effect_reconciliation']
                 delivery,created=GitDelivery.objects.get_or_create(project_id=current.project_id,run=current,version=version,defaults={'git_index':locked_index,'state':'PENDING','executor':executor,'plan':plan,'origin':{'run_id':current.run_id,'session_id':current.session_id}})
                 if not created:
                     return _delivery_view(delivery)
@@ -1978,9 +2017,16 @@ def _delivery_worker(delivery_id):
         _set_step(delivery_id,'commit','COMPLETED',receipt)
         _continue_after_commit(delivery_id,receipt)
     except Exception as error:
-        log.error('Livraison interrompue',extra={'code':type(error).__name__})
-        try:_set_delivery_state(delivery_id,'UNKNOWN')
-        except Exception:log.error('État de livraison non actualisé')
+        diagnostic = {'code':type(error).__name__}
+        sqlstate = getattr(error, 'sqlstate', None) or getattr(error.__cause__, 'sqlstate', None)
+        if isinstance(sqlstate, str) and len(sqlstate) == 5 and sqlstate.isascii() and sqlstate.isalnum():
+            diagnostic['sqlstate'] = sqlstate
+        log.error('Livraison interrompue',extra=diagnostic)
+        try:
+            close_old_connections()
+            _set_delivery_state(delivery_id,'UNKNOWN',worker_interruption=diagnostic)
+        except Exception:
+            log.error('État de livraison non actualisé')
     finally:
         close_old_connections()
 

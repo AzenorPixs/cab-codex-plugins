@@ -133,6 +133,30 @@ def preview(run, data, operation=None):
     return {'proof': proof, 'digest': c.digest(proof), 'effects_issued': False}
 
 
+def publication_next_actions(run):
+    from .core.models import GitDelivery
+    from .stage_protocol import KEY
+
+    step = run.configuration.get(KEY, {}).get('current', {})
+    if step.get('stage') != 11 or step.get('validated'):
+        return []
+    cab = step.get('cab', {})
+    receipt = cab.get('before_effect_reconciliation')
+    if receipt and cab.get('state') == 'FAILED':
+        return [{'action':'reopen-publication-stage' if receipt['resume_stage'] == 11 else 'return-to-stage',
+                 'stage':receipt['resume_stage'], 'restart':receipt['resume_stage'] == 11,
+                 'delivery_id':receipt['delivery_id'], 'receipt':receipt['request_id']}]
+    item = GitDelivery.objects.filter(run=run, version=cab.get('version'), state='UNKNOWN').first()
+    if item is None:
+        return []
+    if not item.commit_oid and not item.tag_oid:
+        return [{'action':'inspect-unstarted-delivery', 'delivery_id':item.pk, 'stage':11,
+                 'command':'session.delivery.policy', 'method':'inspect_unstarted_delivery',
+                 'authority':'local-administrator'}]
+    return [{'action':'inspect-existing-publication-receipts','delivery_id':item.pk,
+             'stage':11,'commit':item.commit_oid}]
+
+
 def command(actor, action, data):
     from .stage_protocol import authority
 
@@ -146,7 +170,8 @@ def command(actor, action, data):
     run = c.run_scope(actor, data['run_id'], data['project_id'], owner=False)
     c.require(actor.pk == run.actor_id or authority(actor, run), 'run-recovery-authority-required', 403)
     if action == 'inspect':
-        return {'actions': choices(run), 'effects_issued': False}
+        return {'actions': choices(run), 'next_actions': publication_next_actions(run),
+                'effects_issued': False}
     if action == 'preview':
         return preview(run, data)
     if action == 'status':

@@ -13,6 +13,179 @@ from .core.models import ProjectArtifactBuild, ProjectForgeArtifactPublication
 from .preexisting_git import git_guard
 
 
+BEFORE_EFFECT_ACTIONS = ('inspect_unstarted_delivery', 'reconcile_unstarted_delivery')
+BEFORE_EFFECT_RECONCILED = 'unstarted-delivery-reconciled'
+WORKER_INTERRUPTED = 'delivery-worker-interrupted'
+
+
+def unstarted_steps(steps):
+    return bool(steps) and all(step['state'] == 'PENDING' and not step['receipt'] for step in steps)
+
+
+def resume_stage(admitted, observed, inventory_unchanged):
+    if admitted != observed:
+        return 7
+    return 11 if inventory_unchanged else 10
+
+
+def publication_interruption_receipt(current, reference):
+    from .core.models import ChangeStageIteration
+
+    # L’observation d’un PID disparu marque la livraison UNKNOWN sans émettre
+    # ce reçu de passage. Le reçu historique vient du chemin terminal du worker.
+    phase_ref = c.digest([current.run_id, 'phase', reference])
+    row = ChangeStageIteration.objects.filter(
+        run_id=current.run_id, reference=phase_ref, stage__key='publication',
+        asynchronous=True, state='UNKNOWN', started_at__lte=current.created,
+        ended_at__isnull=True,
+    ).values('id', 'receipt').first()
+    if row is None:
+        return None
+    receipt = {key:value for key,value in row['receipt'].items() if key != 'token_tracking'}
+    return row['id'] if receipt == {'delivery_id':current.pk, 'state':'UNKNOWN'} else None
+
+
+def before_effect_snapshot(current):
+    """Inspecter une livraison durable avant son premier effet, sans modifier son reçu."""
+    from .git_commit_remove import context
+    from .requested_effects import pending
+    from .run_cleanup import inventory
+    from .stage_protocol import KEY, _publication_snapshot
+
+    run = current.run
+    c.working(run)
+    c.require(not run.review and not run.mandate.get('native_frozen_at'),
+              'unstarted-delivery-run-protected')
+    c.require(current.state == 'UNKNOWN' and not current.commit_oid and not current.tag_oid
+              and current.git_index.state == 'OPEN', 'unstarted-delivery-state-protected')
+    step = run.configuration.get(KEY, {}).get('current', {})
+    cab = step.get('cab', {})
+    admitted = cab.get('admission_snapshot', {})
+    plan = current.plan
+    c.require(step.get('stage') == 11 and not step.get('validated')
+              and cab.get('state') == 'ADMITTED' and cab.get('execution_finished') is True
+              and cab.get('reference') and cab['reference'] == plan.get('publication_ref')
+              and cab.get('version') == current.version and cab.get('scope') == plan.get('scope')
+              and all(bool(cab.get(key)) == bool(plan.get(key)) for key in ('git_only', 'preserve_version'))
+              and admitted.get('index') == current.git_index_id
+              and admitted.get('revision') == plan.get('source_revision')
+              and admitted.get('git_sha256') == c.digest(plan.get('git')),
+              'unstarted-delivery-admission-divergent')
+
+    steps = list(current.steps.order_by('pk').values('key', 'state', 'receipt'))
+    c.require(unstarted_steps(steps) and any(item['key'] == 'commit' for item in steps),
+              'unstarted-delivery-step-dispatched')
+    project = current.project
+    c.require(not pending(run)
+              and not Maintenance.objects.filter(state__in=('PREPARED', 'INSTALLING')).exists()
+              and not GitDelivery.objects.filter(project=project, state__in=(
+                  'PENDING', 'RUNNING', 'PARTIAL', 'UNKNOWN')).exclude(pk=current.pk).exists()
+              and not GitSessionEffect.objects.filter(run__project=project).filter(
+                  Q(run=run, request_id__startswith=f'delivery-{current.pk}-')
+                  | Q(state__in=('INTENT', 'RUNNING', 'UNKNOWN'))
+                  | Q(created__gte=current.created)).exists()
+              and not Operation.objects.filter(run__project=project).exclude(state__in=c.TERMINAL).exists()
+              and not Lease.objects.filter(run__project=project, state='HELD').exists()
+              and not TerminalGitCommit.objects.filter(run=run).exists()
+              and not ProjectArtifactBuild.objects.filter(project=project, created__gte=current.created).exists()
+              and not ProjectForgeArtifactPublication.objects.filter(project=project, created__gte=current.created).exists(),
+              'unstarted-delivery-effects-protected')
+
+    options, env = context(project)
+    branch, head = delivery._head(project, options, env)
+    c.require(head == admitted.get('head') == plan['git']['head'] and branch == plan['git']['branch'],
+              'unstarted-delivery-local-references-divergent')
+    if not plan.get('preserve_version'):
+        tag = delivery._git(project, options, env, 'show-ref', '--verify', '--quiet', 'refs/tags/' + current.version)
+        c.require(tag.returncode == 1, 'unstarted-delivery-local-references-divergent')
+    observed = delivery.delivery_preflight(project, current.version,
+        defer_releases=plan.get('defer_releases', False), git_only=plan.get('git_only', False),
+        preserve_version=plan.get('preserve_version', False),
+        allow_current_version=plan.get('project_version_after_commit', False))
+    c.require(c.digest(observed) == admitted.get('delivery_sha256')
+              and observed['env_sha256'] == plan['env_sha256'],
+              'unstarted-delivery-forges-or-configuration-divergent')
+
+    index_digest = delivery._index_digest(current.git_index.index_path, project.owner_uid)
+    c.require(index_digest == admitted.get('index_sha256') == plan['git']['index_digest'],
+              'unstarted-delivery-index-divergent')
+    revision = c.revision(run)
+    candidate = _publication_snapshot(run, cab) if revision == admitted['revision'] else None
+    cleanup = run.configuration[KEY].get('active', {}).get('10', {}).get('cab', {}).get('inventory')
+    inventory_unchanged = cleanup is not None and inventory(run).get('digest') == cleanup.get('digest')
+    worker = Event.objects.filter(run=run, kind=WORKER_INTERRUPTED, data__delivery_id=current.pk,
+                                  data__executor=current.executor, data__plan_digest=c.digest(plan),
+                                  created__gte=current.created).last()
+    legacy_receipt = publication_interruption_receipt(current, cab['reference']) if worker is None else None
+    stopped = bool(current.executor) and (
+        worker is not None or legacy_receipt is not None or not alive(current.executor)
+    )
+    return {'delivery_id':current.pk, 'run_id':run.run_id, 'session_id':run.session_id,
+            'generation':run.generation, 'framing_digest':run.mandate.get('framing_digest'),
+            'policy_digest':run.finalization_plan.digest, 'version':current.version,
+            'scope':plan['scope'], 'git_only':plan.get('git_only', False),
+            'preserve_version':plan.get('preserve_version', False),
+            'attempt':step['attempt'], 'publication_ref':cab['reference'],
+            'plan_digest':c.digest(plan), 'state':current.state, 'steps':steps,
+            'executor':current.executor, 'worker_event_id':worker.pk if worker else None,
+            'worker_publication_receipt_id':legacy_receipt,
+            'worker_stopped':stopped, 'ready':stopped,
+            'blockers':[] if stopped else ['unstarted-delivery-worker-still-observed'],
+            'head':head, 'remote_heads':admitted['remote_heads'], 'index_sha256':index_digest,
+            'source_revision':revision, 'candidate':candidate, 'admission':admitted,
+            'resume_stage':resume_stage(admitted, candidate, inventory_unchanged)}
+
+
+def dispatch_before_effect(actor, data):
+    from .stage_protocol import KEY, _save
+
+    inspect = data['action'] == BEFORE_EFFECT_ACTIONS[0]
+    fields = {'action', 'project_id', 'run_id', 'delivery_id'}
+    if not inspect:
+        fields |= {'request_id', 'expected_digest', 'authorization'}
+    c.require(actor.active and actor.pk == 'system-admin' and actor.uid == 0
+              and actor.role == 'admin' and type(data.get('delivery_id')) is int
+              and set(data) == fields, 'unstarted-delivery-authority-required', 403)
+    with git_guard(), transaction.atomic():
+        run = c.run_scope(actor, data['run_id'], data['project_id'], owner=False, lock=True)
+        row = GitDelivery.objects.select_for_update().filter(pk=data['delivery_id'], run=run).first()
+        c.require(row is not None, 'unstarted-delivery-receipt-not-found', 404)
+        if not inspect:
+            key = c.identifier(data['request_id'])
+            authorization = data['authorization']
+            c.require(isinstance(authorization, str) and 20 <= len(authorization.strip()) <= 2000,
+                      'unstarted-delivery-authorization-required', 400)
+            prior = Event.objects.filter(run=run, kind=BEFORE_EFFECT_RECONCILED,
+                                         data__request_id=key).first()
+            if prior:
+                c.require(prior.data['request_digest'] == c.digest(data),
+                          'unstarted-delivery-request-conflict')
+                return prior.data['receipt']
+        proof = before_effect_snapshot(row)
+        digest = c.digest(proof)
+        if inspect:
+            return {**proof, 'expected_digest':digest, 'effects_issued':False}
+        c.require(proof['ready'], 'unstarted-delivery-worker-still-observed')
+        c.require(data['expected_digest'] == digest, 'unstarted-delivery-preview-stale')
+        receipt = {'delivery_id':row.pk, 'run_id':run.run_id, 'request_id':key,
+                   'state':'FAILED_NO_EFFECTS', 'original_state':'UNKNOWN',
+                   'proof_digest':digest, 'resume_stage':proof['resume_stage'],
+                   'effects_issued':False}
+        c.event(run, BEFORE_EFFECT_RECONCILED, {'request_id':key, 'request_digest':c.digest(data),
+            'authority':actor.pk, 'authorization':authorization, 'proof':proof, 'receipt':receipt})
+        row.state = 'FAILED'
+        row.plan = {**row.plan, 'before_effect_reconciliation':receipt}
+        row.save(update_fields=['state','plan','updated'])
+        protocol = run.configuration[KEY]
+        entry = protocol['current']
+        updated = {**entry, 'cab':{**entry['cab'], 'state':'FAILED',
+                                   'error':'publication-reconciled-no-effects',
+                                   'resume_stage':receipt['resume_stage'],
+                                   'before_effect_reconciliation':receipt}}
+        _save(run, {**protocol, 'current':updated, 'active':{**protocol['active'], '11':updated}})
+        return receipt
+
+
 def snapshot(current, admission=None):
     """Constat CAS avant le seul effet de commit, sous le verrou Git CAB."""
     from .stage_protocol import KEY, _publication_snapshot

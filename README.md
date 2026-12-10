@@ -50,6 +50,14 @@ du change, son horodatage et les modifications réalisées. Après publication
 depuis un worktree, CAB compare le journal local au commit qualifié et
 reporte les octets attestés si la copie locale peut être identifiée.
 
+### Reprendre une publication interrompue
+
+`run.recovery.inspect` indique les actions encore possibles pour la
+publication du RUN, avec l’identité de son reçu. Une livraison restée
+UNKNOWN avant son premier effet peut être réconciliée par l’administrateur
+local sur l’empreinte des preuves. Le même RUN reprend la Publication
+ou le passage à requalifier indiqué par CAB.
+
 ## Étape Nettoyage
 
 RCAM et RCAMP qualifient les archives avec le même atelier de test sous
