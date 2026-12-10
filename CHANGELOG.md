@@ -1,5 +1,11 @@
 # Historique des versions
 
+## 4.7.0 - 2026-12-10-16-48 - Publié
+
+    - 2026-12-10-16-48 - prioritize-incomplete-changes-with-fcm
+        * Prioriser un change incomplet à partir des exigences OpenSpec et des preuves CAB et SGS si aucune cible n’est donnée.
+        * Refaire un inventaire ciblé après sélection pour proposer les changes compatibles, avec preuves et limites du lot.
+
 ## 4.6.0 - 2026-12-10-15-24 - Publié
 
     - 2026-12-10-15-24 - automate-web-project-codex-read-access

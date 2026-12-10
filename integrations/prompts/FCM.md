@@ -1,6 +1,6 @@
 # Factorisation contrôlée des changes OpenSpec archivés
 
-Version : 0.0.6
+Version : 0.0.7
 
 ## Development Map et registre des codes de lot
 
@@ -28,6 +28,42 @@ les exclusions du projet.
 Relever les codes propres, leurs preuves, les repères provisoires,
 les anciens sous-lots et leurs alias et rattachements, ainsi que l’état
 des supports nécessaires à leur traçabilité selon ACL.
+
+### Priorité en l’absence de cible
+
+Une cible explicite fixe le point de départ. Sans cible, confronter
+l’inventaire OpenSpec aux RUNs du change, à leurs profils d’étapes,
+à leurs reçus et aux rapports SGS. Inclure les changes ouverts et les
+archives. Pour chaque candidat, indiquer l’écart, la référence qui
+l’établit, les dépendances éventuelles et le prochain travail réalisable.
+
+Prioriser d’abord le travail incomplet ou dont la couverture manque :
+tâche requise du change ou d’une session absente, ouverte ou sans preuve,
+étape obligatoire manquante, ou clôture attendue sans reçu. Examiner
+ensuite la traçabilité incomplète : rapport SGS attendu absent, mesures
+manquantes ou coût de session attendu absent. Appliquer le profil du RUN
+et les règles du rapport. Une étape facultative, un coût nul attesté ou
+un N/A justifié ne constitue pas un écart. Une preuve indisponible reste
+non vérifiable. Ne jamais déduire une exécution ou un coût des cases seules.
+
+Retenir un candidat prioritaire qui peut progresser. À gravité égale,
+privilégier un change actif cohérent, puis le plus ancien écart attesté.
+Signaler les dépendances qui empêchent encore les autres candidats.
+Si aucun candidat éligible ne ressort du scan, restituer ce constat.
+
+### Second inventaire autour de la cible
+
+Dès que la cible, explicite ou choisie, est déterminée, faire un second
+inventaire du référentiel complet centré sur elle. Comparer les exigences
+canoniques et les deltas, les tâches et leurs preuves, les dépendances
+et les liens entrants des changes actifs et archivés. Chercher les changes
+qui peuvent compléter ou regrouper la même portée, même s’ils n’ont pas
+été classés dans la première sélection.
+
+Pour chaque rapprochement, justifier le recouvrement, la part reprise
+et le travail restant. Maintenir hors du lot les changes indépendants
+et les correspondances ambiguës. Garder la cible comme point de départ.
+Soumettre le lot proposé et ses limites à la validation du développeur.
 
 ## 2. Proposition de factorisation
 
