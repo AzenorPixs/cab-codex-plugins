@@ -1,6 +1,7 @@
 """Construction locale des recettes Debian et Docker des projets."""
 from contextlib import contextmanager
 from datetime import datetime
+from errno import ELOOP
 import json
 import hashlib
 import os
@@ -406,9 +407,21 @@ def _build_docker(project, metadata, mark):
     image = metadata.get('PROJECT_ID') or project.identifier or ''
     require(DOCKER_NAME.fullmatch(image), 'artifact-docker-name-invalid', 409)
     with opened(root, directory=True) as root_fd:
-        for name in ('dockerfile', 'entrypoint.sh'):
-            with source(root_fd, [name]) as fd:
-                regular(fd)
+        for dockerfile in ('dockerfile', 'Dockerfile'):
+            try:
+                with source(root_fd, [dockerfile]) as fd:
+                    regular(fd)
+            except FileNotFoundError:
+                continue
+            except OSError as error:
+                if error.errno == ELOOP:
+                    raise Refused('artifact-source-invalid', 409) from error
+                raise
+            break
+        else:
+            raise Refused('artifact-dockerfile-missing', 409)
+        with source(root_fd, ['entrypoint.sh']) as fd:
+            regular(fd)
         args = docker_args(root_fd)
     account = pwd.getpwuid(project.owner_uid)
     group = project.owner_gid if project.owner_gid is not None else account.pw_gid
@@ -422,7 +435,7 @@ def _build_docker(project, metadata, mark):
     tagged = f'{image}:{version}'
     previous = docker_image_details(tagged, options, env)
     temporary = f'{image}:cab-build-{uuid4().hex}' if previous else None
-    argv = [*DOCKER, 'build', '--file', str(root / 'dockerfile'), '--tag', temporary or latest]
+    argv = [*DOCKER, 'build', '--file', str(root / dockerfile), '--tag', temporary or latest]
     if tagged and not temporary:
         argv += ['--tag', tagged]
     code = execute([*argv, *args, str(root)], mark, options=options, env=env, diagnostic_phase='docker-build')

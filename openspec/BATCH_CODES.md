@@ -60,6 +60,8 @@ code non attribué. Attribution ultérieure par ACL.
 
 ## Construction Docker locale et diagnostic Fabrique — 23 novembre 2026
 
+[fix-dockerfile-case-in-artifact-builds](changes/archive/2026-12-10-fix-dockerfile-case-in-artifact-builds/), code non attribué. Correctif du constructeur Docker commun.
+
 [decouple-docker-factory-and-diagnose-builds](changes/archive/2026-11-23-decouple-docker-factory-and-diagnose-builds/), code non attribué. Change archivé. Attribution ultérieure par ACL.
 
 ## Synchronisation bidirectionnelle des forges — 23 novembre 2026

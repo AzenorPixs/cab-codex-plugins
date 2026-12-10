@@ -131,7 +131,12 @@ dossier parent. Un point de montage interdit l’effacement de cette racine.
 Le parcours ne requiert aucune migration de schéma.
 
 Dans la Fabrique d’un projet, la construction et l’inventaire Docker utilisent
-la configuration locale. Une construction réussie applique à la même image
+la configuration locale. La Fabrique et la CI/CD cherchent `dockerfile` en
+priorité, puis `Dockerfile` s’il est absent, à la racine du contexte utilisé,
+y compris dans un instantané Git. Docker reçoit le chemin du fichier contrôlé.
+Un fichier prioritaire inadmissible met fin à la construction. Si les deux
+noms sont absents, la Fabrique indique les noms attendus avant tout appel à Docker.
+Une construction réussie applique à la même image
 `latest` et la version du projet sans préfixe `v`. La publication reprend
 l’identifiant de l’image versionnée et valide les réglages de la forge choisie.
 Le registre GitLab accepte un nom d’hôte avec un port facultatif.

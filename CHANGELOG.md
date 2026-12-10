@@ -1,5 +1,12 @@
 # Historique des versions
 
+## 4.4.1 - 2026-12-10-09-43 - Publié
+
+    - 2026-12-10-09-43 - fix-dockerfile-case-in-artifact-builds
+        * Accepter Dockerfile et dockerfile à la racine dans la Fabrique et la CI/CD, avec priorité à dockerfile.
+        * Utiliser le chemin contrôlé pour Docker et indiquer les deux noms attendus quand ils sont absents.
+        * Vérifier les refus et les chemins de construction depuis un instantané Git.
+
 ## 4.4.0 - 2026-12-10-09-18 - Publié
 
     - 2026-12-10-09-18 - track-completed-run-stages

@@ -250,6 +250,8 @@ l’affichage d’un échec de rafraîchissement local et d’un reçu de public
 
 ## Construction Docker locale et diagnostic Fabrique
 
+[fix-dockerfile-case-in-artifact-builds](openspec/changes/archive/2026-12-10-fix-dockerfile-case-in-artifact-builds/), code non attribué. Le 10 décembre 2026, les tests du constructeur ont vérifié le choix du fichier et les refus via la Fabrique et la CI/CD depuis Git, avec Docker simulé.
+
 [decouple-docker-factory-and-diagnose-builds](openspec/changes/archive/2026-11-23-decouple-docker-factory-and-diagnose-builds/),
 code non attribué. La Fabrique observe les images Docker indépendamment des
 forges et ouvre l’Overview en cas de refus ou d’échec. Le 23 novembre 2026,
