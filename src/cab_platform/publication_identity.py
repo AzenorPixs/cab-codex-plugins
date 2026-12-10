@@ -58,16 +58,26 @@ def download_asset(client,base,forge,asset,size):
 
 
 def verified_package(delivery,*,before_retire=False):
-    from cab_platform.forge_publish_artifacts import local_plan,remote,existing,release_assets
+    from cab_platform.forge_publish_artifacts import artifact_identity, local_plan, remote, existing, release_assets
+    from cab_platform.forge_repository import identity
     from cab_platform.project_metadata import read_metadata
     require(delivery.state in (('RUNNING','COMPLETED') if before_retire else ('COMPLETED',)) and delivery.plan.get('debian') and not delivery.plan.get('defer_releases'),'publication-completed-debian-required')
     steps=delivery.steps.exclude(key__in=['retire','verify:package']) if before_retire else delivery.steps
     require(not steps.exclude(state__in=['COMPLETED','SKIPPED']).exists(),'publication-steps-incomplete')
     values=read_metadata(delivery.project.root,project=delivery.project)['values']
-    package=selected_package(local_plan(delivery.project,values,version=delivery.version).get('debian',[]),delivery.version)
+    options = {'delivery_id': delivery.pk} if delivery.plan.get('isolated_artifacts') else {}
+    packages = local_plan(delivery.project,values,version=delivery.version,**options).get('debian',[])
+    if options:
+        build = delivery.steps.get(key='build:debian')
+        require(artifact_identity('debian', packages) == build.receipt.get('artifact'),
+                'publication-package-build-proof-divergent')
+    package=selected_package(packages,delivery.version)
     verified=[]
     for target in delivery.plan['forges']:
         forge=target['name'];step=delivery.steps.get(key='release:'+forge)
+        if options:
+            require(identity(delivery.project, values, forge) == target['signature'],
+                    'publication-package-forge-divergent')
         require(step.state=='COMPLETED' and step.receipt.get('executed') is True,'publication-not-executed')
         with remote(delivery.project,values,forge) as (client,base,api,root,owner,repo,token,public):
             endpoint=root+'/releases'+('/' if forge=='GITLAB' else '/tags/')+quote(delivery.version,safe='')

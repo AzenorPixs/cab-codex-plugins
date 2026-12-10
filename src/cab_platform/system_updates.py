@@ -11,7 +11,7 @@ from .core.models import Maintenance,SystemUpdate,ConnectorReload
 from .paths import STATE,atomic_json,read_json
 from .client import ClientError
 
-TERMINAL={'OK','FAILED','UNKNOWN','RELOAD_REQUIRED'}
+TERMINAL={'OK','FAILED','UNKNOWN','RELOAD_REQUIRED','SUPERSEDED'}
 UNIT='cab-update.service'
 
 def data(job):
@@ -181,7 +181,7 @@ def finish(job,state,result):
     receipt={'request_id':job.pk,'target_version':job.target_version,'state':state,**public}
     with transaction.atomic():
         current=SystemUpdate.objects.select_for_update().get(pk=job.pk)
-        if current.state in ('OK','FAILED'):return data(current)
+        if current.state in ('OK','FAILED','SUPERSEDED'):return data(current)
         if 'recovery_context' in current.result:public['recovery_context']=current.result['recovery_context']
         if 'delivery_proof' in current.result:public['delivery_proof']=current.result['delivery_proof']
         if current.result.get('topology_only'):public['topology_only']=True
@@ -304,6 +304,13 @@ def worker():
         c.require(job.actor.active,'update-requester-inactive',403)
         from .update import update
         expected=job.result.get('delivery_proof',{}).get('package_sha256')
+        if expected is not None:
+            latest = newer_verified_installation(job.target_version)
+            if latest is not None:
+                return finish(job, 'SUPERSEDED', {
+                    'version': latest['version'], 'verified': True,
+                    'package_sha256': latest['package_sha256'], 'error': 'update-target-superseded',
+                })
         result=verified_local_installation(job.target_version)
         if result is None:
             c.require(not job.result.get('topology_only'),'topology-installation-not-verified')
@@ -317,6 +324,19 @@ def worker():
     except (ClientError,c.Refused,OSError,ValueError,RuntimeError,subprocess.SubprocessError) as error:
         code=str(error) if isinstance(error,(ClientError,c.Refused)) else type(error).__name__
         return finish(job,'FAILED',{'error':code[:160]})
+
+
+def newer_verified_installation(target):
+    """Un CABU automatique cède la place à une installation plus récente prouvée."""
+    from .session_delivery import delivery_version_order
+
+    prior = read_json(STATE / 'last-update.json', {})
+    installed = prior.get('version')
+    if not isinstance(installed, str) or not re.fullmatch(r'[0-9]+(?:\.[0-9]+){2}', installed):
+        return None
+    if delivery_version_order(installed) <= delivery_version_order(target):
+        return None
+    return verified_local_installation(installed)
 
 
 def verified_local_installation(version):

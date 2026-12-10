@@ -1,5 +1,12 @@
 # Historique des versions
 
+## 4.8.0 - 2026-12-10-17-32 - Publié
+
+    - 2026-12-10-17-32 - enable-concurrent-project-deliveries
+        * Construire des candidats CICDF du même projet sur des sources figées et isoler leurs artefacts.
+        * Conserver les protections des effets de publication indéterminés et reprendre sur le même reçu après vérification de la forge.
+        * Protéger les promotions d’artefacts, la rétention et l’activation CABU contre une livraison plus ancienne qui termine tardivement.
+
 ## 4.7.0 - 2026-12-10-16-48 - Publié
 
     - 2026-12-10-16-48 - prioritize-incomplete-changes-with-fcm

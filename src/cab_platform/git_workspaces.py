@@ -13,15 +13,17 @@ from .core import commands as c
 KEY = 'git_worktree'
 
 
-def requires_worktree(mandates):
+def requires_worktree(mandates, *, complete=False):
     normalized = {item.upper() for item in mandates}
+    if complete and 'CICDF' in normalized and 'GITF' not in normalized:
+        return True
     return bool(normalized & {'GIT', 'CICD'}) and not normalized & {'GITF', 'CICDF'}
 
 
 def admitted(run):
     from .stage_actions import mandates_for
 
-    return requires_worktree(mandates_for(run))
+    return requires_worktree(mandates_for(run), complete=run.configuration.get('concurrent_delivery') is True)
 
 
 def identity(run, directory):

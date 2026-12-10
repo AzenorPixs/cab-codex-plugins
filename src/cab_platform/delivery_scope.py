@@ -146,6 +146,8 @@ def capture_full(project, own, options, env, head, gitdir,*,exclude_reports=Fals
         staged.update(path.decode('utf-8','strict') for path in deletions.stdout.split(b'\0') if path)
     entries = index_entries(_git, project, options, env, staged - work)
     selected = {path: entries.get(path) for path in staged - work}
+    provenance = {path: 'index-commun' for path in selected}
+    private_overlaps = {}
     require(not any(value is not None and test_artifact_path(path) for path,value in selected.items()),
             'session-delivery-test-artifact-present',409)
     current_head = {}
@@ -165,22 +167,38 @@ def capture_full(project, own, options, env, head, gitdir,*,exclude_reports=Fals
         require(str(source) == index.index_path, 'session-delivery-index-invalid', 409)
         before = _index_digest(source, project.owner_uid)
         private = {**env, 'GIT_INDEX_FILE': str(source)}
+        own_worktree = (index.pk == own.pk and index.initial_run_id is not None
+                        and bool(index.initial_run.configuration.get('git_worktree')))
         changed = {path for path in _changed_paths(project, options, private, index.base_head)
-                   if _visible_entry('M.', path) is not None} - work
+                   if _visible_entry('M.', path) is not None}
+        if not own_worktree:
+            changed -= work
         if index.initial_run_id is not None:
             changed -= obsolete_archive_index_paths(index.initial_run, index, changed, options, env)
         if reports_only:changed={p for p in changed if publication_report(p)}
         if exclude_reports:changed={p for p in changed if not report_path(p)}
+        drift = set()
+        if own_worktree and index.base_head != head:
+            observed_drift = _git(project, options, env, 'diff', '--name-only', '--no-renames',
+                                  '-z', index.base_head, head)
+            require(observed_drift.returncode == 0, 'session-delivery-head-changed', 409)
+            drift = {path.decode('utf-8', 'strict') for path in observed_drift.stdout.split(b'\0') if path}
         blobs = index_entries(_git, project, options, private, changed)
         require(_index_digest(source, project.owner_uid) == before, 'session-delivery-index-changed', 409)
         for path in changed:
             value = blobs.get(path)
             if value == current_head.get(path.encode('utf-8')):
                 continue
+            require(path not in drift, 'session-delivery-full-index-conflict', 409,
+                    details={'path': path, 'reason': 'qualified-base-changed'})
             require(value is None or not test_artifact_path(path),'session-delivery-test-artifact-present',409)
+            if path in work:
+                private_overlaps[path] = value
+                continue
             if path in selected and selected[path] != value:
                 raise Refused('session-delivery-full-index-conflict', 409)
             selected[path] = value
+            provenance[path] = f'index:{index.pk}'
     names = sorted(work | set(selected))
     if reports_only and not names:
         return None
@@ -206,6 +224,11 @@ def capture_full(project, own, options, env, head, gitdir,*,exclude_reports=Fals
             pathspec = b'\0'.join(path.encode('utf-8') for path in sorted(work_entries)) + b'\0'
             require(_git(project, options, candidate, 'add', '-A', '-f', '--pathspec-from-file=-',
                          '--pathspec-file-nul', data=pathspec).returncode == 0, 'session-delivery-index-invalid', 409)
+        if private_overlaps:
+            observed = index_entries(_git, project, options, candidate, set(private_overlaps))
+            for path, value in private_overlaps.items():
+                require(observed.get(path) == value, 'session-delivery-full-index-conflict', 409,
+                        details={'path': path, 'sources': ['worktree-principal', 'index-du-run']})
         changed = _changed_paths(project, options, candidate, head)
         if reports_only and not changed:
             return None
@@ -223,9 +246,15 @@ def capture_full(project, own, options, env, head, gitdir,*,exclude_reports=Fals
         require(git_snapshot(project)['status_sha256'] == snapshot['status_sha256'],
                 'session-delivery-full-source-changed', 409)
         paths = sorted(set(changed) | (staged & work))
-        return {'head': head, 'tree': oid, 'paths': paths,
-                'adoption': {'complete': True, 'paths': paths,
-                             'shared_digest': shared_scope_digest(project, options, env, paths)}}
+        result = {'head': head, 'tree': oid, 'paths': paths,
+                  'adoption': {'complete': True, 'paths': paths,
+                               'shared_digest': shared_scope_digest(project, options, env, paths)}}
+        if not reports_only:
+            result['entries'] = {
+                path: {'source': provenance.get(path, 'worktree-principal'), 'entry': captured.get(path)}
+                for path in paths
+            }
+        return result
     finally:
         for file in (temporary, temporary + '.lock'):
             try:

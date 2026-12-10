@@ -341,7 +341,10 @@ def begin_run(actor,data,*,stage_protocol=False):
         configuration['stage_reservations'] = True
         configuration['publication_changelog'] = True
         if not refactoring:
-            configuration['worktree_required'] = requires_worktree(data.get('mandates') or [])
+            mandates = data.get('mandates') or []
+            configuration['worktree_required'] = requires_worktree(mandates, complete=True)
+            if configuration['worktree_required'] and 'CICDF' in {item.upper() for item in mandates}:
+                configuration['concurrent_delivery'] = True
     if revalidation:
         expected = 'RCAM' if mode=='direct' else 'RCAMP'
         require(stage_protocol and expected in prompts and

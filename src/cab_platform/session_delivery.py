@@ -841,7 +841,7 @@ def _finish_shared_index(shared):
     finally:os.close(fd)
 
 
-def commit_session(actor, data, *, full=None,tag_mode='create',expected_tag='',message='Mise à jour du projet',separate_reports=False,publication_reports=None):
+def commit_session(actor, data, *, full=None,tag_mode='create',expected_tag='',message='Mise à jour du projet',separate_reports=False,publication_reports=None,delivery_id=None):
     """Crée commit et tag d'une session sans incorporer l'index des autres."""
     import os
     from django.db import DatabaseError,connection,transaction
@@ -897,6 +897,9 @@ def commit_session(actor, data, *, full=None,tag_mode='create',expected_tag='',m
             require(effect.state=='RUNNING','session-git-effect-unresolved',409)
             effect.receipt={'branch':plan['branch'],'previous':plan['head'],'commit':plan['commit'],'tag':version if tag_mode!='none' else None,'tag_oid':plan['tag'],'index_lock':shared['lock'],'index_path':shared['shared'],'shared_digest':shared['shared_digest'],'shared_identity':shared['shared_identity'],'lock_identity':shared['lock_identity'],'lock_digest':shared['lock_digest'],'session_index_digest':plan['index_digest']}
             effect.save(update_fields=['receipt','updated'])
+            if delivery_id is not None:
+                from .delivery_reservations import record_dispatch
+                record_dispatch(delivery_id, 'commit', effect.receipt)
         tag_command=('create '+plan['tagref']+' '+plan['tag']+'\n' if tag_mode=='create' else 'update '+plan['tagref']+' '+plan['tag']+' '+expected_tag+'\n' if tag_mode=='move' else '')
         commands=('start\nupdate '+plan['branch']+' '+plan['commit']+' '+plan['head']+'\n'+tag_command+'prepare\ncommit\n').encode('utf-8')
         _verify_shared_index(shared)
@@ -964,7 +967,7 @@ def reports_only_between(project,options,env,older,newer):
     return diff.returncode==0 and all(report_path(p.decode()) for p in diff.stdout.split(b'\0') if p)
 
 
-def push_version(project, forge, version, expected_commit, expected_tag, before_push, expected_remote, expected_signature, expected_branch,*,allow_reports=False,tag_snapshot=None):
+def push_version(project, forge, version, expected_commit, expected_tag, before_push, expected_remote, expected_signature, expected_branch,*,allow_reports=False,tag_snapshot=None,predecessors=None):
     """Envoie la branche et, en mode versionné, son tag, avec leases explicites."""
     from .forge_push import context,local_git,remote_git
     from .forge_sync import refs
@@ -982,9 +985,13 @@ def push_version(project, forge, version, expected_commit, expected_tag, before_
     require(metadata['state']=='ready' and branch==expected_branch and identity(project,metadata['values'],forge)==expected_signature and identity(project,values,forge)==expected_signature,'session-delivery-config-changed',409)
     local_git(project,options,env,'check-ref-format','--branch',branch)
     head=local_git(project,options,env,'rev-parse','--verify','HEAD^{commit}').decode('ascii','strict').strip()
-    require(head==expected_commit or allow_reports and reports_only_between(project,options,env,expected_commit,head),'session-delivery-head-changed',409)
+    advanced_local = predecessors is not None and _git(
+        project, options, env, 'merge-base', '--is-ancestor', expected_commit, head,
+    ).returncode == 0
+    require(head==expected_commit or advanced_local or allow_reports and reports_only_between(project,options,env,expected_commit,head),'session-delivery-head-changed',409)
     remote,tags,_=refs(project,forge,owner,group,options,env,url,branch)
-    require(remote==expected_remote,'session-delivery-remote-changed',409)
+    require(remote==expected_remote or predecessors is not None and remote in predecessors,
+            'session-delivery-remote-changed',409)
     if remote:
         ancestor = _git(project, options, env, 'merge-base', '--is-ancestor', remote, expected_commit)
         require(ancestor.returncode == 0, 'session-delivery-remote-not-ancestor', 409)
@@ -1014,9 +1021,31 @@ def uses_prepared_version(plan):
     return bool(plan.get('worktree_version') or plan.get('cicdf_prepared_version'))
 
 
-def artifact_source(project, version, *, worktree_env_digest=None):
+def configuration_digest(content):
+    """Compare la configuration en neutralisant uniquement la valeur de version."""
+    raw = base64.b64decode(content, validate=True).decode('utf-8', 'strict')
+    matches = [ASSIGNMENT.fullmatch(line) for line in raw.splitlines(keepends=True) if KEY.match(line)]
+    require(len(matches) == 1 and matches[0], 'session-delivery-version-config-invalid', 409)
+    lines = []
+    for line in raw.splitlines(keepends=True):
+        if KEY.match(line):
+            match = matches[0]
+            value = next(part for part in match.groups()[1:4] if part is not None)
+            quote = value[0] if value.startswith(('"', "'")) else ''
+            line = match.group(1) + quote + quote + match.group(5) + (match.group(6) or '')
+        lines.append(line)
+    return hashlib.sha256(''.join(lines).encode('utf-8')).hexdigest()
+
+
+def artifact_source(project, version, *, worktree_env_digest=None, config_digest=None):
     """Lit la configuration et applique la version qualifiée du worktree en mémoire."""
     from .project_metadata import read_metadata
+    if config_digest is not None:
+        snapshot = file_operation(project, {'op': 'env-read'})
+        require(configuration_digest(snapshot['content']) == config_digest, 'session-delivery-config-changed', 409)
+        source = read_metadata(project.root, with_digest=True)
+        require(snapshot['digest'] == source['source_digest'], 'session-delivery-config-changed', 409)
+        return {**source, 'values': {**source['values'], 'PROJECT_VERSION': version}}
     if worktree_env_digest is None:
         return read_metadata(project.root, project=project)
     source = read_metadata(project.root, with_digest=True)
@@ -1024,11 +1053,11 @@ def artifact_source(project, version, *, worktree_env_digest=None):
     return {**source, 'values': {**source['values'], 'PROJECT_VERSION': version}}
 
 
-def execute_native_build(project,kind,version,before_execute,*,reference=None,worktree_env_digest=None):
+def execute_native_build(project,kind,version,before_execute,*,reference=None,worktree_env_digest=None,delivery_id=None,config_digest=None):
     import subprocess
     from .project_artifacts import BUILDERS, enabled, refresh
-    require(worktree_env_digest is None or reference, 'session-delivery-frozen-source-required', 409)
-    source = artifact_source(project, version, worktree_env_digest=worktree_env_digest)
+    require(worktree_env_digest is None and config_digest is None or reference, 'session-delivery-frozen-source-required', 409)
+    source = artifact_source(project, version, worktree_env_digest=worktree_env_digest, config_digest=config_digest)
     metadata=source['values']
     require(source['state']=='ready' and enabled(metadata,kind) and metadata.get('PROJECT_VERSION')==version,
             'session-delivery-build-config-changed',409)
@@ -1045,14 +1074,22 @@ def execute_native_build(project,kind,version,before_execute,*,reference=None,wo
         before_execute({**receipt,'phase':'started',**value})
 
     try:
-        from .build_workspace import REFERENCE
+        from .build_workspace import DELIVERY_ID, REFERENCE
         token=REFERENCE.set(reference)
+        owner = DELIVERY_ID.set(delivery_id)
         try:code=BUILDERS[kind](project,metadata,mark)
-        finally:REFERENCE.reset(token)
+        finally:
+            DELIVERY_ID.reset(owner)
+            REFERENCE.reset(token)
     except (OSError, ValueError, subprocess.SubprocessError) as error:
         raise Refused('session-delivery-artifact-outcome-uncertain' if started else
                       'session-delivery-artifact-build-failed',409) from error
     if code==0:
+        if delivery_id is not None:
+            from .forge_publish_artifacts import local_plan, artifact_identity
+            built = local_plan(project, metadata, version=version, delivery_id=delivery_id)
+            require(kind in built, 'session-delivery-version-artifact-missing', 409)
+            receipt['artifact'] = artifact_identity(kind, built[kind])
         try:
             refresh(project,kind)
         except (OSError,ValueError,Refused):
@@ -1061,8 +1098,8 @@ def execute_native_build(project,kind,version,before_execute,*,reference=None,wo
     return {**receipt,'exit_code':code,'executed':started}
 
 
-def execute_native_publication(project,target,version,plan,before_execute):
-    from .forge_publish_artifacts import PUBLICATION_ERRORS, PUBLISHERS, PublicationProgress, diagnostic, local_plan
+def execute_native_publication(project,target,version,plan,before_execute,*,delivery_id=None,artifacts=None):
+    from .forge_publish_artifacts import PUBLICATION_ERRORS, PUBLISHERS, PublicationProgress, artifact_identity, diagnostic, local_plan
     from .forge_repository import identity,refresh_one
     forge=target['name']
     kinds=[kind for kind in ('debian','docker') if plan[kind]]
@@ -1079,16 +1116,26 @@ def execute_native_publication(project,target,version,plan,before_execute):
     try:
         with progress.step('configuration'):
             worktree_env_digest = plan['env_sha256'] if uses_prepared_version(plan) else None
-            source = artifact_source(project, version, worktree_env_digest=worktree_env_digest)
+            source = artifact_source(project, version, worktree_env_digest=worktree_env_digest,
+                                     config_digest=plan.get('artifact_config_digest'))
             values=source['values']
             require(source['state']=='ready' and values.get('PROJECT_VERSION')==version and
                     identity(project,values,forge)==target['signature'] and
                     (forge!='GITLAB' or values.get('REMOTE_GITLAB_REGISTRY','')==target.get('registry','')),
                     'session-delivery-config-changed',409)
         with progress.step('inventory'):
-            selected=local_plan(project,values,version=version)
+            selected=local_plan(project,values,version=version,delivery_id=delivery_id)
             require(all(kind in selected for kind in kinds),'session-delivery-version-artifact-missing',409)
-        PUBLISHERS[forge](project,values,{kind:selected[kind] for kind in kinds},mark,progress)
+            selected = {kind: selected[kind] for kind in kinds}
+            if artifacts is not None:
+                require(all(artifact_identity(kind, selected[kind]) == artifacts.get(kind) for kind in kinds),
+                        'session-delivery-artifact-proof-divergent', 409)
+            if plan.get('artifact_config_digest'):
+                from .project_metadata import read_metadata
+                current = read_metadata(project.root)['values'].get('PROJECT_VERSION')
+                require(current is not None, 'session-delivery-config-changed', 409)
+                selected['promote'] = delivery_version_order(current) == delivery_version_order(version)
+        PUBLISHERS[forge](project,values,selected,mark,progress)
     except PUBLICATION_ERRORS as error:
         code,details=diagnostic(error)
         if not isinstance(error,Refused):
@@ -1143,7 +1190,7 @@ def planned_artifact_publication(run, publication):
 
 
 def delivery_preflight(project, version, *, defer_releases=False, git_only=False, preserve_version=False,
-                       allow_current_version=False):
+                       allow_current_version=False, concurrent=False):
     """Vérifie identité, version, forges et capacités sans publier ni écrire."""
     from pathlib import Path
     from .forge_push import FORGES,context
@@ -1181,10 +1228,12 @@ def delivery_preflight(project, version, *, defer_releases=False, git_only=False
                            **({'registry':values.get('REMOTE_GITLAB_REGISTRY','')} if forge=='GITLAB' else {})})
     from .versioning import release_metadata
     return {'project_id':project_id,'forges':forges,'release_metadata':{} if git_only else release_metadata(version),**flags,'version':version,'env_sha256':original['digest'],'source_mode':'working-tree','builder':'cab','publisher':'cab','defer_releases':defer_releases,
+            **({'artifact_config_digest': configuration_digest(original['content'])} if concurrent else {}),
             **({'git_only':True,'preserve_version':preserve_version} if git_only else {})}
 
 
-def verify_version(project, forge, version, commit, tag_oid, expected_signature, expected_branch, *, tag_snapshot=None):
+def verify_version(project, forge, version, commit, tag_oid, expected_signature, expected_branch, *, tag_snapshot=None,
+                   allow_descendant=False):
     """Relit la branche et le tag sans reproduire l'envoi."""
     from .forge_push import context
     from .forge_repository import identity
@@ -1195,7 +1244,10 @@ def verify_version(project, forge, version, commit, tag_oid, expected_signature,
     require(metadata['state']=='ready' and branch==expected_branch and identity(project,metadata['values'],forge)==expected_signature and identity(project,values,forge)==expected_signature,'session-delivery-config-changed',409)
     remote,tags,_=refs(project,forge,owner,group,options,env,url,branch)
     tagged = tag_snapshot is None
-    require(remote == commit and (tags.get('refs/tags/'+version) == tag_oid if tagged else digest(tags) == tag_snapshot),
+    advanced = allow_descendant and remote and _git(
+        project, options, env, 'merge-base', '--is-ancestor', commit, remote,
+    ).returncode == 0
+    require((remote == commit or advanced) and (tags.get('refs/tags/'+version) == tag_oid if tagged else digest(tags) == tag_snapshot),
             'session-delivery-remote-changed', 409)
     return {'branch':branch,'commit':commit,'tag':version if tagged else None,'verified':True}
 
@@ -1402,7 +1454,7 @@ def _delivery_keys(plan):
 
 
 def _delivery_view(delivery):
-    public={'error','commit','branch','tag','version','exit_code','verified','reason','source_mode','source_commit','executed','kind','builder','publisher','progress','details','written'}
+    public={'error','commit','branch','tag','version','exit_code','verified','reason','source_mode','source_commit','executed','kind','builder','publisher','progress','details','written','blocked_by'}
     return {'version':delivery.version or None,'state':delivery.state,'scope':delivery.plan.get('scope','change'),'commit':delivery.commit_oid or None,
             'git_only':delivery.plan.get('git_only',False),'preserve_version':delivery.plan.get('preserve_version',False),
             **({'changelog_projection': delivery.plan['changelog_projection']} if 'changelog_projection' in delivery.plan else {}),
@@ -1419,6 +1471,8 @@ def _publish_delivery(delivery_id):
         view=_delivery_view(delivery)
         from .notifications import delivery_notification
         delivery_notification(delivery,view)
+        if GitDelivery.objects.filter(project=project, pk__gt=delivery.pk).exists():
+            return
         snapshot=dict(project.public_metadata or {})
         if snapshot.get('git_delivery')!=view:
             snapshot['git_delivery']=view
@@ -1431,13 +1485,18 @@ def _publish_delivery(delivery_id):
 def _set_step(delivery_id, key, state, receipt=None):
     from django.db import transaction
     from .core.models import GitDeliveryStep
+    from .delivery_reservations import claim, release_step
     with transaction.atomic():
         step=GitDeliveryStep.objects.select_for_update().get(delivery_id=delivery_id,key=key)
         allowed={'PENDING':('RUNNING','SKIPPED'),'RUNNING':('COMPLETED','FAILED','UNKNOWN')}
         require(state in allowed.get(step.state,()),'session-delivery-step-state-invalid',409)
+        if state == 'RUNNING':
+            claim(step.delivery, key)
         step.state=state
         if receipt is not None:step.receipt={**step.receipt,**receipt}
         step.save(update_fields=['state','receipt','updated'])
+        if state in ('COMPLETED', 'FAILED'):
+            release_step(delivery_id, key)
         from .stage_substeps import delivery_step
         linked=delivery_step(step.delivery,key,state,step.receipt)
         if linked:step.stage_iteration=linked;step.save(update_fields=['stage_iteration'])
@@ -1447,12 +1506,136 @@ def _set_step(delivery_id, key, state, receipt=None):
 def _update_step_receipt(delivery_id,key,receipt):
     from django.db import transaction
     from .core.models import GitDeliveryStep
+    from .delivery_reservations import record_dispatch
     with transaction.atomic():
         step=GitDeliveryStep.objects.select_for_update().get(delivery_id=delivery_id,key=key)
         require(step.state=='RUNNING','session-delivery-step-state-invalid',409)
         step.receipt=receipt;step.save(update_fields=['receipt','updated'])
+        record_dispatch(delivery_id, key, receipt)
         from .stage_substeps import delivery_step
         delivery_step(step.delivery,key,step.state,receipt)
+
+
+def _start_reserved_step(delivery, key):
+    """Diffère une étape sans effet et garde l'intention sur le même reçu."""
+    from django.db import transaction
+    from .core.commands import event
+    from .core.models import GitDelivery, GitDeliveryStep
+
+    try:
+        _set_step(delivery.pk, key, 'RUNNING', {'blocked_by': None} if delivery.concurrent else None)
+    except Refused as error:
+        if not delivery.concurrent or error.code != 'session-delivery-resource-held':
+            raise
+        with transaction.atomic():
+            row = GitDelivery.objects.select_for_update().get(pk=delivery.pk, state='RUNNING')
+            require(row.commit_oid and not row.steps.filter(state__in=('RUNNING', 'UNKNOWN')).exists(),
+                    'session-delivery-wait-effects-protected')
+            GitDeliveryStep.objects.filter(delivery=row, key=key, state='PENDING').update(
+                receipt={'blocked_by': error.details},
+            )
+            row.plan = {**row.plan, 'waiting_step': key}
+            row.state = 'PENDING'
+            row.save(update_fields=['plan', 'state', 'updated'])
+            event(row.run, 'delivery-resource-waiting', {'step': key, 'blocked_by': error.details})
+        _publish_delivery(delivery.pk)
+        return False
+    return True
+
+
+def dispatch_waiting():
+    """Le superviseur reprend uniquement des continuations attestées sans effet en vol."""
+    import os
+    from django.db import transaction
+    from .connector_process import identity
+    from .core.models import GitDelivery
+    from .delivery_reservations import blocked_by
+
+    candidates = GitDelivery.objects.filter(
+        concurrent=True, state='PENDING', plan__has_key='waiting_step',
+        run__state__in=('WORKING', 'FINALIZATION_PENDING'), run__suspension='',
+    ).order_by('updated', 'pk').values_list('pk', flat=True)[:20]
+    for delivery_id in list(candidates):
+        dependency = None
+        with transaction.atomic():
+            row = GitDelivery.objects.select_for_update().filter(pk=delivery_id, state='PENDING').first()
+            step = row.plan.get('waiting_step') if row else None
+            if not step:
+                continue
+            block = blocked_by(row, step)
+            if block:
+                dependency = block.get('delivery_id')
+                row.save(update_fields=['updated'])
+            else:
+                executor = identity(os.getpid())
+                if executor is not None:
+                    row.plan = {**row.plan, 'resume_committed': True}
+                    del row.plan['waiting_step']
+                    row.executor = executor
+                    row.save(update_fields=['plan', 'executor', 'updated'])
+                    transaction.on_commit(lambda key=delivery_id: _launch_delivery(key))
+        if dependency is not None:
+            _reconcile_forge_delivery(dependency)
+
+
+def _reconcile_forge_delivery(delivery_id):
+    """Adopte des effets Git observés et conserve les preuves du reçu initial."""
+    import os
+    from django.db import transaction
+    from .connector_process import identity
+    from .core.commands import event
+    from .core.models import GitDelivery
+    from .delivery_reservations import release_step
+
+    row = GitDelivery.objects.filter(pk=delivery_id, concurrent=True, state='UNKNOWN',
+                                     run__state__in=('WORKING', 'FINALIZATION_PENDING'),
+                                     run__suspension='').select_related('project', 'run__actor').first()
+    if row is None or not row.run.actor.active or not row.commit_oid or not row.tag_oid:
+        return
+    uncertain = list(row.steps.filter(state='UNKNOWN'))
+    if not uncertain or any(not item.key.startswith('forge:') for item in uncertain):
+        return
+    observed = {}
+    for step in uncertain:
+        target = next((target for target in row.plan['forges'] if step.key == 'forge:' + target['name']), None)
+        if target is None or step.receipt.get('commit') != row.commit_oid or step.receipt.get('tag_oid') != row.tag_oid:
+            return
+        try:
+            observed[step.key] = verify_version(
+                row.project, target['name'], row.version, row.commit_oid, row.tag_oid,
+                target['signature'], target['branch'],
+            )
+        except Refused:
+            return
+    executor = identity(os.getpid())
+    if executor is None:
+        return
+    with transaction.atomic():
+        current = GitDelivery.objects.select_for_update().get(pk=row.pk)
+        if current.state != 'UNKNOWN' or current.plan != row.plan or current.executor != row.executor:
+            return
+        steps = {step.key: step for step in current.steps.select_for_update().all()}
+        if any(steps[prior.key].state != 'UNKNOWN' or steps[prior.key].receipt != prior.receipt for prior in uncertain):
+            return
+        if any(step.state in ('RUNNING', 'FAILED') or step.state == 'UNKNOWN' and step.key not in observed
+               for step in steps.values()):
+            return
+        for key, proof in observed.items():
+            step = steps[key]
+            event(row.run, 'delivery-forge-effect-reconciled', {
+                'delivery_id': row.pk, 'step': key, 'original_receipt': step.receipt, 'proof': proof,
+            })
+            step.state = 'COMPLETED'
+            step.receipt = {**step.receipt, **proof, 'reconciled': True}
+            step.save(update_fields=['state', 'receipt', 'updated'])
+            from .stage_substeps import delivery_step
+            delivery_step(current, key, step.state, step.receipt)
+            release_step(current.pk, key)
+        current.state = 'PENDING'
+        current.plan = {**current.plan, 'resume_committed': True}
+        current.executor = executor
+        current.save(update_fields=['state', 'plan', 'executor', 'updated'])
+        transaction.on_commit(lambda: _launch_delivery(current.pk))
 
 
 def _set_delivery_state(delivery_id,state,*,worker_interruption=None):
@@ -1462,9 +1645,18 @@ def _set_delivery_state(delivery_id,state,*,worker_interruption=None):
         delivery=GitDelivery.objects.select_for_update().get(pk=delivery_id)
         if delivery.state=='COMPLETED' and state!='COMPLETED':return
         delivery.state=state;delivery.save(update_fields=['state','updated'])
+        if state in ('COMPLETED', 'FAILED'):
+            from .delivery_reservations import release_known_legacy
+            release_known_legacy(delivery_id)
         if worker_interruption is not None:
             from .undispatched_delivery_recovery import WORKER_INTERRUPTED
             active = list(delivery.steps.filter(state='RUNNING').values_list('key', flat=True))
+            if delivery.concurrent:
+                for step in delivery.steps.select_for_update().filter(
+                        state='RUNNING', key__startswith='forge:'):
+                    step.state = 'UNKNOWN'
+                    step.receipt = {**step.receipt, 'error': 'worker-interrupted'}
+                    step.save(update_fields=['state', 'receipt', 'updated'])
             Event.objects.create(project=delivery.project, run=delivery.run, kind=WORKER_INTERRUPTED,
                                  data={**worker_interruption, 'delivery_id':delivery.pk,
                                        'executor':delivery.executor, 'plan_digest':digest(delivery.plan),
@@ -1562,8 +1754,10 @@ def start_delivery(actor, run, version, connector_id, *, complete=False, stage_a
         synchronize(run.project_id,include_forges=True,include_git=False)
     project=Project.objects.get(pk=run.project_id)
     policy = delivery_release_policy(run, version)
+    concurrent = bool(complete and run.configuration.get('concurrent_delivery')
+                      and run.configuration.get('git_worktree') and update_project_version)
     plan=delivery_preflight(project,version,defer_releases=bool(policy and policy.data.get('defer_releases') is True),
-                            allow_current_version=update_project_version,**behavior)
+                            allow_current_version=update_project_version,concurrent=concurrent,**behavior)
     from .publication_changelog import require_artifact_publication
     require_artifact_publication(run.configuration.get('stage_protocol', {}).get('active', {}).get('11'),
                                  publishes_artifacts(plan))
@@ -1585,10 +1779,14 @@ def start_delivery(actor, run, version, connector_id, *, complete=False, stage_a
     try:
         with (git_guard() if modern else nullcontext()), transaction.atomic():
             Project.objects.select_for_update(no_key=True).get(pk=run.project_id)
+            from .delivery_reservations import check_admission
+            check_admission(project, concurrent=concurrent, existing=existing if retry else None)
             from .project_artifacts import require_available
-            if plan['debian'] or plan['docker']:
+            if (plan['debian'] or plan['docker']) and not concurrent:
                 require_available(project)
             current=run_scope(actor,run.run_id,run.project_id,lock=True);working(current)
+            from .requested_effects import pending
+            require(not pending(current), 'session-effect-unresolved', 409)
             require(delivery_behavior(current, scope, contract.policy) == behavior,
                     'session-delivery-mandates-changed', 409)
             from .core.connectors import lock_worker_binding
@@ -1606,6 +1804,8 @@ def start_delivery(actor, run, version, connector_id, *, complete=False, stage_a
                 plan['publication_ref']=boundary['publication_ref']
             if preserve_cicdf_config:
                 plan['cicdf_prepared_version'] = True
+                if concurrent:
+                    plan['isolated_artifacts'] = True
             if update_project_version:
                 require_uses(current, resources=[project_version_resource(current)])
                 plan['project_version_after_commit'] = True
@@ -1650,7 +1850,7 @@ def start_delivery(actor, run, version, connector_id, *, complete=False, stage_a
                 ).exclude(version=version).order_by('-pk').first()
                 if prior_reconciled is not None:
                     plan['prior_unstarted_delivery'] = prior_reconciled.plan['before_effect_reconciliation']
-                delivery,created=GitDelivery.objects.get_or_create(project_id=current.project_id,run=current,version=version,defaults={'git_index':locked_index,'state':'PENDING','executor':executor,'plan':plan,'origin':{'run_id':current.run_id,'session_id':current.session_id}})
+                delivery,created=GitDelivery.objects.get_or_create(project_id=current.project_id,run=current,version=version,defaults={'git_index':locked_index,'state':'PENDING','executor':executor,'plan':plan,'concurrent':concurrent,'origin':{'run_id':current.run_id,'session_id':current.session_id}})
                 if not created:
                     return _delivery_view(delivery)
                 keys=_delivery_keys(plan)
@@ -1804,7 +2004,12 @@ def align_committed_project_version(delivery):
     require(bool(delivery.commit_oid), 'project-version-local-commit-required', 409)
     step = delivery.steps.get(key='project-version')
     if step.state == 'COMPLETED':
-        observed = file_operation(delivery.project, {'op': 'env-read'})['digest']
+        snapshot = file_operation(delivery.project, {'op': 'env-read'})
+        if delivery.concurrent:
+            require(configuration_digest(snapshot['content']) == delivery.plan['artifact_config_digest'],
+                    'session-delivery-config-changed', 409)
+            return snapshot['digest']
+        observed = snapshot['digest']
         require(observed == step.receipt.get('after_sha256'), 'session-delivery-config-changed', 409)
         return observed
 
@@ -1835,7 +2040,8 @@ def align_committed_project_version(delivery):
     _set_step(delivery_id, 'project-version', 'COMPLETED', {**receipt, 'verified': True})
     from .stage_reservations import release_project_version
 
-    release_project_version(delivery.run)
+    if not delivery.concurrent:
+        release_project_version(delivery.run)
     return receipt['after_sha256']
 
 
@@ -1936,6 +2142,12 @@ def _delivery_worker(delivery_id):
             delivery.state='RUNNING';delivery.save(update_fields=['state','updated'])
         _publish_delivery(delivery_id)
         plan=delivery.plan;version=delivery.version;project=delivery.project;run=delivery.run
+        if plan.get('resume_committed'):
+            receipt = delivery.steps.get(key='commit', state='COMPLETED').receipt
+            require(delivery.commit_oid and receipt.get('commit') == delivery.commit_oid,
+                    'session-delivery-commit-proof-divergent', 409)
+            _continue_after_commit(delivery_id, receipt)
+            return
         preserve = plan.get('preserve_version', False)
         if plan.get('project_version_after_commit'):
             try:
@@ -2005,9 +2217,9 @@ def _delivery_worker(delivery_id):
             if preserve:
                 report_options['tag_mode'] = 'none'
             if plan.get('scope')=='project':
-                receipt=commit_session(run.actor,commit_request,full=plan['git']['full'],separate_reports=plan.get('separate_reports',False),**report_options)
+                receipt=commit_session(run.actor,commit_request,full=plan['git']['full'],separate_reports=plan.get('separate_reports',False),delivery_id=delivery_id,**report_options)
             else:
-                receipt=commit_session(run.actor,commit_request,separate_reports=plan.get('separate_reports',False),**report_options)
+                receipt=commit_session(run.actor,commit_request,separate_reports=plan.get('separate_reports',False),delivery_id=delivery_id,**report_options)
         except Refused as error:
             uncertain=error.code in ('session-delivery-result-unknown','session-git-effect-unresolved')
             _set_step(delivery_id,'commit','UNKNOWN' if uncertain else 'FAILED',{'error':error.code})
@@ -2055,12 +2267,51 @@ def delivery_status(actor, run, version, connector_id, *, administrator=None):
         require(delivery is not None,'session-delivery-not-found',404)
         require(version or delivery.plan.get('preserve_version'), 'session-delivery-version-invalid', 400)
         if administrator is not None:require(bool(delivery.git_index.origin.get('adoption')),'session-git-adoption-required',403)
-        if delivery.state in ('PENDING','RUNNING') and not alive(delivery.executor):
+        if delivery.state in ('PENDING','RUNNING') and not delivery.plan.get('waiting_step') and not alive(delivery.executor):
             delivery.state='UNKNOWN';delivery.save(update_fields=['state','updated'])
-            GitDeliveryStep.objects.filter(delivery=delivery,state='RUNNING').update(state='UNKNOWN',receipt={'error':'worker-disappeared'})
+            for step in GitDeliveryStep.objects.select_for_update().filter(delivery=delivery,state='RUNNING'):
+                step.state = 'UNKNOWN'
+                step.receipt = {**step.receipt, 'error': 'worker-disappeared'}
+                step.save(update_fields=['state','receipt','updated'])
             changed=True
     _publish_delivery(delivery.pk)
     return _delivery_view(delivery)
+
+
+def _build_delivery_artifacts(delivery, commit, version_digest):
+    plan = delivery.plan
+    for kind in ('docker', 'debian'):
+        if not plan[kind]:
+            continue
+        key = 'build:' + kind
+        if delivery.steps.get(key=key).state == 'COMPLETED':
+            continue
+        if not _start_reserved_step(delivery, key):
+            return False
+
+        def before_build(value):
+            _update_step_receipt(delivery.pk, key, value)
+
+        options = {'reference': commit} if plan.get('publication_ref') else {}
+        if plan.get('isolated_artifacts'):
+            options['delivery_id'] = delivery.pk
+        if uses_prepared_version(plan):
+            options['worktree_env_digest'] = version_digest
+        if delivery.concurrent:
+            options['config_digest'] = plan['artifact_config_digest']
+        try:
+            built = execute_native_build(delivery.project, kind, delivery.version, before_build, **options)
+        except Refused as error:
+            uncertain = error.code == 'session-delivery-artifact-outcome-uncertain'
+            _set_step(delivery.pk, key, 'UNKNOWN' if uncertain else 'FAILED', {'error': error.code})
+            _set_delivery_state(delivery.pk, 'UNKNOWN' if uncertain else 'PARTIAL')
+            return False
+        if built['exit_code'] != 0:
+            _set_step(delivery.pk, key, 'FAILED', built)
+            _set_delivery_state(delivery.pk, 'PARTIAL')
+            return False
+        _set_step(delivery.pk, key, 'COMPLETED', built)
+    return True
 
 
 def _continue_after_commit(delivery_id,receipt):
@@ -2079,7 +2330,11 @@ def _continue_after_commit(delivery_id,receipt):
     deferred_projection = scoped_worktree(run)
     if 'workspace_projection' not in plan and not deferred_projection:
         from .git_workspaces import project_published_tree
-        if plan.get('worktree_version'):
+        if delivery.concurrent:
+            projection = project_published_tree(run, receipt['commit'], verify_delta=True)
+            require(projection is not None and projection['state'] == 'SYNCHRONIZED',
+                    'session-delivery-worktree-projection-unconfirmed', 409)
+        elif plan.get('worktree_version'):
             projection = {'state': 'PENDING', 'reason': 'git-worktree-published-without-projection',
                           'commit': receipt['commit']}
         else:
@@ -2091,11 +2346,18 @@ def _continue_after_commit(delivery_id,receipt):
                 completed.save(update_fields=['plan', 'updated'])
                 from .core.commands import event
                 event(run, 'git-worktree-projection-observed', projection)
+    if delivery.concurrent:
+        from .stage_reservations import release_project_version
+        release_project_version(run)
+    if plan.get('isolated_artifacts') and not _build_delivery_artifacts(delivery, receipt['commit'], version_digest):
+        return
     failures=[]
     for target in plan['forges']:
         key='forge:'+target['name']
         if delivery.steps.get(key=key).state=='COMPLETED':continue
-        _set_step(delivery_id,key,'RUNNING');prepared=[]
+        if not _start_reserved_step(delivery, key):
+            return
+        prepared=[]
         def before_push(value):
             _update_step_receipt(delivery_id,key,value)
             prepared.append(True)
@@ -2109,6 +2371,9 @@ def _continue_after_commit(delivery_id,receipt):
                 push_options={'allow_reports':True} if plan.get('separate_reports') else {}
                 if plan.get('preserve_version'):
                     push_options['tag_snapshot'] = target['tag_snapshot']
+                if delivery.concurrent:
+                    from .delivery_reservations import verified_predecessors
+                    push_options['predecessors'] = verified_predecessors(delivery, target)
                 sent=push_version(current,target['name'],version,receipt['commit'],receipt['tag_oid'],before_push,target['remote'],target['signature'],target['branch'],**push_options)
         except Refused as error:
             state='UNKNOWN' if prepared else 'FAILED'
@@ -2118,26 +2383,8 @@ def _continue_after_commit(delivery_id,receipt):
     if failures:
         _set_delivery_state(delivery_id,'UNKNOWN' if 'UNKNOWN' in failures else 'PARTIAL')
         return
-    for kind in ('docker','debian'):
-        if not plan[kind]:continue
-        key='build:'+kind
-        if delivery.steps.get(key=key).state=='COMPLETED':continue
-        _set_step(delivery_id,key,'RUNNING')
-        def before_build(value):
-            _update_step_receipt(delivery_id,key,value)
-        build_options={'reference':receipt['commit']} if plan.get('publication_ref') else {}
-        if uses_prepared_version(plan):
-            build_options['worktree_env_digest'] = version_digest
-        try:built=execute_native_build(project,kind,version,before_build,**build_options)
-        except Refused as error:
-            uncertain=error.code=='session-delivery-artifact-outcome-uncertain'
-            state='UNKNOWN' if uncertain else 'FAILED'
-            _set_step(delivery_id,key,state,{'error':error.code})
-            _set_delivery_state(delivery_id,'UNKNOWN' if uncertain else 'PARTIAL');return
-        if built['exit_code']!=0:
-            _set_step(delivery_id,key,'FAILED',built)
-            _set_delivery_state(delivery_id,'PARTIAL');return
-        _set_step(delivery_id,key,'COMPLETED',built)
+    if not plan.get('isolated_artifacts') and not _build_delivery_artifacts(delivery, receipt['commit'], version_digest):
+        return
     if plan['docker'] or plan['debian']:
         for target in plan['forges']:
             key='release:'+target['name']
@@ -2145,10 +2392,19 @@ def _continue_after_commit(delivery_id,receipt):
             if plan.get('defer_releases') is True:
                 _set_step(delivery_id,key,'SKIPPED',{'reason':'developer-deferred','publisher':'cab','executed':False,'version':version,'tag':version})
                 continue
-            _set_step(delivery_id,key,'RUNNING');started=[]
+            if not _start_reserved_step(delivery, key):
+                return
+            started=[]
             def mark_release(value):
                 _update_step_receipt(delivery_id,key,value);started.append(True)
-            try:published=execute_native_publication(Project.objects.get(pk=project.pk),target,version,publication_plan,mark_release)
+            publication_options = {}
+            if plan.get('isolated_artifacts'):
+                publication_options = {'delivery_id': delivery_id, 'artifacts': {
+                    step.key.partition(':')[2]: step.receipt.get('artifact')
+                    for step in delivery.steps.filter(key__startswith='build:', state='COMPLETED')
+                }}
+            try:published=execute_native_publication(Project.objects.get(pk=project.pk),target,version,
+                                                    publication_plan,mark_release,**publication_options)
             except Refused as error:
                 state='UNKNOWN' if started else 'FAILED'
                 _set_step(delivery_id,key,state,{'publisher':'cab','error':error.code,
@@ -2162,6 +2418,8 @@ def _continue_after_commit(delivery_id,receipt):
         try:
             current=Project.objects.get(pk=project.pk)
             verify_options = {'tag_snapshot': target['tag_snapshot']} if plan.get('preserve_version') else {}
+            if delivery.concurrent:
+                verify_options['allow_descendant'] = True
             verified=verify_version(current,target['name'],version,receipt['commit'],receipt['tag_oid'],target['signature'],target['branch'],**verify_options)
         except Refused as error:
             state='FAILED' if error.code in ('session-delivery-remote-changed','session-delivery-config-changed') else 'UNKNOWN'

@@ -156,12 +156,12 @@ def public(job):
             **({'absence_proof': job.receipt['absence_proof']} if job.receipt.get('absence_proof') else {})}
 
 
-def local_plan(project, values, *, version=None):
+def local_plan(project, values, *, version=None, delivery_id=None):
     result={}
     if enabled(values,'debian'):
         files=[]
         root=Path(project.root)/'dist'
-        for _when,item in debian_inventory(project).values():
+        for _when,item in debian_inventory(project, delivery_id=delivery_id).values():
             if version and item['version']!=version:
                 continue
             storage=Path(item.get('storage',str(root)))
@@ -180,6 +180,16 @@ def local_plan(project, values, *, version=None):
             if not tag or image['image']+':'+tag in image['tags']:
                 result['docker']={'image_id':image['image_id'],'tag':tag or 'latest'}
     return result
+
+
+def artifact_identity(kind, artifact):
+    """Preuve de contenu indépendante de l'emplacement local du paquet."""
+    if kind == 'debian':
+        return [
+            {key: package[key] for key in ('name', 'version', 'size', 'sha256')}
+            for package in sorted(artifact, key=lambda item: item['name'])
+        ]
+    return {key: artifact[key] for key in ('image_id', 'tag')}
 
 
 @contextmanager
@@ -330,7 +340,7 @@ def prune_debian(client,root,forge,packages,mark,policy):
         raise Refused('artifact-forge-debian-cleanup-unconfirmed',409,details=details) from error
 
 
-def release_debian(project,client,base,root,forge,public_github,packages,mark,progress=None,*,policy=(0,None)):
+def release_debian(project,client,base,root,forge,public_github,packages,mark,progress=None,*,policy=(0,None),promote=True):
     with track(progress,'debian-tag'):
         for package in packages:
             name,tag=package['name'],canonical_version(package['version'])
@@ -359,7 +369,10 @@ def release_debian(project,client,base,root,forge,public_github,packages,mark,pr
                     stream.seek(0)
                     release=existing(client,release_path)
                     if release is None:
-                        release=mutate(client,root+'/releases',mark,json={'tag_name':tag,'name':tag})
+                        payload = {'tag_name': tag, 'name': tag}
+                        if forge == 'GITHUB' and not promote:
+                            payload['make_latest'] = 'false'
+                        release=mutate(client,root+'/releases',mark,json=payload)
                     require(release.get('tag_name')==tag and not release.get('draft'),'artifact-forge-release-invalid',409)
                     prior=next((x for x in release_assets(release,forge) if isinstance(x,dict) and x.get('name')==name),None)
                     if prior and forge=='GITHUB' and prior.get('digest')==expected_digest and prior.get('state')=='uploaded':
@@ -766,8 +779,8 @@ def prepare_gitlab_docker(project, client, api, image, decision, progress):
 
 
 def release_docker(client,base,api,root,forge,owner,repo,token,github_public,metadata,image,mark,progress=None, *,
-                   compatibility=None):
-    policy = artifact_retention(metadata.get(DOCKER_RETENTION,''))
+                   compatibility=None, promote=True):
+    policy = artifact_retention(metadata.get(DOCKER_RETENTION,'')) if promote else (0, None)
     with track(progress,'docker-prepare'):
         registry=docker_registry(base,forge,github_public,metadata)
         if forge=='GITHUB':
@@ -784,7 +797,7 @@ def release_docker(client,base,api,root,forge,owner,repo,token,github_public,met
             require(existing(client,root+('/repository/tags/' if forge=='GITLAB' else '/git/ref/tags/' if forge=='GITHUB' else '/tags/')+quote(tag,safe='')) is not None,
                     'artifact-forge-tag-missing',409,details={'phase':'remote-tag','tag':tag})
         remote_name=registry+'/'+(owner+'/'+repo).lower()
-        labels=tuple(dict.fromkeys([tag,'latest']))
+        labels=tuple(dict.fromkeys([tag,'latest'])) if promote else (tag,)
         def inventory(*,allow_missing=False,dates=False):
             return registry_rows(client,api,root,forge,owner,repo,info,
                                  allow_missing=allow_missing,dates=dates)
@@ -1027,6 +1040,7 @@ def release_gitlab(project,values,plan,mark,progress=None):
 
 def publish(project,values,forge,plan,mark,progress=None):
     debian_policy = artifact_retention(values.get(DEBIAN_RETENTION,'')) if plan.get('debian') else None
+    promote = plan.get('promote', True)
     with ExitStack() as stack:
         with track(progress,'connection'):
             client,base,api,root,owner,repo,token,public_github=stack.enter_context(remote(project,values,forge))
@@ -1034,10 +1048,11 @@ def publish(project,values,forge,plan,mark,progress=None):
         if forge == 'GITLAB' and plan.get('docker'):
             compatibility = prepare_gitlab_docker(project, client, api, plan['docker'], plan.get('platform_decision'), progress)
         if plan.get('debian'):
-            release_debian(project,client,base,root,forge,public_github,plan['debian'],mark,progress,policy=debian_policy)
+            release_debian(project,client,base,root,forge,public_github,plan['debian'],mark,progress,
+                           policy=debian_policy if promote else (0, None), promote=promote)
         if plan.get('docker'):
             release_docker(client,base,api,root,forge,owner,repo,token,public_github,values,plan['docker'],mark,progress,
-                           compatibility=compatibility)
+                           compatibility=compatibility, promote=promote)
 
 
 PUBLISHERS={'FORGEJO':release_forgejo,'GITHUB':release_github,'GITLAB':release_gitlab}
@@ -1063,7 +1078,7 @@ def request(project,forge,request_id,*,platform=None,source_digest=None):
         return public(previous)
     require(not Maintenance.objects.filter(state__in=('PREPARED','INSTALLING')).exists(),'maintenance-in-progress',503)
     require_available(project)
-    require_artifact_delivery_available(project,'artifact-build-active')
+    require_artifact_delivery_available(project,'artifact-build-active', forge=forge)
     values=project.public_metadata.get('values',{})
     kinds=[kind for kind in PUBLICATION_STEPS if enabled(values,kind)]
     require(not decision or 'docker' in kinds, 'artifact-gitlab-platform-decision-invalid', 400)

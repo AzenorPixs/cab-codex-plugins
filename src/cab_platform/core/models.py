@@ -543,6 +543,7 @@ class GitDelivery(models.Model):
     git_index=models.ForeignKey(GitSessionIndex,on_delete=models.PROTECT)
     origin=models.JSONField(default=dict,db_default={})
     version=models.CharField(max_length=64)
+    concurrent = models.BooleanField(default=False, db_default=False)
     state=models.CharField(max_length=24,default='PENDING')
     executor=models.JSONField(default=dict)
     plan=models.JSONField(default=dict)
@@ -552,7 +553,15 @@ class GitDelivery(models.Model):
     updated=models.DateTimeField(auto_now=True)
     class Meta:
         db_table='git_deliveries'
-        constraints=[models.UniqueConstraint(fields=['run','version'],name='git_delivery_run_version_unique'),models.UniqueConstraint(fields=['project'],condition=models.Q(state__in=['PENDING','RUNNING','UNKNOWN','PARTIAL']),name='git_delivery_active_project_unique')]
+        constraints = [
+            models.UniqueConstraint(fields=['run', 'version'], name='git_delivery_run_version_unique'),
+            models.UniqueConstraint(fields=['project'], condition=models.Q(
+                concurrent=False, state__in=['PENDING', 'RUNNING', 'UNKNOWN', 'PARTIAL']),
+                name='git_delivery_legacy_active_unique'),
+            models.UniqueConstraint(fields=['project', 'version'], condition=models.Q(
+                concurrent=True, state__in=['PENDING', 'RUNNING', 'UNKNOWN', 'PARTIAL']),
+                name='git_delivery_active_candidate_unique'),
+        ]
 
 class GitDeliveryStep(models.Model):
     delivery=models.ForeignKey(GitDelivery,on_delete=models.PROTECT,related_name='steps')
@@ -565,6 +574,23 @@ class GitDeliveryStep(models.Model):
     class Meta:
         db_table='git_delivery_steps'
         constraints=[models.UniqueConstraint(fields=['delivery','key'],name='git_delivery_step_unique')]
+
+
+class GitDeliveryReservation(models.Model):
+    project = models.ForeignKey(Project, on_delete=models.PROTECT)
+    delivery = models.ForeignKey(GitDelivery, on_delete=models.CASCADE, related_name='effect_reservations')
+    step = models.CharField(max_length=100)
+    resource = models.CharField(max_length=255)
+    intent = models.JSONField(default=dict)
+    created = models.DateTimeField(auto_now_add=True)
+    released = models.DateTimeField(null=True)
+
+    class Meta:
+        db_table = 'git_delivery_reservations'
+        constraints = [
+            models.UniqueConstraint(fields=['project', 'resource'], condition=models.Q(released__isnull=True),
+                                    name='git_delivery_resource_held_unique'),
+        ]
 
 
 class ChangeTask(models.Model):

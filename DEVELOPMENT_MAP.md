@@ -1,5 +1,9 @@
 # DEVELOPMENT_MAP.md - Codex Approval Bridge
 
+## Livraisons concurrentes d’un projet
+
+[enable-concurrent-project-deliveries](openspec/changes/archive/2026-12-10-enable-concurrent-project-deliveries/), code non attribué. Réservations d’effet durables, candidats CICDF isolés et reprise sur preuves de la forge. La recette CAB 2232 exerce PostgreSQL isolé, un envoi Git local à réponse perdue et la protection des promotions obsolètes. Les reçus CICDF et CABU documentent la publication et l’activation.
+
 ## Consultation Codex des projets créés dans CAB
 
 [automate-web-project-codex-read-access](openspec/changes/archive/2026-12-10-automate-web-project-codex-read-access/), code non attribué. Association Web–Codex vérifiée, attribution de consultation et rattrapage des projets prêts dans CAB. Recette PostgreSQL (2224), OpenSpec strict et build (2225), rendu Chromium (2226). La publication et l’installation suivent les reçus CAB.

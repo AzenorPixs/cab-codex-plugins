@@ -113,3 +113,12 @@ CAB MUST conserver le worktree privé et ses références tant qu’un travail �
 #### Scenario: Clôture et restitution
 - **WHEN** les résultats et la restitution sont prouvés pour le seul worktree concerné
 - **THEN** CAB clôture et retire le worktree selon le profil applicable, avec un reçu et sans modifier les copies des autres changes
+
+### Requirement: Candidat intégral figé par livraison
+
+Avant la construction d’une livraison CICDF, CAB MUST figer l’inventaire admissible, ses provenances, la base Git, la version et la révision qualifiée. CAB MUST protéger l’appropriation de la version et de son tag et vérifier les références attendues avant promotion.
+
+#### Scenario: La branche avance après qualification
+- **WHEN** une autre livraison fait avancer la tête visée
+- **THEN** CAB applique la reprise Git sur le même RUN et compare le contenu à publier au candidat qualifié
+- **AND** CAB exige les contrôles affectés lorsqu’un contenu qualifié change.

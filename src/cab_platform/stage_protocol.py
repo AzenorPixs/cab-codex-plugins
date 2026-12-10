@@ -970,6 +970,9 @@ def start_queued_publication(run_id):
 
 
 def dispatch():
+    from .session_delivery import dispatch_waiting
+
+    dispatch_waiting()
     pending=Run.objects.filter(state__in=('WORKING','FINALIZATION_PENDING'),
         configuration__stage_protocol__current__cab__state__in=('DISPATCHING','UNKNOWN'))
     for pk in pending.values_list('pk',flat=True):

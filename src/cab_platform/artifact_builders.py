@@ -315,8 +315,9 @@ def _build_debian(project, metadata, mark):
         version_status = subprocess.run(['/usr/bin/dpkg', '--validate-version', version], env=ENV,
                                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=10)
         require(version_status.returncode == 0, 'artifact-version-invalid', 409)
-        from .build_workspace import artifact_directory
-        with opened(artifact_directory(project),directory=True) as dist_fd, TemporaryDirectory() as tmp:
+        from .build_workspace import DELIVERY_ID, artifact_directory
+        directory = artifact_directory(project, delivery_id=DELIVERY_ID.get())
+        with opened(directory,directory=True) as dist_fd, TemporaryDirectory() as tmp:
             tmp_path = Path(tmp)
             tree = tmp_path / 'tree'
             tree.mkdir(mode=0o700)
@@ -433,6 +434,8 @@ def execute_docker_build(argv, arguments, ref, mark, options, env):
 
 
 def _build_docker(project, metadata, mark):
+    from .build_workspace import DELIVERY_ID
+
     root = project_root(project)
     image = metadata.get('PROJECT_ID') or project.identifier or ''
     require(DOCKER_NAME.fullmatch(image), 'artifact-docker-name-invalid', 409)
@@ -465,8 +468,9 @@ def _build_docker(project, metadata, mark):
     tagged = f'{image}:{version}'
     previous = docker_image_details(tagged, options, env)
     temporary = f'{image}:cab-build-{uuid4().hex}' if previous else None
-    argv = [*DOCKER, 'build', '--file', str(root / dockerfile), '--tag', temporary or latest]
-    if tagged and not temporary:
+    isolated = DELIVERY_ID.get() is not None
+    argv = [*DOCKER, 'build', '--file', str(root / dockerfile), '--tag', temporary or (tagged if isolated else latest)]
+    if not temporary and not isolated:
         argv += ['--tag', tagged]
     code = execute_docker_build(argv, [*args, str(root)], temporary or tagged, mark, options, env)
     if not temporary:
@@ -478,6 +482,8 @@ def _build_docker(project, metadata, mark):
         current = docker_image_details(tagged, options, env)
         require(candidate and current == previous and candidate[1:] == previous[1:],
                 'artifact-docker-version-conflict', 409)
+        if isolated:
+            return code
         return execute([*DOCKER, 'image', 'tag', previous[0], latest], mark, options=options, env=env,
                        diagnostic_phase='docker-tag')
     finally:

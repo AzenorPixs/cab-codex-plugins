@@ -50,10 +50,12 @@ def enabled(metadata, kind):
     return metadata.get(FLAGS[kind], '').lower() in ('yes', '1')
 
 
-def debian_inventory(project):
+def debian_inventory(project, *, delivery_id=None):
     root = project_root(project)
     latest = {}
     from .build_workspace import artifact_directory
+    if delivery_id is not None:
+        return _debian_directory(artifact_directory(project, delivery_id=delivery_id))
     directories=[root/'dist',artifact_directory(project)]
     for directory in directories:
         latest.update(_debian_directory(directory))
@@ -242,8 +244,12 @@ def require_available(project):
         refuse_blocker(publication,'publication','artifact-build-active',forge=publication.forge)
 
 
-def require_artifact_delivery_available(project,code='session-delivery-active'):
-    delivery = GitDelivery.objects.filter(project=project,state__in=(*ACTIVE,'PARTIAL')).first()
+def require_artifact_delivery_available(project,code='session-delivery-active', *, kind=None, forge=None):
+    active = GitDelivery.objects.filter(project=project, state__in=(*ACTIVE, 'PARTIAL'))
+    delivery = active.filter(concurrent=False).first()
+    if delivery is None and (forge or kind == 'docker'):
+        key = 'release:' + forge if forge else 'build:docker'
+        delivery = active.filter(steps__key=key, steps__state__in=ACTIVE).first()
     if delivery:
         refuse_blocker(delivery,'delivery',code,version=delivery.version)
 
@@ -268,7 +274,7 @@ def request_build(project, kind, request_id):
     require(project.creation_state == 'READY', 'artifact-project-path-invalid', 409)
     require(not Maintenance.objects.filter(state__in=('PREPARED', 'INSTALLING')).exists(), 'maintenance-in-progress', 503)
     require_available(project)
-    require_artifact_delivery_available(project)
+    require_artifact_delivery_available(project, kind=kind)
     source = build_metadata(project, kind)
     if source['state'] != 'ready':
         raise BuildConfigurationRefused(source, kind)

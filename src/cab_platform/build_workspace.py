@@ -11,12 +11,16 @@ import tempfile
 from .core import commands as c
 
 REFERENCE=ContextVar('cab_build_reference',default=None)
+DELIVERY_ID = ContextVar('cab_build_delivery_id', default=None)
 
 
-def artifact_directory(project):
+def artifact_directory(project, *, delivery_id=None):
     from .paths import STATE
     c.identifier(project.pk)
     path=STATE/'artifacts'/project.pk/'debian'
+    if delivery_id is not None:
+        c.require(type(delivery_id) is int and delivery_id > 0, 'artifact-delivery-id-invalid', 409)
+        path = STATE / 'artifacts' / project.pk / 'deliveries' / str(delivery_id) / 'debian'
     path.mkdir(parents=True,exist_ok=True,mode=0o700)
     return path
 
