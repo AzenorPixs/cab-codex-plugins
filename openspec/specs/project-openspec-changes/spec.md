@@ -53,6 +53,16 @@ des seules données publiques du projet autorisé.
 - **THEN** CAB MUST projeter les tâches du commit même si la copie principale ne contient pas l’archive et qu’aucune réconciliation manuelle n’a été nécessaire
 - **AND** CAB MUST conserver cette observation après retrait du worktree.
 
+#### Scenario: Archive publiée par un autre RUN du même change
+- **GIVEN** un RUN clôturé dont la livraison propre n’atteste aucune archive
+- **WHEN** une livraison du même projet et du même change atteste les fichiers de l’archive
+- **THEN** CAB MUST projeter les tâches vérifiées de ce commit et identifier le RUN éditeur et sa livraison
+- **AND** CAB MUST conserver les protections, les reçus et la validation propres au RUN consulté.
+
+#### Scenario: Archive étrangère ou preuve absente
+- **WHEN** l’archive candidate relève d’un autre projet ou change, ou que son fichier et ses preuves ne concordent pas
+- **THEN** CAB MUST exclure cette source et signaler l’absence de preuve si aucune archive admissible n’est disponible.
+
 ### Requirement: Empreintes des fichiers et actualisation ciblée
 CAB MUST comparer les hashes par fichier pour proposal.md, design.md,
 tasks.md, .openspec.yaml, les spécifications du change et STATISTICS.md

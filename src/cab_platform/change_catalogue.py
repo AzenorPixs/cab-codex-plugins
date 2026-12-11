@@ -40,12 +40,16 @@ def published_archive_scope(slug, records, moves, selected):
     return admitted[0] if len(admitted) == 1 else None
 
 
-def published_archives(project, *, identifier=None, local=(), run=None):
-    """Lit les archives attestées que la projection Git n'a pas matérialisées."""
-    from django.db.models import F
+def published_archives(project, *, identifier=None, local=(), run=None, related=False):
+    """Lit les archives attestées, avec secours explicite pour un RUN clôturé."""
+    from django.db.models import Case, F, Value, When
     from .core.models import GitDelivery
     from .git_commit_remove import context, run as git
     from .statistics_documents import sha
+
+    if related and (run is None or run.state != 'CLOSED' or not run.change_record_id
+                    or run.project_id != project.pk or identifier != run.change):
+        return {}
 
     deliveries = GitDelivery.objects.filter(
         project=project, state='COMPLETED',
@@ -53,12 +57,18 @@ def published_archives(project, *, identifier=None, local=(), run=None):
     ).exclude(run__change__in=local).select_related('run', 'git_index').prefetch_related('steps')
     if identifier is not None:
         deliveries = deliveries.filter(run__change=identifier)
-    if run is None:
-        deliveries = deliveries.filter(plan__workspace_projection__state='PENDING')
+    if related:
+        deliveries = deliveries.filter(run__change_record_id=run.change_record_id).order_by(
+            Case(When(run_id=run.pk, then=Value(0)), default=Value(1)), '-pk',
+        )
     else:
-        deliveries = deliveries.filter(run=run, run__configuration__has_key='git_worktree')
+        if run is None:
+            deliveries = deliveries.filter(plan__workspace_projection__state='PENDING')
+        else:
+            deliveries = deliveries.filter(run=run, run__configuration__has_key='git_worktree')
+        deliveries = deliveries.order_by('-pk')
     result = {}
-    for delivery in deliveries.order_by('-pk'):
+    for delivery in deliveries:
         slug = delivery.run.change
         commit = delivery.commit_oid
         if slug in result or not re.fullmatch(r'[0-9a-f]{40}|[0-9a-f]{64}', commit):
@@ -112,7 +122,7 @@ def published_archives(project, *, identifier=None, local=(), run=None):
         title = re.search(r'^#\s+([^\n]+)', documents['proposal.md'].decode('utf-8'), re.MULTILINE)
         item = {
             'identifier': slug, 'path': archive, 'archived': True, 'archived_at': archived_at,
-            'commit': commit,
+            'commit': commit, 'delivery_id': delivery.pk, 'source_run_id': delivery.run.run_id,
             'manifest': manifest, 'directory_mtime': max(info['mtime'] for info in manifest.values()),
             'metadata': {'title': title[1].strip() if title else None,
                          'tasks_done': sum(task['completed'] for task in tasks), 'tasks_total': len(tasks)},

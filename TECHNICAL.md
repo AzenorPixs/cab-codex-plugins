@@ -2764,3 +2764,5 @@ CAB met à jour l’épingle du propriétaire et sa projection personnelle dans 
 La commande `run.refresh_session` vérifie chaque contrôle pour le RUN ciblé. Elle réutilise les projections CAB de progression, durée, coût et tâches. La réconciliation exige l’index du RUN clôturé, sa référence de conservation, une clôture prouvée et une livraison concordante. La commande conserve l’instantané, les écritures et le reçu.
 
 Les résultats portent l’identité du RUN et une empreinte de leur observation. La déclaration CCAB déclenchée par le développeur conserve ces références dans le registre des incidents.
+
+Un RUN clôturé peut afficher les tâches d’une archive attestée par un autre RUN du même projet et du même change. CAB garde la priorité à la livraison du RUN consulté et identifie la livraison et le RUN éditeur utilisés. Cette provenance ne modifie pas les preuves de validation du RUN consulté.

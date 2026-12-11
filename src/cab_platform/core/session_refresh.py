@@ -76,8 +76,10 @@ def tasks(run):
     if 'tasks_done' not in observed:
         return result('warning', 'Source non vérifiée',
                       f'Le fichier de tâches est {observed.get("source_state", "indisponible")}. Le dernier décompte connu est conservé.')
-    return result('success', 'Tâches vérifiées',
-                  f'{observed["tasks_done"]}/{observed["tasks_total"]} tâches dans {observed["source_path"]}.')
+    detail = f'{observed["tasks_done"]}/{observed["tasks_total"]} tâches dans {observed["source_path"]}.'
+    if observed.get('source_delivery_id') is not None:
+        detail += f' Archive publiée par le RUN {observed["source_run_id"]}, livraison {observed["source_delivery_id"]}.'
+    return result('success', 'Tâches vérifiées', detail)
 
 
 def _entries(raw, change):

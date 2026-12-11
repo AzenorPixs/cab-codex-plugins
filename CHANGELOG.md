@@ -1,5 +1,11 @@
 # Historique des versions
 
+## 4.13.2 - 2026-12-11-14-26 - Publié
+
+    - 2026-12-11-14-26 - recover-published-tasks-from-related-run
+        * Retrouver l’archive vérifiée du même change même quand elle a été publiée par un autre RUN.
+        * Afficher la livraison et le RUN éditeur dans le détail des tâches.
+
 ## 4.13.1 - 2026-12-11-14-11 - Publié
 
     - 2026-12-11-14-11 - allow-ready-project-consultation-from-native-root

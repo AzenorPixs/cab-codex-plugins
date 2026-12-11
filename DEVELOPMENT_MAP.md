@@ -2356,3 +2356,5 @@ publication Git et l’activation du catalogue sur l’hôte suivent leurs preuv
 ## Réactualisation des sessions
 
 [refresh-coding-session-evidence](openspec/changes/archive/2026-12-11-refresh-coding-session-evidence/), code non attribué. Vérifications OpenSpec, PostgreSQL, TypeScript, Vite et Chromium réussies. Rapprochement de l’index 603 et lecture des sessions archivées. Livraison et activation suivent leurs reçus CAB.
+
+[recover-published-tasks-from-related-run](openspec/changes/archive/2026-12-11-recover-published-tasks-from-related-run/), code non attribué. Rapprocher les tâches d’un RUN clôturé avec l’archive vérifiée du même change.

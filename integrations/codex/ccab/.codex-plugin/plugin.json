@@ -1,6 +1,6 @@
 {
   "name": "CCAB",
-  "version": "4.13.1",
+  "version": "4.13.2",
   "description": "Déclarer et corriger les incidents CAB sous SCM/CICD, avec mandat porté par l’invocation CCAB.",
   "author": {
     "name": "CAB"

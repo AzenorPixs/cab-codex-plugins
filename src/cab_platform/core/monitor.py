@@ -170,11 +170,15 @@ def observe_worktree_tasks(run):
 
     try:
         if (run.stage is not None and run.stage >= 11) or run.state == 'CLOSED':
-            archive = published_archives(run.project, identifier=run.change, run=run).get(run.change)
+            archives = published_archives(
+                run.project, identifier=run.change, run=run, related=run.state == 'CLOSED',
+            )
+            archive = archives.get(run.change)
             if archive is not None:
                 item, tasks = archive
                 return {**published_task_observation(item, tasks),
-                        'source_kind': 'published', 'source_commit': item['commit']}
+                        'source_kind': 'published', 'source_commit': item['commit'],
+                        'source_delivery_id': item['delivery_id'], 'source_run_id': item['source_run_id']}
         workspace = view(run)
         if workspace['state'] == 'PREPARED' and run.state != 'CLOSED':
             return {**observe_tasks(run.change_record, root=Path(workspace['root'])),
