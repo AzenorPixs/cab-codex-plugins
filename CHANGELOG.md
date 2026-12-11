@@ -1,5 +1,12 @@
 # Historique des versions
 
+## 4.13.0 - 2026-12-11-13-39 - Publié
+
+    - 2026-12-11-13-39 - refresh-coding-session-evidence
+        * Réactualiser les étapes, la durée, le coût et les tâches depuis les preuves de la session.
+        * Rapprocher un index Git clos de sa publication attestée avant de le libérer.
+        * Afficher les résultats et leurs détails, avec une déclaration CCAB proposée uniquement après un échec.
+
 ## 4.12.5 - 2026-12-11-11-15 - Publié
 
     - 2026-12-11-11-15 - recover-delivery-after-postcommit-deadlock

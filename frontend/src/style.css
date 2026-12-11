@@ -651,3 +651,14 @@ header .brand {
 .action-overview-full h2, .action-overview-full label, .action-overview-full p {margin: 0}
 .action-overview-full label input {max-width: 12ch; margin-inline-start: .5rem}
 .action-overview-full textarea {box-sizing: border-box; min-height: 3rem; overflow-y: auto}
+
+.session-refresh-checks{list-style:none;padding:0;margin:1.25rem 0}
+.session-refresh-checks li{display:grid;grid-template-columns:1.5rem minmax(0,1fr) auto;align-items:center;gap:.6rem;padding:.6rem 0;border-bottom:1px solid var(--border,#7a8696)}
+.session-refresh-status{font-weight:750;text-align:center}
+.session-refresh-status.success{color:var(--success,#258552)}
+.session-refresh-status.warning{color:var(--warning,#a66200)}
+.session-refresh-status.error{color:var(--danger,#b42318)}
+.session-refresh-status.pending{color:var(--muted,#64748b)}
+.session-refresh-checks .text-button{text-align:right}
+.session-refresh-footer{display:flex;justify-content:flex-end;margin-top:1rem}
+.session-refresh-overview strong,.session-refresh-detail p{overflow-wrap:anywhere}

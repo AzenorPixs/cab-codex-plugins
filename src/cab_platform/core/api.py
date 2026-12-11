@@ -1878,6 +1878,9 @@ def command(request,body:Command):
         from cab_platform.publication_history import command as publication_history
         return publication_history(principal(request, admin=True), data,
                                    apply=name.endswith('.reconcile'))
+    if name == 'run.refresh_session':
+        from .session_refresh import dispatch
+        return dispatch(actor, data)
     if name in ('run.reevaluate','session.archive'):
         from . import run_lifecycle
         return run_lifecycle.recheck(actor,data) if name=='run.reevaluate' else run_lifecycle.archive_session(actor,data)

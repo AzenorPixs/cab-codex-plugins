@@ -191,28 +191,24 @@ def merge_worktree_observation(previous, observed, generation):
     return {**data, **observed, 'generation': generation}
 
 
-def refresh_worktree_tasks(project_ids, *, active_only=False):
-    runs = worktree_runs(project_ids).select_related('sessionprojection')
-    if active_only:
-        runs = runs.exclude(state__in=('CLOSED', 'BLOCKED'))
-    for run in runs.iterator():
-        projected = getattr(run, 'sessionprojection', None)
-        if projected is None:
-            continue
-        previous = projected.worktree_tasks
-        if previous.get('generation') == run.generation and previous.get('source_kind') == 'published':
-            continue
-        observed = observe_worktree_tasks(run)
-        with transaction.atomic():
-            row = SessionProjection.objects.select_for_update().filter(binding_id=run.pk).first()
-            if row is None or row.generation != run.generation:
-                continue
-            if (row.worktree_tasks.get('generation') == run.generation
-                    and row.worktree_tasks.get('source_kind') == 'published'):
-                continue
-            snapshot = merge_worktree_observation(row.worktree_tasks, observed, run.generation)
-            if snapshot == {key: value for key, value in row.worktree_tasks.items() if key != 'observed_at'}:
-                continue
+def refresh_worktree_task(run, *, force=False):
+    projected = getattr(run, 'sessionprojection', None)
+    if projected is None:
+        return {'source_state': 'unavailable'}
+    previous = projected.worktree_tasks
+    if not force and previous.get('generation') == run.generation and previous.get('source_kind') == 'published':
+        return previous
+    observed = observe_worktree_tasks(run)
+    with transaction.atomic():
+        row = SessionProjection.objects.select_for_update().filter(binding_id=run.pk).first()
+        if row is None or row.generation != run.generation:
+            return {'source_state': 'changed'}
+        published = (row.worktree_tasks.get('generation') == run.generation
+                     and row.worktree_tasks.get('source_kind') == 'published')
+        if published and (not force or observed.get('source_kind') != 'published'):
+            return observed
+        snapshot = merge_worktree_observation(row.worktree_tasks, observed, run.generation)
+        if snapshot != {key: value for key, value in row.worktree_tasks.items() if key != 'observed_at'}:
             now = timezone.now()
             if 'tasks' in observed:
                 snapshot['observed_at'] = now.isoformat()
@@ -221,6 +217,15 @@ def refresh_worktree_tasks(project_ids, *, active_only=False):
             SessionProjection.objects.filter(pk=row.pk).update(
                 worktree_tasks=snapshot, tasks_done=snapshot.get('tasks_done'),
                 tasks_total=snapshot.get('tasks_total'), updated=now)
+    return observed
+
+
+def refresh_worktree_tasks(project_ids, *, active_only=False):
+    runs = worktree_runs(project_ids).select_related('sessionprojection')
+    if active_only:
+        runs = runs.exclude(state__in=('CLOSED', 'BLOCKED'))
+    for run in runs.iterator():
+        refresh_worktree_task(run)
 
 
 def run_task_snapshot(run):

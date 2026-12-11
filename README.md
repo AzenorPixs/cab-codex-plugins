@@ -325,3 +325,9 @@ mandats actifs facultatifs. CAB conserve les révisions retenues.
 
 Dans Sessions, la colonne Étape affiche d’abord le nombre d’étapes validées, puis la dernière étape jouée. La valeur se met à jour automatiquement. Une étape dont la dispense finale a été validée, ou que le profil dispense explicitement, compte dans le total. Ainsi, un RUN sans publication demandée ou une revalidation d’archive terminée peut afficher 12/12.
 Lorsque CAB archive un RUN au décompte vérifiable incomplet, le propriétaire le retrouve dans Épinglées et peut retirer l’épingle.
+
+## Réactualiser une session
+
+Dans Sessions, Réactualiser vérifie le rattachement, les étapes, la durée, le coût, les tâches, l’index Git et l’archivabilité. Chaque résultat ouvre son détail. OK ferme chaque vue.
+
+Dans la vue de réactualisation, la déclaration CCAB apparaît uniquement après un échec confirmé. L’enregistrement dans le registre se fait depuis le formulaire.

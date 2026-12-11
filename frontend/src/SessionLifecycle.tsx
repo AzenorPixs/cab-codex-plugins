@@ -74,18 +74,207 @@ export function runStateLabel(state:string,suspension=''){
 }
 export function runProtection(suspension:string){return suspension==='IMPORT_PROTECTED'?protections[suspension]:null}
 export function useEvaluations(projectId:string){return useQuery({queryKey:['closures',projectId],queryFn:()=>api<{evaluations:Evaluation[]}>('closures?'+new URLSearchParams({project_id:projectId})),refetchInterval:5000})}
+const refreshSections = [
+  ['binding', 'Rattachement natif'],
+  ['stages', 'Étapes du RUN'],
+  ['measurements', 'Durée et coût'],
+  ['tasks', 'Tâches du change'],
+  ['reconcile', 'Réconciliation Git'],
+  ['lifecycle', 'Archivage'],
+] as const
+
+type RefreshResult = {
+  status: 'success' | 'warning' | 'error'
+  summary: string
+  detail: string
+  observed_at?: string
+  evaluation?: Evaluation
+  identity?: {change:string;session_id:string}
+  evidence?: {reference:string;sha256:string}
+}
+
+const refreshStatuses = {
+  success: {icon: '✓', label: 'Réussi'},
+  warning: {icon: '⚠', label: 'Avertissement'},
+  error: {icon: '✕', label: 'Échec'},
+} as const
+
 export function SessionActions({projectId,runId,evaluation}:{projectId:string;runId:string;evaluation?:Evaluation}){
-  const client=useQueryClient();const dialog=useRef<HTMLDialogElement>(null);const [view,setView]=useState<Evaluation>();const [pending,setPending]=useState(false);const [error,setError]=useState('');const [reason,setReason]=useState('');const [authorized,setAuthorized]=useState(false)
+  const client=useQueryClient()
+  const overview=useRef<HTMLDialogElement>(null)
+  const detailDialog=useRef<HTMLDialogElement>(null)
+  const [results,setResults]=useState<Partial<Record<(typeof refreshSections)[number][0],RefreshResult>>>({})
+  const [detail,setDetail]=useState<{title:string;result:RefreshResult}>()
+  const [incident,setIncident]=useState<{id:string;summary:string;saved?:boolean}>()
+  const [incidentPending,setIncidentPending]=useState(false)
+  const [incidentError,setIncidentError]=useState('')
+  const [view,setView]=useState<Evaluation>()
+  const [pending,setPending]=useState(false)
+  const [error,setError]=useState('')
+  const [reason,setReason]=useState('')
+  const [authorized,setAuthorized]=useState(false)
   const request=useRef(newRequestId())
-  useEffect(()=>{if(view&&!dialog.current?.open)dialog.current?.showModal()},[view])
-  async function refresh(){await client.invalidateQueries({queryKey:['closures',projectId]});await client.invalidateQueries({queryKey:['session-archives']})}
-  async function recheck(){setPending(true);setError('');try{const result=await api<Evaluation>('command',{name:'run.reevaluate',data:{project_id:projectId,run_id:runId}});setView(result);setAuthorized(false);await refresh()}catch(e){setError(e instanceof Error?e.message:'Réévaluation impossible.');setView(evaluation||{run_id:runId,action:'blocked',state:'',suspension:'',reasons:[],archive_allowed:false})}finally{setPending(false)}}
-  async function closeHistorical(){if(!view?.archive_path||!view.evidence_digest)return;setPending(true);setError('');try{await api('command',{name:'run.close_historical',data:{project_id:projectId,run_id:runId,archive_path:view.archive_path,evidence_digest:view.evidence_digest,receipt_id:'WEB-HISTORY-'+request.current,developer_authorized:authorized,authorization:'Confirmation explicite de l’administrateur dans l’interface CAB pour ce RUN et ses preuves.',reason}});setView(await api<Evaluation>('command',{name:'run.reevaluate',data:{project_id:projectId,run_id:runId}}));await refresh()}catch(e){setError(e instanceof Error?e.message:'Clôture refusée.')}finally{setPending(false)}}
-  async function archive(){if(!evaluation?.evaluation_digest)return;setPending(true);setError('');try{await api('command',{name:'session.archive',data:{project_id:projectId,run_id:runId,evaluation_digest:evaluation.evaluation_digest,request_id:'WEB-ARCHIVE-'+request.current}});await refresh()}catch(e){setError(e instanceof Error?reasonText(e.message):'Archivage refusé.');setView(evaluation)}finally{setPending(false)}}
+
+  useEffect(()=>{
+    if((detail||incident)&&!detailDialog.current?.open)detailDialog.current?.showModal()
+  },[detail,incident])
+
+  async function refresh(){
+    await Promise.all([
+      client.invalidateQueries({queryKey:['closures',projectId]}),
+      client.invalidateQueries({queryKey:['session-archives']}),
+      client.invalidateQueries({queryKey:['run',projectId,runId]}),
+      client.invalidateQueries({queryKey:['stage-metrics',projectId,runId]}),
+      client.invalidateQueries({queryKey:['finalization',projectId,runId]}),
+    ])
+  }
+
+  function showOverview(){
+    if(!overview.current?.open)overview.current?.showModal()
+  }
+
+  async function recheck(){
+    setPending(true)
+    setResults({})
+    setView(undefined)
+    setAuthorized(false)
+    setError('')
+    showOverview()
+    try{
+      for(const [section] of refreshSections){
+        let response:RefreshResult
+        try{
+          response=await api<RefreshResult>('command',{name:'run.refresh_session',data:{project_id:projectId,run_id:runId,section}})
+        }catch(failure){
+          response={status:'error',summary:'Contrôle indisponible',detail:failure instanceof Error?reasonText(failure.message):'CAB n’a pas répondu à ce contrôle.'}
+        }
+        setResults(previous=>({...previous,[section]:response}))
+        if(response.evaluation)setView(response.evaluation)
+      }
+      await refresh()
+    }finally{
+      setPending(false)
+    }
+  }
+
+  async function closeHistorical(){
+    if(!view?.archive_path||!view.evidence_digest)return
+    setPending(true)
+    setError('')
+    try{
+      await api('command',{name:'run.close_historical',data:{project_id:projectId,run_id:runId,archive_path:view.archive_path,evidence_digest:view.evidence_digest,receipt_id:'WEB-HISTORY-'+request.current,developer_authorized:authorized,authorization:'Confirmation explicite de l’administrateur dans l’interface CAB pour ce RUN et ses preuves.',reason}})
+      const next=await api<Evaluation>('command',{name:'run.reevaluate',data:{project_id:projectId,run_id:runId}})
+      setView(next)
+      await refresh()
+    }catch(failure){
+      setError(failure instanceof Error?reasonText(failure.message):'Clôture refusée.')
+    }finally{
+      setPending(false)
+    }
+  }
+
+  async function archive(){
+    if(!evaluation?.evaluation_digest)return
+    setPending(true)
+    setError('')
+    try{
+      await api('command',{name:'session.archive',data:{project_id:projectId,run_id:runId,evaluation_digest:evaluation.evaluation_digest,request_id:'WEB-ARCHIVE-'+request.current}})
+      await refresh()
+    }catch(failure){
+      setError(failure instanceof Error?reasonText(failure.message):'Archivage refusé.')
+      setView(evaluation)
+      showOverview()
+    }finally{
+      setPending(false)
+    }
+  }
+
+  const outcomes=Object.values(results)
+  const identity=outcomes.find(item=>item.identity)?.identity
+  const failures=outcomes.filter(item=>item.status==='error')
+  const evidence=outcomes.flatMap(item=>item.evidence?[item.evidence]:[])
+
+  function prepareIncident(){
+    setIncidentError('')
+    setIncident({id:'CCAB-REFRESH-'+newRequestId(),summary:[
+      'RUN '+runId,
+      ...(identity?.change?['Change '+identity.change]:[]),
+      ...(identity?.session_id?['Session de codage '+identity.session_id]:[]),
+      ...failures.map(item=>item.detail),
+    ].join('\n').slice(0,4000)})
+  }
+
+  async function reportIncident(){
+    if(!incident||incident.saved||!incident.summary.trim()||!evidence.length)return
+    setIncidentPending(true)
+    setIncidentError('')
+    try{
+      await api('command',{name:'incident.report',data:{
+        project_id:projectId,incident_id:incident.id,category:'session-refresh',
+        summary:incident.summary.trim(),evidence,
+      }})
+      setIncident({...incident,saved:true})
+    }catch(failure){
+      setIncidentError(failure instanceof Error?reasonText(failure.message):'Déclaration refusée.')
+    }finally{
+      setIncidentPending(false)
+    }
+  }
+
   const tone=evaluation?.action==='historical'?'historical':evaluation&&(['close','normalize','closed'].includes(evaluation.action))?'ready':'blocked'
-  const hint=evaluation?.reasons.map(reasonText).join(' ')||'Réévaluer les preuves et clôturer si les conditions sont réunies.'
-  return <div className="session-actions"><button type="button" className={'lifecycle-icon '+tone} disabled={pending} aria-label={'Réévaluer/clôturer '+runId} title={hint} onClick={()=>void recheck()}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="M20 7V3l-3 3a8 8 0 1 0 3 9M8 12l3 3 5-6"/></svg></button>{evaluation?.archive_allowed&&<button type="button" className="lifecycle-icon ready" disabled={pending} aria-label={'Archiver la session '+runId} title="Archiver cette session clôturée" onClick={()=>void archive()}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="M4 8h16v12H4zM3 4h18v4H3zM9 12h6"/></svg></button>}
-    <SessionTrash projectId={projectId} runId={runId}/><dialog ref={dialog} className="lifecycle-dialog" onClose={()=>setView(undefined)}><h2>Réévaluer / clôturer</h2><p><strong>{runId}</strong> · {view&&runStateLabel(view.state,view.suspension)}</p>{view&&runProtection(view.suspension)&&<p>{runProtection(view.suspension)}</p>}{view?.reasons.map(r=><p key={r}>{reasonText(r)}</p>)}{view?.archive_index?.state==='OPEN'&&<p>Index Git n° {view.archive_index.id} · <code>{view.archive_index.state}</code></p>}{view?.archive_path&&<p>Archive : <code>{view.archive_path}</code></p>}{view?.action==='closed'&&<p>La clôture est prouvée. La session peut être archivée si le bouton est disponible.</p>}{view?.action==='historical'&&<><p>Cette régularisation ne reconstitue aucune acceptation normale et ne rejoue aucun travail.</p><label>Justification<textarea value={reason} onChange={event=>setReason(event.target.value)} minLength={10} maxLength={4000}/></label><label className="historical-consent"><input type="checkbox" checked={authorized} onChange={event=>setAuthorized(event.target.checked)}/>J’autorise explicitement cette régularisation historique sur les preuves présentées.</label><button type="button" disabled={pending||!authorized||reason.trim().length<10} onClick={()=>void closeHistorical()}>Confirmer la clôture historique</button></>}{error&&<p role="alert">{error}</p>}<button type="button" onClick={()=>dialog.current?.close()}>Fermer</button></dialog>
+  const hint=evaluation?.reasons.map(reasonText).join(' ')||'Réactualiser les preuves de cette session.'
+  return <div className="session-actions">
+    <button type="button" className={'lifecycle-icon '+tone} disabled={pending} aria-label={'Réactualiser '+runId} title={hint} onClick={()=>void recheck()}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="M20 7V3l-3 3a8 8 0 1 0 3 9M8 12l3 3 5-6"/></svg></button>
+    {evaluation?.archive_allowed&&<button type="button" className="lifecycle-icon ready" disabled={pending} aria-label={'Archiver la session '+runId} title="Archiver cette session clôturée" onClick={()=>void archive()}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="M4 8h16v12H4zM3 4h18v4H3zM9 12h6"/></svg></button>}
+    <SessionTrash projectId={projectId} runId={runId}/>
+    <dialog ref={overview} className="lifecycle-dialog session-refresh-overview" aria-label="Réactualisation de la session">
+      <h2>Réactualisation de la session</h2>
+      <p><strong>{runId}</strong>{view&&<> · {runStateLabel(view.state,view.suspension)}</>}</p>
+      {identity&&<dl className="session-refresh-identity">
+        <dt>Change</dt><dd>{identity.change||'Non renseigné'}</dd>
+        <dt>Session de codage</dt><dd>{identity.session_id||'Non renseignée'}</dd>
+      </dl>}
+      <ol className="session-refresh-checks" aria-live="polite">
+        {refreshSections.map(([section,title])=>{
+          const response=results[section]
+          const status=response&&refreshStatuses[response.status]
+          return <li key={section}><span className={'session-refresh-status '+(response?.status??'pending')} aria-label={status?.label??'En attente'}>{status?.icon??'…'}</span>
+            <span>{title}</span>
+            {response?<button type="button" className="text-button" onClick={()=>setDetail({title,result:response})}>{response.summary}</button>:<span>En attente</span>}
+          </li>
+        })}
+      </ol>
+      {view?.action==='historical'&&<>
+        <label>Justification<textarea value={reason} onChange={event=>setReason(event.target.value)} minLength={10} maxLength={4000}/></label>
+        <label className="historical-consent"><input type="checkbox" checked={authorized} onChange={event=>setAuthorized(event.target.checked)}/>J’autorise cette régularisation historique sur les preuves présentées.</label>
+        <button type="button" disabled={pending||!authorized||reason.trim().length<10} onClick={()=>void closeHistorical()}>Confirmer la clôture historique</button>
+      </>}
+      {error&&<p role="alert">{error}</p>}
+      <div className="session-refresh-footer">
+        {failures.length>0&&<button type="button" disabled={pending} onClick={prepareIncident}>Déclarer un incident CCAB</button>}
+        <button type="button" onClick={()=>overview.current?.close()}>OK</button>
+      </div>
+    </dialog>
+    <dialog ref={detailDialog} className="lifecycle-dialog session-refresh-detail" aria-label={incident?'Déclaration CCAB':detail?.title??'Détail du contrôle'} onClose={()=>{setDetail(undefined);setIncident(undefined)}}>
+      {detail&&<>
+        <h2>{detail.title}</h2>
+        <p>{detail.result.detail}</p>
+        {detail.result.evaluation?.reasons.map(code=><p key={code}>{reasonText(code)}</p>)}
+        {detail.result.evaluation?.archive_index&&<p>Index Git n° {detail.result.evaluation.archive_index.id} · <code>{detail.result.evaluation.archive_index.state}</code></p>}
+        {detail.result.observed_at&&<p><time dateTime={detail.result.observed_at}>{new Date(detail.result.observed_at).toLocaleString('fr-FR')}</time></p>}
+      </>}
+      {incident&&<>
+        <h2>Déclaration CCAB</h2>
+        {incident.saved?<p role="status">Incident {incident.id} enregistré.</p>:<>
+          <label>Résumé<textarea value={incident.summary} maxLength={4000} disabled={incidentPending}
+            onChange={event=>setIncident({...incident,summary:event.target.value})}/></label>
+          {!evidence.length&&<p role="status">Aucune preuve CAB disponible pour enregistrer la déclaration.</p>}
+          {incidentError&&<p role="alert">{incidentError}</p>}
+          <button type="button" disabled={incidentPending||!evidence.length||!incident.summary.trim()} onClick={()=>void reportIncident()}>Enregistrer la déclaration</button>
+        </>}
+      </>}
+      <div className="session-refresh-footer"><button type="button" onClick={()=>detailDialog.current?.close()}>OK</button></div>
+    </dialog>
   </div>
 }
 type DeletePreview={allowed:boolean;allowed_without_closure:boolean;reasons:string[];deletion_digest:string;shared:{kind:string;label:string;preserved:boolean;runs:{project:string;run_id:string}[]}[]}
@@ -247,6 +436,6 @@ export function ArchivedSessionRow({row,project,routeId,showProject,totals,progr
       <td data-label="Tâches réalisées">{sessionTasksLabel(row.mode,row.tasks_done,row.tasks_total)}</td>
       <td data-label="Archivage">{new Date(row.archived_at).toLocaleString('fr-FR')}</td>
       <SessionCycleCells totals={totals??row.cycle_totals}/>
-      <td data-label="Actions"><div className="session-actions"><SessionTrash projectId={id} runId={row.run_id}/></div></td>
+      <td data-label="Actions"><SessionActions projectId={id} runId={row.run_id}/></td>
     </tr>
 }

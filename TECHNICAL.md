@@ -2761,6 +2761,8 @@ restent disponibles sur leurs parcours natifs.
 CAB dérive le décompte des passages principaux attestés. Un passage dispensé compte si la décision native finale et la validation portent sur la même tentative. Si la décision finale a disparu de l’état courant, le constat initial reste utilisable lorsqu’il atteste déjà la dispense. Le profil de revalidation atteste ses dispenses dès le premier passage observé. Ces dispenses gardent leur état sans exécution dans les mesures. La table `sessions` conserve le décompte et son profil par RUN. La projection des sessions transmet les données par l’API et Electric.
 CAB met à jour l’épingle du propriétaire et sa projection personnelle dans la transaction d’archivage.
 
-### Reprise d’une livraison après commit
+## Réactualisation d’une session
 
-Après un interblocage PostgreSQL 40P01, CAB peut reprendre un reçu concurrent dont le commit et l’alignement de version sont terminés et dont les étapes aval sont encore vierges. L’aperçu vérifie le reçu d’interruption, les références locales et distantes, l’index et la configuration. L’admission utilise l’empreinte de l’aperçu et le worker natif repart après le commit attesté.
+La commande `run.refresh_session` vérifie chaque contrôle pour le RUN ciblé. Elle réutilise les projections CAB de progression, durée, coût et tâches. La réconciliation exige l’index du RUN clôturé, sa référence de conservation, une clôture prouvée et une livraison concordante. La commande conserve l’instantané, les écritures et le reçu.
+
+Les résultats portent l’identité du RUN et une empreinte de leur observation. La déclaration CCAB déclenchée par le développeur conserve ces références dans le registre des incidents.
