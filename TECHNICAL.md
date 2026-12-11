@@ -2689,21 +2689,19 @@ association attend une confirmation authentifiée du profil et l’activation
 administrative. Les droits automatiques identifient l’association d’origine.
 Une révocation par projet conserve sa trace et prime sur le rattrapage. Les
 attributions manuelles sont indépendantes de la révocation d’une association.
-L’identité du profil est vérifiée par son jeton et
-le pair Unix. Le CLI transmet le SID natif disponible dans
-`CODEX_THREAD_ID`. Pour `project_read`, le service exige le contexte natif
-de l’appel et vérifie le processus du connecteur MCP partagé. Le service
-contrôle le journal natif du compte et sa concordance avec le projet à chaque
-appel. La racine canonique et le statut `READY` conditionnent la résolution.
+Les résolutions qui utilisent ce droit l’appliquent jusqu’à révocation,
+tant que le compte est actif et le projet prêt.
 
-Le droit couvre le catalogue du projet courant et les métadonnées retournées
-par `project_read`. Il reste valable jusqu’à révocation, tant que le compte
-est actif et que le projet est prêt. L’appel ne change pas `Actor.projects`,
-ne donne aucun droit de travail et n’ouvre aucun RUN. Un nouveau chat sur le
-même projet réutilise la même autorisation. `project.codex_read.revoke`
-retire le droit à partir de l’appel suivant. Un projet historique sans créateur
-persisté demande une preuve de provenance et une vérification des révocations
-antérieures dans Administration → Projets.
+Pour DOP et `project_read`, CAB vérifie le profil actif authentifié par
+son jeton et le pair Unix. Le CLI transmet le SID natif disponible dans
+`CODEX_THREAD_ID`. Le MCP fournit le SID du contexte natif de l’appel, avec
+contrôle du processus du connecteur. Le service vérifie que le journal natif
+du compte indique la racine canonique exacte du projet demandé, qui doit
+être enregistré et `READY`. Cette règle s’applique à chaque appel, y compris
+aux profils déjà rattachés et aux projets historiques. Les deux opérations
+sont en lecture seule et indépendantes des attributions par profil. Les
+autorisations de RUN, de modification et de mise en livraison s’appliquent
+séparément.
 
 Les fichiers actifs sous `/var/lib/cab/prompts/` et `/var/lib/cab/mandats/`
 font foi. La table `action_markdown` projette chaque document Markdown avec son

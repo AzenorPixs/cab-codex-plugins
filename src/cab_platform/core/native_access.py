@@ -4,7 +4,7 @@ from uuid import UUID
 from django.db import transaction
 from . import commands as c
 from .models import Actor, CodexProjectReadGrant, CodexProjectReadRevocation, Event, Project, Run
-from cab_platform.native_sources import inspect,NativeSourceError
+from cab_platform.native_sources import inspect, locate, NativeSourceError
 
 KINDS=('native-project-granted','native-project-revoked')
 CODEX_AGENTS = ('codex', 'codex-cli')
@@ -12,31 +12,39 @@ READ_HELP = (
     'Ouvrir un chat Codex à la racine du projet READY et demander à un administrateur CAB '
     'de vérifier les associations Web–Codex et le droit de consultation dans Administration → Projets.'
 )
+NATIVE_READ_HELP = 'Ouvrir un chat Codex avec un profil CAB authentifié à la racine canonique du projet READY.'
 
 
-def refuse_project_read():
-    raise c.Refused('project-not-authorized', 403, details={'remediation': READ_HELP})
+def refuse_project_read(*, require_grant: bool):
+    help_text = READ_HELP if require_grant else NATIVE_READ_HELP
+    raise c.Refused('project-not-authorized', 403, details={'remediation': help_text})
 
 
-def consult_project(actor, candidates, session_id, *, peer, mcp=False):
-    """Vérifie le droit de lecture du compte avant de consulter le chat natif."""
-    project = candidates.filter(codex_read_grants__account=actor).first()
+def consult_project(actor, candidates, session_id, *, peer, mcp=False, require_grant=True):
+    """Vérifie le contexte natif pour la consultation demandée."""
+    candidates = candidates.filter(creation_state='READY')
+    if require_grant:
+        candidates = candidates.filter(codex_read_grants__account=actor)
+    project = candidates.first()
     if project is None or not actor.active or actor.agent not in CODEX_AGENTS:
-        refuse_project_read()
+        refuse_project_read(require_grant=require_grant)
     try:
         valid_session = str(UUID(session_id)) == session_id
     except (ValueError, AttributeError, TypeError):
         valid_session = False
     if not valid_session:
-        refuse_project_read()
+        refuse_project_read(require_grant=require_grant)
     if mcp:
         from .connectors import worker_connector
         if worker_connector(actor, peer) is None:
-            refuse_project_read()
+            refuse_project_read(require_grant=require_grant)
     try:
-        c.resolve_native(actor, project, session_id, {})
-    except c.Refused:
-        refuse_project_read()
+        if require_grant:
+            c.resolve_native(actor, project, session_id, {})
+        else:
+            locate(actor.uid, session_id, project.root, allow_worktree=False)
+    except (c.Refused, NativeSourceError):
+        refuse_project_read(require_grant=require_grant)
     return project
 
 

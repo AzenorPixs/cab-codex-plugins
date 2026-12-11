@@ -242,15 +242,19 @@ publiée avec le numéro et les tags existants.
 
 ## Actions
 
-Depuis un chat Codex ouvert à la racine d’un projet `READY`,
-`cab prompt DOP --project-root "$PWD"` résout DOP. L’outil MCP
-`project_read` consulte les métadonnées du même projet.
+Depuis un chat Codex authentifié auprès de CAB et ouvert à la racine canonique
+d’un projet enregistré et `READY`, `cab prompt DOP --project-root "$PWD"`
+résout DOP. L’outil MCP `project_read` consulte les métadonnées du projet par
+son identifiant. CAB vérifie le contexte natif pour les deux opérations. Cette
+règle s’applique aux projets historiques et nouveaux et aux profils rattachés
+ou non. Ces appels ne créent aucun rattachement ni droit de travail.
 
 Dans **Administration → Projets → Associations Web–Codex**, l’administrateur
 sélectionne le compte créateur et le profil Codex. Le profil confirme la demande
-avec la commande affichée, puis l’administrateur active l’association. CAB attribue
-la consultation aux projets Web vérifiés lorsqu’ils sont prêts, y compris les
-projets existants. La liste des projets à résoudre précise la preuve manquante.
+avec la commande affichée, puis l’administrateur active l’association. CAB
+attribue les droits utilisés par les autres résolutions de prompts aux projets
+Web vérifiés lorsqu’ils sont prêts, y compris les projets existants. La liste
+des projets à résoudre précise la preuve manquante.
 Une révocation explicite sur un projet est conservée lors des rattrapages.
 
 Un administrateur peut également gérer un droit manuel en utilisant
@@ -262,8 +266,8 @@ sudo cab call --admin project.codex_read.grant <<'JSON'
 JSON
 ```
 
-Le compte réutilise ce droit dans ses nouveaux chats sur le projet.
-`project.codex_read.revoke` accepte les mêmes arguments pour le retirer.
+`project.codex_read.revoke` accepte les mêmes arguments pour retirer un droit
+utilisé par ces autres résolutions.
 
 NCP et NCPP préparent un nettoyage du projet sur preuves, en direct ou en
 piloté. DOP et DOPP peuvent proposer cette orientation après un repérage.

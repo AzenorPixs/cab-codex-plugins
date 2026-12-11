@@ -1,5 +1,9 @@
 # DEVELOPMENT_MAP.md - Codex Approval Bridge
 
+## Consultation depuis la racine native
+
+[allow-ready-project-consultation-from-native-root](openspec/changes/archive/2026-12-11-allow-ready-project-consultation-from-native-root/), code non attribué. La spécification applique à DOP et à la lecture des métadonnées MCP la même vérification de la racine native des projets READY. Réalisation qualifiée en atelier par les reçus CAB 2318 et 2319. Livraison et activation à vérifier.
+
 ## Livraisons concurrentes d’un projet
 
 [enable-concurrent-project-deliveries](openspec/changes/archive/2026-12-10-enable-concurrent-project-deliveries/), code non attribué. Réservations d’effet durables, candidats CICDF isolés et reprise sur preuves de la forge. La recette CAB 2232 exerce PostgreSQL isolé, un envoi Git local à réponse perdue et la protection des promotions obsolètes. Les reçus CICDF et CABU documentent la publication et l’activation.

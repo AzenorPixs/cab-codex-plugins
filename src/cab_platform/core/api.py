@@ -330,16 +330,19 @@ def resolve_prompt(request, code: str, project_root: str, change: str | None = N
     actor = principal(request)
     root = str(commands.project_path(project_root))
     ready = Project.objects.filter(creation_state='READY')
-    projects = ready if actor.role == 'admin' else actor.projects.filter(creation_state='READY')
-    project = projects.filter(root=root).first()
-    if project is None:
-        project = next((candidate for candidate in projects
-                        if same_git_worktree(actor.uid, candidate.root, root)), None)
+    project = None
+    if code != 'DOP':
+        projects = ready if actor.role == 'admin' else actor.projects.filter(creation_state='READY')
+        project = projects.filter(root=root).first()
+        if project is None:
+            project = next((candidate for candidate in projects
+                            if same_git_worktree(actor.uid, candidate.root, root)), None)
     if project is None:
         native_thread = request.headers.get('X-CAB-Shared-Thread')
         project = consult_project(
             actor, ready.filter(root=root), session_id if native_thread is None else native_thread,
             peer=getattr(request, 'cab_peer', None), mcp=native_thread is not None,
+            require_grant=code != 'DOP',
         )
     try:
         result = dispatch(code, root, lambda: rows('prompt'), active_prompt, change=change)
@@ -1898,18 +1901,17 @@ def command(request,body:Command):
         from .native_access import manage_project_read
         return manage_project_read(actor, data, revoke=name.endswith('.revoke'))
     if name == 'project.read':
+        from django.db.models import Q
         from .native_access import consult_project
         from cab_platform.projects import project_data
 
         commands.require(set(data) == {'project_id'}, 'project-read-fields-invalid', 400)
         project_id = commands.identifier(data['project_id'])
-        projects = Project.objects if actor.role == 'admin' else actor.projects
-        project = projects.filter(pk=project_id, creation_state='READY').first()
-        if project is None:
-            project = consult_project(
-                actor, Project.objects.filter(pk=project_id, creation_state='READY'), native_thread,
-                peer=getattr(request, 'cab_peer', None), mcp=True,
-            )
+        candidates = Project.objects.filter(Q(pk=project_id) | Q(identifier=project_id))
+        project = consult_project(
+            actor, candidates, native_thread, peer=getattr(request, 'cab_peer', None),
+            mcp=True, require_grant=False,
+        )
         return project_data(project)
     if name in ('project.state.observe', 'project.state.initialize'):
         from cab_platform.project_metadata import project_state_decision

@@ -993,6 +993,9 @@ Après la migration de la base initialisée, la configuration du paquet Debian
 réconcilie les projets Web prêts dont la provenance et les associations sont
 vérifiées. Le traitement peut être relancé et conserve les révocations. Les
 projets qui demandent un contrôle apparaissent dans Administration → Projets.
+Ce rattrapage alimente les résolutions qui utilisent les droits attribués. DOP
+et la lecture MCP des métadonnées s’appuient sur le contexte natif du chat
+et l’état `READY`, y compris après mise à jour d’une installation existante.
 
 ## 7. Versionnement
 

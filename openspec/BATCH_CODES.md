@@ -1,5 +1,7 @@
 # Registre des codes de lot — Codex Approval Bridge
 
+[allow-ready-project-consultation-from-native-root](changes/archive/2026-12-11-allow-ready-project-consultation-from-native-root/), code non attribué. Change archivé.
+
 [preserve-version-without-publication](changes/archive/2026-12-11-preserve-version-without-publication/),
 code non attribué. Change archivé.
 

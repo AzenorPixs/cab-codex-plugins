@@ -1,5 +1,11 @@
 # Historique des versions
 
+## 4.13.1 - 2026-12-11-14-11 - Publié
+
+    - 2026-12-11-14-11 - allow-ready-project-consultation-from-native-root
+        * Autoriser DOP et la lecture MCP des métadonnées des projets READY depuis leur racine native vérifiée, pour les profils Codex authentifiés.
+        * Préserver les autorisations de RUN, de modification et de livraison ainsi que les données administratives existantes.
+
 ## 4.13.0 - 2026-12-11-13-39 - Publié
 
     - 2026-12-11-13-39 - refresh-coding-session-evidence

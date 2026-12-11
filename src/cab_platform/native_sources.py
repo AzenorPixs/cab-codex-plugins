@@ -109,7 +109,8 @@ def same_git_worktree(uid: int, project_root: str, session_root: object) -> bool
     except (OSError,KeyError,UnicodeError,ValueError,subprocess.TimeoutExpired):return False
 
 
-def inspect(uid: int, session_id: str, project_root: str, source_file: str) -> dict:
+def inspect(uid: int, session_id: str, project_root: str, source_file: str, *,
+            allow_worktree: bool = True) -> dict:
     path=Path(source_file)
     if not path.is_absolute() or '..' in path.parts:
         raise NativeSourceError('native-source-path-invalid')
@@ -127,7 +128,9 @@ def inspect(uid: int, session_id: str, project_root: str, source_file: str) -> d
         if not isinstance(identity,dict) or identity.get('type')!='session_meta' or not isinstance(identity.get('payload'),dict) or identity['payload'].get('id')!=session_id:
             raise NativeSourceError('native-source-identity-divergent')
         source_root=identity['payload'].get('cwd')
-        if source_root!=project_root and not same_git_worktree(uid,project_root,source_root):
+        if source_root != project_root and not (
+            allow_worktree and same_git_worktree(uid, project_root, source_root)
+        ):
             raise NativeSourceError('native-source-identity-divergent')
         return {'source_file':str(path),'device':info.st_dev,'inode':info.st_ino,'uid':info.st_uid}
     except FileNotFoundError:
@@ -138,9 +141,11 @@ def inspect(uid: int, session_id: str, project_root: str, source_file: str) -> d
         raise NativeSourceError('native-source-unavailable') from None
 
 
-def locate(uid: int, session_id: str, project_root: str, codex_home: str='') -> dict:
+def locate(uid: int, session_id: str, project_root: str, codex_home: str='', *,
+           allow_worktree: bool = True) -> dict:
     indexed=indexed_path(uid,session_id,codex_home)
-    if indexed:return inspect(uid,session_id,project_root,indexed)
+    if indexed:
+        return inspect(uid, session_id, project_root, indexed, allow_worktree=allow_worktree)
     try:
         identity=uuid.UUID(session_id)
         if str(identity)!=session_id or identity.version!=7:
@@ -163,7 +168,8 @@ def locate(uid: int, session_id: str, project_root: str, codex_home: str='') -> 
                         if len(candidates)>1:raise NativeSourceError('native-source-ambiguous')
         finally:os.close(fd)
         if not candidates:raise NativeSourceError('native-source-not-found')
-        return inspect(uid,session_id,project_root,str(folder/candidates[0]))
+        return inspect(uid, session_id, project_root, str(folder / candidates[0]),
+                       allow_worktree=allow_worktree)
     except FileNotFoundError:
         raise NativeSourceError('native-source-not-found') from None
     except OSError:
