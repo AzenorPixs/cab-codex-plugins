@@ -1,6 +1,6 @@
 ---
 description: Configurer et vérifier le lancement GNOME sur le daemon Codex local
-version: 4.12.1
+version: 4.12.2
 ---
 
 Charger le skill `cabd` du plugin CABD et suivre sa procédure.

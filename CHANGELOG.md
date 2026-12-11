@@ -1,5 +1,16 @@
 # Historique des versions
 
+## 4.12.2 - 2026-12-11-09-56 - Publié
+
+    - 2026-12-11-09-56 - repair-native-stage-telemetry-and-costs
+        * Retrouver les journaux Codex archivés dont l’identité est vérifiée et relire leurs mesures.
+        * Attribuer une réponse liée à plusieurs appels CAB lorsqu’un seul passage est prouvé.
+        * Recalculer les coûts à la clôture du passage lorsque le dernier segment tarifaire était encore ouvert.
+
+    - 2026-12-11-09-14 - consolidate-actions-appearance
+        * Regrouper les règles d’apparence du catalogue Actions dans une exigence OpenSpec unique.
+        * Retirer le titre principal de l’accueil Actions et conserver le titre latéral et les commandes.
+
 ## 4.12.1 - 2026-12-11-08-58 - Publié
 
     - 2026-12-11-08-58 - preserve-ted-web-build-input-access

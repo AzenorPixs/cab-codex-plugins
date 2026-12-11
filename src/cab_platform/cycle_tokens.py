@@ -82,7 +82,11 @@ def store_usage(run, sources):
             measured_at = proof.response_at if tracked and proof else stamp
             if tracked and proof and proof.requests:
                 candidates = {requests.get(request) for request in proof.requests}
-                if len(candidates) != 1 or None in candidates:
+                if None in candidates:
+                    continue
+                if len(candidates) > 1:
+                    candidates = {row for row in candidates if _contains(row, measured_at)}
+                if len(candidates) != 1:
                     continue
                 stage = candidates.pop()
             else:
@@ -325,11 +329,12 @@ def store_cycle_costs(run, session):
         by_passage[agent.stage_passage_id, agent.role].append(agent)
     for key, rows in by_passage.items():
         passage = rows[0].stage_passage
-        if (rows[0].observed_at != passage.started_at or rows[-1].ended_at != passage.ended_at
+        if (rows[0].observed_at != passage.started_at
+                or rows[-1].ended_at not in (None, passage.ended_at)
                 or any(left.ended_at != right.observed_at for left, right in zip(rows, rows[1:]))):
             continue
         for agent in rows:
-            end = agent.ended_at or now
+            end = agent.ended_at or passage.ended_at or now
             duration = (end - agent.observed_at) // microsecond
             if duration <= 0:
                 continue

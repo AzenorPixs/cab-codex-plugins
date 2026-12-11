@@ -2215,6 +2215,12 @@ Livraison et activation sont vérifiées séparément, sans preuve déduite du c
 
 ## Catalogue Actions CAB
 
+[`consolidate-actions-appearance`](openspec/changes/archive/2026-12-11-consolidate-actions-appearance/), code non attribué.
+L’exigence d’apparence du catalogue rassemble les sept archives de
+présentation. Le titre principal de l’accueil a été retiré sur le portail
+CAB actif et la source vérifiée a été reportée par TED.
+
+
 [show-action-section-headings](openspec/changes/archive/2026-12-03-show-action-section-headings/), code non attribué. Change archivé le 3 décembre 2026 après qualification des titres, de l’annulation et de la sauvegarde dans Chromium et Firefox. La publication et l’activation suivent les reçus CAB.
 
 Le change `open-action-export-in-nautilus` reprend les destinations

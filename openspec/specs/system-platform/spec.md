@@ -4701,3 +4701,17 @@ CAB MUST permettre à un administrateur Web authentifié de gérer les associati
 #### Scenario: Présenter les projets historiques à résoudre
 - **WHEN** la création Web, le créateur, une association ou l’état d’une révocation historique ne peuvent pas être établis
 - **THEN** CAB affiche le motif pertinent à l’administrateur et permet de renseigner la preuve administrative manquante
+
+### Requirement: Lecture de télémétrie après déplacement du journal Codex
+
+Le collecteur de télémétrie MUST rechercher le SID exact dans l’index du compte lorsque le fichier lié manque. Il MUST vérifier le propriétaire, le SID, la racine applicable et la continuité de la source avant de lire le journal retrouvé. La vérification MUST laisser la liaison native et l’historique des reçus intacts.
+
+#### Scenario: Journal déplacé vers les archives
+
+- **WHEN** l’index désigne un nouveau chemin pour le SID et que le fichier vérifié conserve son identité
+- **THEN** CAB relit les observations du journal archivé.
+
+#### Scenario: Continuité non démontrée
+
+- **WHEN** le journal est introuvable, diverge ou a changé d’identité sans preuve suffisante
+- **THEN** la projection conserve une source indisponible et CAB expose le motif applicable.

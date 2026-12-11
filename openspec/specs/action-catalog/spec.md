@@ -26,7 +26,7 @@ CAB MUST projeter chaque fichier Markdown actif et son SHA-256 en PostgreSQL. Le
 
 ### Requirement: Navigation et composition du catalogue Actions
 
-La barre principale MUST présenter Actions avant Administration. La page Actions MUST reprendre la disposition de Projets, avec le titre Actions et le bouton + à gauche et le menu Accueil, Mandats, Prompts dans cet ordre dans le corps. Les listes MUST utiliser les tableaux usuels de CAB. Un lancement depuis Actions MUST sélectionner un ou plusieurs prompts et peut sélectionner des mandats autorisés.
+Un lancement depuis Actions MUST sélectionner un ou plusieurs prompts et peut sélectionner des mandats autorisés.
 
 #### Scenario: Conservation des révisions
 
@@ -55,7 +55,7 @@ CAB MUST permettre de choisir la destination de chaque famille, de prévisualise
 
 ### Requirement: Version Markdown projetée et diffusée
 
-CAB MUST stocker la version du Markdown actif dans PostgreSQL pour chaque action et afficher la colonne Version dans les deux tableaux. Une version absente MUST être affichée par un tiret. CAB MUST diffuser les modifications de version par Electric et préserver le Markdown actif comme source de vérité.
+CAB MUST stocker la version du Markdown actif dans PostgreSQL pour chaque action. CAB MUST diffuser les modifications de version par Electric et préserver le Markdown actif comme source de vérité.
 
 #### Scenario: Modification de la version d’un document actif
 
@@ -73,7 +73,7 @@ Le référentiel distribué et les documents déjà présents dans CAB MUST êtr
 
 ### Requirement: Actions actives, inactives et supprimées
 
-CAB MUST conserver le statut de chaque action en base et le diffuser via Electric. Les tableaux Mandats et Prompts MUST afficher des onglets Actifs et Inactifs. Le lancement MUST sélectionner uniquement des actions actives.
+CAB MUST conserver le statut de chaque action en base et le diffuser via Electric. Le lancement MUST sélectionner uniquement des actions actives.
 
 #### Scenario: Désactiver, supprimer ou restaurer
 
@@ -84,7 +84,7 @@ CAB MUST conserver le statut de chaque action en base et le diffuser via Electri
 
 ### Requirement: Export unique des familles d’actions
 
-Le menu latéral MUST présenter Export puis Corbeille. L’export MUST être accessible à /actions/export et la corbeille à /actions/trash. L’écran d’export MUST permettre de choisir les prompts, les mandats ou les deux, puis prévisualiser et appliquer l’écriture dans la destination de chaque famille. Les listes et fiches MUST utiliser cette page pour l’export. CAB MUST conserver indépendamment les deux destinations dans la configuration PostgreSQL de l’administrateur.
+L’export MUST être accessible à /actions/export et la corbeille à /actions/trash. L’écran d’export MUST permettre de choisir les prompts, les mandats ou les deux, puis prévisualiser et appliquer l’écriture dans la destination de chaque famille. Les listes et fiches MUST utiliser cette page pour l’export. CAB MUST conserver indépendamment les deux destinations dans la configuration PostgreSQL de l’administrateur.
 
 #### Scenario: Export conjoint des deux familles
 
@@ -99,8 +99,8 @@ Le menu latéral MUST présenter Export puis Corbeille. L’export MUST être ac
 
 #### Scenario: Ouvrir la destination d’une famille
 
-- **WHEN** l’administrateur active l’icône qui précède un champ de destination depuis la Debian du serveur CAB
-- **THEN** CAB demande l’ouverture de cette destination dans Nautilus avec un nom accessible pour la commande
+- **WHEN** l’administrateur active la commande d’ouverture d’une destination depuis la Debian du serveur CAB
+- **THEN** CAB demande l’ouverture de cette destination dans Nautilus
 - **AND** CAB crée le dossier par défaut s’il manque en appliquant les permissions existantes
 
 #### Scenario: Lancement local et contrôle des accès
@@ -111,7 +111,7 @@ Le menu latéral MUST présenter Export puis Corbeille. L’export MUST être ac
 
 ### Requirement: Édition depuis les tableaux Actions
 
-Les tableaux Mandats et Prompts MUST reprendre le style des onglets et des liens RUN des tableaux Sessions. Chaque ligne MUST proposer les commandes iconographiques « Éditer les métadonnées » et « Modifier Mandat » ou « Modifier Prompts », avec un nom accessible et une indication au survol.
+Les tableaux Mandats et Prompts MUST donner accès à l’édition des métadonnées et au document Markdown de chaque action.
 
 #### Scenario: Modifier les métadonnées
 
@@ -122,19 +122,18 @@ Les tableaux Mandats et Prompts MUST reprendre le style des onglets et des liens
 
 #### Scenario: Ouvrir la fiche
 
-- **WHEN** le développeur active l’icône Modifier ou le lien Code
+- **WHEN** le développeur active la commande de modification ou le lien Code
 - **THEN** CAB ouvre la même fiche Markdown
 
 ### Requirement: Édition du Markdown par section
 
-La fiche MUST afficher le code et le libellé dans un titre de taille réduite. Elle MUST présenter Version, Mots et Tokens sur une ligne dédiée sans séparateur initial. Elle MUST présenter les titres ATX de niveaux 1 à 4 par rangées d’onglets hiérarchiques de largeur homogène, en abrégeant les titres longs à environ douze caractères et en conservant leur titre complet au survol.
+CAB MUST permettre de consulter et d’éditer les sections Markdown des actions, en appliquant les contrôles de version et de révision du catalogue.
 
 #### Scenario: Naviguer dans la fiche
 
 - **WHEN** le développeur ouvre un onglet
 - **THEN** le corps de la section d’un prompt ou d’un mandat commence par sa ligne de titre Markdown source, suivie du texte propre à cette section, à chaque profondeur
 - **AND** les blocs de code délimités restent du contenu
-- **AND** l’éditeur exploite l’espace disponible et garde la commande d’enregistrement visible
 
 #### Scenario: Valider une section modifiée
 
@@ -150,12 +149,12 @@ La fiche MUST afficher le code et le libellé dans un titre de taille réduite. 
 
 ### Requirement: Compteurs persistés du catalogue Actions
 
-CAB MUST conserver le nombre de mots et le nombre estimé de tokens de chaque mandat et prompt dans PostgreSQL et les afficher dans les colonnes Mots et Tokens des tableaux. Le traitement de fond MUST initialiser les entrées existantes et recalculer les compteurs après création ou modification d’une révision Markdown. Le flux Electric MUST actualiser les listes ouvertes.
+CAB MUST conserver le nombre de mots et le nombre estimé de tokens de chaque mandat et prompt dans PostgreSQL. Le traitement de fond MUST initialiser les entrées existantes et recalculer les compteurs après création ou modification d’une révision Markdown. Le flux Electric MUST actualiser les listes ouvertes.
 
 #### Scenario: Consulter un catalogue existant
 
 - **WHEN** l’utilisateur ouvre un tableau des mandats ou des prompts
-- **THEN** les colonnes Mots et Tokens affichent les valeurs disponibles en base dans la première réponse de liste
+- **THEN** la première réponse de liste fournit les compteurs disponibles en base
 
 #### Scenario: Modifier un document
 
@@ -165,12 +164,12 @@ CAB MUST conserver le nombre de mots et le nombre estimé de tokens de chaque ma
 
 ### Requirement: Édition intégrale du Markdown des actions
 
-La fiche MUST proposer avant les onglets un bouton « Ouvrir » suivi du code de l’action. L’éditeur intégral MUST occuper l’espace disponible avec défilement vertical du contenu si nécessaire et les commandes Modifier et Annuler en bas. L’enregistrement MUST réutiliser les contrôles de version et de révision du catalogue.
+CAB MUST permettre de consulter et d’éditer l’intégralité du Markdown d’une action. L’enregistrement MUST réutiliser les contrôles de version et de révision du catalogue.
 
 #### Scenario: Modifier le document entier
 
 - **WHEN** l’utilisateur ouvre un mandat ou prompt depuis son bouton et modifie le texte complet
-- **THEN** il peut parcourir tout le Markdown et enregistrer sa modification depuis le bas de l’éditeur
+- **THEN** il peut parcourir tout le Markdown et enregistrer sa modification
 
 #### Scenario: Annuler la modification
 
@@ -361,3 +360,40 @@ L’admission MUST refuser l’absence d’une révision active utilisable de CA
 - **WHEN** un RUN antérieur reprend avec son cadrage enregistré
 - **THEN** la reprise conserve le cadrage et les révisions enregistrés
 - **AND** un ajout de CAB exige un amendement autorisé et traçable
+
+### Requirement: Apparence du catalogue Actions
+
+La barre principale MUST présenter Actions avant Administration. Le
+catalogue MUST reprendre la disposition de Projets, avec le titre latéral
+Actions et le bouton + à gauche. Le corps MUST présenter les onglets
+Accueil, Mandats et Prompts dans cet ordre. Le menu latéral MUST présenter
+Export puis Corbeille.
+
+#### Scenario: Consulter l’accueil Actions
+
+- **WHEN** le développeur ouvre `/actions`
+- **THEN** le formulaire de composition est affiché sous la navigation
+- **AND** le corps de l’accueil MUST NOT afficher de titre principal « Actions »
+
+#### Scenario: Consulter les listes Mandats et Prompts
+
+- **WHEN** le développeur ouvre le tableau d’une famille
+- **THEN** CAB présente les onglets Actifs et Inactifs et les tableaux usuels de CAB avec le style des onglets et des liens RUN des tableaux Sessions
+- **AND** les tableaux affichent les colonnes Version, Mots et Tokens, avec un tiret quand la version manque
+- **AND** chaque ligne présente les commandes iconographiques « Éditer les métadonnées » et « Modifier Mandat » ou « Modifier Prompts », avec un nom accessible et une indication au survol
+- **AND** les commandes de statut correspondant à l’état de l’action restent accessibles
+
+#### Scenario: Consulter et éditer une fiche Markdown
+
+- **WHEN** le développeur ouvre la fiche d’un mandat ou d’un prompt
+- **THEN** le code et le libellé apparaissent ensemble dans un titre de taille réduite et Version, Mots et Tokens figurent sur une ligne dédiée sans séparateur initial
+- **AND** les titres ATX de niveaux 1 à 4 sont présentés par rangées d’onglets hiérarchiques de largeur homogène, avec les titres longs abrégés à environ douze caractères et visibles en entier au survol
+- **AND** l’éditeur de section affiche la ligne du titre Markdown source, exploite l’espace disponible et garde la commande d’enregistrement visible
+- **AND** le bouton « Ouvrir » suivi du code de l’action précède les onglets
+- **AND** l’éditeur intégral occupe l’espace disponible, permet le défilement vertical si nécessaire et présente Modifier et Annuler en bas
+
+#### Scenario: Consulter la page Export
+
+- **WHEN** l’administrateur ouvre l’export des actions
+- **THEN** la page distingue les champs de destination des mandats et des prompts
+- **AND** une icône d’ouverture au nom accessible précède chaque champ

@@ -199,32 +199,49 @@ def _codex_time_file(path, uid, device, inode, size, modified):
         return timing, tuple(usage), tuple(models)
 
 
+def _codex_projection_source(run, actor, thread, root):
+    if thread is not None:
+        path = indexed_path(actor.uid, thread, strict=False)
+        return inspect(actor.uid, thread, root, path) if path else None
+
+    source = run.mandate.get('native_source', {})
+    path = source.get('source_file')
+    if not path:
+        return None
+    try:
+        checked = inspect(actor.uid, run.session_id, root, path)
+    except NativeSourceError as error:
+        if str(error) != 'native-source-not-found':
+            raise
+        found = indexed_path(
+            actor.uid, run.session_id, run.mandate.get('native_source_home', ''), strict=False,
+        )
+        if not found or found == path:
+            return None
+        checked = inspect(actor.uid, run.session_id, root, found)
+        return checked if checked == {**source, 'source_file': found} else None
+    return checked if checked == source else None
+
+
 def codex_work_time(run, *, actor=None, thread=None, tokens=False, models=False):
-    """Lire les bornes du seul journal déjà authentifié, sans restituer son contenu."""
+    """Lire les bornes du seul journal authentifié, sans modifier la liaison native."""
     actor = actor or run.actor
     if actor.agent not in ('codex', 'codex-cli'):
         return None
-    source = run.mandate.get('native_source', {})
-    path = source.get('source_file')
     from .core.native_access import root_for
     from .core.commands import Refused
     try:
-        if thread is not None:
-            path = indexed_path(actor.uid,thread,strict=False)
-            if not path:
-                return None
-            source = inspect(actor.uid,thread,run.project.root,path)
-        if not path:
+        root = run.project.root if thread is not None else root_for(run)
+        source = _codex_projection_source(run, actor, thread, root)
+        if source is None:
             return None
-        checked = inspect(actor.uid, thread or run.session_id, run.project.root if thread else root_for(run), path)
-        if checked != source:
-            return None
+        path = source['source_file']
         info = os.stat(path, follow_symlinks=False)
         if (info.st_dev, info.st_ino) != (source['device'], source['inode']):
             return None
         timing, usage, observations = _codex_time_file(path, actor.uid, info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns)
         if models:
-            return timing,usage,observations
+            return timing, usage, observations
         return (timing, usage) if tokens else timing
     except (NativeSourceError, Refused, KeyError, ValueError, OSError):
         return None

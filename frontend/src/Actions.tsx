@@ -435,7 +435,6 @@ function ActionComposer() {
   }
 
   return <section className="action-panel">
-    <h1>Actions</h1>
     <form onSubmit={compose}>
       <label>Prompts requis
         <select multiple value={promptCodes} onChange={event => change(event, setPromptCodes)} size={8}>
