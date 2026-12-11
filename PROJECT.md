@@ -3,8 +3,10 @@
 ## Parcours du projet
 
 Le parcours d’un projet va de l’intention jusqu’au retrait. Le protocole CAB
-définit les jalons, les preuves et la détermination conjointe CAB–LLM de
-`PROJECT_STATE`. Les diagnostics réévaluent le jalon même si la variable
+définit les jalons et leurs preuves. CAB initialise automatiquement
+`PROJECT_STATE` quand les preuves corroborent un seul état. Le diagnostic
+explique les cas indéterminés et le parcours de proposition motivée reste
+disponible. Les diagnostics réévaluent le jalon même si la variable
 existe. Une transition exige des preuves concordantes et une autorisation
 liée au projet et à la révision. CAB calcule les progressions prouvées et
 préserve le dernier jalon inscrit dans `project.env` contre les rétrogradations

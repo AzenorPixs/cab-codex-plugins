@@ -1,5 +1,11 @@
 # Historique des versions
 
+## 4.14.0 - 2026-12-11-14-51 - Publié
+
+    - 2026-12-11-14-51 - initialize-project-state-from-evidence
+        * Initialiser PROJECT_STATE dès la déclaration ou la réconciliation quand les preuves corroborent un état unique.
+        * Expliquer les cas indéterminés et préserver les affectations existantes lors de l’initialisation.
+
 ## 4.13.2 - 2026-12-11-14-26 - Publié
 
     - 2026-12-11-14-26 - recover-published-tasks-from-related-run

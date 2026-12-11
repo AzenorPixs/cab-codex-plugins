@@ -2273,6 +2273,12 @@ via Electric et l’éditeur du Markdown intégral. La qualification du 30 novem
 
 ## Parcours et état du projet
 
+[initialize-project-state-from-evidence](openspec/changes/archive/2026-12-11-initialize-project-state-from-evidence/),
+code non attribué. Change archivé le 11 décembre 2026 après dix essais en atelier
+et validation OpenSpec stricte du delta. Le RUN
+SCM-PROJECT-STATE-INITIALIZATION-20261211 porte les reçus de qualification
+et le suivi de la livraison et de l’activation.
+
 [show-distinct-publications-by-project-logos](openspec/changes/archive/2026-12-08-consolidate-project-state-overview-counters/historique/2026-12-08-show-distinct-publications-by-project-logos/proposal.md),
 code non attribué. Change archivé après qualification de l’inventaire courant
 dédupliqué et du rendu près des logos. Le RUN

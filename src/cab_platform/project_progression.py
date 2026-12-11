@@ -256,12 +256,15 @@ def _save_facts(project, observed, state, evaluated_revision, pending=False):
 
 def refresh(project_id):
     from .project_metadata import (
-        PROJECT_STATE, PROJECT_STATES, _implementation_evidence, _project_state_edit,
-        _project_state_projection, _read_project_state, _write_project_state, synchronize,
+        PROJECT_STATE, PROJECT_STATES, _implementation_evidence, _initialize_project_state,
+        _observe_project_state, _project_state_edit, _project_state_projection,
+        _read_project_state, _write_project_state, synchronize,
     )
 
     with transaction.atomic():
         project = Project.objects.select_for_update().get(pk=project_id)
+        if project.creation_state != 'READY':
+            return
         snapshot = _read_project_state(project)
         previous = project.project_state_facts
         if snapshot['state'] not in ('ready', 'partial'):
@@ -272,14 +275,32 @@ def refresh(project_id):
                         previous.get('pending_manual_baseline', False))
             return
         current = snapshot['values'].get(PROJECT_STATE)
-        observed = facts(project, snapshot['values'], _implementation_evidence(project))
+        observation = {}
+        if current is None and not snapshot['issues']:
+            try:
+                observation = _observe_project_state(project, snapshot)
+            except Refused as error:
+                if error.code != 'project-state-observation-unavailable':
+                    raise
+        observed = observation.get('observations', {}).get('facts')
+        if observed is None:
+            observed = facts(project, snapshot['values'], _implementation_evidence(project))
         candidate = deterministic_state(observed)
         signature = digest(observed)
         evaluated_revision = previous.get('evaluated_revision')
         # Une valeur écrite par le développeur devient le point de départ.
         manual_change = bool(previous) and previous.get('state') != current
         wait_for_baseline = previous.get('pending_manual_baseline', False)
-        if (not snapshot['issues'] and current and candidate and not manual_change and not wait_for_baseline
+        if observation.get('initialization_reason') == 'eligible':
+            initial_state = observation['candidates'][0]
+            try:
+                _initialize_project_state(project, snapshot, initial_state, observation['revision'])
+            except Refused:
+                # Le passage suivant relira la source et les preuves.
+                synchronize(project.pk, include_forges=False, include_git=False, migrate_source=False)
+                return
+            current = initial_state
+        elif (not snapshot['issues'] and current and candidate and not manual_change and not wait_for_baseline
                 and evaluated_revision != signature
                 and PROJECT_STATES.index(candidate) > PROJECT_STATES.index(current)):
             source_digest = snapshot['source_digest']
@@ -299,6 +320,10 @@ def refresh(project_id):
             evaluated_revision = signature
         pending = (manual_change or wait_for_baseline) and not candidate
         _save_facts(project, observed, current, evaluated_revision, bool(pending))
+
+
+def refresh_project_when_ready(project_id: str) -> None:
+    transaction.on_commit(lambda: refresh_projects((project_id,)), robust=True)
 
 
 def refresh_projects(project_ids=None):

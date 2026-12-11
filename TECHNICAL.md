@@ -5,9 +5,11 @@
 `PROJECT_STATE` est une métadonnée publique littérale de `project.env`.
 La synchronisation CAB met à jour `projects.project_state` et les métadonnées
 publiques du projet dans la même transaction, puis Electric expose la valeur
-selon le filtrage existant. L’initialisation compare la révision des observations
-et utilise l’écriture conditionnelle du fichier. La projection reste nullable
-pour les projets sans état déterminé.
+selon le filtrage existant. À la déclaration d’un projet READY et lors de la
+réconciliation, CAB initialise la clé absente si un seul état est corroboré.
+L’écriture conditionnelle compare la révision du fichier. CAB confirme le
+résultat par relecture et journalise l’état avec la révision des observations.
+La projection reste nullable et le diagnostic expose le motif d’attente.
 
 L’observation retourne la valeur déclarée et les candidats à partir des
 preuves actuelles. La transition est autorisée pour un codeur et un couple

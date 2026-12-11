@@ -64,6 +64,7 @@ def project_data(project):
 def create_project(actor,name,folder,request_id,project_path=''):
     from .forge_settings import file_operation
     from .project_metadata import initialize_version_policy,public_value,synchronize
+    from .project_progression import refresh_project_when_ready
     from .core.codex_web_project_access import reconcile_project
 
     require(actor.role=='admin','administrator-required',403)
@@ -110,6 +111,7 @@ def create_project(actor,name,folder,request_id,project_path=''):
             project.creation_state='READY';project.save(update_fields=['creation_state']);actor.projects.add(project)
             if project.web_creator_id:
                 reconcile_project(project.pk)
+            refresh_project_when_ready(project.pk)
         return project,True
     except (OSError,Refused) as error:
         Project.objects.filter(pk=identity).update(creation_state='FAILED')
@@ -140,7 +142,9 @@ def add_existing_project(actor,project_path):
         project=Project.objects.create(pk=identity,identifier=identifier,name=path.name[:120],root=str(path),owner_uid=user.pw_uid,owner_gid=group.gr_gid,creation_state='READY')
         actor.projects.add(project)
     from .project_metadata import synchronize
+    from .project_progression import refresh_project_when_ready
     synchronize(project.pk)
+    refresh_project_when_ready(project.pk)
     return project,True
 
 

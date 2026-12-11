@@ -28,6 +28,7 @@ FORGE_IDENTITY_SUFFIXES = ('BASE_URL', 'OWNER', 'REPOSITORY', 'BRANCH')
 SUFFIXES = (*FORGE_IDENTITY_SUFFIXES, 'NAME')
 KEYS={DEBIAN_RETENTION,DOCKER_RETENTION,LANGUAGES,FRAMEWORKS,DATABASES,SPECIFICATIONS,PROJECT_STATE,'PROJECT_ID','PROJECT_NAME','PROJECT_VERSION','PROJECT_VERSION_POLICY','PROJECT_DOCKERED','PROJECT_DEBIAN_PACKAGE','REMOTE_GITLAB_REGISTRY','GIT_USER_NAME','GIT_USER_EMAIL','LOCAL_DEFAULT_BRANCH'}|{f'REMOTE_{forge}_{suffix}' for forge in FORGES for suffix in SUFFIXES}
 ASSIGNMENT=re.compile(r'''\s*([A-Z][A-Z0-9_]*)\s*=\s*(?:'([^'\r\n]*)'|"([^"\r\n]*)"|([^'"\r\n]*?))\s*(?:\s+\#.*)?''')
+PROJECT_STATE_KEY = re.compile(r'\s*(?:export\s+)?PROJECT_STATE(?=[\s:=#]|$)')
 SCALAR_KEY = re.compile(r'\s*(?:export\s+)?([A-Z][A-Z0-9_]*)\s*=')
 REGISTRY = re.compile(r'[a-zA-Z0-9](?:[a-zA-Z0-9.-]*[a-zA-Z0-9])?(?::[0-9]{1,5})?')
 
@@ -198,8 +199,14 @@ def read_metadata(root, *, keys=KEYS, diagnostic=False, project=None, with_diges
             digest=hashlib.sha256(raw).hexdigest()
         lines=source.splitlines();values={};seen=set()
         for number,line in enumerate(lines,1):
-            key_match=re.match(r'\s*(?:export\s+)?([A-Z][A-Z0-9_]*)\s*=',line)
-            if not key_match or key_match[1] not in keys:continue
+            key_match=SCALAR_KEY.match(line)
+            if not key_match:
+                if PROJECT_STATE in keys and PROJECT_STATE_KEY.match(line):
+                    issues.append({'key':PROJECT_STATE,'line':number,
+                                   'reason':'duplicate' if PROJECT_STATE in seen else 'invalid-syntax'})
+                    values.pop(PROJECT_STATE,None);seen.add(PROJECT_STATE)
+                continue
+            if key_match[1] not in keys:continue
             key=key_match[1];match=ASSIGNMENT.fullmatch(line) if len(line)<=4096 else None
             if key in seen or not match:
                 issues.append({'key':key,'line':number,'reason':'duplicate' if key in seen else 'invalid-syntax'})
@@ -440,8 +447,13 @@ def _read_project_state(project):
 
 def _observe_project_state(project, snapshot, include_lower=False):
     current = snapshot['values'].get(PROJECT_STATE)
-    if snapshot['state'] not in ('ready', 'partial') or snapshot['issues']:
-        return {'state': current, 'candidates': [], 'revision': None}
+    result = {'state': current, 'candidates': [], 'revision': None}
+    if snapshot['state'] not in ('ready', 'partial'):
+        return {**result, 'initialization_reason': 'source-' + snapshot['state']}
+    if snapshot['issues']:
+        state_issues = [issue for issue in snapshot['issues'] if issue['key'] == PROJECT_STATE]
+        return {**result, 'initialization_reason': 'assignment-invalid' if state_issues else 'source-invalid',
+                'issues': snapshot['issues']}
     document_phase = not current or PROJECT_STATES.index(current) < PROJECT_STATES.index('changes_declared')
     observations, revision = _project_state_observations(project, snapshot, document_phase or include_lower)
     candidates = _corroborated_states(
@@ -449,8 +461,17 @@ def _observe_project_state(project, snapshot, include_lower=False):
     )
     if current and not include_lower:
         candidates = [state for state in candidates if PROJECT_STATES.index(state) >= PROJECT_STATES.index(current)]
-    return {'state': current, 'candidates': candidates, 'revision': revision,
-            'observations': observations}
+    result.update(candidates=candidates, revision=revision, observations=observations)
+    if current:
+        reason = 'already-declared'
+    elif len(candidates) > 1:
+        reason = 'ambiguous-evidence'
+    elif not candidates or candidates == ['intention']:
+        # Le candidat d’intention se déduit ici d’une absence de sources.
+        reason = 'insufficient-evidence'
+    else:
+        reason = 'eligible'
+    return {**result, 'initialization_reason': reason}
 
 
 def _require_project_state_proposal(observation, state, revision):
@@ -516,11 +537,26 @@ def _project_state_projection(project, state):
     return metadata
 
 
+def _initialize_project_state(project, snapshot, state, revision, *, actor_id=None):
+    from .core.models import Event
+
+    source_digest = snapshot['source_digest']
+    updated = _project_state_edit(project, source_digest, None, state)
+    _write_project_state(project, source_digest, updated)
+    data = {'state': state, 'observation': revision}
+    if actor_id is None:
+        data['automatic'] = True
+    else:
+        data['actor'] = actor_id
+    Event.objects.create(project=project, kind='project-state-initialized', data=data)
+    _project_state_projection(project, state)
+
+
 def project_state_decision(actor, data, *, initialize=False):
     """Observe le jalon du projet ou initialise une déclaration absente."""
     from django.db import transaction
     from .core.commands import require, scope
-    from .core.models import Event, Project
+    from .core.models import Project
 
     if not initialize:
         project = Project.objects.get(pk=data['project_id'])
@@ -537,12 +573,7 @@ def project_state_decision(actor, data, *, initialize=False):
         require(observed['revision'] and not observed['state'], 'project-state-initialization-unavailable', 409)
         state = data.get('state')
         _require_project_state_proposal(observed, state, data.get('revision'))
-        source_digest = snapshot['source_digest']
-        updated = _project_state_edit(project, source_digest, None, state)
-        _write_project_state(project, source_digest, updated)
-        _project_state_projection(project, state)
-        Event.objects.create(project=project, kind='project-state-initialized',
-                             data={'actor': actor.pk, 'state': state, 'observation': observed['revision']})
+        _initialize_project_state(project, snapshot, state, observed['revision'], actor_id=actor.pk)
         return {'state': state, 'initialized': True}
 
 

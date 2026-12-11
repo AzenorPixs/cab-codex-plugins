@@ -261,14 +261,18 @@ def working(run):
 def register_project(actor,root):
     p=project_path(root);require(writable(actor,p),'project-owner-required',403)
     key=hashlib.sha256(str(p).encode()).hexdigest()
-    project,_=Project.objects.get_or_create(pk=key,defaults={'name':p.name[:120],'root':str(p),'owner_uid':p.stat().st_uid,'owner_gid':p.stat().st_gid})
+    project,created=Project.objects.get_or_create(pk=key,defaults={'name':p.name[:120],'root':str(p),'owner_uid':p.stat().st_uid,'owner_gid':p.stat().st_gid})
     require(project.creation_state=='READY','project-creation-needs-reconciliation')
     if not project.identifier:
         from cab_platform.project_ids import identifier_for_root
         identifier=identifier_for_root(p)
         if identifier and not Project.objects.exclude(pk=project.pk).filter(Q(identifier=identifier)|Q(pk=identifier)).exists():
             project.identifier=identifier;project.save(update_fields=['identifier'])
-    actor.projects.add(project);return project
+    actor.projects.add(project)
+    if created:
+        from cab_platform.project_progression import refresh_project_when_ready
+        refresh_project_when_ready(project.pk)
+    return project
 
 @transaction.atomic
 def begin_run(actor,data,*,stage_protocol=False):

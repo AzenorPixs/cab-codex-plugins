@@ -1,6 +1,6 @@
 ---
 description: Déclencher et suivre la CI/CD du projet par CAB
-version: 4.13.2
+version: 4.14.0
 ---
 
 Répondre en français. Charger le skill `cicd` distribué avec le plugin `CICD`.

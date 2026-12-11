@@ -64,8 +64,12 @@ pas le cadrage.
 | SCM/SCMP et CISM/CISMP | Observer le début effectif de la première implémentation et réévaluer quand un fait nouveau concerne le projet. |
 | Publication, exploitation ou retrait | Réévaluer à partir des reçus vérifiés et des preuves d’usage, d’archivage du périmètre initial ou de retrait. Le suivi d’un CABU automatique poursuit ce contrôle après clôture. |
 
-Si la clé est absente, `project_state_initialize` ajoute la valeur avec le
-mandat d’écriture applicable. Pour une valeur déjà déclarée, présenter le
+Pour un projet READY dont la clé est absente, CAB l’initialise à la déclaration
+ou au recalcul dès que les preuves corroborent un état unique. Le diagnostic
+`project_state_observe` expose le motif lorsque l’état reste à déterminer.
+En cas de plusieurs candidats, `project_state_initialize` reste disponible
+pour une proposition motivée avec le mandat d’écriture applicable.
+Pour une valeur déjà déclarée, présenter le
 départ, l’arrivée et les preuves concordantes. Avec une autorisation explicite
 existante, un administrateur CAB enregistre via
 `project_state_authorize_transition` l’identifiant d’autorisation, la
