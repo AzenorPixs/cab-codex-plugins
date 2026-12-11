@@ -323,5 +323,5 @@ PROMPT sont des mandats système protégés.
 L’accueil prépare le cadrage d’un RUN avec au moins un prompt actif et des
 mandats actifs facultatifs. CAB conserve les révisions retenues.
 
-Dans Sessions, la colonne Étape affiche d’abord le nombre d’étapes réalisées, puis la dernière étape jouée. La valeur se met à jour automatiquement.
+Dans Sessions, la colonne Étape affiche d’abord le nombre d’étapes validées, puis la dernière étape jouée. La valeur se met à jour automatiquement. Une étape dont la dispense a été validée compte dans le total. Ainsi, un RUN sans publication demandée peut afficher 12/12.
 Lorsque CAB archive un RUN au décompte vérifiable incomplet, le propriétaire le retrouve dans Épinglées et peut retirer l’épingle.

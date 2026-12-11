@@ -287,7 +287,7 @@ function StageActions({stage,expanded,piloted,showAllRows}:{stage:StageMetric;ex
       :<details key={passage.id} open={stage.iterations.length===1}><summary>{title}</summary>{table}</details>
   })}</>
 }
-export function StageOverview({stage,title,expanded=false,piloted=false,showAllRows=false}:{stage:StageMetric|undefined;title:string;expanded?:boolean;piloted?:boolean;showAllRows?:boolean}){
+export function StageOverview({stage,title,expanded=false,piloted=false,showAllRows=false,validatedWithoutAction=false}:{stage:StageMetric|undefined;title:string;expanded?:boolean;piloted?:boolean;showAllRows?:boolean;validatedWithoutAction?:boolean}){
   const lastPassage=showAllRows?stage?.iterations.at(-1):undefined
   const duration=stageDuration(stage?.duration_seconds,true)||'—'
   return <section className="change-progress stage-overview" aria-label="Overview de l’étape">
@@ -297,7 +297,9 @@ export function StageOverview({stage,title,expanded=false,piloted=false,showAllR
         <span>Durée : {duration}</span>
         <PassageCost cost={stage?.total_cost} label="Coût total : "/>
       </p>
-    </div>:<h2>{title}</h2>}{stage?.not_required&&<p>Revue non requise pour ce RUN.</p>}{stage?.observed&&<>
+    </div>:<h2>{title}</h2>}
+    {validatedWithoutAction&&<p>{title==='Publication'?'Validée · publication non demandée':'Validée · aucune action requise'}</p>}
+    {stage?.not_required&&<p>Revue non requise pour ce RUN.</p>}{stage?.observed&&<>
     <div className={'run-metadata stage-metadata'+(showAllRows?' stage-metadata-with-costs':'')} data-piloted={piloted||undefined}>
       <dl className="stage-duration-totals">
         {stage.iteration_count!=null&&<><dt>Itérations</dt><dd>{stage.iteration_count}</dd></>}

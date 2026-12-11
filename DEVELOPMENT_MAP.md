@@ -140,6 +140,8 @@ publication suivant. La recette sur un nouveau RUN est prévue après activation
 
 [track-completed-run-stages](openspec/changes/archive/2026-12-10-track-completed-run-stages/), code non attribué. Décompte des étapes attestées, diffusion Electric et épinglage à l’archivage. Archivage OpenSpec le 10 décembre 2026 après la recette PostgreSQL, TypeScript, Vite et OpenSpec du reçu CAB 2187.
 
+[count-validated-no-action-run-stages](openspec/changes/archive/2026-12-11-count-validated-no-action-run-stages/), code non attribué. Archive du 11 décembre 2026 après qualification du décompte, de la reprise PostgreSQL, du contrat OpenSpec et de la compilation Web. Livraison et activation suivent leurs reçus CAB.
+
 [pin-project-sessions](openspec/changes/archive/2026-12-09-pin-project-sessions/), code non attribué.
 Épingles personnelles des sessions avec stockage PostgreSQL par RUN et flux
 Electric filtré par compte. Recette de la révision réconciliée réussie le

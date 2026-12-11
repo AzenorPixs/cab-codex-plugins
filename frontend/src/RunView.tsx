@@ -22,7 +22,7 @@ const tabs = [
   {id:'cycle',label:'Étapes du cycle'},
   {id:'change',label:'Change'},
 ] as const
-type RunData={closed_recovery?:ClosedRecovery|null;mode?:string;cycle_summary?:CycleSummary;replacement?:{run_id:string}|null;run_id:string;session_id:string;change:string;state:string;suspension:string;monitor:{stage_protocol?:{current:{stage:number;attempt:number;validated:boolean}|null;reports:{stage:number;attempt:number;state:string;error?:string}[]}|null;last_reminder?:{message:string;state:string;at:string}|null;stage:number|null;cycle_steps?:number;stages?:string[];phase:string|null;pending_requests:number|null;native_activity:{source:string;observed_at:string}|null;current_mandate:{id:string;paths:string[];criteria:string[]}|null;terminal_gate:Record<string,unknown>|null;last_proven_milestone:{label:string;at:string}|null;waiting_cause:string|null;blocking_runs:string[];change_record:{identifier:string;source_path:string;source_state:string;tasks:Task[];tasks_done:number|null;tasks_total:number|null;tasks_sha256:string;observed_at:string|null;source_kind?:'project'|'worktree'|'published';source_commit?:string}|null}}
+type RunData={closed_recovery?:ClosedRecovery|null;mode?:string;cycle_summary?:CycleSummary;stage_progress?:{validated_without_action?:number[]};replacement?:{run_id:string}|null;run_id:string;session_id:string;change:string;state:string;suspension:string;monitor:{stage_protocol?:{current:{stage:number;attempt:number;validated:boolean}|null;reports:{stage:number;attempt:number;state:string;error?:string}[]}|null;last_reminder?:{message:string;state:string;at:string}|null;stage:number|null;cycle_steps?:number;stages?:string[];phase:string|null;pending_requests:number|null;native_activity:{source:string;observed_at:string}|null;current_mandate:{id:string;paths:string[];criteria:string[]}|null;terminal_gate:Record<string,unknown>|null;last_proven_milestone:{label:string;at:string}|null;waiting_cause:string|null;blocking_runs:string[];change_record:{identifier:string;source_path:string;source_state:string;tasks:Task[];tasks_done:number|null;tasks_total:number|null;tasks_sha256:string;observed_at:string|null;source_kind?:'project'|'worktree'|'published';source_commit?:string}|null}}
 export function RunView({projectId,runId,routeId}:{projectId:string;runId:string;routeId?:string}){
   const live=useRunElectric(projectId,runId)
   const [selectedStage,setSelectedStage]=useState(0)
@@ -121,7 +121,8 @@ export function RunView({projectId,runId,routeId}:{projectId:string;runId:string
         </>:<>
           {metrics.isPending&&<p role="status">Chargement de l’étape…</p>}
           {metrics.error&&<p role="alert">Détail de l’étape indisponible.</p>}
-          <StageOverview stage={metrics.data?.stages[number-1]} title={labels[number-1]} piloted={piloted} expanded showAllRows/>
+          <StageOverview stage={metrics.data?.stages[number-1]} title={labels[number-1]} piloted={piloted}
+            validatedWithoutAction={run.stage_progress?.validated_without_action?.includes(number)} expanded showAllRows/>
         </>)}
       </div>)}
     </>,

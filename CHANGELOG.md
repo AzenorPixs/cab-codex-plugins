@@ -1,5 +1,12 @@
 # Historique des versions
 
+## 4.12.3 - 2026-12-11-10-14 - Publié
+
+    - 2026-12-11-10-14 - count-validated-no-action-run-stages
+        * Compter une étape dispensée quand CAB a attesté la décision et la validation de la même tentative.
+        * Recalculer les projections historiques sur preuve native en préservant les clôtures et les épingles.
+        * Afficher la publication non demandée comme une étape validée sans lui attribuer d’exécution.
+
 ## 4.12.2 - 2026-12-11-09-56 - Publié
 
     - 2026-12-11-09-56 - repair-native-stage-telemetry-and-costs
