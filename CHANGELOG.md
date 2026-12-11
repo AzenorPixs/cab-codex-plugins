@@ -1,5 +1,12 @@
 # Historique des versions
 
+## 4.12.5 - 2026-12-11-11-15 - Publié
+
+    - 2026-12-11-11-15 - recover-delivery-after-postcommit-deadlock
+        * Vérifier les reçus et références après un interblocage PostgreSQL survenu après le commit.
+        * Reprendre les opérations aval sans émission attestée sur le reçu et le commit d’origine.
+        * Rapprocher l’aperçu et l’admission administrative par empreinte, avec lecture idempotente du reçu.
+
 ## 4.12.4 - 2026-12-11-10-56 - Publié
 
     - 2026-12-11-10-56 - reconcile-run-stage-dispensations

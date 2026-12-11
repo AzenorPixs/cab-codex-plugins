@@ -1411,6 +1411,9 @@ def configure_delivery_policy(actor,data):
             return resume_project_version(actor, data)
         if data['action'] in ('inspect_worktree_version_interruption', 'reconcile_worktree_version_interruption'):
             return reconcile_worktree_version(actor, data)
+        from .postcommit_delivery_recovery import ACTIONS, dispatch as postcommit
+        if data['action'] in ACTIONS:
+            return postcommit(actor, data)
         from .delivery_recovery import dispatch
         return dispatch(actor,data)
     from django.db import transaction

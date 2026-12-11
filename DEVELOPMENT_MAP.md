@@ -2348,3 +2348,7 @@ Actions. La référence distribuée de coordination porte le chargement du
 cadrage codeur. L’index énumère uniquement les prompts disponibles.
 Contrôles du corpus et mise à niveau du catalogue validés localement. La
 publication Git et l’activation du catalogue sur l’hôte suivent leurs preuves.
+
+### Reprise d’une livraison après commit
+
+[recover-delivery-after-postcommit-deadlock](openspec/changes/archive/2026-12-11-recover-delivery-after-postcommit-deadlock/), code non attribué. Vérifications OpenSpec et PostgreSQL réussies. Reprise sur preuve du reçu CICDF 454 après son commit, paquet 4.12.4 vérifié. Livraison et activation permanentes suivies séparément.

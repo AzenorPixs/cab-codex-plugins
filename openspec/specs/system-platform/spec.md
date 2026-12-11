@@ -4733,3 +4733,12 @@ CAB MUST recalculer les projections historiques des RUN à partir des dispenses 
 
 - **WHEN** CAB recalcule un RUN ayant validé une dispense finale de Publication et un RUN de revalidation dont les cinq étapes requises sont validées
 - **THEN** chaque projection reflète ses propres dispenses, avec un seul crédit par étape et sans ouverture de nouveau RUN.
+
+### Requirement: Admission de reprise après commit sur preuve stable
+
+CAB MUST fournir un aperçu administratif sans effet puis contrôler son empreinte avant la continuation. CAB MUST journaliser l’interruption d’origine et l’admission distincte. Un identifiant de demande déjà admis MUST relire le reçu sans redéclencher le worker.
+
+#### Scenario: Reprise idempotente
+
+- **WHEN** le même administrateur relit une demande de continuation déjà admise
+- **THEN** CAB restitue le reçu d’admission et la livraison courante, sans émettre une seconde continuation.

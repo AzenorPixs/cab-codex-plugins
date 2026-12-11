@@ -1773,3 +1773,7 @@ La reprise ajoute les épingles personnelles correspondant aux archives vérifia
 La migration de données `0086_credit_no_action_stages` recalcule les projections des RUN avec une dispense validée sur preuve native. Elle préserve les passages, reçus et épingles existants. Son retour recalcule les projections avec le décompte antérieur.
 
 La migration de données `0087_reconcile_stage_dispensations` recalcule les deux projections de progression pour les RUN comportant une étape sans exécution ou un profil de revalidation. Son retour applique les règles de 4.12.3. Les passages, les événements, les clôtures et les épingles ne sont pas modifiés.
+
+### Interblocage après le commit de livraison
+
+L’administrateur local utilise les actions `inspect_interrupted_postcommit` et `resume_interrupted_postcommit` de `session.delivery.policy`. L’admission requiert l’identifiant du RUN, le reçu de livraison, l’empreinte de l’aperçu, une justification et un identifiant de demande stable. Suivre ensuite le reçu de livraison d’origine. Un effet aval non écarté ou une divergence conserve la protection.
