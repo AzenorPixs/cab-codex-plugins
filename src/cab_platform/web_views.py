@@ -39,6 +39,7 @@ def frontend(request,path=''):
     if path.startswith('ted-preview/'):return ted_preview(request,path.removeprefix('ted-preview/'))
     if path.rstrip('/') == 'ted-actif':return active_ted_status(request)
     if path.rstrip('/') == 'ted-actif/empreinte':return active_ted_witness(request)
+    if path.rstrip('/') == 'ted-actif/empreinte-web':return active_web_witness(request)
     if path.startswith('ted-actif/empreinte/'):
         return active_package_witness(request, path.removeprefix('ted-actif/empreinte/').strip('/'))
     target=(WEB/path) if path else WEB/'index.html'
@@ -56,6 +57,22 @@ def active_ted_witness(request):
     if ACTIVE_TED_WITNESS is None:
         return HttpResponse(status=503)
     response = JsonResponse(ACTIVE_TED_WITNESS)
+    response['Cache-Control'] = 'no-store'
+    return response
+
+
+def active_web_witness(request):
+    from . import ted_web
+
+    if request.method not in ('GET', 'HEAD'):
+        return HttpResponse(status=405)
+    if ACTIVE_TED_WITNESS is None:
+        return HttpResponse(status=503)
+    try:
+        digest = ted_web.revision(WEB)
+    except (OSError, ted_web.WebDeploymentError):
+        return HttpResponse(status=503)
+    response = JsonResponse({**ACTIVE_TED_WITNESS, 'deployment_root': str(WEB), 'digest': digest})
     response['Cache-Control'] = 'no-store'
     return response
 

@@ -82,6 +82,15 @@ actifs à leurs préimages et à leur contenu approuvé. Les écritures sont
 atomiques et limitées à ces chemins. Le portail expose un témoin de la
 révision chargée et un verdict qui précise la cible de l’essai.
 
+Le profil `active-web` relie la révision des sources à la génération Web
+exposée par le service. Le build initial recoupe le contenu servi.
+L’adaptateur publie la génération suivante par échange atomique et conserve
+un point de restauration avec une intention durable. Le témoin HTTP porte
+l’empreinte des ressources et la recette vérifie les réponses prévues par
+l’adaptateur. La revue et le report exigent cette même révision active.
+Le portail CAB rattache son adaptateur au projet de la livraison vérifiée
+par CABU. Les autres définitions sont administrées sur l’hôte.
+
 Les descriptions qui suivent au sujet des candidats s’appliquent aux
 admissions historiques et aux qualifications isolées explicitement cadrées.
 

@@ -66,6 +66,27 @@ vérifie l’état chargé, le résultat de la recette et l’empreinte au momen
 du report. Un build Web généré ou une migration exige un adaptateur qui
 décrit sa mise en service et sa restauration au prévol.
 
+Un déploiement Web à répertoire statique utilise le profil TED `active-web`.
+Le répertoire servi et ses parents appartiennent à l’administrateur de
+l’hôte. La bascule échange deux répertoires sur le même système de fichiers
+et conserve le répertoire précédent jusqu’au report ou à la restauration
+vérifiée. Le build s’exécute sous le compte du RUN dans l’atelier.
+
+CAB reconnaît son portail à partir du reçu de la livraison dont CABU a
+vérifié l’installation. Pour un autre service, l’administrateur installe
+une définition JSON dans `/etc/cab/ted-web.d/<identifiant-projet>.json`.
+Elle déclare `root` (répertoire servi), `version_file` (marqueur de version
+de l’hôte), `source_dir` et `inputs` (entrées à prendre en copie dans le
+projet), `dependencies` (nom local et chemin relatif du projet déjà
+installé), `argv` (commande de construction et arguments), `consumer`
+(nom, origine HTTP de boucle locale et chemin du témoin) et `routes`
+(chemins HTTP de recette et fichiers correspondants dans la génération).
+Les paramètres réservés `{source}`, `{output}` et `{project}` désignent la
+copie source, le répertoire de sortie et le projet monté en lecture seule.
+Le témoin renvoie `consumer`, `incarnation`, `deployment_root` et `digest`.
+L’empreinte est le SHA-256 de la table JSON triée des fichiers publics et de
+leurs SHA-256. CAB la recoupe avec les réponses observées pour `routes`.
+
 La publication CICDF intervient après le report attesté. L’installation
 du paquet publié suit son mandat de mise à jour et son propre reçu.
 

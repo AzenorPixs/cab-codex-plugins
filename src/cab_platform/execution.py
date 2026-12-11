@@ -87,6 +87,38 @@ def build_ted_web(run, target, build_id):
         raise commands.Refused('ted-package-web-build-unavailable', 409) from error
     commands.require(state == 'COMPLETED' and exit_code == 0, 'ted-package-web-build-failed')
 
+def prepare_active_web(run, source, target, inputs, dependencies):
+    """Prend la copie des entrées sous l’identité du RUN."""
+    code = (
+        "import json, sys; from pathlib import Path; "
+        "sys.path.insert(0, sys.argv[1]); "
+        "from cab_platform.ted_web import snapshot; "
+        "snapshot(Path(sys.argv[2]), Path(sys.argv[3]), json.loads(sys.argv[4]), json.loads(sys.argv[5]))"
+    )
+    argv = [sys.executable, '-c', code, str(Path(__file__).parents[1]),
+            str(source), str(target), json.dumps(inputs), json.dumps(dependencies)]
+    state, exit_code, _ = _bounded_process(argv, run.actor.uid, 30000)
+    commands.require(state == 'COMPLETED' and exit_code == 0, 'ted-web-source-copy-failed')
+
+
+def build_active_web(run, workshop, source, output, argv):
+    """Construit les ressources sous l’UID du RUN dans l’isolation existante."""
+    substitutions = {'{source}': str(source), '{output}': str(output), '{project}': run.project.root}
+    argv = [argument.replace('{project}/', run.project.root + '/', 1) if argument.startswith('{project}/')
+            else substitutions.get(argument, argument) for argument in argv]
+    timeout = 120000
+    args = {'request_id': 'ted-web-' + output.name, 'run_id': run.run_id,
+            'reservation_version': run.generation, 'session_id': run.session_id,
+            'change_id': run.change, 'directory': run.project.root, 'argv': argv,
+            'timeout_ms': timeout}
+    try:
+        sandbox = _sandbox_for(run, args, workshop, [], deployment=str(source))
+        state, exit_code, _ = _bounded_process(sandbox, run.actor.uid, timeout)
+    except (BeforeEffect, OSError, subprocess.SubprocessError) as error:
+        raise commands.Refused('ted-web-build-unavailable', 409) from error
+    commands.require(state == 'COMPLETED' and exit_code == 0, 'ted-web-build-failed')
+
+
 def _bounded_process(argv,uid,timeout_ms,on_start=None,cwd=None):
     user=pwd.getpwuid(uid);options={}
     if os.getuid()==0:options={'user':uid,'group':user.pw_gid,'extra_groups':os.getgrouplist(user.pw_name,user.pw_gid)}

@@ -32,6 +32,13 @@ Publication et activation suivent leurs reçus CAB.
 Archivé le 9 décembre 2026. Le portail CAB actif a été contrôlé avant
 report. Les reçus 2166 et 2167 valident la révision source.
 
+[`enable-ted-active-web-deployments`](openspec/changes/archive/2026-12-11-enable-ted-active-web-deployments/), code non attribué.
+L’adaptateur Web couvre la construction, l’activation atomique et la recette
+sur le consommateur actif. OpenSpec strict et les recettes du témoin CAB,
+d’un service indépendant, de la dérive et des ressources privées sont
+attestés par `STAGE-1115-12-openspec-ted-web` et `STAGE-1115-12-active-web`.
+La publication CICDF et l’activation CABU suivent leurs reçus respectifs.
+
 ## Continuité du candidat TED
 
 [complete-ted-candidate-continuity-and-report](openspec/changes/archive/2026-12-09-complete-ted-candidate-continuity-and-report/), code non attribué. Change moteur couvrant la traversée du lecteur commun, le report sous réservation et la requalification après mise à jour. La disponibilité sur l’hôte suit le reçu CABU.

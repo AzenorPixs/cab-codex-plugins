@@ -1,6 +1,6 @@
 # Travail En Direct
 
-Version : 0.2.1
+Version : 0.2.2
 
 Le mandat TED porte sur le déploiement actif de l’hôte. L’ordre est
 obligatoire : modifier les fichiers réellement utilisés, vérifier cette
@@ -48,10 +48,19 @@ le marqueur `runtime-manifest.json` et le témoin
 `/ted-actif/empreinte/<projet>/<RUN>/`. Il vérifie l’installation de
 référence et l’autorisation exacte des chemins avant d’admettre l’écriture.
 
-Pour les déploiements qui génèrent leurs ressources Web ou modifient un
-schéma de données, l’adaptateur du service doit établir les ressources
-servies et la restauration avant le prévol. Les preuves portent sur le
-site actif et les données de recette autorisées.
+Pour des ressources Web générées, déclarer `deployment.profile=active-web`
+et la liste `deployment.files` des sources autorisées du RUN. CAB résout
+l’adaptateur du service sur l’hôte et vérifie que la construction initiale
+correspond aux ressources servies. Préparer les éditions, puis appeler
+`ted_host build` pour activer atomiquement la génération construite en atelier.
+`live_check`, la revue et le report exigent la preuve de cette génération
+sur le service actif. Une demande de restauration prend fin après la
+vérification de la révision initiale sur ce même service.
+
+CAB associe l’adaptateur de son portail au projet de la livraison dont
+CABU a attesté le paquet installé. Pour les autres services, l’administrateur
+déclare l’adaptateur de l’hôte. Le prévol indique le prérequis effectivement
+manquant et suspend TED si le service actif ne peut pas être qualifié.
 
 Les RUN historiques gardent le profil et les reçus de leur admission.
 Les profils de candidat isolé restent utilisables pour la qualification

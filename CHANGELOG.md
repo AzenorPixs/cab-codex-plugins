@@ -1,5 +1,12 @@
 # Historique des versions
 
+## 4.12.0 - 2026-12-11-08-22 - Publié
+
+    - 2026-12-11-08-22 - enable-ted-active-web-deployments
+        * Construire les ressources Web en isolation et vérifier leur mise en service sur le consommateur actif.
+        * Lier la restauration et le report TED aux empreintes réellement observées.
+        * Fournir l’adaptateur du portail CAB et qualifier le contrat avec un service indépendant.
+
 ## 4.11.0 - 2026-12-11-04-53 - Publié
 
     - 2026-12-11-04-53 - preserve-version-without-publication
