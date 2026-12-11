@@ -1,10 +1,12 @@
 """Contrat des répertoires Web générés servis sur l’hôte."""
 
+from contextlib import ExitStack
 from hashlib import file_digest
 import os
 from pathlib import Path
 import shutil
 import stat
+import tarfile
 
 from .package_install import swap_web
 from .paths import atomic_json, read_json
@@ -214,36 +216,119 @@ def restore(root: Path, slot: Path, record: dict):
         exchange(root, saved, expected[::-1])
 
 
-def snapshot(source: Path, target: Path, inputs: list[str], dependencies: dict[str, str]):
-    def safe_path(root, name):
-        relative = Path(name)
-        if (relative.is_absolute() or not relative.parts
-                or any(part.startswith('.') or part in {'node_modules', 'env', 'logs'}
-                       or SECRET.search(part) for part in relative.parts)):
-            raise WebDeploymentError('ted-web-source-path-unsafe')
-        path = root / relative
-        if path.resolve(strict=True) != path:
-            raise WebDeploymentError('ted-web-source-path-unsafe')
-        return path
+def public_input(name: str) -> Path:
+    relative = Path(name)
+    if (relative.is_absolute() or not relative.parts or relative.as_posix() != name
+            or '\\' in name or any(ord(char) < 32 or ord(char) == 127 for char in name)
+            or any(part.startswith('.') or part in {'node_modules', 'env', 'logs'}
+                   or SECRET.search(part) for part in relative.parts)):
+        raise WebDeploymentError('ted-web-source-path-unsafe')
+    return relative
 
+
+def pack_inputs(source: Path, inputs: list[str], output):
+    """Lit les entrées déclarées via des descripteurs sans suivre de lien."""
+    if not source.is_absolute():
+        raise WebDeploymentError('ted-web-source-path-unsafe')
+    flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
+    files, total = set(), 0
+
+    with ExitStack() as stack, tarfile.open(fileobj=output, mode='w|') as archive:
+        def opened(name, mode, parent=None):
+            handle = os.open(name, mode, dir_fd=parent)
+            stack.callback(os.close, handle)
+            return handle
+
+        root = opened(source.anchor, flags)
+        for part in source.parts[1:]:
+            root = opened(part, flags, root)
+
+        def append(parent, relative):
+            nonlocal total
+            public_input(relative.as_posix())
+            if relative in files or len(files) >= MAX_FILES:
+                raise WebDeploymentError('ted-web-source-inventory-invalid')
+            files.add(relative)
+            metadata = os.stat(relative.name, dir_fd=parent, follow_symlinks=False)
+            if not (stat.S_ISDIR(metadata.st_mode) or stat.S_ISREG(metadata.st_mode)):
+                raise WebDeploymentError('ted-web-source-entry-unsafe')
+            descriptor = os.open(relative.name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK,
+                                 dir_fd=parent)
+            try:
+                before = os.fstat(descriptor)
+                if (before.st_dev, before.st_ino, before.st_mode) != (
+                    metadata.st_dev, metadata.st_ino, metadata.st_mode
+                ):
+                    raise WebDeploymentError('ted-web-source-entry-changed')
+                entry = tarfile.TarInfo(relative.as_posix())
+                if stat.S_ISDIR(before.st_mode):
+                    entry.type = tarfile.DIRTYPE
+                    archive.addfile(entry)
+                    for name in sorted(os.listdir(descriptor)):
+                        append(descriptor, relative / name)
+                elif stat.S_ISREG(before.st_mode) and before.st_nlink == 1:
+                    total += before.st_size
+                    if total > MAX_BYTES:
+                        raise WebDeploymentError('ted-web-source-inventory-invalid')
+                    entry.size = before.st_size
+                    entry.mode = 0o700 if before.st_mode & stat.S_IXUSR else 0o600
+                    with os.fdopen(os.dup(descriptor), 'rb') as stream:
+                        archive.addfile(entry, stream)
+                else:
+                    raise WebDeploymentError('ted-web-source-entry-unsafe')
+                if os.fstat(descriptor).st_ctime_ns != before.st_ctime_ns:
+                    raise WebDeploymentError('ted-web-source-entry-changed')
+            finally:
+                os.close(descriptor)
+
+        for name in inputs:
+            relative = public_input(name)
+            with ExitStack() as parents:
+                parent = root
+                for part in relative.parts[:-1]:
+                    parent = os.open(part, flags, dir_fd=parent)
+                    parents.callback(os.close, parent)
+                append(parent, relative)
+
+
+def unpack_inputs(target: Path, inputs: list[str], dependencies: dict[str, str], stream):
+    """Installe les entrées validées dans l’atelier sous l’UID du RUN."""
+    expected = {public_input(name) for name in inputs}
+    seen, total = set(), 0
     target.mkdir(mode=0o700)
-    for name in inputs:
-        file = safe_path(source, name)
-        destination = target / name
-        destination.parent.mkdir(parents=True, exist_ok=True)
-        if file.is_dir():
-            for folder, directories, names in os.walk(file, followlinks=False):
-                for entry in (*directories, *names):
-                    current = Path(folder) / entry
-                    safe_path(source, current.relative_to(source).as_posix())
-            shutil.copytree(file, destination, symlinks=True)
-        else:
-            shutil.copyfile(file, destination, follow_symlinks=False)
-    for name, dependency in dependencies.items():
-        path = Path(dependency)
-        if path.resolve(strict=True) != path or not path.is_dir():
-            raise WebDeploymentError('ted-web-dependency-outside-adapter')
-        (target / name).symlink_to(path, target_is_directory=True)
+    try:
+        with tarfile.open(fileobj=stream, mode='r|') as archive:
+            for entry in archive:
+                relative = public_input(entry.name)
+                total += entry.size
+                if (relative in seen or len(seen) >= MAX_FILES or not 0 <= total <= MAX_BYTES
+                        or not any(relative.is_relative_to(base) for base in expected)):
+                    raise WebDeploymentError('ted-web-source-inventory-invalid')
+                seen.add(relative)
+                path = target / relative
+                if entry.isdir() and entry.size == 0:
+                    path.mkdir(parents=True, exist_ok=True, mode=0o700)
+                elif entry.type == tarfile.REGTYPE and entry.size >= 0:
+                    path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+                    with archive.extractfile(entry) as source, path.open('xb') as output:
+                        shutil.copyfileobj(source, output)
+                    path.chmod(0o700 if entry.mode & stat.S_IXUSR else 0o600)
+                else:
+                    raise WebDeploymentError('ted-web-source-entry-unsafe')
+        if not expected <= seen:
+            raise WebDeploymentError('ted-web-source-inventory-invalid')
+        for name, dependency in dependencies.items():
+            path = Path(dependency)
+            if path.resolve(strict=True) != path or not path.is_dir() or not public_input_name(name):
+                raise WebDeploymentError('ted-web-dependency-outside-adapter')
+            (target / name).symlink_to(path, target_is_directory=True)
+    except BaseException:
+        shutil.rmtree(target)
+        raise
+
+
+def public_input_name(name: str) -> bool:
+    return bool(name) and Path(name).name == name and not name.startswith('.') and not SECRET.search(name)
 
 
 def version(definition: dict) -> tuple[str, str]:

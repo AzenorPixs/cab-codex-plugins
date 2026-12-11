@@ -70,7 +70,10 @@ Un déploiement Web à répertoire statique utilise le profil TED `active-web`.
 Le répertoire servi et ses parents appartiennent à l’administrateur de
 l’hôte. La bascule échange deux répertoires sur le même système de fichiers
 et conserve le répertoire précédent jusqu’au report ou à la restauration
-vérifiée. Le build s’exécute sous le compte du RUN dans l’atelier.
+vérifiée. CAB lit les entrées publiques déclarées avec les droits du
+propriétaire non privilégié du projet. Les octets rejoignent l’atelier
+du RUN par un transfert borné qui écarte les liens et les fichiers privés.
+Le build s’exécute sous le compte du RUN dans l’atelier.
 
 CAB reconnaît son portail à partir du reçu de la livraison dont CABU a
 vérifié l’installation. Pour un autre service, l’administrateur installe

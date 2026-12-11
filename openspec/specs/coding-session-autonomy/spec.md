@@ -499,6 +499,20 @@ indiquer où et sur quelle révision l’essai fonctionnel s’est exécuté.
 - **AND** CAB MUST conserver les protections en cas de dérive ou d’effet indéterminé
 - **AND** CAB MUST NOT proposer un repli à la place du parcours TED actif
 
+#### Scenario: Entrées Web publiques à lecture restreinte
+
+- **WHEN** des entrées Web explicitement déclarées par un adaptateur autorisé sont accessibles au propriétaire du projet et protégées contre la lecture directe par le compte du RUN
+- **THEN** CAB MUST copier les seules entrées publiques déclarées sous une identité non privilégiée autorisée à les lire
+- **AND** CAB MUST préserver les permissions et les octets des fichiers source
+- **AND** la construction MUST rester isolée sous l’identité du RUN
+- **AND** CAB MUST refuser les liens, fichiers privés, chemins sortants et types de fichiers spéciaux avant de qualifier le déploiement
+
+#### Scenario: Nouveau prévol après correction du refus
+
+- **WHEN** le prévol d’un déploiement Web actif est refusé avant toute opération et que la cause est corrigée
+- **THEN** CAB MUST conserver le reçu du refus initial et autoriser un nouveau prévol du même RUN sur le même périmètre qualifié
+- **AND** CAB MUST protéger toute réservation, écriture active ou effet non résolu
+
 ### Requirement: Autorisation des fichiers du paquet actif CAB
 
 CAB MUST borner l’édition des fichiers Python installés à une autorisation

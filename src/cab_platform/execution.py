@@ -8,6 +8,7 @@ import selectors
 import signal
 import subprocess
 import sys
+import tempfile
 import time
 import httpx
 from django.db import connections,DatabaseError
@@ -87,18 +88,49 @@ def build_ted_web(run, target, build_id):
         raise commands.Refused('ted-package-web-build-unavailable', 409) from error
     commands.require(state == 'COMPLETED' and exit_code == 0, 'ted-package-web-build-failed')
 
+def _web_input_process(code, path, inputs, uid, *, archive, reading, dependencies=None):
+    account = pwd.getpwuid(uid)
+    identity = {}
+    if os.getuid() == 0:
+        identity = {'user': uid, 'group': account.pw_gid,
+                    'extra_groups': os.getgrouplist(account.pw_name, account.pw_gid)}
+    argv = [sys.executable, '-I', '-B', '-c', code, str(Path(__file__).parents[1]),
+            str(path), json.dumps(inputs), json.dumps(dependencies or {})]
+    streams = {'stdout': archive, 'stdin': subprocess.DEVNULL} if reading else {
+        'stdin': archive, 'stdout': subprocess.DEVNULL}
+    subprocess.run(argv, check=True, timeout=30, cwd='/', **streams,
+                   stderr=subprocess.DEVNULL, env={'PATH': '/usr/bin:/bin', 'LANG': 'C.UTF-8'}, **identity)
+
+
 def prepare_active_web(run, source, target, inputs, dependencies):
-    """Prend la copie des entrées sous l’identité du RUN."""
-    code = (
-        "import json, sys; from pathlib import Path; "
-        "sys.path.insert(0, sys.argv[1]); "
-        "from cab_platform.ted_web import snapshot; "
-        "snapshot(Path(sys.argv[2]), Path(sys.argv[3]), json.loads(sys.argv[4]), json.loads(sys.argv[5]))"
-    )
-    argv = [sys.executable, '-c', code, str(Path(__file__).parents[1]),
-            str(source), str(target), json.dumps(inputs), json.dumps(dependencies)]
-    state, exit_code, _ = _bounded_process(argv, run.actor.uid, 30000)
-    commands.require(state == 'COMPLETED' and exit_code == 0, 'ted-web-source-copy-failed')
+    """Transfère les entrées publiques dans l’atelier sans changer leur accès source."""
+    prologue = ("import json, sys; from pathlib import Path; "
+                "sys.path.insert(0, sys.argv[1]); from cab_platform import ted_web; ")
+    gather = prologue + """
+try:
+    ted_web.pack_inputs(Path(sys.argv[2]), json.loads(sys.argv[3]), sys.stdout.buffer)
+except PermissionError:
+    raise SystemExit(77)
+"""
+    install = prologue + ("ted_web.unpack_inputs(Path(sys.argv[2]), json.loads(sys.argv[3]), "
+                          "json.loads(sys.argv[4]), sys.stdin.buffer)")
+    actor_uid = run.actor.uid
+    owner_uid = run.project.owner_uid
+    try:
+        with tempfile.TemporaryFile(dir=target.parent) as archive:
+            try:
+                _web_input_process(gather, source, inputs, actor_uid, archive=archive, reading=True)
+            except subprocess.CalledProcessError as error:
+                if error.returncode != 77 or owner_uid in (0, actor_uid):
+                    raise
+                archive.seek(0)
+                archive.truncate()
+                _web_input_process(gather, source, inputs, owner_uid, archive=archive, reading=True)
+            archive.seek(0)
+            _web_input_process(install, target, inputs, run.actor.uid, archive=archive,
+                               reading=False, dependencies=dependencies)
+    except (OSError, KeyError, subprocess.SubprocessError) as error:
+        raise commands.Refused('ted-web-source-copy-failed', 409) from error
 
 
 def build_active_web(run, workshop, source, output, argv):

@@ -1,5 +1,12 @@
 # Historique des versions
 
+## 4.12.1 - 2026-12-11-08-58 - Publié
+
+    - 2026-12-11-08-58 - preserve-ted-web-build-input-access
+        * Lire les entrées publiques Web déclarées sous le compte propriétaire lorsqu’elles sont protégées du compte du RUN.
+        * Préserver les permissions source et conserver le build sous le compte du RUN.
+        * Permettre un nouveau prévol du même déploiement après un refus vérifié sans effet.
+
 ## 4.12.0 - 2026-12-11-08-22 - Publié
 
     - 2026-12-11-08-22 - enable-ted-active-web-deployments

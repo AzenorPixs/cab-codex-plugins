@@ -4,6 +4,7 @@ import json
 import logging
 import os
 import re
+import stat
 import subprocess
 import time
 import uuid
@@ -463,7 +464,7 @@ def qualify_active_package(run, deployment):
     }}
 
 
-def qualify_web(run, request):
+def qualify_web(run, request, *, retry=False):
     from .execution import build_active_web, prepare_active_web
     from .resource_reservations import overlaps
     from .stage_reservations import deployment_conflict
@@ -495,6 +496,11 @@ def qualify_web(run, request):
     baseline = ted_package.payload_digest(served)
     checks = ted_web.routes(descriptor, served)
     candidate = workshop(run, testing=True) / ted_package.CANDIDATE
+    if retry and os.path.lexists(candidate):
+        info = candidate.lstat()
+        c.require(stat.S_ISDIR(info.st_mode) and info.st_uid == run.actor.uid,
+                  'ted-web-retry-candidate-untrusted')
+        candidate.rename(candidate.with_name('.ted-refused-' + uuid.uuid4().hex))
     record = {'state': 'ACTIVE', 'profile': ted_web.PROFILE, 'root': str(root),
               'version': version, 'marker_digest': marker, 'files': {}, 'web_adapter': descriptor,
               'consumer': {**descriptor['consumer'], 'deployment_root': str(root)},
@@ -561,9 +567,9 @@ def build_web_active(run, record):
     return updated
 
 
-def qualify(run, deployment):
+def qualify(run, deployment, *, retry=False):
     if live_contract(run) and isinstance(deployment, dict) and deployment.get('profile') == ted_web.PROFILE:
-        return qualify_web(run, deployment)
+        return qualify_web(run, deployment, retry=retry)
     if live_contract(run):
         c.require(isinstance(deployment, dict)
                   and set(deployment) == {'root', 'version_file', 'files', 'consumer', 'checks'},
@@ -951,16 +957,33 @@ def _command(actor, run, action, args):
     if worktree:
         c.require(action not in ('edit', 'restore', 'rebase'), 'ted-project-worktree-use-reserved-writes')
     if action == 'preflight':
-        c.require(authority(actor, run) and not record and run.stage == 1
+        deployment = args.get('deployment')
+        active_web = (live_contract(run) and isinstance(deployment, dict)
+                      and deployment.get('profile') == ted_web.PROFILE)
+        intent = c.digest(deployment) if active_web else None
+        retry = (active_web and record.get('state') == 'REFUSED'
+                 and record.get('web_preflight_intent') in (None, intent))
+        c.require(authority(actor, run) and (not record or retry) and run.stage == 1
                   and not work_started(run), 'ted-preflight-protected')
+        if retry:
+            from .core.models import Lease
+
+            c.require(not Lease.objects.filter(run=run, state='HELD').exists(),
+                      'ted-effects-protected')
+            c.event(run, 'ted-preflight-refusal-retained', {
+                'reason': record['reason'], 'digest': c.digest(record),
+            })
         try:
-            record = qualify(run, args.get('deployment'))
+            record = qualify(run, deployment, retry=retry)
         except (c.Refused, OSError, RuntimeError, ted_web.WebDeploymentError, ted_live_evidence.LiveEvidenceError) as error:
             reason = str(error) if isinstance(error, (ted_web.WebDeploymentError, ted_live_evidence.LiveEvidenceError)) else None
             record = {'state': 'REFUSED' if live_contract(run) else 'FALLBACK',
                       'reason': reason or getattr(error, 'code', 'ted-restore-point-unavailable')}
-            if isinstance(args.get('deployment'), dict) and args['deployment'].get('root') == str(ted_package.ROOT):
+            if active_web:
+                record['web_preflight_intent'] = intent
+            if isinstance(deployment, dict) and deployment.get('root') == str(ted_package.ROOT):
                 from . import __version__
+
                 record['installed_version'] = __version__
     elif action == 'rebase':
         c.require(authority(actor, run) and run.stage < 7, 'ted-rebase-protected')
