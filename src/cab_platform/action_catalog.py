@@ -217,6 +217,7 @@ DISTRIBUTED_PREVIOUS_DOCUMENTS = {
     },
     'mandat': {
         'CAB.md': (
+            '716bdfffbc67c9ad294b4ccdad9be4dbacdd2cb8268dafba0abfabcc17e23b4d',
             'd9172b6ba22c285121048b16c245eb19976f2bbe5747de3b9e5039a1f936464a',
             'fdd2cde316be16be9db6a9fd886766f093c92f9b3644232e39c13395d39abfd2',
             'aedfa1810cc6a042fb0a382f8c90748f3566a608a97ebc40d9c9aa48243a534f',
@@ -228,6 +229,7 @@ DISTRIBUTED_PREVIOUS_DOCUMENTS = {
             '47faefb59bb377f670f12b14e16d3c7fb19da219dc31ebfce8a168480fab2370',
         ),
         'TED.md': (
+            'd27e6dbf055642d318271d7359c6ac653f8fd709e61f2084962c89c2872044c2',
             '190209ecee899c881f6b271c60e9308d3b6d177df2474e5089943a73f7ec5b81',
             'af30a217a2aa86625229f82767d57f013368422051f06277f23ef8850a3c88a1',
             '4443e7045e37146ac8a241d89f1c1fa86fc5cb0774b52f8a866fb4e814979e44',

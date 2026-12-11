@@ -4050,12 +4050,12 @@ Le paquet Debian CAB MUST fournir les quatre modèles du projet `template` à pa
 
 ### Requirement: Versionnage du RUN selon les mandats
 
-CAB MUST versionner par défaut toute session de codage. NV MUST conserver le
-numéro courant à l’étape Versionning, bloquer les changements de version et de
-tag et permettre un commit local explicitement autorisé. CICD et CICDF MUST
-neutraliser NV dans le même RUN. Le choix valide du développeur MUST primer.
-GIT et GITF MUST respecter NV. Sous NV, CAB MUST publier la branche sans créer
-ni déplacer de tag et attester le commit vérifié sur les forges.
+Sans publication ni livraison autorisée, CAB MUST consigner la conservation
+de la version ou de son absence à l’étape Versionning des nouveaux RUN.
+Une autorisation tardive MUST entraîner la réévaluation avant effet. NV MUST
+conserver la version et les tags, et MAY accompagner un commit local explicitement
+autorisé. CICD et CICDF MUST neutraliser NV. Le choix valide du développeur MUST
+primer. GIT et GITF MUST respecter NV.
 
 #### Scenario: RUN NV avec commit autorisé
 - **WHEN** la version courante est 2.9.4.7 et que NV est le seul mandat qui traite du versionnage
@@ -4076,6 +4076,21 @@ ni déplacer de tag et attester le commit vérifié sur les forges.
 #### Scenario: GITF avec NV sans premier numéro
 - **WHEN** un projet configuré sans version porte GITF et NV
 - **THEN** CAB publie la branche sans initialiser de numéro et conserve le reçu de livraison.
+
+#### Scenario: Nouveau RUN avec travail local seulement
+
+- **WHEN** aucun mandat ni aucune demande explicite ne prévoit une publication ou livraison
+- **THEN** CAB consigne la version actuelle ou son absence à l’étape 5 sans calculer d’incrément
+
+#### Scenario: Publication autorisée après le versionnage local
+
+- **WHEN** une publication versionnée est autorisée après la conservation à l’étape 5
+- **THEN** CAB requalifie le versionnage sur la version courante avant l’effet autorisé
+
+#### Scenario: Reprendre un RUN existant
+
+- **WHEN** un RUN antérieur reprend après la mise à jour
+- **THEN** il conserve la politique appliquée à son cadrage et les reçus de la version déjà choisie
 
 ### Requirement: Publication Git du change ou du projet
 

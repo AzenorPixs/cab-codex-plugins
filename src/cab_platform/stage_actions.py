@@ -102,10 +102,9 @@ def add_mandates(actor, data):
                   and not run.configuration.get('ted'),'ted-initialization-required',409)
     if 'nv' in names:
         from .change_stage_metrics import PROFILE, number_for
-        from .versioning import version_mode
-        if version_mode([*before, *requested]) == 'preserve':
-            from .version_skill import rule
-            c.require(rule(run)['mode'] == 'explicit' or (
+        from .version_skill import rule
+        if rule(run, mandates=[*before, *requested])['mode'] == 'preserve':
+            c.require(rule(run)['mode'] in ('explicit', 'preserve') or (
                 run.configuration.get('cycle_profile') == PROFILE and run.stage < number_for(run, 'version-skill')
                 and not Event.objects.filter(run=run, kind__in=(
                     'version-proposed', 'delivery-version-selected', 'package-version-preparing')).exists()),

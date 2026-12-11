@@ -288,12 +288,11 @@ de restauration privé. Le worker exécute les essais dans le répertoire
 déployé sous l’UID du codeur avec un reçu corrélé à l’empreinte des fichiers.
 La revue et le report vérifient la même empreinte. Les chemins source
 reportés utilisent les réservations Git du RUN.
-Le prévol compare la version effective de l’hôte à celle des sources.
-À la clôture, CAB aligne les deux versions sur la cible du RUN et relit les
-deux valeurs. Pour le catalogue CAB, le manifeste initialise la version
-effective du déploiement. La version effective peut ensuite avancer sans
-modification du manifeste. Une reprise accepte uniquement la version initiale
-et la cible du même RUN.
+TED vérifie la version effective de l’hôte et celle des sources au prévol,
+pendant la qualification et avant le report. Le report et la clôture des
+nouveaux RUN TED préservent les versions. Un parcours de publication
+autorisé peut ensuite changer la version source selon ses mandats.
+Les RUN existants reprennent leur politique de clôture et leurs reçus.
 
 Les nouvelles missions pilotées suivent un cadrage initial et une revue finale.
 Développeur et orchestrateur tranchent les choix nécessaires avant le codage.

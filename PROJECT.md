@@ -1533,6 +1533,9 @@ les parcours d’exécution des prompts distribués et les procédures continuen
 à déterminer les autorisations applicables. SCM et SCMP exigent une demande
 explicite pour un commit local et une autorisation explicite de publication
 ou de livraison, donnée directement ou au moyen du mandat applicable.
+Les nouveaux RUN locaux conservent leur version dès l’étape Versionning.
+TED vérifie l’égalité de version du déploiement et des sources avant le report.
+Le changement de version relève du parcours de publication autorisé.
 
 Les tableaux Mandats et Prompts reprennent les styles des onglets et liens RUN
 des Sessions. Ils affichent les compteurs de mots et de tokens estimés. La

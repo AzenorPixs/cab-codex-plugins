@@ -196,8 +196,9 @@ def source_version(run, root=None):
 
 
 def version(run, root, marker):
-    from .version_skill import rule
-    deployed, _ = version_marker(run, root, marker, editable=rule(run)['mode'] != 'preserve')
+    from .version_skill import publication_only, rule
+    editable = not publication_only(run) and rule(run)['mode'] != 'preserve'
+    deployed, _ = version_marker(run, root, marker, editable=editable)
     c.require(source_version(run) == deployed, 'ted-version-mismatch')
     return deployed
 
@@ -569,6 +570,20 @@ def check_deployment_version(run, record):
               'ted-version-mismatch')
 
 
+def require_matching_versions(run, record):
+    admitted = record['version']
+    if record.get('active_package') or record.get('profile') == ted_package.PROFILE:
+        marker = ted_package.ROOT / ted_package.MARKER
+        c.require(ted_package.digest(marker, trusted=True) == record['marker_digest'],
+                  'ted-version-mismatch')
+        deployed = admitted
+    else:
+        deployed, marker_digest = effective_host_version(run, record)
+        if record.get('profile') == CATALOGUE:
+            c.require(marker_digest == record['marker_digest'], 'ted-version-mismatch')
+    c.require(admitted and admitted == deployed == source_version(run), 'ted-version-mismatch')
+
+
 def package_candidate(record):
     files = {item['deployed'].removeprefix('python/'): item for item in record['files'].values()
              if item['deployed'].startswith('python/')}
@@ -603,8 +618,12 @@ def require_current_web(record, deployment):
 
 
 def inspect_deployment(run, record):
+    from .version_skill import publication_only
+
     if record.get('profile') == PROJECT_WORKTREE:
         return worktree_snapshot(run, record)
+    if publication_only(run):
+        require_matching_versions(run, record)
     if record.get('profile') == ted_package.PROFILE:
         from .core.models import Workshop
 
@@ -621,7 +640,7 @@ def inspect_deployment(run, record):
                        build_digest=record.get('build_digest'),
                        **package_candidate(record))
         return deployment_digest(record)
-    if not record.get('effective_versioning'):
+    if not publication_only(run) and not record.get('effective_versioning'):
         check_deployment_version(run, record)
     for source, item in record['files'].items():
         present = deployment_file(run, record, item['deployed'])
@@ -739,6 +758,9 @@ def report(run, record):
         c.require(original['digest'] in (item['baseline'], item['current']) and original['editable'],
                   'ted-source-drift:' + source)
         targets[source] = (original['digest'], lease.expires.timestamp())
+    from .version_skill import publication_only
+    if publication_only(run):
+        require_matching_versions(run, record)
     for source, (old, deadline) in targets.items():
         item = changed[source]
         installed = deployment_file(run, record, item['deployed'])
@@ -989,7 +1011,9 @@ def align_version(run, record, target, *, allow_source_write):
 
 
 def close_version(run, *, delivered):
-    if not state(run).get('effective_versioning'):
+    from .version_skill import publication_only
+
+    if publication_only(run) or not state(run).get('effective_versioning'):
         return
     from .preexisting_git import git_guard
     from .resource_reservations import resource_guard

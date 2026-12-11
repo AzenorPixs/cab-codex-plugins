@@ -1,6 +1,6 @@
 # Travail En Direct
 
-Version : 0.2.0
+Version : 0.2.1
 
 Le mandat TED porte sur le déploiement actif de l’hôte. L’ordre est
 obligatoire : modifier les fichiers réellement utilisés, vérifier cette
@@ -10,8 +10,10 @@ vérifiés vers la racine d’écriture du projet.
 Au prévol, déclarer la racine du déploiement, son marqueur de version, la
 correspondance des fichiers, le consommateur HTTP local et les contrôles
 fonctionnels attendus. CAB vérifie le consommateur, les versions, les
-préimages, les droits et la possibilité de restauration. Un refus suspend
-TED. Le travail en atelier relève d’une décision distincte.
+préimages, les droits et la possibilité de restauration. La version déployée
+et la version source doivent être présentes et égales au prévol, pendant la
+qualification et avant le report. Un refus suspend TED. Le travail en
+atelier relève d’une décision distincte.
 
 Le consommateur expose son identité, la racine réellement utilisée,
 l’identifiant de son instance et l’empreinte des fichiers chargés. Déclarer
@@ -34,7 +36,10 @@ un effet incertain maintient la protection.
 Après revue et tests réussis, réserver les chemins source et appeler
 `report`. CAB vérifie une dernière fois la révision active, compare les
 préimages source et vérifie les octets reportés. Sans ces preuves, le
-report des fichiers sources reste bloqué. La livraison suit son mandat.
+report des fichiers sources reste bloqué. Pour les nouveaux RUN, le report et
+la clôture TED préservent les versions des sources et du déploiement. Un
+mandat de publication ou de livraison applique sa propre politique après
+le report. L’hôte conserve sa version observée jusqu’à son activation.
 
 Pour les fichiers Python du paquet CAB, l’administrateur local peut
 cadrer les fichiers et leurs empreintes finales avec

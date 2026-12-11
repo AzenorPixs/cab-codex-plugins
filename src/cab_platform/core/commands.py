@@ -319,6 +319,8 @@ def begin_run(actor,data,*,stage_protocol=False):
     configuration={'cycle_profile':'publication-12-v1'}
     if stage_protocol:
         from cab_platform.stage_protocol import KEY,VERSION
+        from cab_platform.version_skill import PUBLICATION_ONLY
+        configuration['versioning_policy'] = PUBLICATION_ONLY
         configuration[KEY]={'version':VERSION,'active':{},'mandate_confirmation':True,'automatic_telemetry':True}
         configuration['statistics_at_closure']=True
         configuration['cleanup_at_stage_10']=True

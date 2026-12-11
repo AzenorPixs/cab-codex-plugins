@@ -1,5 +1,8 @@
 # Registre des codes de lot — Codex Approval Bridge
 
+[preserve-version-without-publication](changes/archive/2026-12-11-preserve-version-without-publication/),
+code non attribué. Change archivé.
+
 [require-explicit-scm-publication-and-delivery](changes/archive/2026-12-10-require-explicit-scm-publication-and-delivery/),
 code non attribué. Change archivé.
 

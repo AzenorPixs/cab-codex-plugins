@@ -3,19 +3,21 @@ name: version
 description: Évaluer le périmètre d’une spécification et proposer une version selon la politique du projet dans CAB.
 ---
 
-# Version 1.1.0
+# Version 1.2.0
 
-CAB applique le versionnage par défaut. Sous NV, CAB enregistre à l’étape 5
-la version courante et les commits autorisés restent sans tag. CICD et CICDF
-neutralisent NV. Le numéro explicite valide du développeur prime, y compris
-lorsqu’il est saisi comme cible de livraison dans le cadrage.
+Dans un nouveau RUN sans publication ni livraison autorisée, CAB enregistre
+à l’étape 5 la version courante ou son absence. Une autorisation tardive
+impose de réévaluer cette étape avant de publier. Sous NV, CAB conserve la
+version et les commits autorisés restent sans tag. CICD et CICDF neutralisent
+NV. Le numéro explicite valide du développeur a priorité lorsque le
+cadrage autorise le versionnage.
 
 Pour un RUN versionné à douze étapes, lire ce skill après la création ou le
 rattachement de la spécification et avant la proposition de version.
 Consulter `session_git_context` pour vérifier le RUN, la politique et
 l’autorité de lecture. En direct, le codeur confirme la lecture. En piloté,
 l’orchestrateur la confirme et donne le cadrage de version au codeur.
-Appeler `version_skill_acknowledge` avec le RUN, la révision `1.1.0` et
+Appeler `version_skill_acknowledge` avec le RUN, la révision `1.2.0` et
 `confirmed=true` une fois le contenu lu et compris.
 
 L’agent de codage choisit la composante qui représente la portée de la

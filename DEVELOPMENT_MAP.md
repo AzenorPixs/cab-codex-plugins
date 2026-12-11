@@ -2312,6 +2312,10 @@ les reçus de publication et d’activation.
 
 ## Versionnage et publication Git des RUN
 
+[preserve-version-without-publication](openspec/changes/archive/2026-12-11-preserve-version-without-publication/),
+code non attribué. Le change consigne la conservation sans publication
+autorisée et borne TED à un contrôle de version avant report.
+
 [Change de remplacement](openspec/changes/archive/2026-12-04-consolidate-run-versioning-and-git-publication/),
 code non attribué. Il reprend le versionnage du RUN, le mandat NV et la
 publication Git par GIT et GITF. Les deux archives du 4 décembre, leurs huit

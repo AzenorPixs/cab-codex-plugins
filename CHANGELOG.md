@@ -1,5 +1,12 @@
 # Historique des versions
 
+## 4.11.0 - 2026-12-11-04-53 - Publié
+
+    - 2026-12-11-04-53 - preserve-version-without-publication
+        * Consigner la version courante à l’étape 5 des nouveaux RUN sans publication ni livraison autorisée.
+        * Vérifier l’égalité des versions TED avant le report et réserver toute modification de version au parcours de publication autorisé.
+        * Conserver les politiques et les reçus de versionnage des RUN déjà engagés.
+
 ## 4.10.0 - 2026-12-10-19-05 - Publié
 
     - 2026-12-10-19-05 - require-explicit-scm-publication-and-delivery

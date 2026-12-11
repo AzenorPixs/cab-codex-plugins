@@ -9,20 +9,40 @@ from .core.monitor import task_source
 from .versioning import VersionError, candidate, policy_parts, version_mode
 
 
-REVISION = '1.1.0'
+REVISION = '1.2.0'
+PUBLICATION_ONLY = 'publication-only-v1'
+PUBLICATION_MANDATES = {'GIT', 'GITF', 'CICD', 'CICDF'}
+
+
+def publication_only(run):
+    return run.configuration.get('versioning_policy') == PUBLICATION_ONLY
 
 
 def _authority(run):
     return run.mandate.get('orchestrator_id') if run.mode == 'piloted' else run.actor_id
 
 
-def rule(run, *, policy=None):
+def rule(run, *, policy=None, mandates=None):
     from .stage_actions import mandates_for
     if policy is None:
         plan = FinalizationPlan.objects.filter(run=run).first()
         policy = plan.policy if plan else {}
+    if mandates is None:
+        mandates = mandates_for(run)
     target = policy.get('target_version') if policy.get('nature') == 'delivery' else None
-    return {'mode': version_mode(mandates_for(run), target), 'target_version': target}
+    mode = version_mode(mandates, target)
+    if (mode == 'increment' and publication_only(run)
+            and not PUBLICATION_MANDATES.intersection(code.upper() for code in mandates)
+            and not any(item['kind'] == 'publication' for item in policy.get('requirements', ()))):
+        from .requested_effects import identity
+
+        approved = Event.objects.filter(
+            run=run, kind='session-effect-authorized',
+            data__receipt__kind__startswith='publish:', data__receipt__identity=identity(run),
+        ).exists()
+        if not approved:
+            mode = 'preserve'
+    return {'mode': mode, 'target_version': target}
 
 
 def require_versioned(run, version=None, *, policy=None):
@@ -62,7 +82,7 @@ def status(run) -> dict:
     active = rule(run)
     required = run.cycle_steps == 12 and active['mode'] != 'preserve'
     acknowledged = required and Event.objects.filter(
-        run=run, kind='version-skill-acknowledged', data__revision__in=('1.0.0', REVISION),
+        run=run, kind='version-skill-acknowledged', data__revision__in=('1.0.0', '1.1.0', REVISION),
         data__actor=_authority(run), data__change=run.change, data__generation=run.generation,
     ).exists()
     return {'skill': 'Version', 'revision': REVISION, 'required': required,

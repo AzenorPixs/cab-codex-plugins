@@ -246,6 +246,10 @@ def observe(run,data):
     deferred=statistics_at_closure(run)
     row=GitDelivery.objects.filter(pk=data.get('delivery_id'),run=run).first() if data.get('delivery_id') else None
     validate_mode(run,data,row)
+    if data['kind'].startswith('publish:'):
+        from .version_skill import publication_only, require_acknowledged
+        if publication_only(run):
+            require_acknowledged(run)
     index=GitSessionIndex.objects.filter(change_id=run.change_record_id,session_id=run.coding_session_id).first()
     options,env=context(run.project);branch,head=delivery._head(run.project,options,env)
     result={'identity':identity(run),'kind':data['kind'],'mode':data['mode'],'source_revision':c.revision(run),'framing_digest':run.mandate.get('framing_digest'),'head':head,'branch':branch,'delivery':snapshot(row) if row else None,'project_source':project_source(run)}

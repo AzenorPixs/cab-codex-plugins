@@ -304,10 +304,12 @@ produits sans v. Le défaut est PROJECT_VERSION ; une nouvelle version transmise
 prime sur ce défaut. La compatibilité de lecture des anciens tags ne constitue
 pas une autorisation d'en créer de nouveaux avec ce préfixe.
 
-Le mandat CAB applique le versionnage du projet par défaut. Le développeur a
-priorité sur le numéro retenu. Le skill Version définit l'incrément et la
-répartition des rôles : le codeur propose, puis l'orchestrateur déclare ce
-numéro en piloté par `session_delivery_select_version`.
+Sans publication ni livraison autorisée, les nouveaux RUN consignent la
+version courante ou son absence à l’étape 5. Une autorisation tardive peut
+imposer un retour à Versionning avant publication. Le développeur a priorité
+sur le numéro retenu. Quand un choix est nécessaire, le codeur propose la
+version selon le skill Version et l’orchestrateur la déclare en piloté via
+`session_delivery_select_version`.
 
 Avec NV, l’étape Versionning consigne la version courante. Les commits
 explicitement autorisés restent sans tag. CICD et CICDF neutralisent NV dans
