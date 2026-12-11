@@ -2758,5 +2758,5 @@ révisions exactes à appliquer au cadrage. Les mandats ajoutés à un RUN issu 
 catalogue sont résolus et conservés dans le même cadrage. Les mandats d’hôte
 restent disponibles sur leurs parcours natifs.
 
-CAB dérive le décompte des passages principaux attestés. Un passage dispensé compte si son événement de début constate l’absence de tâche CAB et si la même tentative a été validée. Le passage garde son état sans exécution dans les mesures. La table `sessions` conserve le décompte et son profil par RUN. La projection des sessions transmet les données par l’API et Electric.
+CAB dérive le décompte des passages principaux attestés. Un passage dispensé compte si la décision native finale et la validation portent sur la même tentative. Si la décision finale a disparu de l’état courant, le constat initial reste utilisable lorsqu’il atteste déjà la dispense. Le profil de revalidation atteste ses dispenses dès le premier passage observé. Ces dispenses gardent leur état sans exécution dans les mesures. La table `sessions` conserve le décompte et son profil par RUN. La projection des sessions transmet les données par l’API et Electric.
 CAB met à jour l’épingle du propriétaire et sa projection personnelle dans la transaction d’archivage.

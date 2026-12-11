@@ -8,14 +8,14 @@ Change : `consolidate-actions-appearance` · état local : `archived`. Les valeu
 
 | Mesure | Valeur | Preuve ou limite |
 | --- | --- | --- |
-| Durée globale | 674.049472 | Bornes serveur et union des périodes fermées. |
-| Durée hors pauses et attentes | 674.049472 | Bornes serveur et union des périodes fermées. |
-| Tokens d’entrée | 18779539 | Périodes CAB : bornes et empreintes de l’export. |
-| Tokens de sortie | 23960 | Périodes CAB : bornes et empreintes de l’export. |
-| Tokens de raisonnement | 9361 | Périodes CAB : bornes et empreintes de l’export. |
-| Tokens de cache lus | 18732288 | Périodes CAB : bornes et empreintes de l’export. |
-| Tokens de cache écrits | 0 | Périodes CAB : bornes et empreintes de l’export. |
-| Total natif des tokens | 18803499 | Périodes CAB : bornes et empreintes de l’export. |
+| Durée globale | N/A | Mesure absente ou périmètre exhaustif non identifiable |
+| Durée hors pauses et attentes | N/A | Mesure absente ou périmètre exhaustif non identifiable |
+| Tokens d’entrée | N/A | Mesure absente ou périmètre exhaustif non identifiable |
+| Tokens de sortie | N/A | Mesure absente ou périmètre exhaustif non identifiable |
+| Tokens de raisonnement | N/A | Mesure absente ou périmètre exhaustif non identifiable |
+| Tokens de cache lus | N/A | Mesure absente ou périmètre exhaustif non identifiable |
+| Tokens de cache écrits | N/A | Mesure absente ou périmètre exhaustif non identifiable |
+| Total natif des tokens | N/A | Mesure absente ou périmètre exhaustif non identifiable |
 | Compactions achevées | N/A | Mesure absente ou périmètre exhaustif non identifiable |
 | Demandes d’autorisation distinctes | N/A | Mesure absente ou périmètre exhaustif non identifiable |
 | Demandes approuvées | N/A | Mesure absente ou périmètre exhaustif non identifiable |
@@ -34,6 +34,7 @@ Provenance : change-periods:6a3ac0a77bb27fa093eace2349745ef958ae1b8ca56e2fa20eca
 | RUN | Rôle | Session | Fin native | Travail (s) | Entrants | Sortants | Cache lu | Cache écrit |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | SCM-ACTIONS-APPEARANCE-20261211-01 | coder | 01a26411-a2a5-7593-8d77-a99b329ecd5c | 2026-12-11T09:16:21.450000+00:00 | 1760.8977839999998 | 42931352 | 56502 | 42834176 | 0 |
+| RCAM-ACTIONS-APPEARANCE-20261211-01 | coder | 01a26469-152c-7d22-8283-45a04287a6a2 | 2026-12-11T10:32:07.572000+00:00 | 292.991541 | 7211698 | 11057 | 7190656 | 0 |
 
 
 ## 2. Messages et outils
@@ -97,4 +98,4 @@ Provenance : change-periods:6a3ac0a77bb27fa093eace2349745ef958ae1b8ca56e2fa20eca
 
 
 <!-- CAB_STATISTICS_CURRENT_END -->
-<!-- CAB_STATISTICS_DOCUMENT_V1 {"content_sha256": "56729795b77957f96055382b3b99fd0cc5f817e302dfbbe84d8450ec30a56af2", "generated_at": "2026-12-11T09:17:22.348249+00:00", "revision": "56729795b77957f96055382b3b99fd0cc5f817e302dfbbe84d8450ec30a56af2", "scope": "change"} -->
+<!-- CAB_STATISTICS_DOCUMENT_V1 {"content_sha256": "9988754ca561881be03161387654778dd97e9fb8557391fd4dafa36455aec7bf", "generated_at": "2026-12-11T10:39:10.276752+00:00", "revision": "9988754ca561881be03161387654778dd97e9fb8557391fd4dafa36455aec7bf", "scope": "change"} -->

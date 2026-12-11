@@ -1771,3 +1771,5 @@ La migration additive `0083_session_stage_progress` reprend le décompte par RUN
 La reprise ajoute les épingles personnelles correspondant aux archives vérifiables incomplètes. Le retour ne supprime pas les épingles personnelles.
 
 La migration de données `0086_credit_no_action_stages` recalcule les projections des RUN avec une dispense validée sur preuve native. Elle préserve les passages, reçus et épingles existants. Son retour recalcule les projections avec le décompte antérieur.
+
+La migration de données `0087_reconcile_stage_dispensations` recalcule les deux projections de progression pour les RUN comportant une étape sans exécution ou un profil de revalidation. Son retour applique les règles de 4.12.3. Les passages, les événements, les clôtures et les épingles ne sont pas modifiés.

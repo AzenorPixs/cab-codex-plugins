@@ -1,5 +1,12 @@
 # Historique des versions
 
+## 4.12.4 - 2026-12-11-10-56 - Publié
+
+    - 2026-12-11-10-56 - reconcile-run-stage-dispensations
+        * Reconnaître la dispense finale validée après un Changelog local.
+        * Compter les étapes dispensées par le profil de revalidation.
+        * Recalculer les projections historiques sur preuve en préservant les reçus de clôture et les épingles.
+
 ## 4.12.3 - 2026-12-11-10-14 - Publié
 
     - 2026-12-11-10-14 - count-validated-no-action-run-stages

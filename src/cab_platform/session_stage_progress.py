@@ -15,7 +15,7 @@ UNFINISHED_REASONS = frozenset({
 })
 
 
-def _validated_without_action(skipped, events):
+def _validated_without_action(skipped, events, active):
     starts = {}
     validations = set()
     for event in events:
@@ -31,13 +31,21 @@ def _validated_without_action(skipped, events):
             starts[number] = (attempt, result['cab']['state'])
         elif result['validated'] is True:
             validations.add((number, attempt))
-    return sorted(
-        number for number, (attempt, state) in starts.items()
-        if state == 'NOT_REQUIRED' and (number, attempt) in validations
-    )
+    without_action = set()
+    for number, (attempt, state) in starts.items():
+        if (number, attempt) not in validations:
+            continue
+        final = active.get(str(number))
+        if final is not None:
+            if final.get('attempt') != attempt or final.get('validated') is not True:
+                continue
+            state = final['cab']['state']
+        if state == 'NOT_REQUIRED':
+            without_action.add(number)
+    return without_action
 
 
-def build_progress(run, passages, events):
+def build_progress(run, passages, events, *, reconcile_dispensations=True):
     keys = keys_for(run)
     labels = labels_for(run)
     played = []
@@ -58,8 +66,9 @@ def build_progress(run, passages, events):
 
     events = tuple(events)
     skipped_numbers = {number for number, key in enumerate(keys, 1) if key in skipped}
-    without_action = _validated_without_action(skipped_numbers, events)
-    completed.update(keys[number - 1] for number in without_action)
+    protocol = run.configuration.get('stage_protocol', {})
+    active = protocol.get('active', {}) if reconcile_dispensations else {}
+    without_action = _validated_without_action(skipped_numbers, events, active)
     observed_start |= bool(without_action)
 
     latest, last_stage = max(played, default=(None, ''))
@@ -74,21 +83,26 @@ def build_progress(run, passages, events):
         if latest is None or at >= latest:
             latest, last_stage = at, key
 
-    current = run.configuration.get('stage_protocol', {}).get('current', {})
+    current = protocol.get('current', {})
     if run.stage and current.get('stage') == run.stage and run.state not in ('CLOSED', 'CLOSURE_INVALID'):
         # Le début agent précède parfois le passage asynchrone de Publication.
         last_stage = keys[run.stage - 1]
         observed_start = True
 
+    if reconcile_dispensations and observed_start and run.configuration.get('archive_revalidation') is True:
+        from .stage_protocol import REVALIDATION_STAGES
+        without_action.update(set(range(1, len(keys) + 1)).difference(REVALIDATION_STAGES))
+    completed.update(keys[number - 1] for number in without_action)
+
     return {
-        **({'validated_without_action': without_action} if without_action else {}),
+        **({'validated_without_action': sorted(without_action)} if without_action else {}),
         'completed': len(completed) if observed_start else None,
         'total': len(keys),
         'last_stage': labels.get(last_stage, last_stage),
     }
 
 
-def read_progress(run, Passage, Event, *, include_no_action=True):
+def read_progress(run, Passage, Event, *, include_no_action=True, reconcile_dispensations=True):
     passages = Passage.objects.filter(
         run_id=run.pk, parent__isnull=True, stage__key__in=keys_for(run),
     ).order_by('started_at', 'pk').values_list(
@@ -98,7 +112,8 @@ def read_progress(run, Passage, Event, *, include_no_action=True):
     events = Event.objects.filter(run_id=run.pk, kind__in=kinds).order_by(
         'created', 'pk',
     ).values('id', 'kind', 'created', 'data')
-    return build_progress(run, passages, events)
+    return build_progress(run, passages, events,
+                          reconcile_dispensations=include_no_action and reconcile_dispensations)
 
 
 def save_progress(run, progress, CodingSession):

@@ -1543,4 +1543,4 @@ fiche donne accès au Markdown intégral et présente quatre niveaux de titres.
 L’enregistrement vérifie la révision et la version.
 
 Les tableaux Sessions affichent le nombre d’étapes terminées par RUN et la dernière étape jouée sur deux lignes. CAB actualise cette colonne via Electric.
-Une étape explicitement dispensée et validée compte dans le total. Le détail du RUN signale la décision, par exemple pour une publication non demandée. Les archives dont le décompte est vérifiable et incomplet sont épinglées pour le propriétaire du RUN.
+Une dispense finale validée ou une dispense prévue par le profil du RUN compte dans le total. Le détail du RUN signale la décision, par exemple pour une publication non demandée. Une revalidation d’archive clôturée peut ainsi afficher 12/12 avec cinq étapes exécutées. Les archives dont le décompte est vérifiable et incomplet sont épinglées pour le propriétaire du RUN.
