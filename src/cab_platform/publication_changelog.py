@@ -294,7 +294,7 @@ def plan(run, scope, version, current_version, *, previous=None, artifact_public
     basis = [scope, version, current_version, sources, artifact_publication]
     raw = _source(run) if changed or increased or shared else None
     history, history_commit = publication_history(run, raw) if raw is not None else (raw, None)
-    if (previous and previous.get('basis') == basis and previous['state'] == 'PENDING'
+    if (not shared and previous and previous.get('basis') == basis and previous['state'] == 'PENDING'
             and previous.get('format_version') == PLAN_FORMAT
             and (history_commit is None or history_commit == previous.get('history_commit'))):
         return previous
@@ -335,6 +335,7 @@ def plan(run, scope, version, current_version, *, previous=None, artifact_public
                       and pending and pending[0][:2] == shared['draft_change'],
                       'stage-write-recovery-journal-conflict')
             pending.pop(0)
+            result['reconciliation_sha256'] = shared['reconciled_journal_sha256']
         result['history'] = c.digest(history)
     except ValueError as error:
         result['migration_required'] = True

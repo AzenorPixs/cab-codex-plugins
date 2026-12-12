@@ -102,7 +102,10 @@ Après une livraison intermédiaire attestée, la reprise d’un journal local
 à bail expiré rapproche le brouillon historique, la tête Git publiée
 et la copie de travail. L’aperçu conserve les anciennes empreintes.
 Le RUN reprend la version actuelle attestée et se requalifie avant
-la clôture. Si une génération TED Web différente est servie, CAB
+la clôture. Le plan du journal est recalculé à partir du rapprochement,
+même si son périmètre Git est identique. Lors d’une autre avance du projet,
+l’aperçu `refresh-shared-delivery` recoupe le nouveau reçu et le brouillon
+conservé avant de reprendre le Nettoyage du même RUN. Si une génération TED Web différente est servie, CAB
 reconstruit la référence dans l’atelier et recoupe le témoin HTTP.
 Cette reconstruction ne modifie pas les ressources actives.
 

@@ -9,6 +9,7 @@ CONFIRM_JOURNAL = 'confirm-published-journal'
 REFUSE_QUEUED = 'record-undispatched-refusal'
 CONTINUE_FORGES = 'continue-unissued-forges'
 RECONCILE_EXPIRED_WRITE = 'reconcile-expired-write'
+REFRESH_SHARED_DELIVERY = 'refresh-shared-delivery'
 APPLIED = 'run-recovery-applied'
 
 
@@ -38,6 +39,14 @@ def choices(run, operation=None):
             pass
         else:
             offered.append({'action': RECONCILE_EXPIRED_WRITE, **proof})
+        from .shared_delivery_recovery import KEY, refresh
+        if run.configuration.get(KEY):
+            try:
+                proof = refresh(run, current)
+            except c.Refused:
+                pass
+            else:
+                offered.append({'action': REFRESH_SHARED_DELIVERY, **proof})
     if (current.get('stage') == 11 and not current.get('validated')
             and published_journal_proof(run, current)):
         offered.append({'action': CONFIRM_JOURNAL, 'attempt': current['attempt'],
@@ -135,6 +144,11 @@ def preview(run, data, operation=None):
         from .stage_reservations import current, expired_advance_proof
 
         offered = [{'action': RECONCILE_EXPIRED_WRITE, **expired_advance_proof(run, current(run))}]
+    elif data['recovery'] == REFRESH_SHARED_DELIVERY:
+        from .shared_delivery_recovery import refresh
+        from .stage_reservations import current
+
+        offered = [{'action': REFRESH_SHARED_DELIVERY, **refresh(run, current(run))}]
     else:
         offered = [item for item in choices(run, operation)
                    if item['action'] == data['recovery']
@@ -192,7 +206,7 @@ def command(actor, action, data):
                                        data__request_id=c.identifier(data['request_id'])).first()
         c.require(receipt is not None, 'run-recovery-receipt-not-found', 404)
         return receipt.data['receipt']
-    if data['recovery'] in (CONFIRM_JOURNAL, CONTINUE_FORGES, RECONCILE_EXPIRED_WRITE):
+    if data['recovery'] in (CONFIRM_JOURNAL, CONTINUE_FORGES, RECONCILE_EXPIRED_WRITE, REFRESH_SHARED_DELIVERY):
         from .preexisting_git import git_guard
         with git_guard():
             return apply(actor, data)
@@ -228,7 +242,7 @@ def apply(actor, data):
         outcome = {'operation_state': operation.state, 'operation_receipt': operation.receipt_digest}
     elif data['recovery'] == CONTINUE_FORGES:
         outcome = continue_forges(run, plan['proof'], key)
-    elif data['recovery'] == RECONCILE_EXPIRED_WRITE:
+    elif data['recovery'] in (RECONCILE_EXPIRED_WRITE, REFRESH_SHARED_DELIVERY):
         shared = plan['proof'].get('shared_delivery')
         if shared:
             from .shared_delivery_recovery import KEY
@@ -238,9 +252,12 @@ def apply(actor, data):
                       'stage-write-recovery-shared-delivery-unverified')
             run.configuration = {**run.configuration, KEY: shared}
             run.save(update_fields=['configuration', 'updated'])
-        outcome = {'state': 'RETRY_ALLOWED', 'stage': plan['proof']['resume_stage'],
-                   'restart': plan['proof']['resume_stage'] == plan['proof']['previous_stage'],
-                   'effects_issued': False}
+        if data['recovery'] == REFRESH_SHARED_DELIVERY:
+            outcome = {'state': 'RETRY_ALLOWED', 'stage': 10, 'restart': True, 'effects_issued': False}
+        else:
+            outcome = {'state': 'RETRY_ALLOWED', 'stage': plan['proof']['resume_stage'],
+                       'restart': plan['proof']['resume_stage'] == plan['proof']['previous_stage'],
+                       'effects_issued': False}
     else:
         outcome = _validate(actor, {
             'project_id': run.project_id, 'run_id': run.run_id,

@@ -1,5 +1,11 @@
 # Historique des versions
 
+## 4.14.3 - 2026-12-12-13-30 - Publié
+
+    - 2026-12-12-13-30 - refresh-reconciled-changelog-plan
+        * Recalculer le plan du journal à partir du rapprochement attesté, même à périmètre Git identique.
+        * Reprendre le même RUN après une livraison ultérieure en vérifiant le brouillon et les reçus du projet.
+
 ## 4.14.2 - 2026-12-12-13-06 - Publié
 
     - 2026-12-12-13-06 - reconcile-run-after-shared-delivery

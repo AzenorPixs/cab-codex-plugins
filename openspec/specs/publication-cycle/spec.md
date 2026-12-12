@@ -970,6 +970,18 @@ CAB MUST ouvrir le Changelog éditable en première Action de l’étape 11 de c
 - **THEN** l’étape 11 vérifie un bloc daté et les descriptions rédigées dans le Changelog des sources
 - **AND** le traitement du Changelog n’autorise aucun commit ni envoi
 
+#### Scenario: Plan Changelog après un rapprochement attesté
+
+- **WHEN** la reprise d’un RUN a rapproché son brouillon avec le journal d’une livraison attestée du projet
+- **THEN** CAB MUST recalculer le plan du Changelog à partir de cette preuve et vérifier l’historique rapproché, même si la liste des chemins admissibles reste identique
+- **AND** CAB MUST refuser l’utilisation d’un plan antérieur à la preuve de rapprochement
+
+#### Scenario: Livraison ultérieure avant clôture
+
+- **WHEN** une autre livraison attestée du projet fait avancer le journal d’un RUN déjà rapproché qui conserve sa version
+- **THEN** CAB MUST permettre un nouvel aperçu de rapprochement sur le même RUN et vérifier les reçus, la progression de tête et le brouillon exact
+- **AND** CAB MUST renouveler les preuves courantes avant clôture, sans répéter la livraison, le retrait ou le déploiement déjà attestés
+
 ### Requirement: Rédaction assistée et reprise du journal
 Le LLM MUST rédiger à partir du diff et des preuves et consulter les spécifications archivées si nécessaire. CAB MUST conserver la preuve de la même tentative et MUST refuser toute publication sur preuve absente ou divergente.
 

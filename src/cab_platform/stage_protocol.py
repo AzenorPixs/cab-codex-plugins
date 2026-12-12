@@ -167,6 +167,8 @@ def _verify_recovered_changelog(run, plan):
 def _reuse_changelog_draft(run, current, previous):
     from . import publication_changelog as journal
 
+    if current.get('reconciliation_sha256'):
+        return current
     if previous and current.get('history_commit') and current['history_commit'] != previous.get('history_commit'):
         return current
 
