@@ -87,7 +87,7 @@ def _description(data):
     return redact(value.strip())
 
 
-def _start_checks(run, attempt):
+def _start_checks(run, attempt, *, cleanup_qualification=False):
     ids = []
     for rule in _plan(run).get('checks',[]):
         executor = rule['executor']
@@ -98,7 +98,7 @@ def _start_checks(run, attempt):
         }
         if executor == 'external':
             packet['adapter_id'] = rule['adapter_id']
-        operation,_ = c.start_operation(run.actor,packet)
+        operation,_ = c.start_operation(run.actor,packet,cleanup_qualification=cleanup_qualification)
         ids.append(operation.pk)
     return ids
 
@@ -546,6 +546,21 @@ def close_missing(run):
     missing.extend(f'stage:{item["stage"]}:cab-return:{str(item["state"]).lower()}' for item in reports(run)
                    if item['state']!='COMPLETED')
     return missing
+
+
+def requalify_retirement(run, attempt):
+    from .run_cleanup import require_retirement_qualification
+    from .resource_reservations import resource_guard
+
+    resource_guard()
+    require_retirement_qualification(run)
+    prepared = Event.objects.filter(
+        run=run, kind='stage-action-declared', data__result__attempt=attempt,
+        data__result__action='preparer-requalification',
+    ).order_by('-pk').first()
+    c.require(prepared and prepared.data['result']['source_revision'] == c.revision(run),
+              'cleanup-retirement-qualification-preparation-required')
+    return _start_checks(run, attempt, cleanup_qualification=True)
 
 
 def _cleanup(run, attempt):

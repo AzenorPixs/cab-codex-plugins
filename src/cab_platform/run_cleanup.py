@@ -94,6 +94,62 @@ def inventory(run):
     return {'available': snapshot['available'], 'entries': entries, 'digest': c.digest(entries)}
 
 
+def pending_retirements(run):
+    from .core.archive_retirement import EVENT
+    receipts = {
+        row['archive']: row for row in Event.objects.filter(run=run, kind=EVENT)
+        .order_by('pk').values_list('data', flat=True)
+    }
+    missing = []
+    for archive, replacements in run.mandate['archive_retirements'].items():
+        receipt = receipts.get(archive, {})
+        if receipt.get('worktree'):
+            from .core.archive_retirement import scoped_worktree
+            tree = scoped_worktree(run)
+            ready = (tree and receipt.get('state') in ('WORKTREE_RETIRED', 'COMPLETED')
+                     and not lexists(Path(tree.root) / archive))
+        else:
+            ready = (receipt.get('state') == 'COMPLETED' and receipt.get('statistics') == 'VERIFIED'
+                     and not lexists(Path(run.project.root) / archive))
+        if receipt.get('replacement') != replacements or not ready:
+            missing.append({'archive': archive, 'replacement': replacements,
+                            'state': receipt.get('state', 'NOT_REQUESTED'),
+                            'request_id': receipt.get('request_id')})
+    return missing
+
+
+def retirement_checks_missing(run):
+    from .core.run_finalization import dossier
+
+    plan = run.finalization_plan
+    checks = tuple('evidence:' + item['id'] + ':' for item in plan.policy.get('checks', []))
+    if not checks:
+        return False
+    return any(reason.startswith(checks) for reason in dossier(run, plan)['missing'])
+
+
+def require_retirement_qualification(run):
+    c.require(run.configuration.get('archive_retirement_cleanup')
+              and not pending_retirements(run) and c.no_pending(run)
+              and retirement_checks_missing(run), 'cleanup-retirement-requalification-protected')
+
+
+def prepare_retirement_qualification(run):
+    from . import ted_web
+    from .ted_host import prepare_reported_web, selected, state
+    from .workshops import workshop
+
+    resource_guard()
+    require_retirement_qualification(run)
+    record = state(run)
+    if selected(run) and record.get('profile') == ted_web.PROFILE:
+        try:
+            prepare_reported_web(run, record)
+        except ted_web.WebDeploymentError as error:
+            raise c.Refused(str(error)) from error
+    return {'source_revision': c.revision(run), 'workshop': str(workshop(run, testing=True))}
+
+
 def execute(run, attempt):
     """Avance les restitutions prouvées et expose le travail restant."""
     resource_guard()
@@ -108,34 +164,17 @@ def execute(run, attempt):
         })
     if pending:
         return {**report, 'reason': 'cleanup-bank-proof-required', 'banks': pending}
+    if run.configuration.get('archive_retirement_cleanup'):
+        missing = pending_retirements(run)
+        if missing:
+            return {**report, 'reason': 'cleanup-archive-retirement-required', 'retirements': missing}
+        if retirement_checks_missing(run):
+            return {**report, 'reason': 'cleanup-retirement-requalification-required'}
     workspace = cleanup_workshop(run)
     if workspace == 'REMOVED':
         c.event(run, 'run-cleanup-workshop-removed', {'attempt': attempt})
     elif Event.objects.filter(run=run, kind='run-cleanup-workshop-removed', data__attempt=attempt).exists():
         workspace = 'REMOVED'
-    if run.configuration.get('archive_retirement_cleanup'):
-        from .core.archive_retirement import EVENT
-        receipts = {
-            row['archive']: row for row in Event.objects.filter(run=run, kind=EVENT)
-            .order_by('pk').values_list('data', flat=True)
-        }
-        missing = []
-        for archive, replacements in run.mandate['archive_retirements'].items():
-            receipt = receipts.get(archive, {})
-            if receipt.get('worktree'):
-                from .core.archive_retirement import scoped_worktree
-                workspace = scoped_worktree(run)
-                ready = (workspace and receipt.get('state') in ('WORKTREE_RETIRED', 'COMPLETED')
-                         and not lexists(Path(workspace.root) / archive))
-            else:
-                ready = (receipt.get('state') == 'COMPLETED' and receipt.get('statistics') == 'VERIFIED'
-                         and not lexists(Path(run.project.root) / archive))
-            if receipt.get('replacement') != replacements or not ready:
-                missing.append({'archive': archive, 'replacement': replacements,
-                                'state': receipt.get('state', 'NOT_REQUESTED'),
-                                'request_id': receipt.get('request_id')})
-        if missing:
-            return {**report, 'reason': 'cleanup-archive-retirement-required', 'retirements': missing}
     if run.configuration.get('archive_revalidation'):
         return {'state': 'COMPLETED', 'workshop': workspace}
     return {'state': 'COMPLETED', 'workshop': workspace, 'inventory': inventory(run)}

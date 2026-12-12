@@ -710,6 +710,19 @@ Git filtré en lecture seule.
 - **WHEN** le RUN revient aux vérifications après une validation du Nettoyage
 - **THEN** CAB MUST exiger un nouveau Nettoyage avant Publication
 
+#### Scenario: Requalification après un retrait d’archive
+
+- **WHEN** un retrait validé dans le RUN change la révision qualifiée
+- **THEN** CAB MUST vérifier le reçu du retrait et requalifier les contrôles du même RUN sur la révision résultante avant de retirer son atelier
+- **AND** CAB MUST retenir le passage suivant si une preuve est absente, périmée ou indéterminée
+
+#### Scenario: Reprendre avec un atelier déjà retiré
+
+- **WHEN** un RUN dont le retrait a été vérifié doit requalifier ses preuves et que son atelier a déjà été supprimé
+- **THEN** CAB MUST permettre de recréer l’atelier et relancer les seuls contrôles prévus pour ce RUN
+- **AND** un parcours TED Web reporté MUST vérifier les mêmes ressources servies, les sources reportées, l’adaptateur et les versions effectives avant de renouveler sa preuve
+- **AND** CAB MUST conserver le retrait existant sans le réémettre et ne modifier aucune ressource active pendant la requalification
+
 ### Requirement: Dernier passage dans les blocs du Résumé
 
 Dans le sous-onglet Résumé du cycle de la session, CAB MUST afficher les mesures du dernier passage de chaque étape observée à la suite du bouton de l’étape.

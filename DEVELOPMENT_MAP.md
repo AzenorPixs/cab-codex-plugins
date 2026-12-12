@@ -2221,6 +2221,14 @@ Livraison et activation sont vérifiées séparément, sans preuve déduite du c
 
 - `recover-retired-statistics-publication` — archivé, code non attribué. Réconciliation d’un rapport retiré sur preuves avec conservation des rapports acquis. [Proposition](openspec/changes/archive/2026-11-21-recover-retired-statistics-publication/proposal.md).
 
+## Apparence d’Administration
+
+[`consolidate-administration-appearance`](openspec/changes/archive/2026-12-12-consolidate-administration-appearance/), code non attribué.
+L’exigence d’apparence consolide les règles issues des archives, et le
+titre principal a été retiré du portail actif par TED. Le change reprend
+les tâches et le rapport historiques de la typographie des binaires,
+requalifiés par la recette Chromium à quatre largeurs.
+
 ## Catalogue Actions CAB
 
 [`consolidate-actions-appearance`](openspec/changes/archive/2026-12-11-consolidate-actions-appearance/), code non attribué.

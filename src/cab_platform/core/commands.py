@@ -460,7 +460,7 @@ def reconcile_archive(actor,data):
     return {'state':'RECONCILED','run_id':r.run_id,'session_id':r.session_id,'generation':r.generation,**record}
 
 @transaction.atomic
-def start_operation(actor,data,*,host_authorized=False):
+def start_operation(actor,data,*,host_authorized=False,cleanup_qualification=False):
     require(host_authorized or 'host_authorization' not in data,'host-authorization-required',403)
     native=data.get('kind')=='native'
     r=run_scope(actor,data['run_id'],data['project_id'],lock=True,owner=not native)
@@ -486,8 +486,10 @@ def start_operation(actor,data,*,host_authorized=False):
             'resources-invalid',400)
     from cab_platform.run_cleanup import BANK_PHASES, cleanup_passage
     cleanup = cleanup_passage(r)
+    cleanup_verification = (cleanup_qualification and data['kind'] in ('local', 'external')
+                            and data.get('phase') == 'verification' and not data.get('write_paths'))
     require(cleanup is None or (r.stage == 10 and not cleanup.get('validated')
-            and data['kind'] == 'external' and data.get('phase') in BANK_PHASES),
+            and (cleanup_verification or data['kind'] == 'external' and data.get('phase') in BANK_PHASES)),
             'cleanup-operation-not-allowed')
     if r.configuration.get('archive_revalidation') and not native:
         require(r.stage==7 or r.stage==10 and data['kind']=='external' and data.get('phase') in BANK_PHASES,

@@ -683,7 +683,46 @@ def check_deployment_version(run, record):
               'ted-version-mismatch')
 
 
+def inspect_reported_web_files(run, record):
+    root = deployment_source_root(run)
+    for source, item in record['files'].items():
+        present = file(run, root, source, catalogue_source=True)
+        c.require(present['digest'] == item['current'], 'ted-source-drift:' + source)
+
+
+def prepare_reported_web(run, record):
+    from .session_delivery import delivery_version_order
+    from .stage_reservations import deployment_key, require_uses
+
+    c.require(record.get('state') == 'REPORTED' and record.get('profile') == ted_web.PROFILE,
+              'ted-report-required')
+    require_uses(run, resources=[deployment_key(record)])
+    descriptor = ted_web.resolve_adapter(run.project_id)
+    c.require(descriptor == record['web_adapter'], 'ted-web-adapter-changed')
+    version, marker = ted_web.version(descriptor)
+    c.require(version == source_version(run)
+              and delivery_version_order(version) >= delivery_version_order(record['version']),
+              'ted-version-mismatch')
+    if version == record['version']:
+        c.require(marker == record['marker_digest'], 'ted-version-mismatch')
+    c.require(ted_web.revision(Path(record['root'])) == record['web_active'], 'ted-web-deployment-drift')
+    inspect_reported_web_files(run, record)
+    try:
+        proof = ted_live_evidence.verify(live_consumer(record), record['web_active'], record['live_checks'])
+    except ted_live_evidence.LiveEvidenceError as error:
+        raise c.Refused(str(error)) from error
+    updated = {**record, 'version': version, 'marker_digest': marker, 'live_proof': proof}
+    save(run, updated)
+    c.event(run, 'ted-reported-web-requalified', {
+        'previous_version': record['version'], 'version': version,
+        'deployment_digest': deployment_digest(updated), 'live_digest': proof['digest'],
+    })
+
+
 def inspect_files(run, record):
+    if record.get('profile') == ted_web.PROFILE and record['state'] == 'REPORTED':
+        inspect_reported_web_files(run, record)
+        return
     for source, item in record['files'].items():
         present = deployment_file(run, record, item['deployed'])
         c.require(present['digest'] == item['current'], 'ted-deployment-drift:' + source)

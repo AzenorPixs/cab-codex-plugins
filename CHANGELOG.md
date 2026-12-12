@@ -1,5 +1,12 @@
 # Historique des versions
 
+## 4.14.1 - 2026-12-12-12-18 - Publié
+
+    - 2026-12-12-12-18 - requalify-archive-retirement-before-cleanup
+        * Requalifier les preuves après le retrait d’une archive, avant de restituer l’atelier du RUN.
+        * Recréer l’atelier du même RUN sur un reçu de retrait vérifié et vérifier le déploiement Web TED déjà reporté.
+        * Livrer les sources locales admissibles de la consolidation Administration, dont le retrait de l’archive de typographie déjà attesté.
+
 ## 4.14.0 - 2026-12-11-14-51 - Publié
 
     - 2026-12-11-14-51 - initialize-project-state-from-evidence

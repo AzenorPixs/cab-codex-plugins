@@ -1,0 +1,18 @@
+{
+  "openspec/changes/archive/2026-11-20-increase-binary-table-font": [
+    {
+      "source": "legacy-67b97969144e66dd76b34485f0a34e51e84ba2fe34a5e35ddc051a5c9f8a04b1",
+      "target": "4",
+      "operation": 2344,
+      "path": "historique/qualification-binaires.md",
+      "sha256": "ec8e3dcfcade719369ac58c7aac62fd536a0ee196d08dec370f69532a05845d9"
+    },
+    {
+      "source": "legacy-823e069bd7bca64672b580f9e29d1092d6a1fde46d0640ef98bcb26f967a4723",
+      "target": "5",
+      "operation": 2344,
+      "path": "historique/qualification-binaires.md",
+      "sha256": "ec8e3dcfcade719369ac58c7aac62fd536a0ee196d08dec370f69532a05845d9"
+    }
+  ]
+}

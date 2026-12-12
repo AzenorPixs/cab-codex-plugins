@@ -18,7 +18,9 @@ AGENT_ACTIONS = {
     'verification': {'resultat': 'Résultats de vérification contrôlés'},
     'review': {'revue': 'Revue effectuée', 'ecart': 'Écart vérifié'},
     'archival': {'archive': 'Archive contrôlée'},
-    'cleanup': {'inventaire': 'Inventaire du projet examiné'},
+    'cleanup': {'inventaire': 'Inventaire du projet examiné',
+                'preparer-requalification': 'Atelier de requalification préparé',
+                'requalifier': 'Contrôles après retrait en file'},
     'statistics': {'rapport': 'Rapport statistique contrôlé'},
     'publication': {'publication': 'Publication contrôlée', 'artefact': 'Artefact contrôlé'},
     'closure': {'dossier': 'Dossier de clôture contrôlé'},
@@ -359,6 +361,12 @@ def _declare(actor,data):
             return {'attempt':current['attempt'], 'action':action, 'role':role, 'state':'PENDING', 'missing':missing}
         receipt.update(evidence, action=action)
         label = 'Télémétrie native confirmée'
+    if action == 'preparer-requalification':
+        from .run_cleanup import prepare_retirement_qualification
+        receipt.update(prepare_retirement_qualification(run))
+    if action == 'requalifier':
+        from .stage_protocol import requalify_retirement
+        receipt['operations'] = requalify_retirement(run, current['attempt'])
     if action == 'inventaire':
         report = current.get('cab', {})
         inventory = report.get('inventory', {})
@@ -397,6 +405,10 @@ def _declare(actor,data):
         result['evidence'] = evidence
     if action == 'inventaire':
         result['inventory_digest'] = receipt['inventory_digest']
+    if action == 'preparer-requalification':
+        result.update(source_revision=receipt['source_revision'], workshop=receipt['workshop'])
+    if action == 'requalifier':
+        result['operations'] = receipt['operations']
     c.event(run,'stage-action-declared',{'request_id':key,'fingerprint':fingerprint,'result':result})
     return result
 

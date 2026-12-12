@@ -90,6 +90,14 @@ Le témoin renvoie `consumer`, `incarnation`, `deployment_root` et `digest`.
 L’empreinte est le SHA-256 de la table JSON triée des fichiers publics et de
 leurs SHA-256. CAB la recoupe avec les réponses observées pour `routes`.
 
+Après un retrait d’archive, l’étape Nettoyage préserve l’atelier tant que
+les preuves de la révision résultante restent à renouveler. Les actions
+`preparer-requalification` et `requalifier` recréent au besoin l’atelier
+du même RUN et exécutent les contrôles exacts de son contrat. Pour TED Web,
+la préparation vérifie les sources reportées et le témoin actif sur la
+même génération. Le retrait et l’activation antérieurs restent attestés
+par leurs reçus.
+
 La publication CICDF intervient après le report attesté. L’installation
 du paquet publié suit son mandat de mise à jour et son propre reçu.
 
