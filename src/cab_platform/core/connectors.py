@@ -167,7 +167,7 @@ def publication_connectors(run):
     }
 
 
-def current_worker_run(actor,peer,*,read_only=False,native_thread=None,project_id='',run_id=''):
+def current_worker_run(actor, peer, *, read_only=False, native_thread=None, project_id='', run_id='', allow_closed=False):
     from .models import McpRunBinding,McpThreadBinding,Run
     from .run_replacement import TERMINAL
     connector=worker_connector(actor,peer)
@@ -194,7 +194,8 @@ def current_worker_run(actor,peer,*,read_only=False,native_thread=None,project_i
                   'session-run-target-required',409)
     c.scope(actor,run.project)
     if read_only:return run
-    c.working(run)
+    if not (allow_closed and run.state == 'CLOSED' and not run.suspension):
+        c.working(run)
     source=c.resolve_native(actor,run.project,run.session_id,{'codex_home':run.mandate.get('native_source_home','')},run=run)
     c.require(source==run.mandate.get('native_source'),'native-source-resume-required',409)
     return run

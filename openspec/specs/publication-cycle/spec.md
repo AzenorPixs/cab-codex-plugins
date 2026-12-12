@@ -1448,3 +1448,10 @@ ainsi que la provenance de chaque écriture indexée ou restante.
 
 - **WHEN** le contenu, la référence, une réservation ou un effet diverge de l’aperçu
 - **THEN** CAB MUST conserver l’index et refuser la restitution
+
+#### Scenario: Demande native sur le RUN clos
+
+- **WHEN** la session native propriétaire applique l’aperçu de libération de l’index privé de son RUN clos
+- **THEN** CAB MUST vérifier le connecteur rattaché, le RUN et la source native avant d’atteindre la procédure de réconciliation
+- **AND** les autres opérations MUST conserver les protections de leur état de RUN
+- **AND** un connecteur étranger ou une source native divergente MUST être refusé

@@ -1,5 +1,11 @@
 # Historique des versions
 
+## 4.14.5 - 2026-12-12-14-51 - Publié
+
+    - 2026-12-12-14-51 - allow-native-closed-index-recovery
+        * Autoriser depuis l’API native la libération de l’index privé d’un RUN clos sur son aperçu vérifié.
+        * Conserver les protections de rattachement et d’identité native, ainsi que les gardes des autres reprises.
+
 ## 4.14.4 - 2026-12-12-14-36 - Publié
 
     - 2026-12-12-14-36 - reconcile-closed-session-index
