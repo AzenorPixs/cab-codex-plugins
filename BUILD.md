@@ -98,6 +98,14 @@ la préparation vérifie les sources reportées et le témoin actif sur la
 même génération. Le retrait et l’activation antérieurs restent attestés
 par leurs reçus.
 
+Après une livraison intermédiaire attestée, la reprise d’un journal local
+à bail expiré rapproche le brouillon historique, la tête Git publiée
+et la copie de travail. L’aperçu conserve les anciennes empreintes.
+Le RUN reprend la version actuelle attestée et se requalifie avant
+la clôture. Si une génération TED Web différente est servie, CAB
+reconstruit la référence dans l’atelier et recoupe le témoin HTTP.
+Cette reconstruction ne modifie pas les ressources actives.
+
 La publication CICDF intervient après le report attesté. L’installation
 du paquet publié suit son mandat de mise à jour et son propre reçu.
 

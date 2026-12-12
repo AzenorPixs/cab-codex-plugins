@@ -464,8 +464,26 @@ def qualify_active_package(run, deployment):
     }}
 
 
-def qualify_web(run, request, *, retry=False):
+def build_web_reference(run, descriptor, base, candidate):
     from .execution import build_active_web, prepare_active_web
+
+    original_root = Path(run.project.root)
+    dependencies = {}
+    for name, path in descriptor['dependencies'].items():
+        relative = Path(path)
+        parent = original_root if relative.parent == Path('.') else c.safe_path(original_root, str(relative.parent))
+        resolved = parent / relative.name
+        c.require(not relative.is_absolute() and relative.name not in (c.PROTECTED - {'node_modules'})
+                  and not c.SECRET.search(relative.name) and resolved.resolve(strict=True) == resolved
+                  and resolved.is_dir(), 'ted-web-dependency-outside-adapter')
+        dependencies[name] = str(resolved)
+    prepare_active_web(run, base, candidate, descriptor['inputs'], dependencies)
+    reference_build = candidate.parent / ('.ted-build-' + uuid.uuid4().hex)
+    build_active_web(run, candidate.parent, candidate, reference_build, descriptor['argv'])
+    return ted_web.inventory(reference_build, owner=run.actor.uid)
+
+
+def qualify_web(run, request, *, retry=False):
     from .resource_reservations import overlaps
     from .stage_reservations import deployment_conflict
     from .workshops import workshop
@@ -507,20 +525,7 @@ def qualify_web(run, request, *, retry=False):
               'web_active': baseline, 'web_baseline': baseline, 'live_checks': checks,
               'web_baseline_checks': checks, 'web_source': str(candidate)}
     ted_live_evidence.verify(live_consumer(record), baseline, checks)
-    original_root = Path(run.project.root)
-    dependencies = {}
-    for name, path in descriptor['dependencies'].items():
-        relative = Path(path)
-        parent = original_root if relative.parent == Path('.') else c.safe_path(original_root, str(relative.parent))
-        resolved = parent / relative.name
-        c.require(not relative.is_absolute() and relative.name not in (c.PROTECTED - {'node_modules'})
-                  and not c.SECRET.search(relative.name) and resolved.resolve(strict=True) == resolved
-                  and resolved.is_dir(), 'ted-web-dependency-outside-adapter')
-        dependencies[name] = str(resolved)
-    prepare_active_web(run, base, candidate, descriptor['inputs'], dependencies)
-    reference_build = candidate.parent / ('.ted-build-' + uuid.uuid4().hex)
-    build_active_web(run, candidate.parent, candidate, reference_build, descriptor['argv'])
-    built = ted_web.inventory(reference_build, owner=run.actor.uid)
+    built = build_web_reference(run, descriptor, base, candidate)
     c.require(ted_package.payload_digest(built) == baseline, 'ted-web-baseline-build-divergent')
     for item, relative in mappings.items():
         initial = file(run, source, item, catalogue_source=True)
@@ -705,13 +710,35 @@ def prepare_reported_web(run, record):
               'ted-version-mismatch')
     if version == record['version']:
         c.require(marker == record['marker_digest'], 'ted-version-mismatch')
-    c.require(ted_web.revision(Path(record['root'])) == record['web_active'], 'ted-web-deployment-drift')
     inspect_reported_web_files(run, record)
+    active_root = Path(record['root'])
+    live_digest = ted_web.revision(active_root)
+    checks = record['live_checks']
+    if live_digest != record['web_active']:
+        from .shared_delivery_recovery import KEY
+        from .workshops import workshop
+
+        shared = run.configuration.get(KEY, {})
+        c.require(shared.get('version') == version and version != record['version']
+                  and shared.get('delivery_id'), 'ted-web-deployment-drift')
+        source_root = Path(deployment_source_root(run))
+        base = c.safe_path(source_root, descriptor['source_dir'])
+        candidate = workshop(run, testing=True) / ted_package.CANDIDATE
+        if os.path.lexists(candidate):
+            info = candidate.lstat()
+            c.require(stat.S_ISDIR(info.st_mode) and info.st_uid == run.actor.uid,
+                      'ted-web-retry-candidate-untrusted')
+            candidate.rename(candidate.with_name('.ted-before-rebuild-' + uuid.uuid4().hex))
+        built = build_web_reference(run, descriptor, base, candidate)
+        c.require(ted_package.payload_digest(built) == live_digest, 'ted-web-baseline-build-divergent')
+        inspect_reported_web_files(run, record)
+        checks = ted_web.routes(descriptor, built)
     try:
-        proof = ted_live_evidence.verify(live_consumer(record), record['web_active'], record['live_checks'])
+        proof = ted_live_evidence.verify(live_consumer(record), live_digest, checks)
     except ted_live_evidence.LiveEvidenceError as error:
         raise c.Refused(str(error)) from error
-    updated = {**record, 'version': version, 'marker_digest': marker, 'live_proof': proof}
+    updated = {**record, 'version': version, 'marker_digest': marker, 'live_proof': proof,
+               'web_active': live_digest, 'live_checks': checks}
     save(run, updated)
     c.event(run, 'ted-reported-web-requalified', {
         'previous_version': record['version'], 'version': version,

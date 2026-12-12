@@ -101,7 +101,7 @@ def pending_retirements(run):
         .order_by('pk').values_list('data', flat=True)
     }
     missing = []
-    for archive, replacements in run.mandate['archive_retirements'].items():
+    for archive, replacements in run.mandate.get('archive_retirements', {}).items():
         receipt = receipts.get(archive, {})
         if receipt.get('worktree'):
             from .core.archive_retirement import scoped_worktree
@@ -118,6 +118,12 @@ def pending_retirements(run):
     return missing
 
 
+def requires_requalification(run):
+    from .shared_delivery_recovery import KEY
+
+    return bool(run.configuration.get('archive_retirement_cleanup') or run.configuration.get(KEY))
+
+
 def retirement_checks_missing(run):
     from .core.run_finalization import dossier
 
@@ -129,7 +135,7 @@ def retirement_checks_missing(run):
 
 
 def require_retirement_qualification(run):
-    c.require(run.configuration.get('archive_retirement_cleanup')
+    c.require(requires_requalification(run)
               and not pending_retirements(run) and c.no_pending(run)
               and retirement_checks_missing(run), 'cleanup-retirement-requalification-protected')
 
@@ -164,7 +170,7 @@ def execute(run, attempt):
         })
     if pending:
         return {**report, 'reason': 'cleanup-bank-proof-required', 'banks': pending}
-    if run.configuration.get('archive_retirement_cleanup'):
+    if requires_requalification(run):
         missing = pending_retirements(run)
         if missing:
             return {**report, 'reason': 'cleanup-archive-retirement-required', 'retirements': missing}

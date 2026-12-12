@@ -229,6 +229,15 @@ def apply(actor, data):
     elif data['recovery'] == CONTINUE_FORGES:
         outcome = continue_forges(run, plan['proof'], key)
     elif data['recovery'] == RECONCILE_EXPIRED_WRITE:
+        shared = plan['proof'].get('shared_delivery')
+        if shared:
+            from .shared_delivery_recovery import KEY
+            from .version_skill import preserve, rule
+
+            c.require(rule(run)['mode'] == 'preserve' and preserve(run) == shared['version'],
+                      'stage-write-recovery-shared-delivery-unverified')
+            run.configuration = {**run.configuration, KEY: shared}
+            run.save(update_fields=['configuration', 'updated'])
         outcome = {'state': 'RETRY_ALLOWED', 'stage': plan['proof']['resume_stage'],
                    'restart': plan['proof']['resume_stage'] == plan['proof']['previous_stage'],
                    'effects_issued': False}

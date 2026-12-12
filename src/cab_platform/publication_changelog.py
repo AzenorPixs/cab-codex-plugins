@@ -284,12 +284,15 @@ def plan(run, scope, version, current_version, *, previous=None, artifact_public
     from django.utils import timezone
     from .session_delivery import delivery_version_order
 
+    from .shared_delivery_recovery import KEY
+
+    shared = run.configuration.get(KEY) if not version and scope == 'change' else None
     changed = _changed_sources(run, scope)
     increased = bool(version and (not current_version or
                                     delivery_version_order(version) > delivery_version_order(current_version)))
     sources = c.digest(changed)
     basis = [scope, version, current_version, sources, artifact_publication]
-    raw = _source(run) if changed or increased else None
+    raw = _source(run) if changed or increased or shared else None
     history, history_commit = publication_history(run, raw) if raw is not None else (raw, None)
     if (previous and previous.get('basis') == basis and previous['state'] == 'PENDING'
             and previous.get('format_version') == PLAN_FORMAT
@@ -304,10 +307,10 @@ def plan(run, scope, version, current_version, *, previous=None, artifact_public
     result = {
         'basis': basis,
         'format_version': PLAN_FORMAT,
-        'state': 'PENDING' if changed or increased else 'SKIPPED',
+        'state': 'PENDING' if changed or increased or shared else 'SKIPPED',
         'heading': heading,
         'artifact_publication': artifact_publication,
-        'change': [stamp, run.change] if changed else None,
+        'change': shared['draft_change'] if shared else ([stamp, run.change] if changed else None),
         'source_count': len(changed),
         'sources': sources,
         'history': None,
@@ -325,7 +328,14 @@ def plan(run, scope, version, current_version, *, previous=None, artifact_public
         result['refactoring'] = previous['refactoring']
         return result
     try:
-        result['history'] = c.digest(parse(raw)) if raw is not None else c.digest([[None, []]])
+        history = parse(raw) if raw is not None else [[None, []]]
+        if shared:
+            pending = history[0][1]
+            c.require(raw is not None and hashlib.sha256(raw).hexdigest() == shared['reconciled_journal_sha256']
+                      and pending and pending[0][:2] == shared['draft_change'],
+                      'stage-write-recovery-journal-conflict')
+            pending.pop(0)
+        result['history'] = c.digest(history)
     except ValueError as error:
         result['migration_required'] = True
         result['refactoring'] = refactoring.request(raw, error)

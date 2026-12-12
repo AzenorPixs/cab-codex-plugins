@@ -260,10 +260,15 @@ def expired_advance_proof(run, entry):
     branch, head = _head(run.project, options, env)
     env = {**env, 'GIT_LITERAL_PATHSPECS': '1'}
     snapshots = {}
+    shared = None
     for path in paths:
         before = observed[path]
         now = write_snapshot(run, index, path)
-        stable = ('branch', 'index_id', 'base_head', 'index_sha256', 'file')
+        local_journal = (path == PATH and entry['stage'] == 11
+                         and source_project(run).root == run.project.root)
+        stable = ('branch', 'index_id', 'base_head', 'index_sha256')
+        if not local_journal:
+            stable += ('file',)
         c.require(all(before[key] == now[key] for key in stable),
                   'stage-write-recovery-source-divergent', details={'path': path})
         c.require(before['head'] != head and now['head'] == head and now['branch'] == branch
@@ -273,8 +278,12 @@ def expired_advance_proof(run, entry):
         changed = _git(run.project, options, env, 'diff', '--quiet', '--no-ext-diff',
                        before['head'], head, '--', path)
         if changed.returncode == 0:
-            c.require(before['shared_index_digest'] == now['shared_index_digest'],
+            c.require(before['file'] == now['file'] and before['shared_index_digest'] == now['shared_index_digest'],
                       'stage-write-recovery-shared-index-divergent', details={'path': path})
+        elif changed.returncode == 1 and local_journal:
+            from .shared_delivery_recovery import prove_local_advance
+
+            shared = prove_local_advance(run, entry, before, now, options, env, head, index)
         else:
             c.require(changed.returncode == 1 and path == PATH and entry['stage'] == 11
                       and source_project(run).root != run.project.root and index.state == 'OPEN'
@@ -298,7 +307,8 @@ def expired_advance_proof(run, entry):
             'resume_stage': expiry_resume_stage(entry['stage']), 'head': head,
             'observed': observed, 'snapshots': snapshots,
             'draft_change': entry.get('changelog', {}).get('change'),
-            'previous_publication': entry['cab'].get('before_effect_reconciliation')}
+            'previous_publication': entry['cab'].get('before_effect_reconciliation'),
+            **({'shared_delivery': shared} if shared else {})}
 
 
 def approved_expired_advance(run, previous, stage, plan):

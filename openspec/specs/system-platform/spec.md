@@ -4523,6 +4523,20 @@ CAB MUST permettre de terminer le passage lorsque la publication du même RUN es
 - **WHEN** le contenu publié ou les références divergent de la preuve attendue
 - **THEN** CAB conserve les reçus et expose l’écart avant toute restitution fondée sur ces preuves
 
+#### Scenario: Reprise après livraison intermédiaire
+
+- **WHEN** la tête du projet a avancé par une livraison attestée après l’expiration du bail Changelog d’un autre RUN à version conservée
+- **THEN** CAB MUST vérifier l’ancienne empreinte du brouillon, la référence livrée et la conservation des deux historiques
+- **AND** CAB MUST conserver le reçu d’expiration et permettre au même RUN de reprendre sur la version attestée et une nouvelle tentative
+- **AND** le RUN MUST requalifier ses preuves avant de valider le journal rapproché
+
+#### Scenario: Requalifier un déploiement Web déjà reporté
+
+- **WHEN** un RUN TED repris sur preuves présente une nouvelle génération Web servie par le consommateur déclaré
+- **THEN** CAB MUST vérifier les fichiers sources reportés et reproduire en atelier une génération dont l’empreinte correspond au service actif
+- **AND** CAB MUST contrôler cette génération par le témoin HTTP avant la requalification
+- **AND** CAB MUST refuser toute preuve contradictoire sans réémettre le déploiement ni le retrait d’une archive
+
 ### Requirement: Association des commits Git aux changes OpenSpec
 
 CAB MUST enregistrer l’identifiant stable du change dans un trailer Git `OpenSpec-Change` pour chaque nouveau commit CAB associé à un change. Le sujet et les règles de tag MUST conserver leur comportement. L’historique local MUST afficher le change après le sujet et permettre sa recherche par identifiant.

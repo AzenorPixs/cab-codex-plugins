@@ -1,5 +1,12 @@
 # Historique des versions
 
+## 4.14.2 - 2026-12-12-13-06 - Publié
+
+    - 2026-12-12-13-06 - reconcile-run-after-shared-delivery
+        * Prouver le rapprochement du journal expiré à partir du brouillon original et de la livraison attestée du projet.
+        * Reprendre la version commune sur le même RUN et conserver l’expiration dans l’historique.
+        * Requalifier une nouvelle génération Web servie par TED depuis les sources reportées et le témoin actif.
+
 ## 4.14.1 - 2026-12-12-12-18 - Publié
 
     - 2026-12-12-12-18 - requalify-archive-retirement-before-cleanup
