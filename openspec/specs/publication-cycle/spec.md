@@ -1156,6 +1156,13 @@ Une livraison CICDF du cycle Publication MUST prendre sa version depuis les sour
 - **THEN** CAB MUST exclure ses entrées propres de la capture et conserver l’index et ses preuves.
 - **AND** CAB MUST continuer à examiner les sources de la copie de travail, l’index commun et les autres index admissibles.
 
+#### Scenario: Interruption après préparation de la version et avant le commit
+
+- **WHEN** la préparation et la projection de la version sont attestées, le commit est en attente ou marqué en cours sans effet Git et toutes les étapes aval restent vierges
+- **THEN** CAB MUST accepter comme preuve d’arrêt du worker le reçu d’interruption corrélé à la livraison, au plan et à l’exécuteur, ou la disparition vérifiée de cet exécuteur
+- **AND** CAB MUST revérifier sous verrou les preuves de version, d’index, de révision et de références avant de reprendre le commit de la même livraison sous autorité administrative
+- **AND** CAB MUST conserver le reçu UNKNOWN d’origine et les preuves de préparation et de projection, et refuser le dispatch si un effet ou une divergence est observé.
+
 ### Requirement: Préfixe des messages des agents CAB
 
 Une fois le rattachement effectif et les mandats confirmés par CAB, l’agent direct ou piloté MUST ouvrir ses messages visibles par un seul crochet `[PROMPT - MANDATS]`, avec la procédure qui gouverne l’échange et les mandats confirmés dans l’ordre du reçu, sans doublon. En l’absence de code de prompt, il MUST afficher uniquement les mandats dans le crochet. Le suivi d’un mandat extérieur MUST réserver son affichage à son déclenchement attesté.

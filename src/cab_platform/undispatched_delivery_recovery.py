@@ -186,9 +186,43 @@ def dispatch_before_effect(actor, data):
         return receipt
 
 
+def stopped_before_commit(current, executor, commit):
+    """Accepte la fin du worker même si le daemon CAB reste vivant."""
+    c.require(bool(executor), 'undispatched-commit-executor-protected')
+    active_steps = ['commit'] if commit['state'] == 'RUNNING' else []
+    interruption = Event.objects.filter(
+        run_id=current.run_id, kind=WORKER_INTERRUPTED, data__delivery_id=current.pk,
+        data__executor=executor, data__plan_digest=c.digest(current.plan),
+        data__active_steps=active_steps, created__gte=current.created,
+    ).last()
+    c.require(interruption is not None or not alive(executor),
+              'undispatched-commit-executor-protected')
+    return interruption.pk if interruption is not None else None
+
+
+def refresh_project_version_lease(current, request_id):
+    """Réacquiert uniquement le bail prévu par la tentative de publication."""
+    from . import stage_reservations
+
+    run = current.run
+    if not current.plan.get('project_version_after_commit') or not stage_reservations.enabled(run):
+        return
+    resource = stage_reservations.project_version_resource(run)
+    try:
+        stage_reservations.require_uses(run, resources=[resource])
+    except c.Refused as error:
+        if error.code != 'reservation-expired':
+            raise
+        attempt = stage_reservations.current(run)['attempt']
+        stage_reservations.acquire(run, attempt, {'write_paths': [], 'resources': [resource]},
+                                   request_id)
+        stage_reservations.require_uses(run, resources=[resource])
+
+
 def snapshot(current, admission=None):
     """Constat CAS avant le seul effet de commit, sous le verrou Git CAB."""
     from .stage_protocol import KEY, _publication_snapshot
+    from .stage_reservations import project_version_resource
     from .requested_effects import pending
 
     run = current.run
@@ -201,8 +235,6 @@ def snapshot(current, admission=None):
     c.require(current.state == ('RUNNING' if admission else 'UNKNOWN')
               and not current.commit_oid and not current.tag_oid and current.git_index.state == 'OPEN',
               'undispatched-commit-state-protected')
-    c.require(bool(current.executor) and (admission or not alive(current.executor)),
-              'undispatched-commit-executor-protected')
     cab = run.configuration.get(KEY, {}).get('current', {})
     publication = cab.get('cab', {})
     c.require(cab.get('stage') == 11 and publication.get('state') == 'ADMITTED'
@@ -215,21 +247,27 @@ def snapshot(current, admission=None):
     c.require(version['state'] == projection['state'] == 'COMPLETED'
               and version['receipt'] == delivery.worktree_version_receipt(run, current.plan, current.version)
               and projection['receipt'].get('verified') is True, 'undispatched-commit-version-protected')
-    original = {'state': 'RUNNING', 'receipt': {}}
-    expected = ({'state': 'RUNNING', 'receipt': {'recovery_event': admission.pk}}
-                if admission else original)
-    c.require(steps['commit'] == expected
+    original = admission.data['proof']['steps']['commit'] if admission else steps.get('commit')
+    expected = {'state': 'RUNNING', 'receipt': {'recovery_event': admission.pk}} if admission else original
+    c.require(original in ({'state': 'PENDING', 'receipt': {}}, {'state': 'RUNNING', 'receipt': {}})
+              and steps.get('commit') == expected
               and all(value == {'state': 'PENDING', 'receipt': {}} for key, value in steps.items()
                       if key not in ('version', 'version-projection', 'commit')),
               'undispatched-commit-steps-protected')
+    executor = admission.data['original_executor'] if admission else current.executor
+    interruption_id = stopped_before_commit(current, executor, original)
     project_id = current.project_id
+    leases = Lease.objects.filter(run__project_id=project_id, state='HELD')
+    if current.plan.get('project_version_after_commit'):
+        leases = leases.exclude(run=run, resource_id=project_version_resource(run),
+                                stage_attempt=cab['attempt'], operation__isnull=True)
     c.require(not pending(run) and not TerminalGitCommit.objects.filter(run=run).exists()
               and not Maintenance.objects.filter(state__in=('PREPARED','INSTALLING')).exists()
               and not GitDelivery.objects.filter(project_id=project_id, state__in=('PENDING','RUNNING','PARTIAL','UNKNOWN')).exclude(pk=current.pk).exists()
               and not GitSessionEffect.objects.filter(run__project_id=project_id).filter(
                   Q(created__gte=current.created) | Q(state__in=('INTENT','RUNNING','UNKNOWN'))).exists()
               and not Operation.objects.filter(run__project_id=project_id).exclude(state__in=c.TERMINAL).exists()
-              and not Lease.objects.filter(run__project_id=project_id,state='HELD').exists()
+              and not leases.exists()
               and not ProjectArtifactBuild.objects.filter(project_id=project_id,created__gte=current.created).exists()
               and not ProjectForgeArtifactPublication.objects.filter(project_id=project_id,created__gte=current.created).exists(),
               'undispatched-commit-concurrent-effects')
@@ -240,10 +278,12 @@ def snapshot(current, admission=None):
               'undispatched-commit-snapshot-divergent')
     steps['commit'] = original
     return {'delivery_id':current.pk,'run_id':run.run_id,'version':current.version,
-            'plan_digest':c.digest(current.plan),'steps':steps,'snapshot':observed}
+            'plan_digest':c.digest(current.plan),'steps':steps,'snapshot':observed,
+            'worker_interruption_id':interruption_id}
 
 
 def worker(delivery_id, event_id, request_id):
+    from .stage_reservations import project_version_resource, require_uses
     from .stage_substeps import phase
 
     close_old_connections()
@@ -253,6 +293,8 @@ def worker(delivery_id, event_id, request_id):
             event=Event.objects.get(pk=event_id,run=row.run,kind='undispatched-commit-recovery-admitted')
             c.require(c.digest(snapshot(row,event)) == event.data['proof_digest'],
                       'undispatched-commit-snapshot-divergent')
+            if row.plan.get('project_version_after_commit'):
+                require_uses(row.run, resources=[project_version_resource(row.run)])
             git=row.plan['git']
             receipt=delivery.commit_session(row.run.actor,{'project_id':row.project_id,
                 'run_id':row.run.run_id,'request_id':request_id,'version':row.version,
@@ -306,15 +348,19 @@ def dispatch(actor, data):
         receipt={'delivery_id':row.pk,'version':row.version,'request_id':key,
                  'original_state':'UNKNOWN','state':'ADMITTED','version_replayed':False}
         old_executor=row.executor
+        executor=identity(os.getpid())
+        c.require(executor is not None, 'undispatched-commit-executor-unavailable')
+        refresh_project_version_lease(row, key)
         c.event(row.run,'undispatched-commit-recovery-admitted',{
             'request_id':key,'request_digest':c.digest(data),'authority':actor.pk,
             'authorization':authorization,'proof':proof,'proof_digest':proof_digest,
             'original_executor':old_executor,'receipt':receipt})
         event=Event.objects.get(run=row.run,kind='undispatched-commit-recovery-admitted',data__request_id=key)
         step=GitDeliveryStep.objects.select_for_update().get(delivery=row,key='commit')
+        step.state='RUNNING'
         step.receipt={'recovery_event':event.pk}
-        step.save(update_fields=['receipt','updated'])
-        row.state='RUNNING';row.executor=identity(os.getpid())
+        step.save(update_fields=['state','receipt','updated'])
+        row.state='RUNNING';row.executor=executor
         row.save(update_fields=['state','executor','updated'])
         operation='RECOVER-'+c.digest([row.pk,key,proof_digest])[:64]
         def launch():

@@ -1,5 +1,11 @@
 # Historique des versions
 
+## 4.14.6 - 2026-12-12-16-18 - Publié
+
+    - 2026-12-12-16-18 - resume-delivery-after-version-projection
+        * Reprendre le reçu de livraison d’origine au premier commit après préparation et projection de version attestées.
+        * Accepter le constat d’arrêt du worker corrélé au plan de publication et réacquérir le bail de version avant le commit.
+
 ## 4.14.5 - 2026-12-12-14-51 - Publié
 
     - 2026-12-12-14-51 - allow-native-closed-index-recovery
