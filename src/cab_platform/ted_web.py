@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import shutil
 import stat
+import subprocess
 import tarfile
 
 from .package_install import swap_web
@@ -368,17 +369,30 @@ def prune(root: Path, slot: Path, expected_active: str):
 def installed_cab_adapter(project_id: str) -> dict:
     """Associe le portail au projet dont le paquet a été installé et attesté."""
     from . import __version__
-    from .core.models import Event, SystemUpdate
+    from .client import ClientError
+    from .core.models import GitDeliveryStep
     from .paths import runtime_config
+    from .system_updates import verified_local_installation
 
-    activation = Event.objects.filter(
-        project_id=project_id, kind='post-close-cabu-queued', data__version=__version__,
-    ).order_by('-created', '-pk').values_list('data', flat=True).first()
-    if not activation or not SystemUpdate.objects.filter(
-        pk=activation['request_id'], state='OK', result__verified=True,
-        result__version=__version__, result__package_sha256=activation['package_sha256'],
-    ).exists():
-        raise WebDeploymentError('ted-web-adapter-unavailable')
+    try:
+        installation = verified_local_installation(__version__)
+    except (ClientError, OSError, subprocess.SubprocessError, ValueError) as error:
+        raise WebDeploymentError('ted-web-installation-unverifiable') from error
+    if installation is None:
+        raise WebDeploymentError('ted-web-installation-unverified')
+
+    projects = list(GitDeliveryStep.objects.filter(
+        key='verify:package', state='COMPLETED', receipt__verified=True,
+        receipt__package_sha256=installation['package_sha256'],
+        delivery__version=__version__, delivery__state='COMPLETED',
+    ).order_by().values_list('delivery__project_id', flat=True).distinct()[:2])
+    if not projects:
+        raise WebDeploymentError('ted-web-package-delivery-unverified')
+    if len(projects) > 1:
+        raise WebDeploymentError('ted-web-package-project-ambiguous')
+    if projects[0] != project_id:
+        raise WebDeploymentError('ted-web-package-project-mismatch')
+
     port = runtime_config().get('web_listen_port', 8790)
     return validate_adapter({
         'root': '/usr/lib/cab/web',

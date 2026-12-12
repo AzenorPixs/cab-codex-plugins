@@ -1,5 +1,14 @@
 # Historique des versions
 
+## 4.14.7 - 2026-12-12-20-59 - Publié
+
+    - 2026-12-12-20-59 - resolve-ted-active-web-adapters-from-verified-deployments
+        * Résoudre l’adaptateur TED du portail à partir du paquet installé et de sa livraison vérifiée, quel que soit le déclenchement de CABU.
+        * Préciser les refus liés à une installation, une livraison ou un rattachement au projet non vérifiable.
+
+    - 2026-12-12-11-54 - consolidate-administration-appearance
+        * Consolider dans OpenSpec l’apparence de l’administration et retirer le titre principal de son accueil.
+        * Reprendre et requalifier la typographie des binaires avant le retrait de l’archive historique.
 ## 4.14.6 - 2026-12-12-16-18 - Publié
 
     - 2026-12-12-16-18 - resume-delivery-after-version-projection

@@ -43,6 +43,12 @@ d’un service indépendant, de la dérive et des ressources privées sont
 attestés par `STAGE-1115-12-openspec-ted-web` et `STAGE-1115-12-active-web`.
 La publication CICDF et l’activation CABU suivent leurs reçus respectifs.
 
+[`resolve-ted-active-web-adapters-from-verified-deployments`](openspec/changes/archive/2026-12-12-resolve-ted-active-web-adapters-from-verified-deployments/), code non attribué.
+La résolution de l’adaptateur utilise l’installation et la livraison vérifiées
+du même paquet. Sept essais en atelier et la validation stricte du canon sont
+attestés par `STAGE-1135-11-ted-web-adapter` et
+`STAGE-1135-11-openspec-strict`. La recette sur le portail actif suit CABU.
+
 ## Continuité du candidat TED
 
 [complete-ted-candidate-continuity-and-report](openspec/changes/archive/2026-12-09-complete-ted-candidate-continuity-and-report/), code non attribué. Change moteur couvrant la traversée du lecteur commun, le report sous réservation et la requalification après mise à jour. La disponibilité sur l’hôte suit le reçu CABU.
