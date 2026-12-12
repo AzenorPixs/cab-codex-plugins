@@ -1,5 +1,9 @@
 # Historique des versions
 
+    - 2026-12-12-23-28 - link-project-specification-change-counts
+        * Afficher les comptes ouverts et archivés après le logo de spécification du projet.
+        * Ouvrir directement le tableau correspondant en cliquant sur un compteur connu.
+
 ## 4.14.8 - 2026-12-12-23-14 - Publié
 
     - 2026-12-12-23-14 - reconcile-clean-worktree-before-preflight
