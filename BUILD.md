@@ -109,6 +109,12 @@ conservé avant de reprendre le Nettoyage du même RUN. Si une génération TED 
 reconstruit la référence dans l’atelier et recoupe le témoin HTTP.
 Cette reconstruction ne modifie pas les ressources actives.
 
+Un RUN clos dont l’index Git privé est encore ouvert peut demander
+l’aperçu `release-closed-session-index`. CAB vérifie le reçu terminal,
+la référence de l’index et le contenu local ou publié. L’application du
+même aperçu libère cet index en conservant son instantané. Le contrôle
+d’archivabilité du RUN s’applique ensuite séparément.
+
 La publication CICDF intervient après le report attesté. L’installation
 du paquet publié suit son mandat de mise à jour et son propre reçu.
 

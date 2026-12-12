@@ -566,7 +566,7 @@ def adopt_files(actor,data):
         with connection.cursor() as cursor:cursor.execute('SELECT pg_advisory_unlock(%s,%s)',[7348501,7348502])
 
 
-def _index_path(project, index, options, env):
+def _index_path(project, index, options, env, *, existing_only=False):
     """Répertoire réservé au propriétaire ou au groupe du projet."""
     from pathlib import Path
     result = run(project, options, env, 'rev-parse', '--absolute-git-dir')
@@ -578,11 +578,13 @@ def _index_path(project, index, options, env):
         try:
             git_info = os.fstat(rootfd)
             require(git_info.st_uid == project.owner_uid, 'session-git-index-unavailable', 409)
-            try:
-                os.mkdir('cab-session-index', 0o700, dir_fd=rootfd)
-                made = True
-            except FileExistsError:
-                made = False
+            made = False
+            if not existing_only:
+                try:
+                    os.mkdir('cab-session-index', 0o700, dir_fd=rootfd)
+                    made = True
+                except FileExistsError:
+                    pass
             indexfd = os.open('cab-session-index', os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=rootfd)
             try:
                 if made and os.geteuid() == 0:

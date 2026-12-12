@@ -1,5 +1,11 @@
 # Historique des versions
 
+## 4.14.4 - 2026-12-12-14-36 - Publié
+
+    - 2026-12-12-14-36 - reconcile-closed-session-index
+        * Vérifier l’index privé d’un RUN clos sur son reçu terminal, ses références et les écritures conservées.
+        * Libérer l’index rapproché sans changer l’instantané, puis autoriser l’évaluation de l’archivage.
+
 ## 4.14.3 - 2026-12-12-13-30 - Publié
 
     - 2026-12-12-13-30 - refresh-reconciled-changelog-plan

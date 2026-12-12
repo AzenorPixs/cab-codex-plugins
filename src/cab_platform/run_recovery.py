@@ -10,6 +10,7 @@ REFUSE_QUEUED = 'record-undispatched-refusal'
 CONTINUE_FORGES = 'continue-unissued-forges'
 RECONCILE_EXPIRED_WRITE = 'reconcile-expired-write'
 REFRESH_SHARED_DELIVERY = 'refresh-shared-delivery'
+RELEASE_CLOSED_INDEX = 'release-closed-session-index'
 APPLIED = 'run-recovery-applied'
 
 
@@ -29,6 +30,13 @@ def choices(run, operation=None):
     from .stage_reservations import expired_advance_proof, published_journal_proof
 
     current = run.configuration.get(KEY, {}).get('current') or {}
+    if run.state == 'CLOSED' and operation is None:
+        from .closed_index_recovery import checked_snapshot
+        try:
+            proof = checked_snapshot(run)
+        except c.Refused:
+            return []
+        return [{'action': RELEASE_CLOSED_INDEX, **proof}]
     if run.state not in ('WORKING', 'FINALIZATION_PENDING') or run.suspension:
         return []
     offered = []
@@ -149,6 +157,10 @@ def preview(run, data, operation=None):
         from .stage_reservations import current
 
         offered = [{'action': REFRESH_SHARED_DELIVERY, **refresh(run, current(run))}]
+    elif data['recovery'] == RELEASE_CLOSED_INDEX:
+        from .closed_index_recovery import checked_snapshot
+
+        offered = [{'action': RELEASE_CLOSED_INDEX, **checked_snapshot(run)}]
     else:
         offered = [item for item in choices(run, operation)
                    if item['action'] == data['recovery']
@@ -206,7 +218,7 @@ def command(actor, action, data):
                                        data__request_id=c.identifier(data['request_id'])).first()
         c.require(receipt is not None, 'run-recovery-receipt-not-found', 404)
         return receipt.data['receipt']
-    if data['recovery'] in (CONFIRM_JOURNAL, CONTINUE_FORGES, RECONCILE_EXPIRED_WRITE, REFRESH_SHARED_DELIVERY):
+    if data['recovery'] in (CONFIRM_JOURNAL, CONTINUE_FORGES, RECONCILE_EXPIRED_WRITE, REFRESH_SHARED_DELIVERY, RELEASE_CLOSED_INDEX):
         from .preexisting_git import git_guard
         with git_guard():
             return apply(actor, data)
@@ -242,6 +254,9 @@ def apply(actor, data):
         outcome = {'operation_state': operation.state, 'operation_receipt': operation.receipt_digest}
     elif data['recovery'] == CONTINUE_FORGES:
         outcome = continue_forges(run, plan['proof'], key)
+    elif data['recovery'] == RELEASE_CLOSED_INDEX:
+        from .closed_index_recovery import release
+        outcome = release(run, plan['proof'], key)
     elif data['recovery'] in (RECONCILE_EXPIRED_WRITE, REFRESH_SHARED_DELIVERY):
         shared = plan['proof'].get('shared_delivery')
         if shared:

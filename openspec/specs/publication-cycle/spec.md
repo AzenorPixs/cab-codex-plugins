@@ -1424,3 +1424,27 @@ CAB MUST vérifier le commit, le tag, la version, les références distantes et 
 
 - **WHEN** une étape aval a été ouverte ou une référence diverge
 - **THEN** CAB refuse la continuation et conserve le reçu incertain.
+
+### Requirement: Réconciliation de l’index privé après clôture
+
+CAB MUST permettre un aperçu de réconciliation pour l’index Git privé
+ouvert d’un RUN clos. L’aperçu MUST vérifier le reçu terminal, l’identité
+et la référence de l’index, l’absence d’effets indéterminés et de réservations,
+ainsi que la provenance de chaque écriture indexée ou restante.
+
+#### Scenario: Écritures locales et publiées rapprochées
+
+- **WHEN** les écritures sont préservées à l’identique dans la copie locale ou vérifiées dans une livraison du même projet et que l’instantané privé concorde
+- **THEN** CAB MUST distinguer ces preuves dans l’aperçu et n’autoriser que le passage de l’index ciblé à RELEASED
+- **AND** CAB MUST préserver l’index commun, l’instantané privé, les références et le reçu de clôture
+- **AND** le RUN MAY être archivé après une nouvelle évaluation de son archivabilité
+
+#### Scenario: Chemin archivé ou journal local avancé
+
+- **WHEN** une écriture a été déplacée dans l’archive du change ou que son journal local contient une nouvelle livraison attestée
+- **THEN** CAB MUST vérifier les octets déplacés ou reconstruire et vérifier le brouillon indexé avant la restitution
+
+#### Scenario: Preuve devenue divergente
+
+- **WHEN** le contenu, la référence, une réservation ou un effet diverge de l’aperçu
+- **THEN** CAB MUST conserver l’index et refuser la restitution
