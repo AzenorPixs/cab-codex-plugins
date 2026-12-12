@@ -26,6 +26,10 @@
 Correctif archivé le 9 décembre 2026 après la recette Git (CAB 2146) et OpenSpec strict (CAB 2147).
 Publication et activation suivent leurs reçus CAB.
 
+[`reconcile-clean-worktree-before-preflight`](openspec/changes/archive/2026-12-13-reconcile-clean-worktree-before-preflight/), code non attribué.
+Le RUN peut rapprocher une base propre sur aperçu et autorisation avant le
+prévol TED. La preuve sur le RUN initial suit l’activation du paquet.
+
 ## Concordance Git des worktrees qualifiés
 
 [reconcile-qualified-git-worktree-baselines](openspec/changes/archive/2026-12-09-reconcile-qualified-git-worktree-baselines/), code non attribué. Reprise d’une publication Git sous NV après une avancée compatible de la branche. Les preuves de l’incident suivent les reçus CAB.

@@ -1,5 +1,11 @@
 # Historique des versions
 
+## 4.14.8 - 2026-12-12-23-14 - Publié
+
+    - 2026-12-12-23-14 - reconcile-clean-worktree-before-preflight
+        * Actualiser sur aperçu vérifié la base d’un worktree propre dès le prévol du RUN.
+        * Refuser une avance périmée ou divergente en préservant les écritures locales.
+
 ## 4.14.7 - 2026-12-12-20-59 - Publié
 
     - 2026-12-12-20-59 - resolve-ted-active-web-adapters-from-verified-deployments

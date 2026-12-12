@@ -60,6 +60,9 @@ L’API de commandes `run.worktree.reconcile_preview` montre les trois
 versions d’un conflit textuel et, après proposition, le diff exact et
 son empreinte. `run.worktree.reconcile_apply` applique ce candidat sur
 le même RUN avec l’empreinte revue et la référence de l’autorisation.
+Sur un worktree propre, l’aperçu peut proposer une avance directe dès le
+prévol. Un objet `resolutions` vide demande l’application de cet aperçu.
+CAB revérifie l’état propre, l’ascendance et la tête cible avant l’avance.
 Les sources du dépôt principal et sa branche restent protégées.
 
 ## Avancement des tâches d’un RUN

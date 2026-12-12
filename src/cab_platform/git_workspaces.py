@@ -324,6 +324,8 @@ def refresh_baseline(run, *, preview=False, resolutions=None, expected_digest=No
     target, head = _head(run.project, options, env)
     c.require(target == workspace['target'], 'git-worktree-target-changed')
     if head == workspace['base']:
+        c.require(expected_digest is None or resolutions != {},
+                  'git-worktree-reconciliation-preview-stale')
         return {'state': 'CURRENT', 'target': head}
     c.require(c.no_pending(run), 'git-worktree-reconciliation-effects-protected')
     index = GitSessionIndex.objects.select_for_update().filter(
@@ -338,6 +340,25 @@ def refresh_baseline(run, *, preview=False, resolutions=None, expected_digest=No
     ancestor = _git(run.project, options, env, 'merge-base', '--is-ancestor', previous, head)
     c.require(ancestor.returncode == 0, 'git-worktree-target-divergent')
 
+    clean_advance = resolutions == {} and not preview
+    clean_proof = None
+    if preview and not resolutions or clean_advance:
+        status = _git(source, options, env, 'status', '--porcelain', '-z',
+                      '--untracked-files=all', '--ignore-submodules=none')
+        c.require(status.returncode == 0, 'git-worktree-reconciliation-status-unavailable')
+        if not status.stdout:
+            clean_proof = {'state': 'READY', 'strategy': 'fast-forward',
+                           'identity': workspace['identity'], 'branch': branch,
+                           'previous': previous, 'target_branch': target, 'target': head}
+            clean_proof['digest'] = c.digest(clean_proof)
+            if preview:
+                return clean_proof
+        if clean_advance:
+            c.require(clean_proof is not None and clean_proof['digest'] == expected_digest,
+                      'git-worktree-reconciliation-preview-stale')
+            c.require(_head(run.project, options, env) == (target, head),
+                      'git-worktree-reconciliation-preview-stale')
+
     def advance_reference():
         moved = _git(source, options, env, 'update-ref', branch, head, previous)
         c.require(moved.returncode == 0, 'git-worktree-reconciliation-unconfirmed')
@@ -345,6 +366,10 @@ def refresh_baseline(run, *, preview=False, resolutions=None, expected_digest=No
     evidence = {}
     updated = None if preview or resolutions else _git(
         source, options, env, 'read-tree', '-m', '-u', previous, head)
+    if clean_advance:
+        c.require(updated is not None and updated.returncode == 0,
+                  'git-worktree-reconciliation-preview-stale')
+        evidence = {'strategy': 'fast-forward', 'preview_digest': clean_proof['digest']}
     if updated is not None and updated.returncode == 0:
         advance_reference()
     else:
@@ -388,7 +413,7 @@ def reconcile(actor, data, *, preview):
             if prior:
                 c.require(prior.data['fingerprint'] == fingerprint, 'git-worktree-reconciliation-request-conflict')
                 return prior.data['receipt']
-            c.require(isinstance(resolutions, dict) and resolutions and isinstance(data['authorization'], str)
+            c.require(isinstance(resolutions, dict) and isinstance(data['authorization'], str)
                       and bool(data['authorization'].strip()), 'git-worktree-reconciliation-authorization-required', 403)
         c.working(run)
         c.require(run.stage is not None and run.stage <= 6 and view(run)['state'] == 'PREPARED',

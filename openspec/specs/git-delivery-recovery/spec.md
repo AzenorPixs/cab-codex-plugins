@@ -122,3 +122,23 @@ Avant la construction d’une livraison CICDF, CAB MUST figer l’inventaire adm
 - **WHEN** une autre livraison fait avancer la tête visée
 - **THEN** CAB applique la reprise Git sur le même RUN et compare le contenu à publier au candidat qualifié
 - **AND** CAB exige les contrôles affectés lorsqu’un contenu qualifié change.
+
+### Requirement: Rapprochement propre de la base avant prévol
+
+CAB MUST permettre l’avance de la base du worktree d’un RUN direct dès le
+prévol lorsque la cible descend de la base, que l’arbre de travail et son
+index sont propres, que l’index de session est absent ou admissible et
+qu’aucun effet protégé n’est en cours. L’aperçu MUST identifier le worktree,
+la branche privée, la base et la tête cible sans modifier le worktree.
+
+#### Scenario: Avance autorisée sur aperçu vérifié
+
+- **WHEN** l’autorité du RUN approuve l’aperçu courant d’une avance sans conflit
+- **THEN** CAB MUST actualiser la branche privée et la base du même RUN, puis enregistrer le reçu
+- **AND** un prévol TED refusé reste réexécutable selon ses gardes existantes
+
+#### Scenario: Nouvelle modification ou cible divergente
+
+- **WHEN** la tête, l’arbre ou l’index diverge de l’aperçu, ou que la cible ne descend plus de la base
+- **THEN** CAB MUST refuser l’avance sans appliquer de résolution implicite
+- **AND** le parcours de rapprochement avec conflits reste disponible pour les modifications admissibles
