@@ -90,6 +90,20 @@ Le témoin renvoie `consumer`, `incarnation`, `deployment_root` et `digest`.
 L’empreinte est le SHA-256 de la table JSON triée des fichiers publics et de
 leurs SHA-256. CAB la recoupe avec les réponses observées pour `routes`.
 
+### Adaptateur TED avec migration PostgreSQL
+
+Le prévol `active-web` avec `stateful=true` requiert une définition d’adaptateur étendue par `stateful.socket` et `stateful.target`. Le socket Unix doit appartenir au compte serveur CAB, sans accès groupe ou autres et sous des répertoires de confiance. La cible désigne le périmètre de déploiement et de données que le contrôleur protège. Les fichiers de runtime et de migration à éditer doivent faire partie des entrées publiques déclarées. Un nouveau fichier est admissible sous un répertoire d’entrée déjà déclaré.
+
+Le contrôleur de l’hôte expose cinq opérations JSON par POST sur `/v1/preflight`, `/v1/prepare`, `/v1/apply`, `/v1/restore` et `/v1/status`. CAB transmet la cible et, après le prévol, une identité d’opération stable. La préparation reçoit aussi la révision source, l’empreinte Web, les fichiers édités dans la table `files` (`content` et `sha256` par chemin) et les empreintes initiales. Elle établit le plan et ses empreintes sans modifier le service actif. Le contrôleur ne peut admettre qu’une migration additive et réversible, avec une protection de la cible et un retour ciblé qui préserve les données préexistantes. Le contrôle des fichiers pouvant être déployés et exécutés sous une identité privilégiée reste à la charge de l’administrateur du service.
+
+Le reçu contient `target`, `operation`, `state`, `runtime`, `schema` et `migration`. Les empreintes sont des SHA-256 et `migration` vaut `postgresql-additive-reversible`. Le prévol renvoie `BASELINE`, puis le contrôleur expose `PREPARED`, `PENDING`, `APPLIED` ou `RESTORED` pour la même opération. Le témoin HTTP du consommateur ajoute `runtime` et `schema` à l’empreinte Web habituelle. Le contrôleur maintient la protection après interruption et expose l’état constaté. Le prévol refuse une cible dont la restauration ne peut pas être prouvée.
+
+Le paquet CAB supervise un contrôleur sur `/run/cab/ted-stateful.sock`, dans un processus distinct de l’API. Il journalise la préparation et l’émission sous `/var/lib/cab/ted-stateful/`. Avec `stateful.managed=true`, CAB clôt le reçu du contrôleur par `/v1/complete` après report ou restauration vérifiée.
+
+Pour chaque cible gérée, l’administrateur déclare l’exécutable de confiance dans `/etc/cab/ted-stateful.d/<cible>.json` sous la clé `executable`. Le programme reçoit l’action comme argument et la requête JSON sur son entrée standard. Il renvoie `state`, `migration`, `runtime` et `schema`; le contrôleur ajoute l’identité de cible et d’opération. Le processus qui pilote le runtime et le rôle de migration est choisi par l’administrateur. Son action `status` doit relire les effets et rendre les preuves du service actif, y compris après un redémarrage du contrôleur.
+
+Pour le portail CAB, la cible intégrée est `cab`. Elle utilise le témoin `/ted-actif/empreinte-migration/` et les sources publiques du Web et du runtime. La déclaration d’un plan hôte vérifiable reste le prérequis d’une recette active sur ce portail.
+
 Après un retrait d’archive, l’étape Nettoyage préserve l’atelier tant que
 les preuves de la révision résultante restent à renouveler. Les actions
 `preparer-requalification` et `requalifier` recréent au besoin l’atelier

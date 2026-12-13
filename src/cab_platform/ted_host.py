@@ -54,6 +54,10 @@ def live_revision(record):
     })
 
 
+def live_options(record):
+    return {'components': record['stateful_current']} if 'stateful_current' in record else {}
+
+
 def current_consumer(record):
     import httpx
 
@@ -73,7 +77,7 @@ def require_live_proof(run, record):
     c.require(current.digest == live_revision(record), 'ted-live-revision-divergent')
     try:
         ted_live_evidence.require_reportable(
-            live_consumer(record), current, proof, record['live_checks'],
+            live_consumer(record), current, proof, record['live_checks'], **live_options(record),
         )
     except ted_live_evidence.LiveEvidenceError as error:
         raise c.Refused(str(error)) from error
@@ -110,10 +114,22 @@ def preview_url(run):
 
 
 def view(record, run=None):
-    from .stage_reservations import deployment_key
+    from .stage_reservations import deployment_key, deployment_keys
     result = {**record, 'deployment_digest': deployment_digest(record)
               if record.get('files') else None,
               **({'reservation_key': deployment_key(record)} if record.get('files') else {})}
+    if 'stateful_baseline' in record:
+        result['reservation_keys'] = deployment_keys(record)
+        if run is not None:
+            slot = web_slot(run, record)
+            if slot.exists():
+                ted_web.trusted(slot)
+                intent = read_json(slot / 'intent.json', {})
+                result['stateful_operation'] = {
+                    'id': intent.get('stateful_operation'),
+                    'apply_issued': intent.get('stateful_apply_issued', False),
+                    'restore_issued': intent.get('stateful_restore_issued', False),
+                }
     if record.get('profile') == PROJECT_WORKTREE:
         proof = record.get('reported_revision')
         if run is not None and run.state == 'WORKING':
@@ -155,17 +171,19 @@ def package_mappings(mappings):
     return selected
 
 
-def file(run, root, name, *, catalogue_source=False, **update):
+def file(run, root, name, *, catalogue_source=False, allow_create=False, **update):
     from .execution import BeforeEffect, child
-    path = c.safe_path(Path(root), name)
+    path = c.safe_path(Path(root), name, exists=not allow_create)
     uid = run.actor.uid
-    if catalogue_source and path.stat().st_uid == run.project.owner_uid and uid != run.project.owner_uid:
+    if (catalogue_source and path.exists() and path.stat().st_uid == run.project.owner_uid
+            and uid != run.project.owner_uid):
         from .os_access import accessible
         c.require(run.project.owner_uid != 0 and accessible(path, uid, os.R_OK | os.W_OK)
                   and accessible(path.parent, uid, os.W_OK | os.X_OK), 'ted-rights-unavailable', 403)
         uid = run.project.owner_uid
     try:
-        return child({'action': 'reservation-file', 'directory': root, 'path': name,
+        action = 'ted-source-file' if allow_create else 'reservation-file'
+        return child({'action': action, 'directory': root, 'path': name,
                       **update}, uid, timeout=5)
     except (BeforeEffect, subprocess.TimeoutExpired) as error:
         raise c.Refused('ted-file-unavailable', 409) from error
@@ -268,8 +286,11 @@ def authorize_catalogue(actor, data):
 
 def deployment_file(run, record, name, **update):
     if record.get('profile') == ted_web.PROFILE:
-        return (write(run, record['web_source'], name, update['expected'], update['content'])
-                if update else file(run, record['web_source'], name))
+        new_file = any(item['deployed'] == name and item['baseline'] is None
+                       for item in record['files'].values())
+        return (write(run, record['web_source'], name, update['expected'], update['content'],
+                      allow_create=new_file)
+                if update else file(run, record['web_source'], name, allow_create=new_file))
     if record.get('active_package'):
         approval = next((item for item in record['files'].values()
                          if item['deployed'] == name), None)
@@ -488,28 +509,40 @@ def qualify_web(run, request, *, retry=False):
     from .stage_reservations import deployment_conflict
     from .workshops import workshop
 
-    c.require(set(request) == {'profile', 'files'}, 'ted-web-preflight-invalid', 400)
+    c.require(set(request) - {'stateful'} == {'profile', 'files'}
+              and type(request.get('stateful', False)) is bool, 'ted-web-preflight-invalid', 400)
     files = request['files']
     c.require(isinstance(files, list) and 1 <= len(files) <= 64
               and all(isinstance(item, str) and framed(run, item) for item in files)
               and len(files) == len(set(files)), 'ted-source-outside-framing', 403)
-    descriptor = ted_web.resolve_adapter(run.project_id)
+    descriptor = (ted_web.resolve_adapter(run.project_id, stateful=True) if request.get('stateful')
+                  else ted_web.resolve_adapter(run.project_id))
     root = Path(descriptor['root'])
-    key = 'deployment:' + str(root)
+    keys = ['deployment:' + str(root)]
+    controller = descriptor.get('stateful')
+    c.require(not request.get('stateful') or controller is not None, 'ted-stateful-adapter-unavailable')
+    if request.get('stateful'):
+        keys.append('deployment:' + controller['socket'] + '/' + controller['target'])
     from .core.models import Lease
     leases = Lease.objects.filter(state='HELD', resource__key__startswith='deployment:').exclude(run=run)
-    c.require(not deployment_conflict(run, key) and not any(
-        overlaps(key, other) for other in leases.values_list('resource__key', flat=True)
-    ), 'ted-deployment-reserved')
+    held = tuple(leases.values_list('resource__key', flat=True))
+    c.require(not any(deployment_conflict(run, key) or any(overlaps(key, other) for other in held)
+                      for key in keys), 'ted-deployment-reserved')
     version, marker = ted_web.version(descriptor)
     c.require(version == source_version(run), 'ted-version-mismatch')
     source = deployment_source_root(run)
     base = c.safe_path(Path(source), descriptor['source_dir'])
     mappings = {}
     for item in files:
-        path = c.safe_path(Path(source), item)
-        c.require(path.is_relative_to(base) and path.is_file(), 'ted-web-source-outside-adapter')
-        mappings[item] = path.relative_to(base).as_posix()
+        path = c.safe_path(Path(source), item, exists=not request.get('stateful'))
+        c.require(path.is_relative_to(base) and (path.is_file() or not path.exists()),
+                  'ted-web-source-outside-adapter')
+        relative = ted_web.public_input(path.relative_to(base).as_posix())
+        if not path.exists():
+            c.require(path.parent.is_dir() and any(
+                relative.is_relative_to(ted_web.public_input(entry)) for entry in descriptor['inputs']
+            ), 'ted-web-source-outside-adapter')
+        mappings[item] = relative.as_posix()
     served = ted_web.inventory(root, owner=os.geteuid(), protected=True)
     baseline = ted_package.payload_digest(served)
     checks = ted_web.routes(descriptor, served)
@@ -524,12 +557,16 @@ def qualify_web(run, request, *, retry=False):
               'consumer': {**descriptor['consumer'], 'deployment_root': str(root)},
               'web_active': baseline, 'web_baseline': baseline, 'live_checks': checks,
               'web_baseline_checks': checks, 'web_source': str(candidate)}
-    ted_live_evidence.verify(live_consumer(record), baseline, checks)
+    if request.get('stateful'):
+        initial = ted_web.stateful_request(controller, 'preflight')
+        record['stateful_baseline'] = record['stateful_current'] = ted_web.stateful_revision(initial)
+    ted_live_evidence.verify(live_consumer(record), baseline, checks, **live_options(record))
     built = build_web_reference(run, descriptor, base, candidate)
     c.require(ted_package.payload_digest(built) == baseline, 'ted-web-baseline-build-divergent')
     for item, relative in mappings.items():
-        initial = file(run, source, item, catalogue_source=True)
-        copy = file(run, str(candidate), relative)
+        new_file = request.get('stateful') is True and not (Path(source) / item).exists()
+        initial = file(run, source, item, catalogue_source=True, allow_create=new_file)
+        copy = file(run, str(candidate), relative, allow_create=new_file)
         c.require(copy['editable'] and initial['editable'], 'ted-rights-unavailable', 403)
         c.require(initial['digest'] == copy['digest'], 'ted-baseline-divergent')
         record['files'][item] = {'deployed': relative, 'baseline': copy['digest'], 'current': copy['digest']}
@@ -565,9 +602,38 @@ def build_web_active(run, record):
         inspect_deployment(run, record)
         journal = ted_web.prepare(root, output, slot, owner=run.actor.uid, expected=record['web_baseline'],
                                   definition=record['web_adapter'], source_revision=source_revision)
+    if 'stateful_baseline' in record:
+        controller = record['web_adapter']['stateful']
+        if 'stateful_operation' not in journal:
+            journal['stateful_operation'] = c.digest({
+                'project': run.project_id, 'run': run.run_id, 'generation': run.generation,
+                'source': source_revision, 'web': journal['candidate'],
+            })
+            atomic_json(slot / 'intent.json', journal)
+        if 'stateful_candidate' not in journal:
+            edited = {}
+            for path, item in record['files'].items():
+                if item['baseline'] == item['current']:
+                    continue
+                actual = deployment_file(run, record, item['deployed'])
+                c.require(actual['digest'] == item['current'], 'ted-deployment-drift:' + path)
+                edited[path] = {'sha256': actual['digest'], 'content': actual['text']}
+            plan = ted_web.stateful_request(
+                controller, 'prepare', operation=journal['stateful_operation'],
+                baseline=record['stateful_baseline'], web=journal['candidate'],
+                source=source_revision, files=edited,
+            )
+            journal['stateful_candidate'] = ted_web.stateful_revision(plan)
+            c.require(journal['stateful_candidate']['schema'] != record['stateful_baseline']['schema'],
+                      'ted-stateful-migration-not-observed')
+            atomic_json(slot / 'intent.json', journal)
+        ted_web.stateful_transition(controller, slot, journal, 'apply', 'APPLIED',
+                                    journal['stateful_candidate'])
     ted_web.activate(root, slot, journal)
     updated = {**record, 'web_active': journal['candidate'],
                'live_checks': journal['checks'], 'web_built': source_revision}
+    if 'stateful_baseline' in record:
+        updated['stateful_current'] = journal['stateful_candidate']
     updated.pop('live_proof', None)
     return updated
 
@@ -752,6 +818,9 @@ def inspect_files(run, record):
         return
     for source, item in record['files'].items():
         present = deployment_file(run, record, item['deployed'])
+        if 'stateful_baseline' in record and item['baseline'] is None:
+            c.require(present['digest'] == item['current'], 'ted-deployment-drift:' + source)
+            continue
         c.require(present['digest'] == item['current'], 'ted-deployment-drift:' + source)
 
 
@@ -849,6 +918,8 @@ def deployment_digest(record):
         keys += ('profile', 'marker_digest', 'payload_digest')
     if record.get('profile') == ted_web.PROFILE:
         keys += ('profile', 'marker_digest', 'web_active', 'web_adapter')
+    if 'stateful_current' in record:
+        keys += ('stateful_current',)
     if 'frontend_files' in record:
         keys += ('installed_web_digest', 'frontend_files')
     evidence = {key: record[key] for key in keys}
@@ -911,9 +982,14 @@ def restore(run, record):
         journal = read_json(slot / 'intent.json')
         c.require(journal is not None and journal['candidate'] == record['web_active'],
                   'ted-web-switch-uncertain')
-        atomic_json(slot / 'intent.json', {**journal, 'restore_requested': True})
+        journal['restore_requested'] = True
+        atomic_json(slot / 'intent.json', journal)
         ted_web.restore(root, slot, journal)
         record = {**record, 'web_active': record['web_baseline'], 'live_checks': record['web_baseline_checks']}
+        if 'stateful_baseline' in record:
+            ted_web.stateful_transition(record['web_adapter']['stateful'], slot, journal, 'restore',
+                                        'RESTORED', record['stateful_baseline'])
+            record['stateful_current'] = record['stateful_baseline']
     elif not record.get('effective_versioning'):
         check_deployment_version(run, record)
     writes = {}
@@ -938,10 +1014,11 @@ def restore(run, record):
     return {**record, 'state': 'RESTORED', **({'preview': None} if 'frontend_files' in record else {})}
 
 
-def write(run, root, name, before, content, *, deadline=None, catalogue_source=False):
+def write(run, root, name, before, content, *, deadline=None, catalogue_source=False, allow_create=False):
     c.require(isinstance(content, str), 'ted-content-invalid', 400)
-    return file(run, root, name, catalogue_source=catalogue_source, digest=before, content=content, deadline=min(
-        deadline if deadline is not None else float('inf'), time.time() + 5))
+    return file(run, root, name, catalogue_source=catalogue_source, allow_create=allow_create,
+                digest=before, content=content,
+                deadline=min(deadline if deadline is not None else float('inf'), time.time() + 5))
 
 
 def report(run, record):
@@ -959,7 +1036,7 @@ def report(run, record):
                                                         project=run.project, path=source, active=True).first()
         lease = live('git', reservation.pk).filter(run=run).first() if reservation else None
         c.require(lease is not None, 'ted-source-reservation-required:' + source, 409)
-        original = file(run, root, source, catalogue_source=catalogue)
+        original = file(run, root, source, catalogue_source=catalogue, allow_create=item['baseline'] is None)
         c.require(original['digest'] in (item['baseline'], item['current']) and original['editable'],
                   'ted-source-drift:' + source)
         targets[source] = (original['digest'], lease.expires.timestamp())
@@ -971,7 +1048,8 @@ def report(run, record):
         installed = deployment_file(run, record, item['deployed'])
         c.require(installed['digest'] == item['current'], 'ted-deployment-drift:' + source)
         if old != item['current']:
-            write(run, root, source, old, installed['text'], deadline=deadline, catalogue_source=catalogue)
+            write(run, root, source, old, installed['text'], deadline=deadline, catalogue_source=catalogue,
+                  allow_create=item['baseline'] is None)
     c.require(deployment_source_root(run) == root, 'ted-source-worktree-divergent')
     c.require(all(file(run, root, source, catalogue_source=catalogue)['digest'] == item['current']
                   for source, item in changed.items()), 'ted-report-unverified')
@@ -1004,7 +1082,7 @@ def command(actor, run, action, args):
 
 def _command(actor, run, action, args):
     from .resource_reservations import git_guard, resource_guard
-    from .stage_reservations import deployment_key, require_uses
+    from .stage_reservations import deployment_keys, require_uses
     from .stage_protocol import authority
     if action == 'report':
         git_guard()
@@ -1018,7 +1096,7 @@ def _command(actor, run, action, args):
     c.require(c.no_pending(run), 'ted-effects-protected')
     resource_guard()
     if action in ('edit', 'review', 'restore', 'report', 'build', 'preview', 'rebase', 'live_check') and record.get('state') in OPEN:
-        require_uses(run, resources=[deployment_key(record)])
+        require_uses(run, resources=deployment_keys(record))
     worktree = record.get('profile') == PROJECT_WORKTREE
     if worktree:
         c.require(action not in ('edit', 'restore', 'rebase'), 'ted-project-worktree-use-reserved-writes')
@@ -1086,7 +1164,7 @@ def _command(actor, run, action, args):
         require_current_web(record, deployment)
         try:
             proof = ted_live_evidence.verify(
-                live_consumer(record), live_revision(record), record['live_checks'],
+                live_consumer(record), live_revision(record), record['live_checks'], **live_options(record),
             )
         except ted_live_evidence.LiveEvidenceError as error:
             record['live_failure'] = str(error)
@@ -1099,11 +1177,12 @@ def _command(actor, run, action, args):
     elif action == 'confirm_live_restore':
         c.require(live_contract(run) and record.get('state') == 'RESTORE_PENDING'
                   and authority(actor, run) and not args, 'ted-live-restore-protected')
-        require_uses(run, resources=[deployment_key(record)])
+        require_uses(run, resources=deployment_keys(record))
         inspect_deployment(run, record)
         if record.get('profile') == ted_web.PROFILE:
             try:
-                ted_live_evidence.verify(live_consumer(record), live_revision(record), record['live_checks'])
+                ted_live_evidence.verify(live_consumer(record), live_revision(record), record['live_checks'],
+                                         **live_options(record))
             except ted_live_evidence.LiveEvidenceError as error:
                 raise c.Refused('ted-live-restore-unverified') from error
         else:
@@ -1133,10 +1212,19 @@ def _command(actor, run, action, args):
                 record['state'] = 'RESTORE_PENDING'
     elif action == 'restore':
         c.require(actor.pk == run.actor_id and record.get('state') == 'ACTIVE', 'ted-restore-protected')
-        c.require(Operation.objects.filter(run=run, request__ted_environment=deployment_digest(record),
-                                          state__in=('COMPLETED', 'FAILED_TO_START', 'TIMED_OUT'))
-                  .exclude(receipt__exit_code=0).exists(),
-                  'ted-restore-requires-failed-test')
+        incomplete = False
+        if 'stateful_baseline' in record:
+            slot = web_slot(run, record)
+            if slot.exists():
+                ted_web.trusted(slot)
+                journal = read_json(slot / 'intent.json', {})
+                incomplete = journal.get('stateful_apply_issued') and (
+                    record['web_active'] == journal.get('baseline') or journal.get('restore_requested')
+                )
+        c.require(incomplete or Operation.objects.filter(
+            run=run, request__ted_environment=deployment_digest(record),
+            state__in=('COMPLETED', 'FAILED_TO_START', 'TIMED_OUT'),
+        ).exclude(receipt__exit_code=0).exists(), 'ted-restore-requires-failed-test')
         record = restore(run, record)
         record.pop('live_proof', None)
         if live_contract(run):
@@ -1154,6 +1242,17 @@ def _command(actor, run, action, args):
             record = report(run, record)
     else:
         raise c.Refused('ted-action-invalid', 400)
+    if record.get('profile') == ted_web.PROFILE and record['state'] in {'REPORTED', 'RESTORED'}:
+        controller = record['web_adapter'].get('stateful', {})
+        if 'stateful_baseline' in record and controller.get('managed'):
+            slot = web_slot(run, record)
+            ted_web.trusted(slot)
+            intent = read_json(slot / 'intent.json')
+            result = ted_web.stateful_request(controller, 'complete', operation=intent['stateful_operation'])
+            expected = 'APPLIED' if record['state'] == 'REPORTED' else 'RESTORED'
+            c.require(result['state'] == expected
+                      and ted_web.stateful_revision(result) == record['stateful_current'],
+                      'ted-stateful-receipt-divergent')
     save(run, record)
     if record.get('profile') == ted_web.PROFILE and record['state'] in ('REPORTED', 'RESTORED'):
         root, slot, revision = Path(record['root']), web_slot(run, record), record['web_active']

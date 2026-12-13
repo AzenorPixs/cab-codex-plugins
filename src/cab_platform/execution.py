@@ -136,8 +136,18 @@ except PermissionError:
 def build_active_web(run, workshop, source, output, argv):
     """Construit les ressources sous l’UID du RUN dans l’isolation existante."""
     substitutions = {'{source}': str(source), '{output}': str(output), '{project}': run.project.root}
-    argv = [argument.replace('{project}/', run.project.root + '/', 1) if argument.startswith('{project}/')
-            else substitutions.get(argument, argument) for argument in argv]
+    from .ted_web import public_input
+
+    def substitute(argument):
+        for token in ('{source}', '{project}'):
+            if argument.startswith(token + '/'):
+                path = argument.removeprefix(token + '/')
+                if token == '{source}':
+                    public_input(path)
+                return str(Path(substitutions[token]) / path)
+        return substitutions.get(argument, argument)
+
+    argv = [substitute(argument) for argument in argv]
     timeout = 120000
     args = {'request_id': 'ted-web-' + output.name, 'run_id': run.run_id,
             'reservation_version': run.generation, 'session_id': run.session_id,

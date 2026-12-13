@@ -1,6 +1,6 @@
 # Travail En Direct
 
-Version : 0.2.2
+Version : 0.3.0
 
 Le mandat TED porte sur le déploiement actif de l’hôte. L’ordre est
 obligatoire : modifier les fichiers réellement utilisés, vérifier cette
@@ -56,6 +56,12 @@ correspond aux ressources servies. Préparer les éditions, puis appeler
 `live_check`, la revue et le report exigent la preuve de cette génération
 sur le service actif. Une demande de restauration prend fin après la
 vérification de la révision initiale sur ce même service.
+
+Si le déploiement comprend une migration PostgreSQL additive et réversible,
+déclarer aussi `deployment.stateful=true`. Le prévol requiert un contrôleur
+de confiance, réserve son périmètre et vérifie le point de restauration.
+La recette atteste le Web, le runtime et le schéma effectivement utilisés.
+Si une réponse à la bascule est perdue, relire l’état de la même opération.
 
 CAB associe l’adaptateur de son portail au projet de la livraison dont
 CABU a attesté le paquet installé. Pour les autres services, l’administrateur

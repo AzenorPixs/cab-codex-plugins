@@ -93,6 +93,8 @@ L’adaptateur publie la génération suivante par échange atomique et conserve
 un point de restauration avec une intention durable. Le témoin HTTP porte
 l’empreinte des ressources et la recette vérifie les réponses prévues par
 l’adaptateur. La revue et le report exigent cette même révision active.
+Un adaptateur avec migration fournit les empreintes du runtime et du schéma. CAB les recoupe avec celles du témoin HTTP pendant la recette et avant le report. Le journal de bascule conserve l’identité de l’opération et les marqueurs d’émission. Après interruption, CAB ne consulte que le statut de cette opération. La restauration vérifie à nouveau les trois composants.
+
 Les adaptateurs déclarés sur l’hôte sont prioritaires. Pour le portail CAB,
 la version et l’empreinte de l’installation vérifiée par CABU doivent
 correspondre à une livraison de paquet vérifiée et rattachée à un seul

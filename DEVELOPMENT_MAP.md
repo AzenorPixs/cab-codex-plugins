@@ -150,6 +150,10 @@ code non attribué. Évolution du cycle Publication avec collecte finale, rappor
 locaux en Clôture et prise en compte des rapports admissibles au commit de
 publication suivant. La recette sur un nouveau RUN est prévue après activation.
 
+## Déploiements TED avec migration
+
+[support-ted-stateful-deployments](openspec/changes/archive/2026-12-13-support-ted-stateful-deployments/) traite la qualification mixte Web, runtime et schéma PostgreSQL. Le prévol et les vérifications de recette suivent les preuves CAB du change.
+
 ## Consultation des sessions archivées
 
 [track-completed-run-stages](openspec/changes/archive/2026-12-10-track-completed-run-stages/), code non attribué. Décompte des étapes attestées, diffusion Electric et épinglage à l’archivage. Archivage OpenSpec le 10 décembre 2026 après la recette PostgreSQL, TypeScript, Vite et OpenSpec du reçu CAB 2187.

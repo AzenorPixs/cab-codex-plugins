@@ -84,7 +84,7 @@ Après Archivage, les nouveaux RUN nettoient leur atelier temporaire et vérifie
 
 Le mandat **TED — Travail En Direct** s’applique au déploiement actif.
 CAB interroge le consommateur déclaré pour vérifier la révision
-chargée et les essais métier. Le report intervient après contrôle de ces
+chargée et les essais métier. Un adaptateur avec migration peut aussi vérifier le runtime et le schéma actifs. Le report intervient après contrôle de ces
 preuves et des préimages du projet. En cas d’échec, CAB protège les sources
 et vérifie la restauration du service. Le [mandat TED](integrations/mandats/TED.md)
 détaille le prévol, les reçus et l’autorisation des chemins du paquet CAB.

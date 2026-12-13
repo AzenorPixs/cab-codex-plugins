@@ -249,6 +249,17 @@ def run(port=None):
         threading.Thread(target=relay,args=(child.stdout,),daemon=True).start()
         return child
 
+    from .ted_stateful import SOCKET as ted_socket, serve as serve_ted
+
+    def spawn_ted():
+        child = context.Process(target=serve_ted)
+        child.start()
+        return child
+
+    ted_recovery = ChildRecovery('cab-ted-stateful', 'Contrôleur TED', spawn_ted,
+                                 lambda child: child.is_alive(), lambda _child: ted_socket.is_socket())
+    ted = ted_recovery.tick()
+
     api_recovery=ChildRecovery('cab-api','API CAB',spawn_api,lambda child:child.is_alive(),
                                lambda child:api_ready(pid=child.pid))
     electric_recovery=ChildRecovery('electric','Electric',spawn_electric,lambda child:child.poll() is None,electric_ready)
@@ -314,6 +325,7 @@ def run(port=None):
                     log.error('configuration reload refused',extra={'code':type(error).__name__})
                 finally:reload_requested.clear()
             api=api_recovery.tick()
+            ted = ted_recovery.tick()
             if not config().get('initialized'):continue
             if time.monotonic() >= next_action_catalog:
                 from .action_catalog import synchronize as synchronize_actions
@@ -517,6 +529,12 @@ def run(port=None):
             os.killpg(electric.pid,signal.SIGTERM)
             try:electric.wait(timeout=10)
             except subprocess.TimeoutExpired:os.killpg(electric.pid,signal.SIGKILL);electric.wait()
+        if ted and ted.is_alive():
+            ted.terminate()
+            ted.join(10)
+        if ted and ted.is_alive():
+            ted.kill()
+            ted.join()
         if api and api.is_alive():api.terminate();api.join(20)
         if api and api.is_alive():api.kill();api.join()
         log.info('service stopped')

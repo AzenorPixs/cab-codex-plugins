@@ -40,6 +40,7 @@ def frontend(request,path=''):
     if path.rstrip('/') == 'ted-actif':return active_ted_status(request)
     if path.rstrip('/') == 'ted-actif/empreinte':return active_ted_witness(request)
     if path.rstrip('/') == 'ted-actif/empreinte-web':return active_web_witness(request)
+    if path.rstrip('/') == 'ted-actif/empreinte-migration':return active_web_witness(request, stateful=True)
     if path.startswith('ted-actif/empreinte/'):
         return active_package_witness(request, path.removeprefix('ted-actif/empreinte/').strip('/'))
     target=(WEB/path) if path else WEB/'index.html'
@@ -61,7 +62,7 @@ def active_ted_witness(request):
     return response
 
 
-def active_web_witness(request):
+def active_web_witness(request, *, stateful=False):
     from . import ted_web
 
     if request.method not in ('GET', 'HEAD'):
@@ -72,7 +73,16 @@ def active_web_witness(request):
         digest = ted_web.revision(WEB)
     except (OSError, ted_web.WebDeploymentError):
         return HttpResponse(status=503)
-    response = JsonResponse({**ACTIVE_TED_WITNESS, 'deployment_root': str(WEB), 'digest': digest})
+    payload = {**ACTIVE_TED_WITNESS, 'deployment_root': str(WEB), 'digest': digest}
+    if stateful:
+        from django.db import DatabaseError
+        from .ted_stateful import cab_components
+
+        try:
+            payload.update(cab_components(ACTIVE_TED_PYTHON_HASHES))
+        except (DatabaseError, ValueError):
+            return HttpResponse(status=503)
+    response = JsonResponse(payload)
     response['Cache-Control'] = 'no-store'
     return response
 

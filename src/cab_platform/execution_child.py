@@ -6,6 +6,8 @@ from .reservation_file_view import FileRefused, edit_file
 
 def handle(packet):
     if packet['action']=='reservation-file':return edit_file(packet)
+    if packet['action'] == 'ted-source-file':
+        return edit_file(packet, allow_create=True)
     if packet['action'] == 'changelog-file':
         if packet.get('path') != 'CHANGELOG.md':
             raise FileRefused('reservation-file-unavailable')

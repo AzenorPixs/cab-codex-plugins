@@ -25,6 +25,14 @@ def deployment_key(record):
     return 'deployment:' + record['root']
 
 
+def deployment_keys(record):
+    keys = [deployment_key(record)]
+    if 'stateful_baseline' in record:
+        controller = record['web_adapter']['stateful']
+        keys.append('deployment:' + controller['socket'] + '/' + controller['target'])
+    return keys
+
+
 def project_version_resource(run):
     return 'project-version:' + str(run.project_id)
 
@@ -57,7 +65,7 @@ def manifest(run, data):
     allowed = set(run.mandate.get('resources', []))
     record = state(run)
     if record.get('state') in OPEN:
-        allowed.add(deployment_key(record))
+        allowed.update(deployment_keys(record))
     c.require(all(key in allowed and not key.startswith('file:') for key in value['resources']),
               'resource-outside-mandate', 403)
     return {field: sorted(items) for field, items in value.items()}
@@ -71,7 +79,21 @@ def deployment_conflict(run, key):
     legacy = (Run.objects.filter(configuration__ted__state__in=OPEN)
               .exclude(state__in=TERMINAL_RUNS).exclude(pk=run.pk)
               .exclude(configuration__stage_reservations=True))
-    return any(overlaps(key, deployment_key(state(other))) for other in legacy)
+    if any(overlaps(key, item) for other in legacy for item in deployment_keys(state(other))):
+        return True
+    from .ted_host import web_slot
+
+    stateful = Run.objects.filter(configuration__ted__state__in=OPEN,
+                                  configuration__ted__has_key='stateful_baseline').exclude(pk=run.pk)
+    for other in stateful:
+        record = state(other)
+        if not any(overlaps(key, item) for item in deployment_keys(record)):
+            continue
+        if other.state not in TERMINAL_RUNS:
+            return True
+        if record['state'] != 'REPORTED' and web_slot(other, record).exists():
+            return True
+    return False
 
 
 @transaction.atomic

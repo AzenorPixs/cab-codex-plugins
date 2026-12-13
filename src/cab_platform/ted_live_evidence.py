@@ -52,6 +52,12 @@ class ActiveRevision:
     incarnation: str
     deployment_root: str
     digest: str
+    runtime: str | None = None
+    schema: str | None = None
+
+    @property
+    def components(self):
+        return {'runtime': self.runtime, 'schema': self.schema}
 
 
 def local_origin(value):
@@ -108,6 +114,7 @@ def witness(client, consumer):
             incarnation=payload['incarnation'],
             deployment_root=payload['deployment_root'],
             digest=payload['digest'],
+            runtime=payload.get('runtime'), schema=payload.get('schema'),
         )
     except (UnicodeError, ValueError, KeyError, TypeError) as error:
         if isinstance(error, LiveEvidenceError):
@@ -116,12 +123,15 @@ def witness(client, consumer):
     if (found.consumer != consumer.name
             or found.deployment_root != consumer.deployment_root
             or not isinstance(found.incarnation, str) or not IDENTITY.fullmatch(found.incarnation)
-            or not isinstance(found.digest, str) or not DIGEST.fullmatch(found.digest)):
+            or not isinstance(found.digest, str) or not DIGEST.fullmatch(found.digest)
+            or (found.runtime is None) != (found.schema is None)
+            or any(value is not None and (not isinstance(value, str) or not DIGEST.fullmatch(value))
+                   for value in (found.runtime, found.schema))):
         raise LiveEvidenceError('ted-live-witness-invalid')
     return found
 
 
-def verify(consumer, expected_digest, routes):
+def verify(consumer, expected_digest, routes, *, components=None):
     """Vérifie les réponses fonctionnelles entre deux observations identiques."""
     if not isinstance(expected_digest, str) or not DIGEST.fullmatch(expected_digest):
         raise LiveEvidenceError('ted-live-digest-invalid')
@@ -131,7 +141,7 @@ def verify(consumer, expected_digest, routes):
     checks = {}
     with httpx.Client(trust_env=False, follow_redirects=False, timeout=5) as client:
         before = witness(client, consumer)
-        if before.digest != expected_digest:
+        if before.digest != expected_digest or (components is not None and before.components != components):
             raise LiveEvidenceError('ted-live-revision-divergent')
         for path, digest in sorted(routes.items()):
             if path == consumer.witness_path or not isinstance(digest, str) or not DIGEST.fullmatch(digest):
@@ -144,18 +154,21 @@ def verify(consumer, expected_digest, routes):
             raise LiveEvidenceError('ted-live-revision-changed')
     return {'consumer': before.consumer, 'incarnation': before.incarnation,
             'deployment_root': before.deployment_root, 'digest': before.digest,
-            'checks': checks}
+            'checks': checks, **({'components': before.components} if components is not None else {})}
 
 
-def require_reportable(consumer, revision, receipt, checks):
-    if not isinstance(receipt, dict) or set(receipt) != {
-        'consumer', 'incarnation', 'deployment_root', 'digest', 'checks',
-    }:
+def require_reportable(consumer, revision, receipt, checks, *, components=None):
+    fields = {'consumer', 'incarnation', 'deployment_root', 'digest', 'checks'}
+    if components is not None:
+        fields.add('components')
+    if not isinstance(receipt, dict) or set(receipt) != fields:
         raise LiveEvidenceError('ted-live-evidence-required')
     if (receipt['consumer'] != consumer.name
             or receipt['deployment_root'] != consumer.deployment_root
             or receipt['incarnation'] != revision.incarnation
             or receipt['digest'] != revision.digest):
+        raise LiveEvidenceError('ted-live-evidence-stale')
+    if components is not None and (revision.components != components or receipt['components'] != components):
         raise LiveEvidenceError('ted-live-evidence-stale')
     if not checks or receipt['checks'] != checks:
         raise LiveEvidenceError('ted-live-evidence-incomplete')

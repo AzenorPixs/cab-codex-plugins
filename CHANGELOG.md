@@ -1,5 +1,12 @@
 # Historique des versions
 
+## 4.15.0 - 2026-12-13-10-27 - Publié
+
+    - 2026-12-13-10-27 - support-ted-stateful-deployments
+        * Qualifier ensemble le Web, le runtime et le schéma PostgreSQL pour les migrations TED additives et réversibles.
+        * Superviser le contrôleur de déploiement séparément de l’API et reprendre les effets sur leurs reçus sans rejeu.
+        * Vérifier la révision restaurée et les données préexistantes avant de libérer la cible.
+
     - 2026-12-12-23-28 - link-project-specification-change-counts
         * Afficher les comptes ouverts et archivés après le logo de spécification du projet.
         * Ouvrir directement le tableau correspondant en cliquant sur un compteur connu.

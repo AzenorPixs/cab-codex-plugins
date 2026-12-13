@@ -2,6 +2,7 @@
 
 from contextlib import ExitStack
 from hashlib import file_digest
+import json
 import os
 from pathlib import Path
 import shutil
@@ -50,12 +51,105 @@ def adapter(project_id: str) -> dict:
     return validate_adapter(data)
 
 
+def stateful_config(definition):
+    """Le contrôleur est déclaré sur l’hôte et ne reçoit aucune commande libre."""
+    from .ted_live_evidence import IDENTITY
+
+    if (not isinstance(definition, dict) or set(definition) - {'managed'} != {'socket', 'target'}
+            or type(definition.get('managed', False)) is not bool
+            or not isinstance(definition['socket'], str)
+            or not isinstance(definition['target'], str)
+            or not IDENTITY.fullmatch(definition['target'])):
+        raise WebDeploymentError('ted-stateful-adapter-invalid')
+    path = Path(definition['socket'])
+    if not path.is_absolute() or path.as_posix() != definition['socket'] or len(os.fsencode(path)) >= 108:
+        raise WebDeploymentError('ted-stateful-socket-invalid')
+    try:
+        for parent in path.parents:
+            trusted(parent)
+        info = path.lstat()
+    except OSError as error:
+        raise WebDeploymentError('ted-stateful-socket-unavailable') from error
+    if (path.resolve() != path or not stat.S_ISSOCK(info.st_mode)
+            or info.st_uid != os.geteuid() or info.st_mode & 0o077):
+        raise WebDeploymentError('ted-stateful-socket-untrusted')
+    return definition
+
+
+def stateful_request(definition, phase, **payload):
+    import httpx
+
+    from .ted_live_evidence import DIGEST, MAX_PAYLOAD
+
+    stateful_config(definition)
+    target = definition['target']
+    body = json.dumps({**payload, 'target': target}, ensure_ascii=False).encode('utf-8')
+    if len(body) > MAX_PAYLOAD:
+        raise WebDeploymentError('ted-stateful-request-too-large')
+    transport = httpx.HTTPTransport(uds=definition['socket'], retries=0)
+    try:
+        with httpx.Client(transport=transport, timeout=5, trust_env=False) as client:
+            with client.stream('POST', 'http://localhost/v1/' + phase,
+                               content=body, headers={'Content-Type': 'application/json'}) as response:
+                response.raise_for_status()
+                result = bytearray()
+                for chunk in response.iter_bytes():
+                    if len(chunk) + len(result) > MAX_PAYLOAD:
+                        raise WebDeploymentError('ted-stateful-receipt-too-large')
+                    result.extend(chunk)
+                receipt = json.loads(result)
+    except (httpx.HTTPError, ValueError) as error:
+        if isinstance(error, WebDeploymentError):
+            raise
+        raise WebDeploymentError('ted-stateful-controller-unavailable') from error
+
+    states = {
+        'preflight': {'BASELINE'},
+        'prepare': {'PREPARED'},
+        'apply': {'APPLIED', 'PENDING'},
+        'restore': {'RESTORED', 'PENDING'},
+        'status': {'PREPARED', 'APPLIED', 'RESTORED', 'PENDING'},
+        'complete': {'APPLIED', 'RESTORED'},
+    }
+    if (not isinstance(receipt, dict)
+            or set(receipt) != {'target', 'operation', 'state', 'runtime', 'schema', 'migration'}
+            or receipt['target'] != target or receipt['operation'] != payload.get('operation')
+            or not isinstance(receipt['state'], str) or receipt['state'] not in states[phase]
+            or receipt['migration'] != 'postgresql-additive-reversible'
+            or any(not isinstance(receipt[key], str) or not DIGEST.fullmatch(receipt[key])
+                   for key in ('runtime', 'schema'))):
+        raise WebDeploymentError('ted-stateful-receipt-invalid')
+    return receipt
+
+
+def stateful_revision(receipt):
+    return {key: receipt[key] for key in ('runtime', 'schema')}
+
+
+def stateful_transition(definition, slot, journal, phase, state, expected):
+    """Après émission, seul le statut de la même opération permet la reprise."""
+    key = 'stateful_' + phase + '_issued'
+    operation = journal['stateful_operation']
+    if not journal.get(key):
+        observed = stateful_request(definition, 'status', operation=operation)
+        origin = 'PREPARED' if phase == 'apply' else 'APPLIED'
+        if observed['state'] != origin or stateful_revision(observed) != journal['stateful_candidate']:
+            raise WebDeploymentError('ted-stateful-effect-unconfirmed')
+        journal[key] = True
+        atomic_json(slot / 'intent.json', journal)
+        stateful_request(definition, phase, operation=operation)
+    observed = stateful_request(definition, 'status', operation=operation)
+    if observed['state'] != state or stateful_revision(observed) != expected:
+        raise WebDeploymentError('ted-stateful-effect-unconfirmed')
+    return observed
+
+
 def validate_adapter(data: dict) -> dict:
     from . import ted_live_evidence
 
     if (
         not isinstance(data, dict)
-        or set(data) != {'root', 'version_file', 'source_dir', 'inputs', 'argv', 'consumer', 'routes', 'dependencies'}
+        or set(data) - {'stateful'} != {'root', 'version_file', 'source_dir', 'inputs', 'argv', 'consumer', 'routes', 'dependencies'}
         or not all(isinstance(data[key], str) for key in ('root', 'version_file', 'source_dir'))
         or not isinstance(data['consumer'], dict)
         or set(data['consumer']) != {'name', 'origin', 'witness_path'}
@@ -85,6 +179,8 @@ def validate_adapter(data: dict) -> dict:
         path = Path(relative)
         if path.is_absolute() or '..' in path.parts or path.as_posix() != relative or relative == '.':
             raise WebDeploymentError('ted-web-adapter-route-invalid')
+    if 'stateful' in data:
+        stateful_config(data['stateful'])
     return data
 
 
@@ -366,7 +462,7 @@ def prune(root: Path, slot: Path, expected_active: str):
     shutil.rmtree(slot)
 
 
-def installed_cab_adapter(project_id: str) -> dict:
+def installed_cab_adapter(project_id: str, *, stateful=False) -> dict:
     """Associe le portail au projet dont le paquet a été installé et attesté."""
     from . import __version__
     from .client import ClientError
@@ -394,7 +490,7 @@ def installed_cab_adapter(project_id: str) -> dict:
         raise WebDeploymentError('ted-web-package-project-mismatch')
 
     port = runtime_config().get('web_listen_port', 8790)
-    return validate_adapter({
+    definition = {
         'root': '/usr/lib/cab/web',
         'version_file': '/usr/lib/cab/runtime-manifest.json',
         'source_dir': 'frontend',
@@ -405,13 +501,30 @@ def installed_cab_adapter(project_id: str) -> dict:
         'consumer': {'name': 'cab', 'origin': f'http://127.0.0.1:{port}',
                      'witness_path': '/ted-actif/empreinte-web/'},
         'routes': {'/': 'index.html'},
-    })
+    }
+    if stateful:
+        from .paths import CONFIG
+        from .ted_stateful import SOCKET
+
+        plan = CONFIG.parent / 'ted-stateful.d/cab.json'
+        if not plan.is_file():
+            raise WebDeploymentError('ted-stateful-cab-plan-unavailable')
+        trusted(plan.parent)
+        trusted(plan, directory=False)
+        definition.update(
+            stateful={'socket': str(SOCKET), 'target': 'cab', 'managed': True},
+            source_dir='.',
+            inputs=['frontend/' + name for name in definition['inputs']] + ['src/cab_platform'],
+        )
+        definition['argv'][3] = '{source}/frontend'
+        definition['consumer']['witness_path'] = '/ted-actif/empreinte-migration/'
+    return validate_adapter(definition)
 
 
-def resolve_adapter(project_id: str) -> dict:
+def resolve_adapter(project_id: str, *, stateful=False) -> dict:
     try:
         return adapter(project_id)
     except WebDeploymentError as error:
         if str(error) != 'ted-web-adapter-unavailable':
             raise
-        return installed_cab_adapter(project_id)
+        return installed_cab_adapter(project_id, stateful=True) if stateful else installed_cab_adapter(project_id)
