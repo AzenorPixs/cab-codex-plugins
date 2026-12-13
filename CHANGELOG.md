@@ -1,5 +1,11 @@
 # Historique des versions
 
+## 4.15.2 - 2026-12-13-21-23 - Publié
+
+    - 2026-12-13-21-23 - reconcile-index-git-filemode
+        * Réconcilier l’index privé selon la politique Git de suivi du mode exécutable.
+        * Vérifier les permissions sans les modifier et refuser une preuve devenue divergente.
+
 ## 4.15.1 - 2026-12-13-19-48 - Publié
 
     - 2026-12-13-19-48 - restore-project-specification-change-counts

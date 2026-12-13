@@ -34,6 +34,23 @@ def local_file(root, name):
     return observed['sha256'], observed['mode']
 
 
+def tracks_filemode(project, options, env):
+    from .session_delivery import _git
+
+    result = _git(project, options, env, 'config', '--type=bool', '--get', 'core.filemode')
+    value = result.stdout.strip()
+    if result.returncode == 1 and not value:
+        return True
+    c.require(result.returncode == 0 and value in (b'true', b'false'),
+              'closed-index-filemode-unavailable')
+    return value == b'true'
+
+
+def git_mode(mode):
+    # Git normalise le bit d’exécution du propriétaire.
+    return '100755' if mode & 0o100 else '100644'
+
+
 def read_journal(root):
     from .statistics_documents import read_source
 
@@ -62,7 +79,7 @@ def journal_proof(run, head, staged, options, env):
     return {**proof, **verified_delivery(run, head), 'disposition': 'reconciled-local'}
 
 
-def published_write(run, head, name, expected, executable, options, env):
+def published_write(run, head, name, expected, expected_mode, options, env, tracks_mode):
     """Retrouve les octets livrés et refuse une dérive locale non publiée."""
     from .session_delivery import _git
 
@@ -72,8 +89,9 @@ def published_write(run, head, name, expected, executable, options, env):
     c.require(local == current, 'closed-index-local-divergence', details={'path': name})
     if local is not None:
         latest = _git(run.project, options, env, 'ls-tree', '-z', head, '--', name)
-        expected_mode = b'100755' if mode & 0o111 else b'100644'
-        c.require(latest.returncode == 0 and latest.stdout.startswith(expected_mode + b' '),
+        head_mode = latest.stdout.partition(b' ')[0]
+        c.require(latest.returncode == 0 and head_mode in (b'100644', b'100755')
+                  and (not tracks_mode or head_mode == git_mode(mode).encode()),
                   'closed-index-local-divergence', details={'path': name})
     digests = {head: current}
     deliveries = GitDelivery.objects.filter(
@@ -88,8 +106,9 @@ def published_write(run, head, name, expected, executable, options, env):
             continue
         if expected is not None:
             entry = _git(run.project, options, env, 'ls-tree', '-z', commit, '--', name)
-            expected_mode = b'100755' if executable else b'100644'
-            if entry.returncode != 0 or not entry.stdout.startswith(expected_mode + b' '):
+            recorded_mode = entry.stdout.partition(b' ')[0]
+            if (entry.returncode != 0 or recorded_mode not in (b'100644', b'100755')
+                    or expected_mode is not None and recorded_mode != expected_mode.encode()):
                 continue
         if _git(run.project, options, env, 'merge-base', '--is-ancestor', commit, head).returncode != 0:
             continue
@@ -101,32 +120,35 @@ def published_write(run, head, name, expected, executable, options, env):
     raise c.Refused('closed-index-write-unproven', details={'path': name})
 
 
-def pending_write(run, root, head, name, observed, options, env):
+def pending_write(run, root, head, name, observed, options, env, tracks_mode):
     destination = mapped_path(run, root, name) if observed is not None else name
     expected = observed['sha256'] if observed is not None else None
     local, mode = local_file(root, destination)
-    if local == expected and (observed is None or observed['mode'] == mode):
+    mask = 0o7777 if tracks_mode else 0o7666
+    if local == expected and (observed is None or observed['mode'] & mask == mode & mask):
         status = {'disposition': 'preserved-local', 'sha256': local}
     else:
-        executable = bool(observed and observed['mode'] & 0o111)
-        status = published_write(run, head, destination, expected, executable, options, env)
+        expected_mode = git_mode(observed['mode']) if observed is not None and tracks_mode else None
+        status = published_write(run, head, destination, expected, expected_mode, options, env, tracks_mode)
     return {'path': name, 'destination': destination, **status}
 
 
-def staged_write(run, source, root, head, name, mode_oid, options, env, private):
+def staged_write(run, source, root, head, name, mode_oid, options, env, private, tracks_mode):
     from .session_delivery import _git
 
     local, mode = local_file(root, name)
     indexed = git_blob(_git, source, options, private, ':' + name,
                        required=mode_oid is not None) if mode_oid else None
     digest = None if indexed is None else fingerprint_bytes(indexed)
-    if local == digest and (mode_oid is None or mode_oid[0] == ('100755' if mode & 0o111 else '100644')):
+    same_mode = not tracks_mode or mode_oid is None or (mode is not None and mode_oid[0] == git_mode(mode))
+    if local == digest and same_mode:
         return {'path': name, 'disposition': 'preserved-local', 'sha256': digest}
     if name == PATH and indexed is not None:
-        c.require(local is not None and mode_oid[0] == ('100755' if mode & 0o111 else '100644'),
-                  'closed-index-journal-divergent')
+        c.require(local is not None and same_mode, 'closed-index-journal-divergent')
         return {'path': name, 'sha256': digest, **journal_proof(run, head, indexed, options, env)}
-    return {'path': name, **published_write(run, head, name, digest, bool(mode_oid and mode_oid[0] == '100755'), options, env)}
+    expected_mode = mode_oid[0] if mode_oid else None
+    status = published_write(run, head, name, digest, expected_mode, options, env, tracks_mode)
+    return {'path': name, **status}
 
 
 def checked_snapshot(run):
@@ -152,6 +174,7 @@ def checked_snapshot(run):
               and not GitDelivery.objects.filter(project=run.project, state__in=(
                     'PENDING','RUNNING','PARTIAL','UNKNOWN')).exists(), 'closed-index-effects-protected')
     options, env = context(run.project)
+    tracks_mode = tracks_filemode(run.project, options, env)
     branch, head = _head(run.project, options, env)
     c.require(head and index.index_path == _index_path(run.project, index, options, env, existing_only=True),
               'closed-index-identity-divergent')
@@ -183,15 +206,18 @@ def checked_snapshot(run):
     c.require(not GitFileReservation.objects.filter(
         project=run.project,path__in=staged | destination,active=True).exists(),
         'closed-index-effects-protected')
-    files = [staged_write(run, source_project(run), root, head, path, entries.get(path),
-                          options, env, private) for path in paths]
-    files.extend(pending_write(run, root, head, path, observed, options, env)
+    source = source_project(run)
+    files = [staged_write(run, source, root, head, path, entries.get(path),
+                          options, env, private, tracks_mode) for path in paths]
+    files.extend(pending_write(run, root, head, path, observed, options, env, tracks_mode)
                  for path, observed in sorted(pending.items()))
     c.require(_index_digest(Path(index.index_path), run.project.owner_uid) == before
-              and _head(run.project, options, env) == (branch, head),
+              and _head(run.project, options, env) == (branch, head)
+              and tracks_filemode(run.project, options, env) == tracks_mode,
               'closed-index-snapshot-changed')
     return {'index_id': index.pk, 'index_sha256': before, 'keep_oid': index.keep_oid,
-            'head': head, 'files': files, 'closure_receipt': proof['receipt']['receipt_id'],
+            'head': head, 'git_tracks_filemode': tracks_mode, 'files': files,
+            'closure_receipt': proof['receipt']['receipt_id'],
             'source_revision': proof['receipt'].get('source_revision')}
 
 
