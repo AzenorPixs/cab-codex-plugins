@@ -252,6 +252,12 @@ et mobile. Attribution ultérieure par ACL.
 [add-project-change-detail](openspec/changes/archive/2026-11-24-add-project-change-detail/),
 code non attribué. Fiche et icônes qualifiées sur Chromium et Firefox. Attribution ultérieure par ACL.
 
+## Épinglage des changes OpenSpec
+
+[pin-project-changes](openspec/changes/archive/2026-12-13-pin-project-changes/) ajoute des
+épingles personnelles aux sources ouvertes et archivées du projet.
+La qualification du portail actif et la publication suivent les reçus CAB.
+
 ## Catalogue OpenSpec des projets
 
 [add-project-openspec-changes](openspec/changes/archive/2026-11-24-add-project-openspec-changes/),

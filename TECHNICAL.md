@@ -76,6 +76,12 @@ le worktree est retiré ou que la copie principale ne contient pas l’archive.
 
 ## Baux de ressources
 
+L’épinglage des changes conserve une projection PostgreSQL par compte,
+projet et source OpenSpec. Electric reçoit un filtre d’accès au projet et
+au compte. Le catalogue rattache l’épingle à l’archive lorsque l’identité
+du répertoire ou la provenance vérifiée établit le déplacement. Une
+archive homonyme conserve sa propre identité.
+
 Le nouveau contrat TED réserve le déploiement actif et associe chaque
 contrôle au consommateur observé, à son incarnation et aux empreintes
 chargées. Le contrôle `live_check` vérifie les réponses métier. La revue et

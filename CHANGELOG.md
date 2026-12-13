@@ -1,5 +1,9 @@
 # Historique des versions
 
+    - 2026-12-13-11-45 - pin-project-changes
+        * Ajouter l’étoile personnelle et l’onglet Épinglés aux tableaux des changes du projet.
+        * Conserver les épingles PostgreSQL après archivage attesté et limiter leur diffusion Electric au compte autorisé.
+
 ## 4.15.0 - 2026-12-13-10-27 - Publié
 
     - 2026-12-13-10-27 - support-ted-stateful-deployments

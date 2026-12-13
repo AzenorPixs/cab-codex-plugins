@@ -58,3 +58,32 @@ def pinned_page(actor, project_id, page, page_size, search):
     return rows.order_by('-updated', '-pk')[offset:offset + page_size], {
         'total': total, 'total_pages': pages, 'page': current,
     }
+
+
+@transaction.atomic
+def set_change_pin(actor, project_id, change_id, source, pinned):
+    from django.db import connection
+    from .core.models import Change
+
+    project = Project.objects.select_for_update().filter(pk=project_id).first()
+    require(project is not None, 'project-not-authorized', 403)
+    scope(actor, project)
+    change = Change.objects.filter(pk=change_id, project=project).first()
+    require(change is not None, 'change-not-found', 404)
+    selected = next((row for row in change.catalogue if row.get('source') == source), None)
+    require(selected is not None, 'change-source-not-found', 404)
+    pin_identity = selected.get('pin_identity') or source
+    with connection.cursor() as cursor:
+        if pinned:
+            cursor.execute(
+                """INSERT INTO change_pin_projection (actor_id, project_id, change_id, source)
+                   VALUES (%s, %s, %s, %s) ON CONFLICT (actor_id, change_id, source) DO NOTHING""",
+                (actor.pk, project.pk, change.pk, pin_identity),
+            )
+        else:
+            cursor.execute(
+                """DELETE FROM change_pin_projection
+                   WHERE actor_id=%s AND project_id=%s AND change_id=%s AND source=%s""",
+                (actor.pk, project.pk, change.pk, pin_identity),
+            )
+    return {'pinned': pinned}

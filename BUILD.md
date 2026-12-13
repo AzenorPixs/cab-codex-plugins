@@ -104,6 +104,13 @@ Pour chaque cible gérée, l’administrateur déclare l’exécutable de confia
 
 Pour le portail CAB, la cible intégrée est `cab`. Elle utilise le témoin `/ted-actif/empreinte-migration/` et les sources publiques du Web et du runtime. La déclaration d’un plan hôte vérifiable reste le prérequis d’une recette active sur ce portail.
 
+La migration `0088_change_pins` ajoute `change_pin_projection`. Le plan TED
+de l’épinglage accorde la lecture à Electric et ajoute la table à
+`electric_publication_default` dans la même transaction que sa mise en
+service. Sur une installation préparée séparément de ce plan, inscrire
+également la table dans la publication avant de servir la projection.
+Le retour TED refuse de retirer la table tant qu’elle contient des épingles.
+
 Après un retrait d’archive, l’étape Nettoyage préserve l’atelier tant que
 les preuves de la révision résultante restent à renouveler. Les actions
 `preparer-requalification` et `requalifier` recréent au besoin l’atelier

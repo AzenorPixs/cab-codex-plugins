@@ -14,6 +14,8 @@
 
 Les pages Sessions globale et par projet proposent des épingles personnelles.
 L’onglet Épinglées réunit les RUN ouverts et archivés épinglés par le compte.
+Dans Changes, l’onglet Épinglés réunit les changes ouverts et archivés
+que le compte a épinglés dans le projet.
 
 Les services conservent uniquement les données utiles à leur rôle.
 Une décision, un accès et une permission native sont des objets distincts.

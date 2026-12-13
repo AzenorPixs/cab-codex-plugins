@@ -63,16 +63,26 @@ export function SessionPinCell({projectId,runId}:{projectId:string;runId:string}
   const pins=useSessionPins()
   const client=useQueryClient()
   const pinned=pins.keys.has(pinKey(projectId,runId))
+  return <PinCell pinned={pinned} ready={pins.ready} identity={runId}
+    pinLabel="Épingler la session" unpinLabel="Désépingler la session"
+    onToggle={async()=>{
+      await api('projects/'+encodeURIComponent(projectId)+'/runs/'+encodeURIComponent(runId)+'/pin',{pinned:!pinned})
+      await client.invalidateQueries({queryKey:['session-pins']})
+    }}/>
+}
+
+export function PinCell({pinned,ready,identity,pinLabel,unpinLabel,onToggle}:{
+  pinned:boolean;ready:boolean;identity:string;pinLabel:string;unpinLabel:string;onToggle:()=>Promise<unknown>
+}){
   const [busy,setBusy]=useState(false)
   const [error,setError]=useState('')
-  const label=pinned?'Désépingler la session':'Épingler la session'
+  const label=pinned?unpinLabel:pinLabel
 
   async function toggle(){
     setBusy(true)
     setError('')
     try{
-      await api('projects/'+encodeURIComponent(projectId)+'/runs/'+encodeURIComponent(runId)+'/pin',{pinned:!pinned})
-      await client.invalidateQueries({queryKey:['session-pins']})
+      await onToggle()
     }catch(error){
       setError(error instanceof Error?error.message:'Impossible de modifier l’épingle.')
     }finally{
@@ -82,7 +92,7 @@ export function SessionPinCell({projectId,runId}:{projectId:string;runId:string}
 
   return <td className="session-pin-column">
     <button className="session-pin-button" type="button" aria-pressed={pinned}
-      aria-label={label+' '+runId} title={label} disabled={!pins.ready||busy} onClick={toggle}>
+      aria-label={label+' '+identity} title={label} disabled={!ready||busy} onClick={toggle}>
       <span className={'session-pin-star'+(pinned?' is-pinned':'')} aria-hidden="true">★</span>
     </button>
     {error&&<small role="alert" className="session-pin-error">{error}</small>}

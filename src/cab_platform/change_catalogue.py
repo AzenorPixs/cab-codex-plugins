@@ -136,10 +136,19 @@ def next_daily_sync(now):
     return datetime.combine(tomorrow, time(), utc.utc) + timedelta(seconds=randbelow(86400))
 
 
-def public_projection(change, sources, now):
+def directory_identity(item):
+    directory = item['manifest'].get('_directory', {})
+    if 'device' in directory and 'inode' in directory:
+        return identity([directory['device'], directory['inode']])
+    return None
+
+
+def public_projection(change, sources, now, *, verified_archive=False):
     previous = {row['source']: row for row in change.catalogue}
     seen = {source['path'] for source in sources}
-    removed_open = any(not row['archived'] for path, row in previous.items() if path not in seen)
+    removed = [row for path, row in previous.items() if not row['archived'] and path not in seen]
+    removed_open = bool(removed)
+    former = removed[0] if len(removed) == 1 else None
     rows = []
     hashes = {}
     for item in sorted(sources, key=lambda source: source['path']):
@@ -157,7 +166,20 @@ def public_projection(change, sources, now):
         else:
             changed_at = now.isoformat()
         metadata = item['metadata']
+        directory = directory_identity(item)
+        origin = old
+        if origin is None and former is not None and item['archived']:
+            prior_proposal = change.catalogue_hashes.get(former['source'], {}).get('proposal.md')
+            if ((directory is not None and directory == former.get('pin_directory'))
+                    or (verified_archive and len(sources) == 1 and prior_proposal
+                        and prior_proposal == digest.get('proposal.md'))):
+                origin = former
+        pin_identity = (origin.get('pin_identity') or origin['source']) if origin else (
+            identity([change.pk, source, directory]) if directory else source
+        )
         rows.append({
+            'pin_identity': pin_identity,
+            'pin_directory': directory,
             'source': source,
             'identifier': change.identifier,
             'title': redact(metadata['title'], limit=250) if metadata.get('title') else None,
@@ -203,7 +225,7 @@ def refresh(project_id, *, identifier=None):
 
     now = timezone.now()
     for key, change in changes.items():
-        rows, hashes = public_projection(change, by_identifier.get(key, []), now)
+        rows, hashes = public_projection(change, by_identifier.get(key, []), now, verified_archive=key in fallback)
         if rows != change.catalogue or hashes != change.catalogue_hashes:
             Change.objects.filter(pk=change.pk).update(catalogue=rows, catalogue_hashes=hashes)
         if key in fallback:

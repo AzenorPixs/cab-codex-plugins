@@ -1424,6 +1424,18 @@ def project_changes(request,project_id:str):
     return {'changes':list(rows)}
 
 
+class ChangePinInput(Schema):
+    source: str
+    pinned: bool
+
+
+@api.post('/projects/{project_id}/changes/{change_id}/pin')
+def update_change_pin(request, project_id: str, change_id: str, body: ChangePinInput):
+    from cab_platform.session_pins import set_change_pin
+
+    return set_change_pin(principal(request), project_id, change_id, body.source, body.pinned)
+
+
 @api.post('/projects/{project_id}/changes/{change_id}/refresh')
 def refresh_project_change(request,project_id:str,change_id:str):
     from cab_platform.change_catalogue import refresh

@@ -21,6 +21,8 @@ La page Changes expose les changes ouverts et archivés du projet autorisé.
 Les déclarations OpenSpec locales font foi. CAB en projette les données utiles
 dans PostgreSQL pour la consultation et les mises à jour Electric.
 La fiche d’un change présente ses données propres et relie les sessions associées.
+Chaque compte peut épingler une source du catalogue et la retrouver dans
+Épinglés. Une archive identifiée par un déplacement attesté conserve l’épingle.
 
 ## Suppression de projet
 

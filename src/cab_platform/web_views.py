@@ -197,6 +197,9 @@ def sync_project_archives(request):return sync_projection(request,'cab_core_sess
 
 def sync_project_changes(request):return sync_projection(request,'changes')
 
+def sync_change_pins(request):
+    return sync_projection(request, 'change_pin_projection')
+
 def sync_project_incident_states(request):return sync_projection(request,'ccab')
 
 def sync_global_incident_states(request):return sync_projection(request,'ccab',all_projects=True)
@@ -293,6 +296,10 @@ def sync_projection(request,table,*,all_projects=False,archived=False):
     if table in ('cab_version_projection','interface_preferences_projection') and (not cfg.get('initialized') or not cfg.get('electric_secret')):return JsonResponse({'error':'sync-unavailable'},status=503)
     # L'identifiant est encodé comme littéral SQL même pour un catalogue importé.
     if table=='resource_reservations':where=all_sessions_where(actor,predicate='true')
+    elif table=='change_pin_projection':
+        account = actor.pk.replace("'", "''")
+        identity = project.pk.replace("'", "''")
+        where = "actor_id = '"+account+"' AND project_id = '"+identity+"'"
     elif table=='session_pin_projection':
         account = actor.pk.replace("'", "''")
         where = all_sessions_where(actor, predicate="actor_id = '"+account+"'")
@@ -310,6 +317,7 @@ def sync_projection(request,table,*,all_projects=False,archived=False):
     if table=='cab_core_sessionprojection':
         params['columns']='binding_id,project_id,run_id,session_id,mode,state,suspension,archived,change,generation,cycle_steps,cycle_profile,stage,stage_progress,phase,tasks_done,tasks_total,cycle_totals,updated'
     if table=='session_pin_projection':params['columns']='id,project_id,run_key'
+    if table=='change_pin_projection':params['columns']='id,change_id,source'
     if table=='resource_reservations':params['columns']='id,project_id,session_id,change,kind,description,count,started,expires'
     if table=='changes':params['columns']='id,project_id,catalogue'
     if table=='ccab':params['columns']='incident_id,project_id,state'

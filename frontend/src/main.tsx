@@ -228,9 +228,8 @@ const rootRoute=createRootRoute({component:Layout})
 function ProjectsNavigation(){return <nav className="project-tabs" aria-label="Projets"><Link to="/projects" activeOptions={{exact:true}} className="project-home-link" aria-label="Accueil des projets" title="Accueil des projets"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="m3 11 9-8 9 8M5 9v12h5v-7h4v7h5V9"/></svg></Link><Link to="/projects/sessions">Sessions</Link><Link to="/projects/incidents">Incidents</Link><Link to="/projects/reservations">Réservations</Link></nav>}
 function ProjectNavigation({projectId}:{projectId:string}){return <nav className="project-tabs" aria-label="Projet"><Link to="/projects/$projectId" params={{projectId}} activeOptions={{exact:true}} className="project-home-link" aria-label="Accueil du projet" title="Accueil du projet"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="m3 11 9-8 9 8M5 9v12h5v-7h4v7h5V9"/></svg></Link><Link to="/projects/$projectId/changes" params={{projectId}}>Changes</Link><Link to="/projects/$projectId/factory" params={{projectId}}>Fabrique</Link><Link to="/projects/$projectId/forges" params={{projectId}}>Forges</Link><Link to="/projects/$projectId/incidents" params={{projectId}}>Incidents</Link><Link to="/projects/$projectId/sessions" params={{projectId}}>Sessions</Link></nav>}
 const changeSearch=(search:Record<string,unknown>):{status?:ChangeStatus}=>
-  search.status==='open'||search.status==='archived'?{status:search.status}:{}
-const sessionSearch=(search:Record<string,unknown>):{status?:SessionStatus}=>
-  search.status==='pinned'?{status:'pinned'}:changeSearch(search)
+  search.status==='open'||search.status==='archived'||search.status==='pinned'?{status:search.status}:{}
+const sessionSearch=(search:Record<string,unknown>):{status?:SessionStatus}=>changeSearch(search)
 const projectSearch=(search:Record<string,unknown>):{project?:string}=>typeof search.project==='string'?{project:search.project}:{}
 const indexRoute=createRoute({getParentRoute:()=>rootRoute,path:'/',component:HomeVersionCheck})
 const devOpsRoute=createRoute({getParentRoute:()=>rootRoute,path:'/devops',component:()=> <Gate><DevOpsLayout/></Gate>})
