@@ -1,4 +1,5 @@
 import {useState} from 'react'
+import {Link} from '@tanstack/react-router'
 import {ForgeActionOverview} from './ForgeActionOverview'
 import type {ProjectCounters} from './Projects'
 import javaLogo from './java-logo.svg'
@@ -82,7 +83,7 @@ function formatProjectCount(value:number|null|undefined){
   return typeof value==='number'&&Number.isSafeInteger(value)&&value>=0?countFormat.format(value):'Inconnu'
 }
 
-export function ProjectConfiguration({values,projectPath,counters}:{values:Record<string,string>;projectPath:string;counters?:ProjectCounters}){
+export function ProjectConfiguration({values,projectPath,routeId,counters}:{values:Record<string,string>;projectPath:string;routeId:string;counters?:ProjectCounters}){
   const [showStateOverview,setShowStateOverview]=useState(false)
   const currentState=projectStates.find(state=>state.code===values.PROJECT_STATE)
   const languagesInOrder=(values.PROJECT_LANGUAGES??values.PROJECT_TYPE??'').split(',').map(value=>value.trim()).filter(Boolean)
@@ -90,6 +91,10 @@ export function ProjectConfiguration({values,projectPath,counters}:{values:Recor
   const databases=(values.PROJECT_DB||'').split(',').map(value=>value.trim()).filter(Boolean)
   const specifications=values.PROJECT_SPECIFICATIONS||'OpenSpec'
   const specificationIcon=specifications.toLowerCase()==='openspec'?openSpecIcon:undefined
+  function changeCountLink(status:'open'|'archived',count:number|null|undefined,label:string){
+    const formatted=formatProjectCount(count)
+    return formatted==='Inconnu'?formatted:<Link to="/projects/$projectId/changes" params={{projectId:routeId}} search={{status}} aria-label={`${formatted} ${label}`}>{formatted}</Link>
+  }
   const enabled=publications.filter(icon=>values[icon.name==='Debian'?'PROJECT_DEBIAN_PACKAGE':'PROJECT_DOCKERED']?.toLowerCase()==='yes')
   return <dl className="project-configuration-values">
     <div><dt>ID</dt><dd>{values.PROJECT_ID||'—'}</dd></div>
@@ -106,7 +111,7 @@ export function ProjectConfiguration({values,projectPath,counters}:{values:Recor
       return icon?<IconLink key={index} icon={icon}/>:<span key={index}>{name}</span>
     })}</span></dd></div>}
     <div><dt>Spécifications</dt><dd><span className="project-metadata-icons">
-      {specificationIcon?<IconLink icon={specificationIcon}/>:<span>{specifications}</span>}
+      {specificationIcon?<><IconLink icon={specificationIcon}/><span>({changeCountLink('open',counters?.open_change_count,'changes ouverts')} / {changeCountLink('archived',counters?.archived_change_count,'changes archivés')})</span></>:<span>{specifications}</span>}
     </span></dd></div>
     <div><dt>Publication</dt><dd><span className="project-metadata-icons">{enabled.length?enabled.map(icon=>{
       const count=icon.name==='Debian'?counters?.package_publication_count:counters?.docker_publication_count

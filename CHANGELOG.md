@@ -1,5 +1,11 @@
 # Historique des versions
 
+## 4.15.1 - 2026-12-13-19-48 - Publié
+
+    - 2026-12-13-19-48 - restore-project-specification-change-counts
+        * Rétablir les compteurs cliquables des changes ouverts et archivés après le logo de spécification.
+        * Conserver l’onglet Épinglés et aligner le type de recherche du routeur sur celui du tableau.
+
     - 2026-12-13-11-45 - pin-project-changes
         * Ajouter l’étoile personnelle et l’onglet Épinglés aux tableaux des changes du projet.
         * Conserver les épingles PostgreSQL après archivage attesté et limiter leur diffusion Electric au compte autorisé.

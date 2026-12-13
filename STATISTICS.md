@@ -56716,6 +56716,12 @@ Provenance : change-periods:4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f
 <!-- CAB_STATISTICS_DOCUMENT_V1 {"content_sha256": "86b8164e49cce4d004d3fb9785407b5622ee6f66b3ae022048e2614996372b55", "generated_at": "2026-11-22T11:02:37.566901+00:00", "revision": "86b8164e49cce4d004d3fb9785407b5622ee6f66b3ae022048e2614996372b55", "scope": "change"} -->
 
 
+## Change `pin-project-changes` — openspec/changes/archive/2026-12-13-pin-project-changes/STATISTICS.md
+
+
+STATISTICS.md missing ; aucune donnée inventée.
+
+
 ## Change `pin-project-sessions` — openspec/changes/archive/2026-12-09-pin-project-sessions/STATISTICS.md
 
 
@@ -99578,4 +99584,4 @@ ambigus/étrangers, ACK manquant, effets supplémentaires et frontières actives
 restent protégés. Les défauts optionnels ne sont pas normalisés rétroactivement.
 L’input d’une nouvelle proposition edit omet replaceAll faux par défaut.
 Le transfert SID C12 et l’exclusion Syncthing sont des sujets séparés.
-<!-- CAB_STATISTICS_DOCUMENT_V1 {"content_sha256": "357cd8dfc91f00e66a12d7feb3f040ea9aafe0660057542a07ef2938f04d4b2f", "generated_at": "2026-12-13T10:39:11.666741+00:00", "revision": "357cd8dfc91f00e66a12d7feb3f040ea9aafe0660057542a07ef2938f04d4b2f", "scope": "project"} -->
+<!-- CAB_STATISTICS_DOCUMENT_V1 {"content_sha256": "8643b4a2f776b8bffda9855883ab813f67b020c36c4e3077d03de9e720f31552", "generated_at": "2026-12-13T19:45:39.827950+00:00", "revision": "8643b4a2f776b8bffda9855883ab813f67b020c36c4e3077d03de9e720f31552", "scope": "project"} -->

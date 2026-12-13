@@ -17,7 +17,7 @@ import {BinaryList,type BinaryStatus} from './BinaryList'
 import {ProjectSidebar,CreateProjectForm,type Project} from './Projects'
 import {ProjectHome} from './ProjectHome'
 import {ProjectForges} from './ProjectForges'
-import {ProjectChanges} from './ProjectChanges'
+import {ProjectChanges,type ChangeStatus} from './ProjectChanges'
 import {ProjectChangeDetail} from './ProjectChangeDetail'
 import {ProjectFactory} from './ProjectFactory'
 import {ProjectIncidents} from './ProjectIncidents'
@@ -103,8 +103,7 @@ function SessionList({project,projects=[]}:{project?:Project;projects?:Project[]
     <TableNavigation {...navigation} label="Pagination des sessions" searchLabel="Rechercher dans les sessions"
       current={current} pages={pages} total={matching.length}/></>
 }
-type ChangeStatus='open'|'archived'
-type SessionStatus=ChangeStatus|'pinned'
+type SessionStatus='open'|'archived'|'pinned'
 type PinnedPage={
   sessions:(Session & {archived:false} | ArchivedSession & {archived:true})[];
   page:number;total_pages:number;total:number
