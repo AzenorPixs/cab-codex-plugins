@@ -34,9 +34,19 @@ def identity(args):
 def profile_shape(profile,*,fingerprint=True):
     required={'id','kind','resource_key','host_key','user_key','password_key','container'}
     if fingerprint:required.add('connection_fingerprint')
-    if not isinstance(profile,dict) or not required<=set(profile) or set(profile)-required-{'port_key','known_hosts'}:fail('external-profile-invalid')
+    if not isinstance(profile,dict) or not required<=set(profile) or set(profile)-required-{'port_key','known_hosts','docker_bank'}:fail('external-profile-invalid')
     if profile['kind']!='ssh' or not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_.-]{0,99}',profile['id']):fail('external-profile-invalid')
-    if not re.fullmatch(r'(?:lxc|docker):[a-z0-9][a-z0-9_.-]*(?:/[a-z0-9][a-z0-9_.-]*)?',profile['resource_key']) or profile['container']!=profile['resource_key'].split(':')[0]:fail('external-bank-invalid')
+    if not re.fullmatch(r'(?:lxc|docker):[a-z0-9][a-z0-9_.-]*(?:/[a-z0-9][a-z0-9_.-]*)?',profile['resource_key']):fail('external-bank-invalid')
+    if 'docker_bank' in profile:
+        from ..docker_test_bank import QualificationError, bench_id
+        try:
+            if (bench_id(profile['resource_key']) != profile['docker_bank']
+                    or profile['container'] not in ('docker', 'lxc')):
+                fail('docker-bank-profile-divergent')
+        except QualificationError as error:
+            fail(str(error))
+    elif profile['container']!=profile['resource_key'].split(':')[0]:
+        fail('external-bank-invalid')
     for key,suffix in [('host_key',r'(?:HOST|IP|ADDRESS)'),('user_key',r'USER'),('password_key',r'(?:PASSWORD|PASS)'),('port_key',r'PORT')]:
         if key in profile and (not isinstance(profile[key],str) or not re.fullmatch(r'[A-Z][A-Z0-9_]{0,90}_'+suffix,profile[key])):fail('external-config-key-invalid')
     if fingerprint and not re.fullmatch(r'[a-f0-9]{64}',profile.get('connection_fingerprint','')):fail('external-fingerprint-invalid')
@@ -93,7 +103,10 @@ def connection(directory,profile):
         normalized.append(' '.join(row[:offset+3]))
     if not normalized:fail('external-known-hosts-invalid')
     public_data=('\n'.join(normalized)+'\n').encode()
-    fp=digest([host,user,int(port),hashlib.sha256(public_data).hexdigest(),profile['container']])
+    identity=[host,user,int(port),hashlib.sha256(public_data).hexdigest(),profile['container']]
+    if 'docker_bank' in profile:
+        identity.append(profile['docker_bank'])
+    fp=digest(identity)
     if profile.get('connection_fingerprint') not in (None,fp):fail('external-connection-changed')
     for binary in ('/usr/bin/ssh','/usr/bin/sshpass'):
         try:info=os.stat(binary)
@@ -143,6 +156,15 @@ def gather_files(directory,items,allowed):
 
 def ssh_transport(cfg,packet,timeout_ms):
     code=Path(runner.__file__).read_text(encoding='utf-8')
+    if packet.get('docker_bank'):
+        from .. import docker_test_bank
+        driver = Path(docker_test_bank.__file__).read_text(encoding='utf-8')
+        code = ('from functools import partial\n'
+                'driver = {"__name__": "cab_docker_test_bank"}\n'
+                f'exec(compile({driver!r}, "cab_docker_test_bank", "exec"), driver)\n'
+                'qualify = partial(driver["qualify"], allow_isolated=True)\n'
+                f'exec(compile({code!r}, "cab_external_runner", "exec"), '
+                '{"__name__": "__main__", "docker_qualifier": qualify})')
     known=tempfile.NamedTemporaryFile(prefix='cab-external-known-',mode='w+b')
     os.fchmod(known.fileno(),0o770)
     known.write(cfg['known_data']);known.flush()

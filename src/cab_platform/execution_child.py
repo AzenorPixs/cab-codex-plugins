@@ -17,10 +17,15 @@ def handle(packet):
         return worker(packet)
     if packet['action']=='sandbox':return sandbox.sandbox_command(packet['args'],packet['grant'])
     if packet['action']=='describe':return {'profile':{**packet['profile'],'connection_fingerprint':ssh.connection(packet['directory'],packet['profile'])['fingerprint']},'credential_values_exposed':False}
-    profile=packet['profile'];cfg=ssh.connection(packet['directory'],profile)
+    profile=packet['profile']
+    if packet['action']=='prepare-external' and profile.get('kind')=='unix':
+        body=packet['packet']
+        body['files']=ssh.gather_files(packet.get('files_directory',packet['directory']),packet.get('files',[]),packet['read_roots'])
+        return {'packet':body}
+    cfg=ssh.connection(packet['directory'],profile)
     if cfg['fingerprint']!=profile['connection_fingerprint']:raise ssh.ExternalError('external-connection-divergent')
     if packet['action']=='prepare-external':
-        body=packet['packet'];body['files']=ssh.gather_files(packet['directory'],packet.get('files',[]),packet['read_roots'])
+        body=packet['packet'];body['files']=ssh.gather_files(packet.get('files_directory',packet['directory']),packet.get('files',[]),packet['read_roots'])
         return {'packet':body,'connection_fingerprint':cfg['fingerprint']}
     if packet['action']=='external':
         result=ssh.ssh_transport(cfg,packet['packet'],packet['timeout_ms'])

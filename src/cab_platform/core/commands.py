@@ -459,6 +459,28 @@ def reconcile_archive(actor,data):
     event(r,'mandate-archive-reconciled',{'actor':actor.pk,**record})
     return {'state':'RECONCILED','run_id':r.run_id,'session_id':r.session_id,'generation':r.generation,**record}
 
+def docker_operation_profile(run, request):
+    from cab_platform.docker_test_bank import QualificationError, bench_id, recipe, requested
+
+    argv = request.get('argv')
+    if not isinstance(argv, list) or not requested(argv):
+        return None
+    try:
+        check = recipe(argv)
+        adapter_id = request.get('adapter_id', check['bank'])
+        profile = run.mandate.get('external_adapters', {}).get(adapter_id)
+        require(profile is not None, 'docker-bank-adapter-required', 403)
+        require(check['bank'] == adapter_id
+                and bench_id(profile['resource_key']) == profile.get('docker_bank'),
+                'docker-bank-profile-divergent', 403)
+    except QualificationError as error:
+        raise Refused(str(error), 400) from None
+    require(request['kind'] in ('local', 'external') and not request.get('write_paths')
+            and request.get('phase') in (None, 'test', 'verification') and not request.get('files'),
+            'docker-bank-operation-invalid', 400)
+    return profile
+
+
 @transaction.atomic
 def start_operation(actor,data,*,host_authorized=False,cleanup_qualification=False):
     require(host_authorized or 'host_authorization' not in data,'host-authorization-required',403)
@@ -496,7 +518,22 @@ def start_operation(actor,data,*,host_authorized=False,cleanup_qualification=Fal
                 'revalidation-test-stage-required',409)
         require(not data.get('write_paths'),'revalidation-source-write-forbidden',403)
     write_paths = operation_write_paths(r,data)
-    if data['kind']=='external':require(data.get('adapter_id') in r.mandate.get('external_adapters',{}),'external-adapter-required',403)
+    docker_profile = docker_operation_profile(r, data)
+    if data['kind']=='external':
+        require(data.get('adapter_id') in r.mandate.get('external_adapters',{}),
+                'external-adapter-required',403)
+        adapter = r.mandate['external_adapters'][data['adapter_id']]
+        require(not adapter.get('docker_bank') or docker_profile, 'docker-bank-recipe-required',400)
+    if docker_profile:
+        from cab_platform.resource_reservations import live
+        plan = r.finalization_plan.policy
+        require(any(check['argv'] == argv and check['executor'] == data['kind']
+                    and (data['kind'] != 'external' or check['adapter_id'] == data['adapter_id'])
+                    for check in plan.get('checks', [])), 'docker-bank-check-unauthorized',403)
+        bank = Lease.objects.filter(run=r, resource_id=docker_profile['resource_key'],
+                                    operation__isnull=True, state='HELD').first()
+        require(bank is not None and live('lease', bank.pk).exists(),
+                'docker-bank-reservation-required',409)
     if native and data['native_action'] == 'prompt' and r.configuration.get('catalog_actions'):
         from cab_platform.action_catalog import native_cadrage
 
@@ -511,7 +548,9 @@ def start_operation(actor,data,*,host_authorized=False,cleanup_qualification=Fal
     data = route_operation(r, data)
     from cab_platform.stage_reservations import deployment_key, require_uses
     exclusive = [key for key in resources if not key.startswith('file:')]
-    if data['kind'] == 'external':
+    if docker_profile:
+        exclusive.append(docker_profile['resource_key'])
+    elif data['kind'] == 'external':
         exclusive.append(r.mandate['external_adapters'][data['adapter_id']]['resource_key'])
     if 'ted_environment' in data:
         from cab_platform.ted_host import state
@@ -569,7 +608,10 @@ def operation_reservations(run, request):
 
     write_paths = operation_write_paths(run, request)
     exclusive = [key for key in request.get('resources', []) if not key.startswith('file:')]
-    if request['kind'] == 'external':
+    docker_profile = docker_operation_profile(run, request)
+    if docker_profile:
+        exclusive.append(docker_profile['resource_key'])
+    elif request['kind'] == 'external':
         exclusive.append(run.mandate['external_adapters'][request['adapter_id']]['resource_key'])
     ted_key = None
     if 'ted_environment' in request and enabled(run):
@@ -650,9 +692,29 @@ def complete(operation_id,nonce,receipt):
             if lease.resource.key.startswith('file:'):
                 resource=Resource.objects.select_for_update().get(pk=lease.resource_id);resource.revision+=1;resource.save()
     if state in TERMINAL:
+        if receipt.get('docker_cleanup_verified') is True:
+            release_docker_bank(op, receipt)
         from .run_evidence import operation_completed
         operation_completed(op)
     event(op.run,'operation-terminal',{'request_id':op.request_id,'state':state,'exit_code':receipt.get('exit_code')});return op
+
+def release_docker_bank(op, receipt):
+    """Restitue seulement le bail corrélé au reçu durable du runner."""
+    from cab_platform.resource_reservations import resource_guard
+
+    profile = docker_operation_profile(op.run, op.request)
+    require(profile is not None, 'docker-bank-receipt-divergent')
+    resource_guard()
+    bank = Lease.objects.select_for_update().filter(
+        pk=receipt.get('lease_id'), run=op.run, operation__isnull=True,
+        resource_id=profile['resource_key'], fencing=receipt.get('fencing'), state='HELD',
+    ).first()
+    require(bank is not None, 'docker-bank-receipt-divergent')
+    bank.state = 'RELEASED'
+    bank.evidence = {'verification': op.receipt_digest, 'request_id': op.request_id}
+    bank.save(update_fields=['state', 'evidence'])
+    event(op.run, 'bank-released', {'lease_id': bank.pk, 'request_id': op.request_id})
+
 
 @transaction.atomic
 def submit(actor,data):

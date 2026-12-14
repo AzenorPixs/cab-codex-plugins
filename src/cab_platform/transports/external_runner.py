@@ -106,7 +106,7 @@ def execution_lock(scope):
     finally:
         os.close(fd)
 
-def handle(p,*,state_root=None,identity=None):
+def handle(p,*,state_root=None,identity=None,qualifier=None,scratch_root=None,engine_locks=None):
     if not isinstance(p,dict) or p.get('protocol')!=PROTOCOL or p.get('action') not in ('execute','status'):raise ValueError('REMOTE_INPUT_INVALID')
     for name in ('job_id','input_digest','scope_digest'):
         if not isinstance(p.get(name),str) or not re.fullmatch('[a-f0-9]{64}',p[name]):raise ValueError('REMOTE_IDENTITY_INVALID')
@@ -116,9 +116,10 @@ def handle(p,*,state_root=None,identity=None):
     if p['action']=='status' and not root.exists():return {'found':False,'target_fingerprint':identity['fingerprint']}
     root=private_directory(root);scope=private_directory(root/p['scope_digest']);receipt=scope/(p['job_id']+'.json')
     with (execution_lock(scope) if p['action']=='execute' else nullcontext()):
-        return handle_scoped(p,scope,receipt,identity)
+        return handle_scoped(p,scope,receipt,identity,qualifier=qualifier,scratch_root=scratch_root,
+                             engine_locks=engine_locks)
 
-def handle_scoped(p,scope,receipt,identity):
+def handle_scoped(p,scope,receipt,identity,*,qualifier=None,scratch_root=None,engine_locks=None):
     previous=load(receipt)
     if previous:
         if previous['input_digest']!=p['input_digest']:raise ValueError('REMOTE_REQUEST_CONFLICT')
@@ -127,15 +128,20 @@ def handle_scoped(p,scope,receipt,identity):
     argv=p.get('argv');timeout=p.get('timeout_ms',120000)
     if not isinstance(argv,list) or not argv or any(not isinstance(a,str) or '\0' in a for a in argv) or type(timeout) is not int or not 1<=timeout<=2147483647:raise ValueError('REMOTE_COMMAND_INVALID')
     phase=p.get('phase')
+    docker_bank=p.get('docker_bank')
+    if docker_bank and (qualifier is None or phase != 'test'):
+        raise ValueError('REMOTE_DOCKER_QUALIFICATION_UNAVAILABLE')
     if phase is None:
         work=private_directory(scope/(p['job_id']+'.work'))
     else:
-        scratch=private_directory(Path('/tmp')/('cab-external-test-'+str(os.getuid())))
+        scratch=private_directory(scratch_root or Path('/tmp')/('cab-external-test-'+str(os.getuid())))
         if scratch.stat().st_uid!=os.getuid() or scratch.stat().st_mode & 0o007:
             raise ValueError('REMOTE_STATE_UNSAFE')
-        test_scope=private_directory(scratch/p['scope_digest'])
+        namespace=('docker-'+p['job_id']) if docker_bank else p['scope_digest']
+        test_scope=private_directory(scratch/namespace)
         work=private_directory(test_scope/(p['job_id']+'.work'))
-        argv=test_command(argv,work)
+        if not docker_bank:
+            argv=test_command(argv,work)
     files=p.get('files',[])
     if not isinstance(files,list) or len(files)>128:raise ValueError('REMOTE_ARTIFACT_INVALID')
     artifacts=[];size=0
@@ -156,6 +162,21 @@ def handle_scoped(p,scope,receipt,identity):
     value={'protocol':PROTOCOL,'job_id':p['job_id'],'input_digest':p['input_digest'],'status':'INTENT','target_fingerprint':identity['fingerprint'],
            'startedAt':datetime.now(timezone.utc).isoformat(),'artifacts':artifacts,'workdir':str(work)}
     atomic(receipt,value)
+    if docker_bank:
+        client = private_directory(scope/(p['job_id']+'.docker'))
+        result = qualifier(docker_bank, p['job_id'], argv, work, timeout, client,
+                           engine_locks or scope.parent/'docker-engine-locks')
+        if result.get('dockerClean') is True:
+            try:
+                shutil.rmtree(client)
+                shutil.rmtree(work)
+                test_scope.rmdir()
+            except OSError:
+                result.update(status='UNKNOWN', dockerClean=False,
+                              errorCode='docker-bank-workspace-cleanup-unverified')
+        value.update(result, finishedAt=datetime.now(timezone.utc).isoformat())
+        atomic(receipt,value)
+        return {'found':True,**value}
     output=bytearray();status='COMPLETED';exit_code=None;process=None
     try:
         process=subprocess.Popen(argv,cwd=work,env={'PATH':'/usr/local/bin:/usr/bin:/bin','HOME':str(work),'LANG':'C.UTF-8','PYTHONDONTWRITEBYTECODE':'1'},
@@ -198,9 +219,9 @@ def main():
     os.umask(0o007)
     p=None
     try:
-        p=json.loads(sys.stdin.read(24*LIMIT));result=handle(p)
+        p=json.loads(sys.stdin.read(24*LIMIT));result=handle(p,qualifier=globals().get('docker_qualifier'))
     except (ValueError,KeyError,TypeError,OSError) as error:
-        code=str(error);closed={'REMOTE_INPUT_INVALID','REMOTE_IDENTITY_INVALID','REMOTE_TARGET_DIVERGENT','REMOTE_STATE_UNSAFE','REMOTE_RECEIPT_UNSAFE','REMOTE_REQUEST_CONFLICT','REMOTE_COMMAND_INVALID','REMOTE_ARTIFACT_INVALID','REMOTE_ARTIFACT_UNSAFE','REMOTE_TEST_ISOLATION_UNAVAILABLE'}
+        code=str(error);closed={'REMOTE_INPUT_INVALID','REMOTE_IDENTITY_INVALID','REMOTE_TARGET_DIVERGENT','REMOTE_STATE_UNSAFE','REMOTE_RECEIPT_UNSAFE','REMOTE_REQUEST_CONFLICT','REMOTE_COMMAND_INVALID','REMOTE_ARTIFACT_INVALID','REMOTE_ARTIFACT_UNSAFE','REMOTE_TEST_ISOLATION_UNAVAILABLE','REMOTE_DOCKER_QUALIFICATION_UNAVAILABLE'}
         result={'status':'REFUSED','errorCode':code if code in closed else 'REMOTE_EXECUTION_REFUSED'}
         if isinstance(p,dict):result.update(job_id=p.get('job_id'),input_digest=p.get('input_digest'),noEffect=code in closed)
     sys.stdout.write(json.dumps(result,ensure_ascii=False)+'\n')

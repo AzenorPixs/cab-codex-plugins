@@ -18,7 +18,7 @@ from django.db import close_old_connections, connection, transaction
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 
-from .artifact_builders import DOCKER, DOCKER_NAME, ENV, opened, regular
+from .artifact_builders import DOCKER, DOCKER_NAME, ENV, docker_engine_access, opened, regular
 from .connector_process import alive, identity as process_identity
 from .core.commands import Refused, identifier, require
 from .core.models import Maintenance, Project, ProjectForgeArtifactPublication
@@ -778,6 +778,7 @@ def prepare_gitlab_docker(project, client, api, image, decision, progress):
         return evidence
 
 
+@docker_engine_access()
 def release_docker(client,base,api,root,forge,owner,repo,token,github_public,metadata,image,mark,progress=None, *,
                    compatibility=None, promote=True):
     policy = artifact_retention(metadata.get(DOCKER_RETENTION,'')) if promote else (0, None)

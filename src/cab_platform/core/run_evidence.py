@@ -33,14 +33,15 @@ def host_check(actor,data):
     c.require(set(data)=={'project_id','run_id','request_id','check_id','expected_policy_digest','reason'},'host-check-fields-invalid',400)
     run=c.run_scope(actor,data['run_id'],data['project_id'],lock=True,owner=False)
     c.working(run)
-    from .run_lifecycle import guard
-    guard(run,allow_measurement=True)
     c.require(run.mode=='direct' and not run.suspension and not run.review and not run.mandate.get('native_frozen_at') and not run.mandate.get('legacy_snapshot_id'),'host-check-protected')
     plan=FinalizationPlan.objects.select_for_update().get(run=run)
     c.require(not plan.receipt and plan.digest==data['expected_policy_digest'] and plan.digest==c.digest(plan.policy),'finalization-revision-stale')
     reason=data['reason'];c.require(isinstance(reason,str) and 10<=len(reason.strip())<=4000,'host-check-reason-required',400)
     check=next((item for item in plan.policy['checks'] if item['id']==data['check_id']),None)
     c.require(check and check['executor']=='local','host-check-invalid',400)
+    from cab_platform.docker_test_bank import requested
+    from .run_lifecycle import guard
+    guard(run,allow_measurement=True,allow_held_resources=requested(check['argv']))
     key=c.identifier(data['request_id'])
     payload={'project_id':run.project_id,'run_id':run.run_id,'session_id':run.session_id,'generation':run.generation,'request_id':key,'kind':'local','argv':check['argv'],'timeout_ms':120000,'host_authorization':{'check_id':check['id'],'policy_digest':plan.digest,'check_revision':plan.check_revisions.get(check['id'],1),'administrator':actor.pk,'reason':reason}}
     op,created=c.start_operation(run.actor,payload,host_authorized=True)

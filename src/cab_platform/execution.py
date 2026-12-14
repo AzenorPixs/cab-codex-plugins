@@ -35,6 +35,33 @@ def child(packet,uid,timeout=30):
     return result['result']
 
 def describe(run,profile):
+    if profile.get('kind') == 'unix':
+        from .docker_test_bank import IDENTIFIER, QualificationError, bench_id, target
+        commands.require(set(profile) == {'id', 'kind', 'resource_key', 'docker_bank'}
+                         and isinstance(profile['id'], str) and IDENTIFIER.fullmatch(profile['id']),
+                         'docker-bank-profile-invalid', 400)
+        try:
+            name = bench_id(profile['resource_key'])
+            commands.require(name == profile['docker_bank'], 'docker-bank-profile-divergent', 403)
+            config = target(name)
+            commands.require(config['mode'] in ('rootless', 'shared'), 'docker-bank-mode-unavailable')
+            try:
+                info = Path(config['socket']).lstat()
+            except OSError:
+                raise commands.Refused('docker-bank-socket-unavailable', 409) from None
+            import stat
+            commands.require(stat.S_ISSOCK(info.st_mode)
+                             and not info.st_mode & 0o002, 'docker-bank-socket-unsafe')
+            if config['mode']=='rootless':
+                commands.require(info.st_uid not in (0,run.actor.uid) and not info.st_mode & 0o020,
+                                 'docker-bank-socket-unsafe')
+            else:
+                commands.require(info.st_uid==0,'docker-bank-socket-unsafe')
+            fingerprint = commands.digest([name, config])
+        except QualificationError as error:
+            raise commands.Refused(str(error), 409) from None
+        return {'profile': {**profile, 'connection_fingerprint': fingerprint},
+                'credential_values_exposed': False}
     return child({'action':'describe','directory':run.project.root,'profile':profile},run.actor.uid)
 
 def _local_prepare(op, *, deployment=None):
@@ -202,21 +229,97 @@ def _bounded_process(argv,uid,timeout_ms,on_start=None,cwd=None):
     finally:selector.close();process.stdout.close()
 
 
-def _external_prepare(op,status=False):
-    r=op.run;profile=dict(r.mandate['external_adapters'][op.request['adapter_id']]);target=profile.pop('target_fingerprint',None)
+def _external_prepare(op,status=False, *, docker_profile=None, docker_lease=None):
+    r=op.run
+    profile=dict(docker_profile or r.mandate['external_adapters'][op.request['adapter_id']])
+    target=profile.pop('target_fingerprint',None)
     key=profile['resource_key']
-    bank=Lease.objects.filter(run=r,resource_id=key,state='HELD',operation__isnull=True).first()
+    bank=docker_lease or Lease.objects.filter(run=r,resource_id=key,state='HELD',operation__isnull=True).first()
     commands.require(bank is not None,'external-bank-required')
     if not status and op.request.get('phase') not in ('cleanup', 'verify-cleanup'):
         from .resource_reservations import live
         commands.require(live('lease',bank.pk).exists(),'reservation-expired',409)
-    packet={'protocol':'cab-external-exec-v1','action':'status' if status else 'execute','job_id':commands.digest([r.run_id,op.request_id]),'input_digest':op.input_digest,'scope_digest':commands.digest([r.project.root,r.run_id]),'container':profile['container'],'target_fingerprint':target}
+    packet={'protocol':'cab-external-exec-v1','action':'status' if status else 'execute','job_id':commands.digest([r.project_id,r.run_id,op.request_id] if docker_profile else [r.run_id,op.request_id]),'input_digest':op.input_digest,'scope_digest':commands.digest([r.project.root,r.run_id]),'container':profile.get('container','unix'),'target_fingerprint':target}
+    directory=r.project.root
+    files=op.request.get('files',[])
+    if docker_profile:
+        from .docker_test_bank import recipe
+        from .git_workspaces import source_project
+        check=recipe(op.request['argv'])
+        packet.update(docker_bank=profile['docker_bank'])
+        files=[{'path': path} for path in check['files']]
+        if profile['kind']=='unix':
+            directory=source_project(r).root
+            declared={k: v for k, v in profile.items() if k != 'connection_fingerprint'}
+            commands.require(describe(r, declared)['profile']==profile,'docker-bank-profile-divergent')
     if not status:
         packet.update(argv=op.request['argv'],timeout_ms=op.request.get('timeout_ms',120000),
-                      phase=op.request.get('phase') or 'test')
-    envelope={'action':'prepare-external','directory':r.project.root,'profile':profile,'packet':packet,'files':op.request.get('files',[]) if not status else [],'read_roots':[str(Path(r.project.root)/v) for v in r.mandate['paths']]}
+                      phase='test' if docker_profile else op.request.get('phase') or 'test')
+    read_directory=directory
+    if docker_profile and profile['kind']=='ssh':
+        read_directory=source_project(r).root
+    envelope={'action':'prepare-external','directory':directory,'profile':profile,'packet':packet,
+              'files':files if not status else [],'files_directory':read_directory,
+              'read_roots':[str(Path(read_directory)/v) for v in r.mandate['paths']]}
     result=child(envelope,r.actor.uid)
-    return {'action':'external','directory':r.project.root,'profile':profile,'packet':result['packet'],'timeout_ms':op.request.get('timeout_ms',120000)},bank
+    return {'action':'external','directory':directory,'profile':profile,'packet':result['packet'],'timeout_ms':op.request.get('timeout_ms',120000)},bank
+
+
+def _host_authorization(op):
+    auth=op.request.get('host_authorization')
+    if not auth:
+        return
+    from .core.models import Event, FinalizationPlan
+    plan=FinalizationPlan.objects.get(run=op.run)
+    check=next((item for item in plan.policy.get('checks',[]) if item['id']==auth.get('check_id')),None)
+    commands.require(plan.digest==auth.get('policy_digest') and plan.digest==commands.digest(plan.policy)
+                     and check and check['executor']==op.request['kind'] and check['argv']==op.request['argv']
+                     and plan.check_revisions.get(check['id'],1)==auth.get('check_revision'),
+                     'host-check-authorization-stale')
+    commands.require(Event.objects.filter(run=op.run,kind='host-check-authorized',
+                     data__request_id=op.request_id,data__input_digest=op.input_digest,
+                     data__administrator=auth.get('administrator')).exists(),'host-check-authorization-missing')
+
+
+def _docker_result(op, bank, prepared):
+    from django.db import transaction
+    from .docker_test_bank import qualify
+    from .transports.external_runner import handle
+
+    profile, packet = prepared['profile'], prepared['packet']
+    if profile['kind']=='unix':
+        identity={'container':'unix','fingerprint':profile['connection_fingerprint']}
+        # La zone privée du broker n’est pas accessible en écriture au codeur.
+        scratch=private_dir(Path('/tmp/cab')/'.docker-qualification')
+        result=handle(packet,state_root=STATE/'docker-banks',identity=identity,
+                      qualifier=qualify,scratch_root=scratch,engine_locks=STATE/'docker-engine-locks')
+    else:
+        result=child(prepared,op.run.actor.uid,timeout=op.request.get('timeout_ms',120000)/1000+120)['remote']
+    if result.get('job_id')!=packet['job_id'] or result.get('input_digest')!=op.input_digest:
+        return {'state':'UNKNOWN','error':'remote-receipt-unverified'}
+    if result.get('status')=='REFUSED':
+        error=result.get('errorCode','remote-preflight-refused')
+        if result.get('noEffect') is True and error in (
+                'REMOTE_INPUT_INVALID','REMOTE_IDENTITY_INVALID','REMOTE_TARGET_DIVERGENT'):
+            return {'state':'FAILED_TO_START','error':error,'docker_cleanup_verified':True}
+        return {'state':'UNKNOWN','error':error}
+    status=result.get('status')
+    expected=[{'path': item['path'], 'sha256': item['sha256']} for item in packet['files']]
+    if result.get('artifacts') != expected:
+        return {'state':'UNKNOWN','error':'docker-bank-source-artifacts-divergent'}
+    fields={'exit_code':result.get('exitCode'),'error':result.get('errorCode'),
+            'target_fingerprint':result.get('target_fingerprint'),'platform':result.get('platform'),
+            'artifacts':result.get('artifacts',[]),'workdir':result.get('workdir')}
+    if status not in ('COMPLETED','FAILED_TO_START') or result.get('dockerClean') is not True:
+        return {**fields,'state':'UNKNOWN','error':fields['error'] or 'docker-bank-result-unavailable'}
+    with transaction.atomic():
+        run=Run.objects.select_for_update().get(pk=op.run_id)
+        adapter=run.mandate['external_adapters'][profile['id']]
+        commands.require(adapter.get('target_fingerprint') in (None,fields['target_fingerprint']),
+                         'external-target-divergent')
+        adapter['target_fingerprint']=fields['target_fingerprint']
+        run.save(update_fields=['mandate'])
+    return {**fields,'state':status,'docker_cleanup_verified':True}
 
 def execute_operation(operation_id):
     op=commands.claim_operation(operation_id)
@@ -226,23 +329,31 @@ def execute_operation(operation_id):
     receipt={'request_id':op.request_id,'input_digest':op.input_digest,'source_revision':op.source_revision,'state':'FAILED_TO_START','exit_code':None,'output':'','started':timezone.now().isoformat(),'dispatched':False}
     issued=False
     ted_environment = op.request.get('ted_environment')
+    docker_profile = None
     try:
-        if op.request['kind']=='local':
+        docker_profile=commands.docker_operation_profile(op.run,op.request)
+        if docker_profile:
+            bank=Lease.objects.filter(run=op.run,resource_id=docker_profile['resource_key'],
+                                      state='HELD',operation__isnull=True).first()
+            commands.require(bank is not None,'docker-bank-reservation-required')
+            receipt.update(run_id=op.run.run_id,attempt=bank.stage_attempt or op.request_id,
+                           generation=op.run.generation,resource=bank.resource_id,
+                           fencing=bank.fencing,lease_id=bank.pk,
+                           execution_environment='docker-bank')
+            _host_authorization(op)
+            prepared,_=_external_prepare(op,docker_profile=docker_profile,docker_lease=bank)
+        elif op.request['kind']=='local':
             authorization=op.request.get('host_authorization')
             if ted_environment:
                 from .ted_host import execution_target
                 deployed=execution_target(op.run, ted_environment)
                 prepared,_=_local_prepare(op,deployment=deployed)
                 receipt['execution_environment'] = 'ted-host'
-            elif authorization:
-                from .core.models import Event,FinalizationPlan
-                plan=FinalizationPlan.objects.get(run=op.run)
-                check=next((item for item in plan.policy.get('checks',[]) if item['id']==authorization.get('check_id')),None)
-                commands.require(plan.digest==authorization.get('policy_digest') and plan.digest==commands.digest(plan.policy) and check and check['executor']=='local' and check['argv']==op.request['argv'] and plan.check_revisions.get(check['id'],1)==authorization.get('check_revision'),'host-check-authorization-stale')
-                commands.require(Event.objects.filter(run=op.run,kind='host-check-authorized',data__request_id=op.request_id,data__input_digest=op.input_digest,data__administrator=authorization.get('administrator')).exists(),'host-check-authorization-missing')
+            else:
+                _host_authorization(op)
                 prepared,_=_local_prepare(op)
-                receipt['execution_environment']='host-authorized'
-            else:prepared,_=_local_prepare(op)
+                if authorization:
+                    receipt['execution_environment']='host-authorized'
         elif op.request['kind']=='external':prepared,bank=_external_prepare(op)
         elif op.request['kind']=='native':
             from .opencode import connection,session
@@ -250,7 +361,9 @@ def execute_operation(operation_id):
             if op.request['native_action']!='create':session(op.run)
         commands.require(commands.revision(op.run)==op.source_revision,'source-changed-before-effect')
         commands.dispatched(op.pk,op.dispatch_nonce);issued=True;receipt['dispatched']=True
-        if op.request['kind']=='local':
+        if docker_profile:
+            receipt.update(_docker_result(op,bank,prepared))
+        elif op.request['kind']=='local':
             def process_started(process):
                 from .connector_process import identity
                 receipt['executor']=identity(process.pid) or {'pid':process.pid,'exited_before_identity':True}
@@ -290,6 +403,8 @@ def execute_operation(operation_id):
     except (BeforeEffect,commands.Refused,DatabaseError,OSError,subprocess.SubprocessError,ValueError,httpx.HTTPError) as error:
         code=error.code if isinstance(error,commands.Refused) else str(error) if isinstance(error,BeforeEffect) else type(error).__name__
         receipt.update(state='UNKNOWN' if issued else 'FAILED_TO_START',error=code)
+        if not issued and docker_profile and receipt.get('lease_id'):
+            receipt['docker_cleanup_verified']=True
         log.warning('execution stopped',extra={'request_id':op.request_id,'run_id':op.run.run_id,'code':code})
     receipt['finished']=timezone.now().isoformat()
     spool=private_dir(STATE/'receipts')/(str(op.pk)+'.json')

@@ -395,6 +395,20 @@ def docker_image_details(reference, options, env):
     return json.loads(result.stdout)
 
 
+@contextmanager
+def docker_engine_access():
+    from .docker_test_bank import QualificationError, engine_reservation
+    from .paths import STATE
+
+    endpoint=DOCKER[-1].removeprefix('unix://')
+    try:
+        with engine_reservation(endpoint,STATE/'docker-engine-locks'):
+            yield
+    except QualificationError as error:
+        raise Refused(str(error),409) from None
+
+
+@docker_engine_access()
 def build_docker(project, metadata, mark):
     from .build_workspace import REFERENCE, source as isolated_source
     if REFERENCE.get() is None:

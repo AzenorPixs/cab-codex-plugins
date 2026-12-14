@@ -1,5 +1,12 @@
 # Historique des versions
 
+## 4.17.0 - 2026-12-14-15-59 - Publié
+
+    - 2026-12-14-15-59 - qualify-docker-on-reserved-test-banks
+        * Qualifier une image sur un banc Docker Unix ou SSH réservé au RUN et à sa tentative.
+        * Sérialiser la qualification, la construction et la publication CAB sur un même moteur Docker.
+        * Attester la révision, le résultat de la sonde authentifiée et la restitution des ressources de test.
+
 ## 4.16.9 - 2026-12-14-15-10 - Publié
 
     - 2026-12-14-15-10 - protect-statistics-discovery-from-session-metadata

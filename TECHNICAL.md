@@ -312,6 +312,50 @@ permet les essais autonomes sur banc conteneur réservé, credentials locaux et 
 sans rejeu, avec nettoyage vérifié avant restitution. Aucun shell hôte général.
 La présence source et la qualification ne prouvent pas l’activation.
 
+## Qualification Docker sur un banc réservé
+
+Un contrôle peut déclarer une commande `cab-docker-qualify` dans le plan de
+finalisation. CAB n’invoque pas un programme de ce nom. Le moteur interprète
+son second argument JSON comme une recette. Les contrôles ordinaires, y compris
+le contrôle administratif local, continuent d’utiliser l’atelier isolé.
+
+La recette indique `bank` (identifiant du profil attaché), `files` (chemins
+relatifs autorisés), `dockerfile` (l’un de ces chemins), `port` du conteneur et
+`path` de la lecture HTTP. `build_args` accepte des paramètres publics
+facultatifs. Le champ facultatif `json_field` exige une clé dans la réponse
+JSON de la sonde. Le contexte est copié depuis la révision du RUN avec les filtres
+d’artefacts du transport CAB. Aucun socket Docker n’est monté dans l’atelier.
+
+Réserver une ressource `docker:<nom-du-banc>` au RUN et à sa tentative. Le
+profil local contient `id`, `kind: unix`, `resource_key` et `docker_bank`.
+Le profil distant utilise le profil CAB SSH existant avec le champ
+`docker_bank`. Le nom doit correspondre à la ressource déclarée. Le runner
+SSH vérifie le type de conteneur attendu. Les identifiants SSH et les valeurs
+d’authentification applicative ne figurent pas dans la recette.
+
+Chaque hôte de banc déclare ses moteurs dans
+`/etc/cab/docker-test-banks.json`, objet indexé par nom de banc. Chaque entrée
+contient `socket`, `engine_id` (identité retournée par `docker info`),
+`platform`, `mode` et `auth_headers_file`. Pour un moteur dédié, déclarer
+le mode `rootless` ou le mode distant `isolated` et le label
+`cab.test-bank=<nom-du-banc>`. Avec le mode `shared`, CAB utilise le socket
+désigné depuis le service avec un verrou commun aux qualifications,
+constructions et publications CAB qui ciblent le même moteur. Le socket
+n’est ni monté dans l’atelier ni transmis au projet. Un banc SSH réservé
+peut servir de repli après constat d’une tentative précédente sans effet
+en cours. La réservation CAB s’applique aux opérations de CAB.
+Les fichiers sont détenus par root et placés dans des répertoires non
+modifiables par les comptes de codage. Le fichier d’en-têtes HTTP contient
+un objet JSON d’identifiants applicatifs jetables, lisible par l’exécuteur
+du banc. Employer des identifiants de test propres à ce service. L’hôte de
+banc doit disposer du client Docker et de Buildx.
+
+La recette crée un builder, une image et un conteneur nommés pour la
+tentative. La sonde accède au port temporaire publié sur la boucle locale du
+banc. Le runner n’exporte ni corps HTTP, ni en-têtes, ni sortie brute Docker.
+Le reçu terminal atteste le nettoyage et permet la restitution du bail.
+Une fin incertaine garde le bail protégé et conserve l’identité du reçu.
+
 ## Mandat autonome CAB
 
 Le mandat TED réserve un déploiement local qualifié et conserve un point

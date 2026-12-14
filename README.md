@@ -80,6 +80,8 @@ reporte les octets attestés si la copie locale peut être identifiée.
 RCAM et RCAMP qualifient les archives avec le même atelier de test sous
 /tmp et valident le Nettoyage à l’étape 10 avant leur clôture.
 
+Un RUN autorisé peut qualifier une image sur un banc Docker déclaré, réservé à sa tentative. Le reçu CAB lie la construction, le démarrage, le contrôle d’API authentifié et la restitution à la révision source testée. Voir la [configuration de qualification Docker](TECHNICAL.md#qualification-docker-sur-un-banc-réservé).
+
 Après Archivage, les nouveaux RUN nettoient leur atelier temporaire et vérifient la restitution des ressources de test avant Publication. CAB vérifie les reçus pour les bancs Docker et LXC utilisés. L’agent examine l’inventaire Git du projet et présente au développeur tout fichier qu’il propose de supprimer.
 
 ## Autonomie et atelier de test
