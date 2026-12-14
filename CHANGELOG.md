@@ -1,5 +1,11 @@
 # Historique des versions
 
+## 4.16.6 - 2026-12-14-12-55 - Publié
+
+    - 2026-12-14-12-55 - align-project-state-observation-with-native-read
+        * Autoriser l’observation de l’état depuis un chat Codex à la racine canonique d’un projet prêt, via CLI natif ou MCP.
+        * Réutiliser le contrôle de consultation et vérifier le connecteur MCP. Préserver la réponse, les options d’observation et les droits des opérations à effet.
+
 ## 4.16.5 - 2026-12-14-12-00 - Publié
 
     - 2026-12-14-12-00 - enforce-no-required-worktree-for-full-delivery

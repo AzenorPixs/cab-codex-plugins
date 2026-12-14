@@ -154,7 +154,11 @@ def main(argv=None):
                                 session_id=os.environ.get('CODEX_THREAD_ID', ''),
                                 response_limit=16*1024*1024,
                                 **({'change':args.change} if args.change is not None else {}))
-        elif args.action=='call':result=Client(admin=args.admin).command(args.name,json.load(sys.stdin))
+        elif args.action=='call':
+            cli_session_id = (
+                os.environ.get('CODEX_THREAD_ID') if args.name == 'project.state.observe' else None
+            )
+            result = Client(admin=args.admin, cli_session_id=cli_session_id).command(args.name, json.load(sys.stdin))
         elif args.action=='native-prepare':
             from .native_setup import prepare
             result=prepare(args.agent,args.user,args.binary)

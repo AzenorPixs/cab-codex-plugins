@@ -248,8 +248,9 @@ Depuis un chat Codex authentifié auprès de CAB et ouvert à la racine canoniqu
 d’un projet enregistré et `READY`, `cab prompt CGP --project-root "$PWD"`
 résout CGP. La même voie de consultation donne accès à `LIST` et à tout prompt
 actif, direct ou piloté. L’outil MCP `project_read` consulte les métadonnées du
-projet par son identifiant. Cette voie exige un profil Codex actif et s’applique
-aux projets historiques et nouveaux, y compris sans créateur Web, association
+projet par son identifiant. `project_state_observe` et le CLI natif
+`cab call project.state.observe` observent son état avec l’identifiant interne.
+Cette voie exige un profil Codex actif et s’applique aux projets historiques et nouveaux, y compris sans créateur Web, association
 Web–Codex, rattachement ni grant individuel. La résolution fournit le texte,
 la version, le SHA-256 et les métadonnées d’exécution du prompt. Les autorisations
 d’ouverture et de reprise d’un RUN et celles des mandats sont vérifiées par leurs

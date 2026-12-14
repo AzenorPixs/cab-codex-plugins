@@ -2714,16 +2714,17 @@ attributions manuelles sont indépendantes de la révocation d’une association
 Les résolutions qui utilisent ce droit l’appliquent jusqu’à révocation,
 tant que le compte est actif et le projet prêt.
 
-Pour DOP et `project_read`, CAB vérifie le profil actif authentifié par
-son jeton et le pair Unix. Le CLI transmet le SID natif disponible dans
-`CODEX_THREAD_ID`. Le MCP fournit le SID du contexte natif de l’appel, avec
-contrôle du processus du connecteur. Le service vérifie que le journal natif
-du compte indique la racine canonique exacte du projet demandé, qui doit
-être enregistré et `READY`. Cette règle s’applique à chaque appel, y compris
-aux profils déjà rattachés et aux projets historiques. Les deux opérations
-sont en lecture seule et indépendantes des attributions par profil. Les
-autorisations de RUN, de modification et de mise en livraison s’appliquent
-séparément.
+Pour DOP, `project_read` et `project.state.observe`, CAB vérifie le profil actif
+authentifié par son jeton et le pair Unix. Le CLI transmet le SID natif
+disponible dans `CODEX_THREAD_ID`. Le MCP fournit le SID du contexte natif de
+l’appel, avec contrôle du processus du connecteur. Le service vérifie que le
+journal natif du compte indique la racine canonique exacte du projet demandé,
+qui doit être enregistré et `READY`. Cette règle s’applique à chaque appel,
+y compris aux profils déjà rattachés et aux projets historiques. Ces
+opérations sont en lecture seule et indépendantes des attributions par profil.
+L’initialisation de l’état, l’autorisation et l’application d’une transition,
+ainsi que les droits de RUN, de modification et de livraison, conservent leurs
+contrôles propres.
 
 Les fichiers actifs sous `/var/lib/cab/prompts/` et `/var/lib/cab/mandats/`
 font foi. La table `action_markdown` projette chaque document Markdown avec son

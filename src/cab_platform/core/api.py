@@ -1926,9 +1926,18 @@ def command(request,body:Command):
             mcp=True, require_grant=False,
         )
         return project_data(project)
-    if name in ('project.state.observe', 'project.state.initialize'):
+    if name == 'project.state.observe':
         from cab_platform.project_metadata import project_state_decision
-        return project_state_decision(actor, data, initialize=name=='project.state.initialize')
+
+        mcp = native_thread is not None
+        session_id = native_thread if mcp else request.headers.get('X-CAB-CLI-Session')
+        return project_state_decision(
+            actor, data, session_id=session_id, peer=getattr(request, 'cab_peer', None), mcp=mcp,
+        )
+    if name == 'project.state.initialize':
+        from cab_platform.project_metadata import project_state_decision
+
+        return project_state_decision(actor, data, initialize=True)
     if name == 'project.publication.bind_historical_github':
         principal(request, admin=True)
         from cab_platform.historical_package_targets import bind_github

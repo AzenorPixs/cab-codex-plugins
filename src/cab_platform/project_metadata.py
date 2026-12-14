@@ -552,17 +552,22 @@ def _initialize_project_state(project, snapshot, state, revision, *, actor_id=No
     _project_state_projection(project, state)
 
 
-def project_state_decision(actor, data, *, initialize=False):
+def project_state_decision(actor, data, *, initialize=False, session_id=None, peer=None, mcp=False):
     """Observe le jalon du projet ou initialise une déclaration absente."""
     from django.db import transaction
     from .core.commands import require, scope
     from .core.models import Project
 
     if not initialize:
-        project = Project.objects.get(pk=data['project_id'])
-        scope(actor, project)
-        require(type(data.get('include_lower', False)) is bool, 'project-state-observation-options-invalid', 400)
-        return _observe_project_state(project, _read_project_state(project), data.get('include_lower', False))
+        from .core.native_access import consult_project
+
+        project = consult_project(
+            actor, Project.objects.filter(pk=data['project_id']), session_id,
+            peer=peer, mcp=mcp, require_grant=False,
+        )
+        include_lower = data.get('include_lower', False)
+        require(type(include_lower) is bool, 'project-state-observation-options-invalid', 400)
+        return _observe_project_state(project, _read_project_state(project), include_lower)
 
     with transaction.atomic():
         project = Project.objects.select_for_update().get(pk=data['project_id'])
