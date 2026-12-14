@@ -90,6 +90,12 @@ Le témoin renvoie `consumer`, `incarnation`, `deployment_root` et `digest`.
 L’empreinte est le SHA-256 de la table JSON triée des fichiers publics et de
 leurs SHA-256. CAB la recoupe avec les réponses observées pour `routes`.
 
+## Réconciliation du paquet après un report TED
+
+Un report TED qualifié peut laisser le portail actif sur une génération plus récente que le contenu du paquet de même version. Le prévol identifie cet état lorsqu’un reçu du projet, le manifeste de référence et les empreintes des fichiers et du consommateur concordent. Une divergence étrangère au reçu garde son diagnostic d’intégrité.
+
+La réconciliation s’effectue par une livraison contenant les sources reportées et les migrations déjà appliquées, suivie de CABU. La finalisation et la réutilisation d’un reçu CABU revérifient les empreintes Python et Web réellement installées avant de confirmer l’activation. Les migrations sont vérifiées sur le service après installation.
+
 ### Adaptateur TED avec migration PostgreSQL
 
 Le prévol `active-web` avec `stateful=true` requiert une définition d’adaptateur étendue par `stateful.socket` et `stateful.target`. Le socket Unix doit appartenir au compte serveur CAB, sans accès groupe ou autres et sous des répertoires de confiance. La cible désigne le périmètre de déploiement et de données que le contrôleur protège. Les fichiers de runtime et de migration à éditer doivent faire partie des entrées publiques déclarées. Un nouveau fichier est admissible sous un répertoire d’entrée déjà déclaré.

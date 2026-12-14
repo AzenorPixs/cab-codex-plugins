@@ -46,13 +46,26 @@ def registered_profiles():
 
 def finalize(package_root=Path('/usr/lib/cab')):
     if os.getuid()!=0:raise ClientError('root-administration-required')
+    from .reservation_file_view import FileRefused
+    from .ted_package import installed
+
     private_dir(STATE)
     fd=os.open(STATE/'finalization.lock',os.O_CREAT|os.O_RDWR|os.O_NOFOLLOW,0o600)
     try:
         fcntl.flock(fd,fcntl.LOCK_EX)
+        try:
+            package = installed(package_root, verify_web=True)
+        except (FileRefused, OSError) as error:
+            reason = str(error) if isinstance(error, FileRefused) else 'installed-payload-unavailable'
+            raise ClientError(reason) from None
+        if package['version'] != __version__:
+            raise ClientError('update-installed-manifest-version-divergent')
+        payload_proof = {'python': package['payload_digest'], 'web': package['web_digest'],
+                         'manifest': package['marker_digest']}
         health=verify();cfg=config()
         if not cfg.get('initialized'):
-            result={'version':__version__,'state':health['state'],'verified':True,'deferred':True,'integrations':[]}
+            result={'version':__version__,'state':health['state'],'verified':True,'deferred':True,'integrations':[],
+                    'installed_payload':payload_proof}
             atomic_json(STATE/'last-finalization.json',result);atomic_json(STATE/'last-update.json',result)
             return result
         plans=[]
@@ -68,7 +81,8 @@ def finalize(package_root=Path('/usr/lib/cab')):
         # L'intégration possède aussi son propre contrôle de contenu, partagé
         # avec les anciens wrappers CABU encore en mémoire pendant une upgrade.
         steps=saved.get('steps',{}) if saved.get('finalization_id')==stamp else {}
-        result={'version':__version__,'state':health['state'],'verified':False,'deferred':False,'finalization_id':stamp,'steps':steps,'integrations':[]}
+        result={'version':__version__,'state':health['state'],'verified':False,'deferred':False,'finalization_id':stamp,'steps':steps,'integrations':[],
+                'installed_payload':payload_proof}
         for plan in plans:
             key=plan['agent']+':'+str(plan['uid'])
             try:

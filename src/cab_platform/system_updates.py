@@ -342,6 +342,9 @@ def newer_verified_installation(target):
 def verified_local_installation(version):
     """Rattacher une demande native explicite à une installation CABU déjà vérifiée."""
     from .client import Client
+    from .reservation_file_view import FileRefused
+    from .ted_package import installed as verified_package
+
     if not version:
         return None
     prior = read_json(STATE / 'last-update.json', {})
@@ -353,7 +356,17 @@ def verified_local_installation(version):
     ).strip()
     if installed != 'install ok installed|' + version:
         return None
+    try:
+        package = verified_package(verify_web=True)
+    except (FileRefused, OSError):
+        return None
+    if package['version'] != version:
+        return None
+    payload = {'python': package['payload_digest'], 'web': package['web_digest'],
+               'manifest': package['marker_digest']}
+    if prior.get('installed_payload') not in (None, payload):
+        return None
     health = Client(admin=True).get('health')
     if health.get('state') == 'READY' and health.get('version') == version:
-        return prior
+        return {**prior, 'installed_payload': payload}
     return None

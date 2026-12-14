@@ -113,9 +113,9 @@ def web_digest(root):
     return payload_digest(files)
 
 
-def installed():
-    validate_path(ROOT, trusted=True, directory=True)
-    marker = ROOT / MARKER
+def observe_installed(root=ROOT, *, verify_web=False):
+    validate_path(root, trusted=True, directory=True)
+    marker = root / MARKER
     validate_path(marker, trusted=True)
     try:
         with os.fdopen(os.open(marker, os.O_RDONLY | os.O_NOFOLLOW), 'rb') as stream:
@@ -124,17 +124,59 @@ def installed():
             raise ValueError('manifest-length')
         manifest = json.loads(raw)
         version = manifest['version']
-        expected = manifest['payload_sha256']['python']
-        if not re.fullmatch(r'[0-9]+(?:\.[0-9]+)+', version) or not re.fullmatch(r'[a-f0-9]{64}', expected):
+        declarations = manifest['payload_sha256']
+        expected = declarations['python']
+        web = declarations.get('web')
+        if (not re.fullmatch(r'[0-9]+(?:\.[0-9]+)+', version)
+                or not re.fullmatch(r'[a-f0-9]{64}', expected)
+                or verify_web and (not isinstance(web, str) or not re.fullmatch(r'[a-f0-9]{64}', web))):
             raise ValueError('manifest-fields')
     except (ValueError, KeyError, TypeError) as error:
         raise FileRefused('ted-version-invalid') from error
-    files = python_files(ROOT, trusted=True)
-    if not files or payload_digest(files) != expected:
+    files = python_files(root, trusted=True)
+    proof = {'version': version, 'marker_digest': hashlib.sha256(raw).hexdigest(),
+             'payload_digest': expected, 'files': files, 'web_digest': web}
+    if verify_web:
+        served = tree_files(root / 'web', trusted=True)
+        proof['observed_web'] = payload_digest(served) if 'index.html' in served else None
+    return proof
+
+
+def require_installed_payload(proof):
+    if not proof['files'] or payload_digest(proof['files']) != proof['payload_digest']:
         raise FileRefused('ted-package-payload-divergent')
-    return {'version': version, 'marker_digest': hashlib.sha256(raw).hexdigest(),
-            'payload_digest': expected, 'files': files,
-            'web_digest': manifest['payload_sha256'].get('web')}
+    if 'observed_web' in proof and proof['observed_web'] != proof['web_digest']:
+        raise FileRefused('ted-package-web-payload-divergent')
+    return proof
+
+
+def installed(root=ROOT, *, verify_web=False):
+    return require_installed_payload(observe_installed(root, verify_web=verify_web))
+
+
+def reported_payload_matches(proof, record):
+    if (record.get('state') != 'REPORTED' or record.get('version') != proof['version']
+            or record.get('marker_digest') != proof['marker_digest']):
+        return False
+    if record.get('root') == str(ROOT / 'web'):
+        if (record.get('web_baseline') != proof['web_digest']
+                or record.get('web_active') != proof['observed_web']):
+            return False
+    elif (record.get('root') != str(ROOT) or record.get('active_package') is not True
+          or proof['observed_web'] != proof['web_digest']):
+        return False
+    baseline = dict(proof['files'])
+    for source, item in record['files'].items():
+        if not source.startswith(SOURCE_PREFIX):
+            continue
+        relative = source.removeprefix('src/')
+        if baseline.get(relative) != item['current']:
+            return False
+        if item['baseline'] is None:
+            baseline.pop(relative, None)
+        else:
+            baseline[relative] = item['baseline']
+    return bool(baseline) and payload_digest(baseline) == proof['payload_digest']
 
 
 def worker(packet):

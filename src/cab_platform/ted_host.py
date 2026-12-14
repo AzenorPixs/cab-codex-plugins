@@ -417,6 +417,43 @@ def worktree_snapshot(run, record, *, verify_writes=False):
                      'source_revision': c.revision(run), 'changes': fingerprints})
 
 
+def verified_package_baseline(run):
+    """Attribue un écart sur preuves, sans admettre l'écriture sur cette génération."""
+    from .reservation_file_view import FileRefused
+
+    try:
+        proof = ted_package.observe_installed(verify_web=True)
+        return ted_package.require_installed_payload(proof)
+    except FileRefused as error:
+        reason = str(error)
+        if reason not in ('ted-package-payload-divergent', 'ted-package-web-payload-divergent'):
+            raise c.Refused(reason, 409) from error
+    except OSError as error:
+        raise c.Refused('ted-package-files-unavailable', 409) from error
+    reports = Run.objects.filter(
+        project_id=run.project_id, state='CLOSED', configuration__ted__state='REPORTED',
+        configuration__ted__marker_digest=proof['marker_digest'],
+        configuration__ted__version=proof['version'],
+    ).order_by('-updated')
+    for origin in reports[:32]:
+        record = state(origin)
+        if not ted_package.reported_payload_matches(proof, record):
+            continue
+        if not Event.objects.filter(run=origin, kind='ted-report', data__state='REPORTED').exists():
+            continue
+        try:
+            witness = current_consumer(record)
+        except c.Refused:
+            continue
+        if (witness.digest == live_revision(record)
+                and ('stateful_current' not in record or witness.components == record['stateful_current'])):
+            raise c.Refused('ted-package-reported-deployment-pending-package', 409, details={
+                'origin_run': origin.run_id, 'version': proof['version'],
+                'remediation': 'Livrer les sources reportées dans un paquet, puis vérifier son installation avec CABU.',
+            })
+    raise c.Refused(reason, 409)
+
+
 @transaction.atomic
 def authorize_active_package(actor, data):
     from .resource_reservations import resource_guard
@@ -443,7 +480,7 @@ def authorize_active_package(actor, data):
     c.require(isinstance(files, dict) and 1 <= len(files) <= 64,
               'ted-active-package-files-invalid', 400)
     resource_guard()
-    installed = ted_package.installed()
+    installed = verified_package_baseline(run)
     scope = {}
     for source, final in sorted(files.items()):
         c.require(framed(run, source) and isinstance(final, str) and ted_live_evidence.DIGEST.fullmatch(final),
@@ -469,7 +506,7 @@ def qualify_active_package(run, deployment):
               and deployment['version_file'] == ted_package.MARKER
               and deployment['files'] == {key: value['deployed'] for key, value in proof['files'].items()},
               'ted-active-package-authorization-divergent')
-    installed = ted_package.installed()
+    installed = verified_package_baseline(run)
     c.require(installed['version'] == proof['version'] == source_version(run)
               and installed['marker_digest'] == proof['marker_digest'],
               'ted-active-package-preimage-divergent')
@@ -1127,6 +1164,8 @@ def _command(actor, run, action, args):
             reason = str(error) if isinstance(error, (ted_web.WebDeploymentError, ted_live_evidence.LiveEvidenceError)) else None
             record = {'state': 'REFUSED' if live_contract(run) else 'FALLBACK',
                       'reason': reason or getattr(error, 'code', 'ted-restore-point-unavailable')}
+            if record['reason'] == 'ted-package-reported-deployment-pending-package':
+                record['reconciliation'] = error.details
             if active_web:
                 record['web_preflight_intent'] = intent
             if isinstance(deployment, dict) and deployment.get('root') == str(ted_package.ROOT):
