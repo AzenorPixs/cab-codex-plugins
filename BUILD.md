@@ -104,6 +104,28 @@ Pour chaque cible gérée, l’administrateur déclare l’exécutable de confia
 
 Pour le portail CAB, la cible intégrée est `cab`. Elle utilise le témoin `/ted-actif/empreinte-migration/` et les sources publiques du Web et du runtime. La déclaration d’un plan hôte vérifiable reste le prérequis d’une recette active sur ce portail.
 
+Pour le portail installé et attesté, CAB livre aussi l’adaptateur `cab-postgresql`.
+Son prévol observe les fichiers chargés, le service HTTP et le schéma courant
+de la base PostgreSQL locale. À la préparation, il lit le plan administratif
+privé de l’opération dans `/etc/cab/ted-stateful.d/plans/`. Le répertoire et les
+fichiers appartiennent au compte du contrôleur. Chaque fichier porte le
+SHA-256 du JSON canonique d’`identity` suivi de `.json`. Ce JSON contient
+`project`, `run` et `generation`, avec clés triées et sans espaces.
+Le fichier contient `identity`, `files` (chemin source vers SHA-256),
+`migration` (nom Django) et `operations`. Un plan est pris en charge
+uniquement si ses empreintes correspondent au candidat TED.
+
+Les opérations déclarées sont `add-columns` et `create-table`. Chacune
+désigne une table publique, les colonnes et types pris en charge par
+l’adaptateur et le booléen `electric`. La création désigne aussi
+`primary_key`. Pour une projection existante, la publication Electric doit
+couvrir les colonnes ajoutées. Pour une nouvelle projection, CAB enregistre
+la table dans la publication. Le prévol et la préparation laissent le schéma
+en place. L’application agit sur la base de l’hôte. L’inverse protège les
+tables peuplées et les valeurs écrites dans les nouvelles colonnes.
+Les adaptateurs externes enregistrés continuent à utiliser leur définition
+et leur contrat propres.
+
 La migration `0088_change_pins` ajoute `change_pin_projection`. Le plan TED
 de l’épinglage accorde la lecture à Electric et ajoute la table à
 `electric_publication_default` dans la même transaction que sa mise en

@@ -2789,3 +2789,14 @@ La commande `run.refresh_session` vérifie chaque contrôle pour le RUN ciblé. 
 Les résultats portent l’identité du RUN et une empreinte de leur observation. La déclaration CCAB déclenchée par le développeur conserve ces références dans le registre des incidents.
 
 Un RUN clôturé peut afficher les tâches d’une archive attestée par un autre RUN du même projet et du même change. CAB garde la priorité à la livraison du RUN consulté et identifie la livraison et le RUN éditeur utilisés. Cette provenance ne modifie pas les preuves de validation du RUN consulté.
+
+### Plans de migration TED du portail
+
+Le contrôleur conserve un journal par cible sur toute la durée de
+l’opération. Le reçu associe à la même opération l’adaptateur, la source,
+le Web, le runtime et le schéma. L’adaptateur PostgreSQL intégré observe
+le témoin actif séparément de l’admission administrative du plan. La
+préparation expérimente la modification et son inverse dans une transaction
+annulée. L’application et la restauration vérifient l’empreinte attendue
+avant validation de la transaction réelle. Le statut relit le runtime et
+le schéma actifs après redémarrage sans réémettre une transition en attente.

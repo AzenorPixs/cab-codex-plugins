@@ -18,10 +18,19 @@ from .ted_web import WebDeploymentError, trusted
 SOCKET = RUNTIME / 'ted-stateful.sock'
 MIGRATION = 'postgresql-additive-reversible'
 FINAL = {'APPLIED', 'RESTORED'}
+PUBLIC_REFUSALS = {
+    'ted-stateful-adapter-invalid', 'ted-stateful-target-protected',
+    'ted-stateful-controller-divergent', 'ted-stateful-baseline-divergent',
+    'ted-stateful-operation-conflict', 'ted-stateful-plan-unapproved',
+    'ted-stateful-plan-divergent', 'ted-stateful-plan-invalid',
+    'ted-stateful-runtime-divergent', 'ted-stateful-schema-divergent',
+    'ted-stateful-database-unavailable', 'ted-stateful-restore-protected',
+}
 
 
-def cab_components(runtime_files):
-    from django.db import connection
+def cab_components(runtime_files, connection=None):
+    if connection is None:
+        from django.db import connection
 
     if not runtime_files:
         raise WebDeploymentError('ted-stateful-runtime-unavailable')
@@ -54,7 +63,8 @@ def cab_components(runtime_files):
 
 
 class Controller:
-    def __init__(self, definitions, journal):
+    def __init__(self, definitions, journal, adapters=None):
+        self.adapters = adapters or {}
         self.definitions = definitions
         self.journal = private_dir(journal)
         trusted(self.journal)
@@ -80,13 +90,10 @@ class Controller:
         return hook
 
     def execute(self, hook, action, packet):
-        result = subprocess.run([str(hook), action], input=json.dumps(packet).encode('utf-8'),
-                                stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
-                                timeout=120, cwd=hook.parent,
-                                env={'PATH': '/usr/bin:/bin', 'LANG': 'C.UTF-8'}, check=True)
-        if len(result.stdout) > MAX_PAYLOAD:
-            raise WebDeploymentError('ted-stateful-receipt-too-large')
-        value = json.loads(result.stdout)
+        if callable(hook):
+            value = hook(action, packet)
+        else:
+            value = self.execute_external(hook, action, packet)
         if (not isinstance(value, dict)
                 or set(value) != {'runtime', 'schema', 'state', 'migration'}
                 or value['migration'] != MIGRATION
@@ -95,6 +102,16 @@ class Controller:
                 or not isinstance(value['state'], str)):
             raise WebDeploymentError('ted-stateful-receipt-invalid')
         return value
+
+    @staticmethod
+    def execute_external(hook, action, packet):
+        result = subprocess.run([str(hook), action], input=json.dumps(packet).encode('utf-8'),
+                                stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                                timeout=120, cwd=hook.parent,
+                                env={'PATH': '/usr/bin:/bin', 'LANG': 'C.UTF-8'}, check=True)
+        if len(result.stdout) > MAX_PAYLOAD:
+            raise WebDeploymentError('ted-stateful-receipt-too-large')
+        return json.loads(result.stdout)
 
     def worker(self, path, operation, hook, phase, packet):
         try:
@@ -136,7 +153,10 @@ class Controller:
     def validate_plan(packet):
         from .ted_web import public_input
 
-        if set(packet) != {'target', 'operation', 'baseline', 'web', 'source', 'files'}:
+        keys = {'target', 'operation', 'baseline', 'web', 'source', 'files'}
+        if 'adapter' in packet:
+            keys |= {'adapter', 'identity'}
+        if set(packet) != keys:
             raise WebDeploymentError('ted-stateful-plan-invalid')
         files = packet['files']
         if not isinstance(files, dict) or not 1 <= len(files) <= 64:
@@ -154,13 +174,20 @@ class Controller:
     def dispatch(self, action, packet):
         target = packet.get('target')
         operation = packet.get('operation')
+        adapter = packet.get('adapter')
+        scope = {'target', 'adapter'} if 'adapter' in packet else {'target'}
         if (not isinstance(target, str) or not IDENTITY.fullmatch(target)
-                or (action == 'preflight' and set(packet) != {'target'})
+                or (action == 'preflight' and set(packet) != scope)
                 or (action != 'preflight' and
                     (not isinstance(operation, str) or not DIGEST.fullmatch(operation)))):
             raise WebDeploymentError('ted-stateful-request-invalid')
-        hook = self.hook(target)
-        hook_digest = sha256(hook.read_bytes()).hexdigest()
+        if 'adapter' in packet:
+            if not isinstance(adapter, str) or (target, adapter) not in self.adapters:
+                raise WebDeploymentError('ted-stateful-adapter-invalid')
+            hook, hook_digest = self.adapters[target, adapter]
+        else:
+            hook = self.hook(target)
+            hook_digest = sha256(hook.read_bytes()).hexdigest()
         path = self.journal / (target + '.json')
         with self.lock:
             current = read_json(path, {})
@@ -182,7 +209,7 @@ class Controller:
                 else:
                     if current and not current.get('released'):
                         raise WebDeploymentError('ted-stateful-target-protected')
-                    baseline = self.execute(hook, 'preflight', {'target': target})
+                    baseline = self.execute(hook, 'preflight', {key: packet[key] for key in scope})
                     if (baseline['state'] != 'BASELINE' or packet.get('baseline') !=
                         {key: baseline[key] for key in ('runtime', 'schema')}):
                         raise WebDeploymentError('ted-stateful-baseline-divergent')
@@ -193,7 +220,7 @@ class Controller:
                                'baseline': baseline, 'candidate': candidate, 'receipt': candidate}
                     atomic_json(path, current)
                 return dict(current['receipt'], target=target, operation=operation)
-            if set(packet) != {'target', 'operation'} or current.get('operation') != operation:
+            if set(packet) != scope | {'operation'} or current.get('operation') != operation:
                 raise WebDeploymentError('ted-stateful-operation-conflict')
             if action == 'status':
                 value = self.observe(path, current, hook, packet)
@@ -233,11 +260,17 @@ class Handler(BaseHTTPRequestHandler):
             if not isinstance(packet, dict):
                 raise ValueError('ted-stateful-payload-invalid')
             receipt = self.controller.dispatch(action, packet)
+        except WebDeploymentError as error:
+            code = str(error)
+            receipt = {'error': code if code in PUBLIC_REFUSALS else 'ted-stateful-controller-refused'}
+            status = 409
         except (OSError, ValueError, subprocess.SubprocessError):
-            self.send_error(409)
-            return
+            receipt = {'error': 'ted-stateful-controller-refused'}
+            status = 409
+        else:
+            status = 200
         content = json.dumps(receipt).encode('utf-8')
-        self.send_response(200)
+        self.send_response(status)
         self.send_header('Content-Type', 'application/json')
         self.send_header('Content-Length', str(len(content)))
         self.end_headers()
@@ -256,7 +289,11 @@ def serve():
         if info.st_uid != os.geteuid() or not stat.S_ISSOCK(info.st_mode):
             raise WebDeploymentError('ted-stateful-socket-untrusted')
         SOCKET.unlink()
-    controller = Controller(CONFIG.parent / 'ted-stateful.d', STATE / 'ted-stateful')
+    from .ted_stateful_cab import CabAdapter
+
+    adapter = CabAdapter()
+    controller = Controller(CONFIG.parent / 'ted-stateful.d', STATE / 'ted-stateful',
+                            {('cab', 'cab-postgresql'): (adapter, adapter.fingerprint())})
     with Server(str(SOCKET), partial(Handler, controller=controller)) as server:
         SOCKET.chmod(0o600)
         server.serve_forever()

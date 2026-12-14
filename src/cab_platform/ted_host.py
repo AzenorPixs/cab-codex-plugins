@@ -618,10 +618,14 @@ def build_web_active(run, record):
                 actual = deployment_file(run, record, item['deployed'])
                 c.require(actual['digest'] == item['current'], 'ted-deployment-drift:' + path)
                 edited[path] = {'sha256': actual['digest'], 'content': actual['text']}
+            identity = {}
+            if 'adapter' in controller:
+                identity['identity'] = {'project': run.project_id, 'run': run.run_id,
+                                        'generation': run.generation}
             plan = ted_web.stateful_request(
                 controller, 'prepare', operation=journal['stateful_operation'],
                 baseline=record['stateful_baseline'], web=journal['candidate'],
-                source=source_revision, files=edited,
+                source=source_revision, files=edited, **identity,
             )
             journal['stateful_candidate'] = ted_web.stateful_revision(plan)
             c.require(journal['stateful_candidate']['schema'] != record['stateful_baseline']['schema'],

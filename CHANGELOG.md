@@ -1,5 +1,11 @@
 # Historique des versions
 
+## 4.16.7 - 2026-12-14-13-44 - Publié
+
+    - 2026-12-14-13-44 - generalize-ted-stateful-plans
+        * Vérifier l’état courant du portail CAB au prévol TED indépendamment de la dernière migration.
+        * Admettre plusieurs plans PostgreSQL déclaratifs successifs avec Electric, empreintes exactes et restauration bornée.
+
 ## 4.16.6 - 2026-12-14-12-55 - Publié
 
     - 2026-12-14-12-55 - align-project-state-observation-with-native-read

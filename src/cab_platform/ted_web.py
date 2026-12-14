@@ -55,7 +55,8 @@ def stateful_config(definition):
     """Le contrôleur est déclaré sur l’hôte et ne reçoit aucune commande libre."""
     from .ted_live_evidence import IDENTITY
 
-    if (not isinstance(definition, dict) or set(definition) - {'managed'} != {'socket', 'target'}
+    if (not isinstance(definition, dict) or set(definition) - {'managed', 'adapter'} != {'socket', 'target'}
+            or ('adapter' in definition and definition['adapter'] != 'cab-postgresql')
             or type(definition.get('managed', False)) is not bool
             or not isinstance(definition['socket'], str)
             or not isinstance(definition['target'], str)
@@ -83,7 +84,8 @@ def stateful_request(definition, phase, **payload):
 
     stateful_config(definition)
     target = definition['target']
-    body = json.dumps({**payload, 'target': target}, ensure_ascii=False).encode('utf-8')
+    adapter = {'adapter': definition['adapter']} if 'adapter' in definition else {}
+    body = json.dumps({**payload, **adapter, 'target': target}, ensure_ascii=False).encode('utf-8')
     if len(body) > MAX_PAYLOAD:
         raise WebDeploymentError('ted-stateful-request-too-large')
     transport = httpx.HTTPTransport(uds=definition['socket'], retries=0)
@@ -91,13 +93,25 @@ def stateful_request(definition, phase, **payload):
         with httpx.Client(transport=transport, timeout=5, trust_env=False) as client:
             with client.stream('POST', 'http://localhost/v1/' + phase,
                                content=body, headers={'Content-Type': 'application/json'}) as response:
-                response.raise_for_status()
+                if response.status_code not in (200, 409):
+                    response.raise_for_status()
                 result = bytearray()
                 for chunk in response.iter_bytes():
                     if len(chunk) + len(result) > MAX_PAYLOAD:
                         raise WebDeploymentError('ted-stateful-receipt-too-large')
                     result.extend(chunk)
-                receipt = json.loads(result)
+                try:
+                    receipt = json.loads(result)
+                except ValueError:
+                    response.raise_for_status()
+                    raise
+                if response.status_code == 409:
+                    from .ted_stateful import PUBLIC_REFUSALS
+
+                    code = receipt.get('error') if isinstance(receipt, dict) else None
+                    if isinstance(code, str) and code in PUBLIC_REFUSALS:
+                        raise WebDeploymentError(code)
+                    raise WebDeploymentError('ted-stateful-controller-unavailable')
     except (httpx.HTTPError, ValueError) as error:
         if isinstance(error, WebDeploymentError):
             raise
@@ -503,16 +517,11 @@ def installed_cab_adapter(project_id: str, *, stateful=False) -> dict:
         'routes': {'/': 'index.html'},
     }
     if stateful:
-        from .paths import CONFIG
         from .ted_stateful import SOCKET
 
-        plan = CONFIG.parent / 'ted-stateful.d/cab.json'
-        if not plan.is_file():
-            raise WebDeploymentError('ted-stateful-cab-plan-unavailable')
-        trusted(plan.parent)
-        trusted(plan, directory=False)
         definition.update(
-            stateful={'socket': str(SOCKET), 'target': 'cab', 'managed': True},
+            stateful={'socket': str(SOCKET), 'target': 'cab', 'managed': True,
+                      'adapter': 'cab-postgresql'},
             source_dir='.',
             inputs=['frontend/' + name for name in definition['inputs']] + ['src/cab_platform'],
         )

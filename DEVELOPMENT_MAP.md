@@ -1,5 +1,9 @@
 # DEVELOPMENT_MAP.md - Codex Approval Bridge
 
+## Plans TED PostgreSQL successifs
+
+[generalize-ted-stateful-plans](openspec/changes/archive/2026-12-14-generalize-ted-stateful-plans/), code non attribué. Change archivé, quatre tâches validées. Prévol indépendant et plan déclaratif qualifiés sur deux migrations successives, avec lecture Electric. Livraison et activation à vérifier.
+
 ## Révision des contrôles sous une réservation du RUN
 
 [allow-run-operations-with-owned-resource-leases](openspec/changes/archive/2026-12-14-allow-run-operations-with-owned-resource-leases/), code non attribué. Le contrôle CSS et HTML a été corrigé puis relancé avec les mêmes baux et la même génération du portail lors de la recette PostgreSQL isolée (reçu CAB 2520). La publication et l’activation suivent les reçus de livraison et CABU.
