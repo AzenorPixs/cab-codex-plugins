@@ -1,5 +1,9 @@
 # DEVELOPMENT_MAP.md - Codex Approval Bridge
 
+## Inventaire statistique et métadonnées des sessions
+
+[protect-statistics-discovery-from-session-metadata](openspec/changes/archive/2026-12-14-protect-statistics-discovery-from-session-metadata/), code non attribué. Change archivé. Inventaire, rapports et projection Electric qualifiés. Livraison et activation à vérifier.
+
 ## Reprise Git post-commit sans changement de version
 
 [recover-interrupted-git-publication-after-commit](openspec/changes/archive/2026-12-14-recover-interrupted-git-publication-after-commit/), code non attribué. Change archivé. Reprise du reçu 484 vérifiée sur les deux forges. Livraison pérenne et CABU à vérifier.

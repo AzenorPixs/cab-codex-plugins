@@ -1,5 +1,11 @@
 # Historique des versions
 
+## 4.16.9 - 2026-12-14-15-10 - Publié
+
+    - 2026-12-14-15-10 - protect-statistics-discovery-from-session-metadata
+        * Limiter l’inventaire statistique aux champs de tâches du modèle Change.
+        * Préserver la génération des rapports de clôture et la projection Electric du lot des sessions.
+
 ## 4.16.8 - 2026-12-14-14-44 - Publié
 
     - 2026-12-14-14-44 - recover-interrupted-git-publication-after-commit

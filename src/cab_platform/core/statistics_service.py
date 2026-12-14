@@ -391,7 +391,9 @@ def discover(project):
         choices=list(change.local_sources.filter(present=True).order_by('archived','-path'))
         if choices:
             primary=choices[0];change.source_path=primary.path+'/tasks.md';change.source_state='archived' if primary.archived else 'open';change.save(update_fields=['source_path','source_state'])
-            values=observe_tasks(change);values.pop('tasks',None);values.pop('source_state',None)
+            observed = observe_tasks(change)
+            task_fields = ('source_path', 'tasks_done', 'tasks_total', 'tasks_sha256')
+            values = {key: observed[key] for key in task_fields if key in observed}
             if not (root/primary.path/'tasks.md').exists():values.update(tasks_done=None,tasks_total=None,tasks_sha256='')
             for key,value in values.items():setattr(change,key,value)
             change.save(update_fields=list(values))
