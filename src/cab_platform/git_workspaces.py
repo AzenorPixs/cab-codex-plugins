@@ -3,6 +3,7 @@ import os
 from copy import copy
 import hashlib
 import shutil
+import stat
 from pathlib import Path
 
 from django.db import transaction
@@ -255,6 +256,249 @@ def verified_projection_base(project, options, env, isolated, commit, names):
     tree = observed.stdout.decode('ascii', 'strict').strip()
     c.require(observed.returncode == 0 and OID.fullmatch(tree), 'git-worktree-projection-baseline-failed')
     return tree, [path for path in names if path not in published]
+
+
+SOURCE_PROJECTION = 'reconcile-published-worktree'
+PROJECTION_EVENT = 'published-worktree-reconciled'
+
+
+def projection_scope_required(run, scope):
+    from .stage_actions import mandates_for
+
+    return scope == 'change' and bool({'GIT', 'CICD'} & set(mandates_for(run)))
+
+
+def _tree_entries(project, options, env, revision, names):
+    from .git_commit_remove import OID
+    from .session_delivery import _git
+
+    if not names:
+        return {}
+    raw = _git(project, options, env, 'ls-tree', '-rz', revision, '--', *names)
+    c.require(raw.returncode == 0, 'git-worktree-projection-tree-unavailable')
+    result = {}
+    for record in raw.stdout.split(b'\0'):
+        if not record:
+            continue
+        metadata, name = record.split(b'\t', 1)
+        mode, kind, oid = metadata.decode('ascii').split()
+        path = name.decode('utf-8')
+        c.require(path in names and OID.fullmatch(oid), 'git-worktree-projection-tree-invalid')
+        result[path] = (mode, oid) if kind == 'blob' else (kind, oid)
+    return result
+
+
+def _projection_preimage(project, options, env, name, old, target, check_mode):
+    from .git_commit_remove import OID
+    from .session_delivery import _git
+
+    if any(entry and entry[0] not in ('100644', '100755') for entry in (old, target)):
+        return 'unsupported-entry'
+    try:
+        path = c.safe_path(Path(project.root), name, exists=False)
+        if not path.exists():
+            return 'current' if target is None else 'pending' if old is None else 'missing-local-file'
+        before = path.lstat()
+        if not stat.S_ISREG(before.st_mode) or before.st_nlink != 1:
+            return 'unsupported-local-file'
+        observed = _git(project, options, env, 'hash-object', '--path=' + name, '--', name)
+        after = path.lstat()
+        if (before.st_dev, before.st_ino, before.st_mode, before.st_size, before.st_ctime_ns) != (
+                after.st_dev, after.st_ino, after.st_mode, after.st_size, after.st_ctime_ns):
+            return 'local-file-changed-during-inspection'
+    except (OSError, c.Refused):
+        return 'local-file-unavailable'
+    oid = observed.stdout.decode('ascii').strip()
+    if observed.returncode or not OID.fullmatch(oid):
+        return 'local-file-unavailable'
+    mode = '100755' if before.st_mode & stat.S_IXUSR else '100644'
+    for label, entry in (('current', target), ('pending', old)):
+        if entry and oid == entry[1] and (not check_mode or mode == entry[0]):
+            return label
+    return 'local-edits-protected'
+
+
+def plan_projection(project, options, env, parent, commit, head, names):
+    """Classifie uniquement les chemins imputables à la publication."""
+    from .session_delivery import _git, _head
+
+    names = sorted(set(names))
+    result = {'state': 'SYNCHRONIZED', 'parent': parent, 'commit': commit, 'head': head,
+              'paths': names, 'pending': [], 'conflicts': []}
+    if not names:
+        return result
+    literal = {**env, 'GIT_LITERAL_PATHSPECS': '1', 'GIT_OPTIONAL_LOCKS': '0'}
+    previous, published, target = (_tree_entries(project, options, literal, rev, names)
+                                   for rev in (parent, commit, head))
+    index_diff = _git(project, options, literal, 'diff', '--cached', '--name-only', '--no-renames',
+                      '--no-ext-diff', '-z', head, '--', *names)
+    c.require(index_diff.returncode == 0, 'git-worktree-projection-index-unavailable')
+    indexed = set(index_diff.stdout.decode('utf-8').split('\0'))
+    mode = _git(project, options, literal, 'config', '--bool', 'core.filemode')
+    c.require(mode.returncode in (0, 1), 'git-worktree-projection-mode-unavailable')
+    for name in names:
+        old, new = previous.get(name), published.get(name)
+        if name in indexed:
+            observed = 'shared-index-divergent'
+        elif target.get(name) != new:
+            latest = _projection_preimage(project, options, literal, name, new, target.get(name),
+                                          mode.stdout.strip() != b'false')
+            observed = 'current' if latest == 'current' else 'published-entry-superseded'
+        else:
+            observed = _projection_preimage(project, options, literal, name, old, new,
+                                            mode.stdout.strip() != b'false')
+        if observed == 'pending':
+            result['pending'].append(name)
+        elif observed != 'current':
+            result['conflicts'].append({'path': name, 'reason': observed, 'before': old,
+                                        'published': new, 'target': target.get(name)})
+    c.require(_head(project, options, literal)[1] == head, 'git-worktree-projection-head-changed')
+    if result['pending'] or result['conflicts']:
+        result['state'] = 'PENDING'
+    return result
+
+
+def apply_projection_paths(project, options, env, parent, commit, head, names):
+    """Projette un delta isolé. L’index commun ne sert qu’à vérifier la cible."""
+    from .delivery_scope import write_entries
+    from .session_delivery import _git, _gitdir, _temp_index
+
+    proof = plan_projection(project, options, env, parent, commit, head, names)
+    pending = proof['pending']
+    if not pending:
+        return proof
+    literal = {**env, 'GIT_LITERAL_PATHSPECS': '1', 'GIT_OPTIONAL_LOCKS': '0'}
+    previous, published = (_tree_entries(project, options, literal, rev, pending) for rev in (parent, commit))
+    temporary = _temp_index(str(_gitdir(project, options, literal)), project)
+    os.unlink(temporary)
+    isolated = {**literal, 'GIT_INDEX_FILE': temporary}
+
+    def checked(*argv):
+        result = _git(project, options, isolated, *argv)
+        c.require(result.returncode == 0, 'git-worktree-projection-command-failed',
+                  details={'operation': argv[0]})
+        return result.stdout.decode('ascii').strip()
+
+    try:
+        checked('read-tree', '--empty')
+        write_entries(_git, project, options, isolated, published, len(commit))
+        candidate = checked('write-tree')
+        checked('read-tree', '--empty')
+        write_entries(_git, project, options, isolated, previous, len(commit))
+        baseline = checked('write-tree')
+        if previous:
+            checked('update-index', '-q', '--refresh', '--', *sorted(previous))
+        c.require(plan_projection(project, options, env, parent, commit, head, names) == proof,
+                  'git-worktree-projection-preview-stale')
+        checked('read-tree', '-m', '-u', baseline, candidate)
+    finally:
+        Path(temporary).unlink(missing_ok=True)
+        Path(temporary + '.lock').unlink(missing_ok=True)
+    observed = plan_projection(project, options, env, parent, commit, head, names)
+    return {**observed, 'applied': sorted(set(pending) - set(observed['pending'])
+            - {item['path'] for item in observed['conflicts']})}
+
+
+def projection_for_delivery(delivery, *, apply=False):
+    from .core.models import GitFileReservation, GitSessionEffect
+    from .git_commit_remove import context, managed_statistics_path
+    from .reports_git import report_path
+    from .session_delivery import _git, _head
+
+    project = delivery.project
+    options, env = context(project)
+    branch, head = _head(project, options, env)
+    commit = delivery.commit_oid
+    previous = None
+    names = []
+    try:
+        c.require(branch == delivery.plan['git']['branch'] and commit
+                  and _git(project, options, env, 'merge-base', '--is-ancestor', commit, head).returncode == 0,
+                  'git-worktree-projection-target-changed')
+        parent = _git(project, options, env, 'rev-parse', '--verify', commit + '^')
+        c.require(parent.returncode == 0, 'git-worktree-published-parent-unavailable')
+        previous = parent.stdout.decode('ascii').strip()
+        delta = _git(project, options, env, 'diff', '--name-only', '--no-renames',
+                     '-z', previous, commit, '--')
+        c.require(delta.returncode == 0, 'git-worktree-projection-tree-unavailable')
+        names = set(delta.stdout.decode('utf-8').split('\0')) - {''}
+        owned = set(delivery.git_index.origin.get('staged_sources', ()))
+        names = sorted(name for name in names | owned if not managed_statistics_path(name)
+                       and (name in owned or not report_path(name)))
+        proof = plan_projection(project, options, env, previous, commit, head, names)
+        if not proof['pending']:
+            return proof
+        reserved = set(GitFileReservation.objects.filter(
+            project=project, path__in=proof['pending'], active=True,
+        ).exclude(git_index_id=delivery.git_index_id).values_list('path', flat=True))
+        uncertain = GitSessionEffect.objects.filter(run__project=project, state='UNKNOWN').exists()
+        if uncertain:
+            return {**proof, 'state':'PENDING', 'reason':'git-worktree-projection-effect-protected'}
+        if apply and set(proof['pending']) - reserved:
+            eligible = [name for name in names if name not in reserved]
+            result = apply_projection_paths(project, options, env, previous, commit, head, eligible)
+            proof = {**plan_projection(project, options, env, previous, commit, head, names),
+                     'applied':result.get('applied', [])}
+        if reserved:
+            proof['conflicts'].extend({'path':path,'reason':'foreign-reservation'}
+                                      for path in sorted(reserved))
+            proof['pending'] = [path for path in proof['pending'] if path not in reserved]
+        return proof
+    except (c.Refused, OSError) as error:
+        return {'state': 'PENDING', 'reason': getattr(error,'code','git-worktree-projection-unavailable'),
+                'commit': commit, 'parent': previous, 'head': head, 'paths': names,
+                'pending': [], 'conflicts': [], 'details': getattr(error,'details',None)}
+
+
+def source_projection_delivery(run):
+    from .core.models import GitDelivery
+
+    entry = run.configuration.get('stage_protocol', {}).get('active', {}).get('11', {})
+    publication = entry.get('cab', {})
+    if not projection_scope_required(run, publication.get('scope')):
+        return None
+    return GitDelivery.objects.filter(run=run, version=publication.get('version'), state='COMPLETED',
+                                      plan__publication_ref=publication.get('reference')).first()
+
+
+def source_projection_issue(run):
+    delivery = source_projection_delivery(run)
+    if delivery is None:
+        return None
+    recorded = delivery.plan.get('workspace_projection') or {}
+    if recorded.get('state') != 'SYNCHRONIZED':
+        return 'publication-source-projection-pending'
+    try:
+        observed = projection_for_delivery(delivery)
+    except (c.Refused, OSError):
+        return 'publication-source-projection-unavailable'
+    return None if observed['state'] == 'SYNCHRONIZED' else 'publication-source-projection-pending'
+
+
+def published_projection_proof(run):
+    delivery = source_projection_delivery(run)
+    c.require(delivery is not None and run.stage in (11, 12) and c.no_pending(run)
+              and source_projection_issue(run) is not None,
+              'publication-source-projection-recovery-not-needed')
+    proof = projection_for_delivery(delivery)
+    return {'action': SOURCE_PROJECTION, 'delivery_id': delivery.pk, 'projection': proof,
+            'commit': delivery.commit_oid, 'source_revision': delivery.plan['source_revision']}
+
+
+def resume_published_projection(run, proof, request_id):
+    from .core.models import Event, GitDelivery
+
+    delivery = GitDelivery.objects.select_for_update().get(pk=proof['delivery_id'], run=run)
+    c.require(all(proof.get(key) == value for key, value in published_projection_proof(run).items()),
+              'run-recovery-preview-stale')
+    result = projection_for_delivery(delivery, apply=True)
+    previous = delivery.plan.get('workspace_projection')
+    delivery.plan = {**delivery.plan, 'workspace_projection': result}
+    delivery.save(update_fields=['plan', 'updated'])
+    Event.objects.create(project=run.project, run=run, kind=PROJECTION_EVENT,
+                         data={'request_id': request_id, 'delivery_id': delivery.pk,
+                               'previous': previous, 'result': result})
+    return result
 
 
 def project_published_tree(run, commit, *, verify_delta=False):

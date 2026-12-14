@@ -4,6 +4,7 @@ from django.db import transaction
 from .core import commands as c
 from .core.models import Event, Operation
 from .postcommit_delivery_recovery import FINAL_RETIREMENT
+from .git_workspaces import SOURCE_PROJECTION
 
 
 CONFIRM_JOURNAL = 'confirm-published-journal'
@@ -82,6 +83,14 @@ def choices(run, operation=None):
         publication = forge_proof(run)
         if publication:
             offered.append({'action': CONTINUE_FORGES, 'attempt': current['attempt'], **publication})
+    if operation is None and current.get('stage') in (11, 12):
+        from .git_workspaces import published_projection_proof
+        try:
+            projection = published_projection_proof(run)
+        except c.Refused:
+            pass
+        else:
+            offered.append(projection)
     operations = [operation] if operation is not None else run.operation_set.filter(state='WAITING').order_by('pk')[:64]
     for row in operations:
         refusal = undispatched_refusal(run, row)
@@ -286,7 +295,10 @@ def candidate_continuation(run, proof):
 
 
 def preview(run, data, operation=None):
-    if data['recovery'] == PREVIEW_CICDF:
+    if data['recovery'] == SOURCE_PROJECTION:
+        from .git_workspaces import published_projection_proof
+        offered = [published_projection_proof(run)]
+    elif data['recovery'] == PREVIEW_CICDF:
         offered = [candidate_conflict_proof(run)]
     elif data['recovery'] == RECONCILE_EXPIRED_WRITE:
         from .stage_reservations import current, expired_advance_proof
@@ -359,7 +371,9 @@ def command(actor, action, data):
         actions = choices(run)
         retirement = [{key: item[key] for key in ('action', 'attempt', 'delivery_id', 'operation')}
                       for item in actions if item['action'] == FINAL_RETIREMENT]
-        return {'actions': actions, 'next_actions': retirement or publication_next_actions(run),
+        projection = [{'action': item['action'], 'delivery_id': item['delivery_id'],
+                       'projection': item['projection']} for item in actions if item['action'] == SOURCE_PROJECTION]
+        return {'actions': actions, 'next_actions': projection or retirement or publication_next_actions(run),
                 'effects_issued': False}
     if action == 'preview':
         if data['recovery'] == PREVIEW_CICDF:
@@ -373,7 +387,7 @@ def command(actor, action, data):
                                        data__request_id=c.identifier(data['request_id'])).first()
         c.require(receipt is not None, 'run-recovery-receipt-not-found', 404)
         return receipt.data['receipt']
-    if data['recovery'] in (CONFIRM_JOURNAL, CONTINUE_FORGES, RECONCILE_EXPIRED_WRITE, REFRESH_SHARED_DELIVERY, RELEASE_CLOSED_INDEX, PREVIEW_CICDF, FINAL_RETIREMENT):
+    if data['recovery'] in (CONFIRM_JOURNAL, CONTINUE_FORGES, RECONCILE_EXPIRED_WRITE, REFRESH_SHARED_DELIVERY, RELEASE_CLOSED_INDEX, PREVIEW_CICDF, FINAL_RETIREMENT, SOURCE_PROJECTION):
         from .preexisting_git import git_guard
         with git_guard():
             return apply(actor, data)
@@ -407,6 +421,9 @@ def apply(actor, data):
         c.require(refusal is not None, 'run-recovery-preview-stale')
         c.refuse_before_dispatch(operation, refusal)
         outcome = {'operation_state': operation.state, 'operation_receipt': operation.receipt_digest}
+    elif data['recovery'] == SOURCE_PROJECTION:
+        from .git_workspaces import resume_published_projection
+        outcome = resume_published_projection(run, plan['proof'], key)
     elif data['recovery'] == PREVIEW_CICDF:
         outcome = candidate_continuation(run, plan['proof'])
     elif data['recovery'] == FINAL_RETIREMENT:

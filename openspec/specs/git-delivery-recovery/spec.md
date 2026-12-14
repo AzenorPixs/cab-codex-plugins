@@ -134,6 +134,19 @@ CAB MUST conserver le worktree privé et ses références tant qu’un travail �
 - **WHEN** les résultats et la restitution sont prouvés pour le seul worktree concerné
 - **THEN** CAB clôture et retire le worktree selon le profil applicable, avec un reçu et sans modifier les copies des autres changes
 
+#### Scenario: Sources du RUN concordantes avant la Clôture
+
+- **WHEN** la Publication d’un RUN GIT ou CICD est confirmée
+- **THEN** CAB MUST vérifier avant la Clôture la concordance des chemins source attribués au RUN entre le commit attesté, l’index commun et la copie principale
+- **AND** CAB MUST maintenir la reprise ouverte tant qu’un chemin source du RUN attend sa réconciliation
+- **AND** les états des fichiers extra-RUN et les rapports produits par CAB à la Clôture MUST rester préservés
+
+#### Scenario: Report en attente après confirmation des forges
+
+- **WHEN** une livraison confirmée possède un report incomplet ou dont la preuve doit être actualisée
+- **THEN** CAB MUST exposer les préimages, les chemins concernés et le parcours de reprise sur le même reçu
+- **AND** CAB MUST reprendre le seul report admissible, sans rejouer le commit, la publication ou la construction des artefacts
+
 ### Requirement: Candidat intégral figé par livraison
 
 Avant la construction d’une livraison CICDF, CAB MUST figer l’inventaire admissible, ses provenances, la base Git, la version et la révision qualifiée. CAB MUST protéger l’appropriation de la version et de son tag et vérifier les références attendues avant promotion.

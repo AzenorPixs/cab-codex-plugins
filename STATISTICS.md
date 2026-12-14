@@ -65105,6 +65105,12 @@ sous la revue et l’autorité métier de leur orchestrateur. Publication,
 activation des quatre composants et résultat métier sont séparés.
 
 
+## Change `recognize-css-and-html-in-project-configuration` — openspec/changes/archive/2026-12-14-recognize-css-and-html-in-project-configuration/STATISTICS.md
+
+
+STATISTICS.md missing ; aucune donnée inventée.
+
+
 ## Change `recognize-literal-discovery-path-assertion` — openspec/changes/archive/2026-11-04-recognize-literal-discovery-path-assertion/STATISTICS.md
 
 
@@ -70191,6 +70197,12 @@ Provenance : change-periods:4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f
 
 <!-- CAB_STATISTICS_CURRENT_END -->
 <!-- CAB_STATISTICS_DOCUMENT_V1 {"content_sha256": "3c1c191695d96e01cf4eeb354cce00392550c3a8905c0d1d25041547db2f3b20", "generated_at": "2026-12-10T14:43:00.162949+00:00", "revision": "3c1c191695d96e01cf4eeb354cce00392550c3a8905c0d1d25041547db2f3b20", "scope": "change"} -->
+
+
+## Change `reconcile-published-worktree-before-closure` — openspec/changes/archive/2026-12-14-reconcile-published-worktree-before-closure/STATISTICS.md
+
+
+STATISTICS.md missing ; aucune donnée inventée.
 
 
 ## Change `reconcile-qualified-git-worktree-baselines` — openspec/changes/archive/2026-12-09-reconcile-qualified-git-worktree-baselines/STATISTICS.md
@@ -100314,4 +100326,4 @@ Provenance : run-periods:4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f111
 
 <!-- CAB_STATISTICS_CURRENT_END -->
 <!-- CAB_STATISTICS_DOCUMENT_V1 {"content_sha256": "e875d7f00ec378d657dce2ce16642dfa83d1d7abd3706e4a2ec163f470616b25", "generated_at": "2026-12-14T07:23:26.169286+00:00", "revision": "e875d7f00ec378d657dce2ce16642dfa83d1d7abd3706e4a2ec163f470616b25", "scope": "run"} -->
-<!-- CAB_STATISTICS_DOCUMENT_V1 {"content_sha256": "ca02ab1956ca5fe302de4cd955a85ccff993b042c51338b3882411dd4a6d4eac", "generated_at": "2026-12-14T10:02:17.639534+00:00", "revision": "ca02ab1956ca5fe302de4cd955a85ccff993b042c51338b3882411dd4a6d4eac", "scope": "project"} -->
+<!-- CAB_STATISTICS_DOCUMENT_V1 {"content_sha256": "d57020a9ae9761459a5fc498ba3105ab769349b18de4dd1d67a59283a3fbb066", "generated_at": "2026-12-14T10:47:06.976172+00:00", "revision": "d57020a9ae9761459a5fc498ba3105ab769349b18de4dd1d67a59283a3fbb066", "scope": "project"} -->

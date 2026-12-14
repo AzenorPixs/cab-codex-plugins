@@ -20,3 +20,7 @@ et son horodatage stable à la reprise de l’Action.
 Avant l’inventaire CICDF, les onze chemins affectés par la projection
 incomplète de la livraison 418 ont été récupérés sur empreintes des blobs
 publiés. Le Changelog suit sa réservation et sa validation à l’étape 11.
+
+## Reprise partielle
+
+Le change `reconcile-published-worktree-before-closure` reprend la vérification du report du Changelog du RUN après publication. Voir les tâches et preuves de sa [proposition](../2026-12-14-reconcile-published-worktree-before-closure/proposal.md) après archivage. Le présent change conserve l’édition et les contrôles du journal sous son bail, ses tâches, ses preuves et ses statistiques.

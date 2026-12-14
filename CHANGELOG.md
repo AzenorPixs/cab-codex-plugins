@@ -1,5 +1,12 @@
 # Historique des versions
 
+## 4.16.2 - 2026-12-14-10-50 - Publié
+
+    - 2026-12-14-10-50 - reconcile-published-worktree-before-closure
+        * Réconcilier dans la copie principale les chemins source du RUN GIT ou CICD avant sa Clôture.
+        * Exposer un aperçu et reprendre le seul report local sans rejouer la publication.
+        * Préserver les fichiers étrangers au RUN et les statistiques produites à la Clôture.
+
     - 2026-12-14-10-19 - recognize-css-and-html-in-project-configuration
         * Afficher les logos CSS et HTML dans le bloc Configuration en respectant l’ordre des langages déclarés.
         * Lier CSS à la référence du W3C et HTML au standard WHATWG, avec accès au clavier.

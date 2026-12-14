@@ -19,3 +19,7 @@
 - [x] 2.7 Préparer la cible CAB 4.0.0 et le contrat de vérification de livraison et d’activation.
 
 La livraison CICDF et l’activation CABU sont contrôlées après archivage avec les reçus du RUN.
+
+## Reprise partielle
+
+Le change `reconcile-published-worktree-before-closure` reprend la restitution sûre du worktree et la reprise sur le même RUN. Voir les tâches et preuves de sa [proposition](../2026-12-14-reconcile-published-worktree-before-closure/proposal.md) après archivage. Le présent change conserve le rattachement natif et la reprise des autres effets Git, ses tâches, ses preuves et ses statistiques.

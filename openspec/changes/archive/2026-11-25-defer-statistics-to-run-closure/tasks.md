@@ -14,3 +14,7 @@
 Qualification isolée en atelier CAB par les suites `check_session_cycle_summary.py`
 et `test_delivery_scopes.py`. La recette du cycle sur un nouveau RUN installé
 est prévue au prochain protocole CAB.
+
+## Reprise partielle
+
+Le change `reconcile-published-worktree-before-closure` reprend la distinction entre les fichiers source publiés et les rapports générés à la Clôture. Voir les tâches et preuves de sa [proposition](../2026-12-14-reconcile-published-worktree-before-closure/proposal.md) après archivage. Le présent change conserve la collecte native, la génération des deux rapports et leur inclusion à une publication ultérieure, ses tâches, ses preuves et ses statistiques.

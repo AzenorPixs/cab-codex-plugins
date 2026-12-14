@@ -1334,6 +1334,18 @@ les préimages observées et préserver l’index partagé et les fichiers étra
 - **WHEN** un chemin du delta contient une modification locale incompatible
 - **THEN** CAB MUST conserver la protection et signaler le chemin concerné.
 
+#### Scenario: Application bornée à la livraison
+
+- **WHEN** seuls certains chemins du projet appartiennent à la livraison GIT ou CICD
+- **THEN** CAB MUST appliquer chaque ajout, modification ou suppression admissible dans la copie principale sans modifier l’index commun, les changements extra-RUN ni les rapports gérés par CAB
+- **AND** le reçu MUST distinguer les chemins déjà concordants, appliqués et en conflit
+
+#### Scenario: Validation de Publication après report
+
+- **WHEN** CAB vérifie le passage de Publication d’un RUN GIT ou CICD qui dispose d’un commit attesté
+- **THEN** il MUST vérifier la restitution des chemins source attribués au RUN avant d’autoriser la Clôture
+- **AND** une tête publiée ultérieure peut être utilisée uniquement sur preuve de concordance des entrées concernées
+
 ### Requirement: Exécution concurrente des livraisons d’un projet
 
 CAB MUST permettre plusieurs livraisons CICDF d’un même projet à partir de candidats qualifiés et d’artefacts isolés. CAB MUST protéger toute écriture partagée de la livraison et de la Fabrique par une réservation durable identifiant la ressource et l’intention. L’état indéterminé MUST préserver les reçus et les réservations des effets exposés jusqu’à réconciliation sur preuves.

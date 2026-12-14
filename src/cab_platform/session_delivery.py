@@ -2341,8 +2341,10 @@ def _continue_after_commit(delivery_id,receipt):
 
     deferred_projection = scoped_worktree(run)
     if 'workspace_projection' not in plan and not deferred_projection:
-        from .git_workspaces import project_published_tree
-        if delivery.concurrent:
+        from .git_workspaces import project_published_tree, projection_for_delivery, projection_scope_required
+        if projection_scope_required(run, plan.get('scope')):
+            projection = projection_for_delivery(delivery, apply=True)
+        elif delivery.concurrent:
             projection = project_published_tree(run, receipt['commit'], verify_delta=True)
             require(projection is not None and projection['state'] == 'SYNCHRONIZED',
                     'session-delivery-worktree-projection-unconfirmed', 409)
@@ -2454,6 +2456,15 @@ def _continue_after_commit(delivery_id,receipt):
         from .core.archive_retirement import reconcile_scoped_publication
 
         reconcile_scoped_publication(delivery)
+        from .git_workspaces import projection_for_delivery, projection_scope_required
+        if projection_scope_required(run, plan.get('scope')):
+            projection = projection_for_delivery(delivery, apply=True)
+            with transaction.atomic():
+                delivery = GitDelivery.objects.select_for_update().get(pk=delivery_id)
+                delivery.plan = {**delivery.plan, 'workspace_projection': projection}
+                delivery.save(update_fields=['plan', 'updated'])
+                from .core.commands import event
+                event(run, 'git-worktree-projection-observed', projection)
     if 'changelog_projection' not in plan:
         from .publication_changelog import project_changelog
         changelog_projection = project_changelog(run, receipt['commit'])
