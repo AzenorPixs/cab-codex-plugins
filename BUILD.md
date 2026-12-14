@@ -1849,3 +1849,5 @@ La migration de données `0087_reconcile_stage_dispensations` recalcule les deux
 ### Interblocage après le commit de livraison
 
 L’administrateur local utilise les actions `inspect_interrupted_postcommit` et `resume_interrupted_postcommit` de `session.delivery.policy`. L’admission requiert l’identifiant du RUN, le reçu de livraison, l’empreinte de l’aperçu, une justification et un identifiant de demande stable. Suivre ensuite le reçu de livraison d’origine. Un effet aval non écarté ou une divergence conserve la protection.
+
+La migration additive `0089_session_lot_codes` ajoute `sessions.lot_codes` et `cab_core_sessionprojection.lot_code`. Electric lit la colonne de projection sur la publication existante. Le profil TED protège la restauration dès que les colonnes ajoutées contiennent des données.

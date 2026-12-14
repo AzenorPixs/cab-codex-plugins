@@ -62,6 +62,9 @@ def parse_tasks(raw):
 
 
 def observe_tasks(change, *, root=None):
+    from cab_platform.session_lot_codes import proposal_lot
+
+    lot = {}
     try:
         path,state=task_source(change, root=root)
         if path is None:
@@ -69,8 +72,9 @@ def observe_tasks(change, *, root=None):
                 from cab_platform.change_catalogue import published_archives
                 archive = published_archives(change.project, identifier=change.identifier).get(change.identifier)
                 if archive is not None:
-                    return published_task_observation(*archive)
+                    return published_task_observation(*archive, project=change.project)
             return {'source_state': state}
+        lot = proposal_lot(path.with_name('proposal.md'))
         fd=os.open(path,os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK)
         with os.fdopen(fd,'rb') as stream:
             before=os.fstat(stream.fileno())
@@ -78,8 +82,8 @@ def observe_tasks(change, *, root=None):
             raw=stream.read(1024*1024+1);after=os.fstat(stream.fileno())
             if (before.st_size,before.st_mtime_ns)!=(after.st_size,after.st_mtime_ns):raise ValueError('change-tasks-changed')
         tasks=parse_tasks(raw)
-        return {'source_path':str(path.relative_to(root or change.project.root)),'source_state':state,'tasks':tasks,'tasks_done':sum(task['completed'] for task in tasks),'tasks_total':len(tasks),'tasks_sha256':hashlib.sha256(raw).hexdigest()}
-    except (OSError,ValueError,UnicodeError):return {'source_state':'unavailable'}
+        return {**lot,'source_path':str(path.relative_to(root or change.project.root)),'source_state':state,'tasks':tasks,'tasks_done':sum(task['completed'] for task in tasks),'tasks_total':len(tasks),'tasks_sha256':hashlib.sha256(raw).hexdigest()}
+    except (OSError,ValueError,UnicodeError):return {**lot,'source_state':'unavailable'}
 
 
 def refresh_changes(project_ids=None):
@@ -95,8 +99,11 @@ def refresh_changes(project_ids=None):
     refresh_worktree_tasks(project_ids)
 
 
-def published_task_observation(item, tasks):
+def published_task_observation(item, tasks, *, project=None):
+    from cab_platform.session_lot_codes import published_lot
+
     return {
+        **(published_lot(project, item) if project is not None else {}),
         'source_path': item['path'] + '/tasks.md', 'source_state': 'archived', 'tasks': tasks,
         'tasks_done': item['metadata']['tasks_done'], 'tasks_total': item['metadata']['tasks_total'],
         'tasks_sha256': item['manifest']['tasks.md']['sha256'],
@@ -106,6 +113,10 @@ def published_task_observation(item, tasks):
 def store_task_observation(change, values):
     values = dict(values)
     tasks = values.pop('tasks', None)
+    if 'lot_code' in values:
+        from cab_platform.session_lot_codes import store_shared_lot
+
+        store_shared_lot(change, values.pop('lot_code'))
     changed=any(getattr(change,key)!=value for key,value in values.items())
     if tasks is not None and ChangeTask.objects.filter(change=change,active=True).count()!=len(tasks):changed=True
     if not changed:return
@@ -176,7 +187,7 @@ def observe_worktree_tasks(run):
             archive = archives.get(run.change)
             if archive is not None:
                 item, tasks = archive
-                return {**published_task_observation(item, tasks),
+                return {**published_task_observation(item, tasks, project=run.project),
                         'source_kind': 'published', 'source_commit': item['commit'],
                         'source_delivery_id': item['delivery_id'], 'source_run_id': item['source_run_id']}
         workspace = view(run)
@@ -200,7 +211,8 @@ def refresh_worktree_task(run, *, force=False):
     if projected is None:
         return {'source_state': 'unavailable'}
     previous = projected.worktree_tasks
-    if not force and previous.get('generation') == run.generation and previous.get('source_kind') == 'published':
+    if (not force and previous.get('generation') == run.generation
+            and previous.get('source_kind') == 'published' and 'lot_code' in previous):
         return previous
     observed = observe_worktree_tasks(run)
     with transaction.atomic():
@@ -209,7 +221,8 @@ def refresh_worktree_task(run, *, force=False):
             return {'source_state': 'changed'}
         published = (row.worktree_tasks.get('generation') == run.generation
                      and row.worktree_tasks.get('source_kind') == 'published')
-        if published and (not force or observed.get('source_kind') != 'published'):
+        if published and ('lot_code' in row.worktree_tasks and not force
+                          or observed.get('source_kind') != 'published'):
             return observed
         snapshot = merge_worktree_observation(row.worktree_tasks, observed, run.generation)
         if snapshot != {key: value for key, value in row.worktree_tasks.items() if key != 'observed_at'}:
@@ -221,6 +234,10 @@ def refresh_worktree_task(run, *, force=False):
             SessionProjection.objects.filter(pk=row.pk).update(
                 worktree_tasks=snapshot, tasks_done=snapshot.get('tasks_done'),
                 tasks_total=snapshot.get('tasks_total'), updated=now)
+    if 'lot_code' in observed:
+        from cab_platform.session_lot_codes import store_projection_lot
+
+        store_projection_lot(projected, observed['lot_code'])
     return observed
 
 

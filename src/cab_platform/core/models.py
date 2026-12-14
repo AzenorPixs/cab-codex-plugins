@@ -442,6 +442,7 @@ class CodingSession(models.Model):
     token_costs=models.JSONField(default=dict,db_default={})
     cycle_totals=models.JSONField(default=dict,db_default={})
     stage_progress=models.JSONField(default=dict,db_default={})
+    lot_codes=models.JSONField(null=True)
     created=models.DateTimeField(auto_now_add=True)
     updated=models.DateTimeField(auto_now=True)
     class Meta:
@@ -794,6 +795,7 @@ class SessionProjection(models.Model):
     worktree_tasks=models.JSONField(default=dict,db_default={})
     cycle_totals=models.JSONField(default=dict,db_default={})
     stage_progress=models.JSONField(default=dict,db_default={})
+    lot_code=models.TextField(null=True)
     updated=models.DateTimeField(auto_now=True)
 
 class SessionPinProjection(models.Model):

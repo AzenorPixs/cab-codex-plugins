@@ -2800,3 +2800,5 @@ préparation expérimente la modification et son inverse dans une transaction
 annulée. L’application et la restauration vérifient l’empreinte attendue
 avant validation de la transaction réelle. Le statut relit le runtime et
 le schéma actifs après redémarrage sans réémettre une transition en attente.
+
+Le lot est lu sur la source attestée du change et enregistré dans la table PostgreSQL des sessions avec une clé par RUN. La projection nullable des sessions fournit le même champ aux API d’archives et d’épingles ainsi qu’aux formes Electric.

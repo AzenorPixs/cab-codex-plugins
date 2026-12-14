@@ -1,5 +1,9 @@
 # DEVELOPMENT_MAP.md - Codex Approval Bridge
 
+## Présentation et code de lot des tableaux Sessions
+
+[refine-session-tables-and-show-lot-code](openspec/changes/archive/2026-12-14-refine-session-tables-and-show-lot-code/), code non attribué. Change archivé. Révision active validée visuellement, contrôles techniques TED réussis et report vérifié.
+
 ## Plans TED PostgreSQL successifs
 
 [generalize-ted-stateful-plans](openspec/changes/archive/2026-12-14-generalize-ted-stateful-plans/), code non attribué. Change archivé, quatre tâches validées. Prévol indépendant et plan déclaratif qualifiés sur deux migrations successives, avec lecture Electric. Livraison et activation à vérifier.

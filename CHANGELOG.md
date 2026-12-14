@@ -1,5 +1,9 @@
 # Historique des versions
 
+    - 2026-12-14-14-21 - refine-session-tables-and-show-lot-code
+        * Harmoniser les tableaux Sessions globaux et par projet et afficher les horodatages sur deux lignes.
+        * Stocker le code de lot attesté par RUN et l’exposer dans les tableaux via Electric.
+
 ## 4.16.7 - 2026-12-14-13-44 - Publié
 
     - 2026-12-14-13-44 - generalize-ted-stateful-plans

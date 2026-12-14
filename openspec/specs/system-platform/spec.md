@@ -445,7 +445,7 @@ session connue et son change, sans inventer d’identité native absente.
 
 ### Requirement: Étapes et tâches du tableau des sessions
 
-Le tableau MUST afficher étape et tâches réalisées. Les nouveaux RUN MUST
+Le tableau MUST afficher les étapes validées et les tâches validées. Les nouveaux RUN MUST
 employer douze étapes dans cet ordre : Initialisation, Prévol, Analyse, Cadrage,
 Spécification, Lecture du skill Version, Implémentation, Vérifications, Revue,
 Archivage, Statistiques et Clôture. Les RUN historiques MUST conserver le sens
@@ -2307,10 +2307,12 @@ MUST afficher les archives des projets accessibles avec cette même colonne.
 La page /projects/{projectId}/sessions MUST proposer les onglets Ouvertes, Archivées puis Épinglées avec la même présentation que
 la page globale des sessions. Chaque onglet MUST se limiter au projet sélectionné.
 
-Les deux tableaux MUST présenter dans le même ordre RUN / Session, Change,
-Profil, État, Étape, Tâches réalisées, Actualisations ou Archivage selon
-l’onglet, Durée, Coût et Actions. Le tableau global MUST conserver sa colonne
-Projets en tête. Une colonne étoile MUST précéder RUN / Session. Les actions restent propres à l’état de la session.
+Les deux vues MUST partager la présentation des tableaux Sessions. Le tableau global MUST conserver Projets en tête. Les actions restent propres à l’état de la session.
+
+#### Scenario: Présentation des colonnes
+- **WHEN** le développeur ouvre un onglet Sessions dans l’une des deux vues
+- **THEN** les colonnes suivent cet ordre après Projets s’il est affiché : étoile, RUN et Session, Lot, Change, Profil, État, Étapes validées, Tâches validées, Horodatage, Durée, Coût et Actions
+- **AND** les en-têtes RUN et Session, Étapes validées et Tâches validées sont rendus chacun sur deux lignes.
 
 #### Scenario: Sessions d’un projet sélectionné
 - **WHEN** le développeur ouvre la page Sessions d’un projet
@@ -4660,7 +4662,7 @@ Dans le prévol Git local vers forge distante, CAB MUST afficher le SHA intégra
 
 ### Requirement: Progression réelle dans les tableaux Sessions
 
-Dans les vues globale et par projet, les onglets Ouvertes, Archivées et Épinglées MUST présenter dans la colonne Étape le nombre d’étapes validées et le dénominateur sur la première ligne, puis la dernière étape jouée sur la deuxième. CAB MUST fournir les mêmes données dans la lecture initiale et via Electric. Un décompte historique impossible à établir MUST apparaître comme non renseigné.
+Dans les vues globale et par projet, les onglets Ouvertes, Archivées et Épinglées MUST présenter dans la colonne Étapes validées le nombre d’étapes validées et le dénominateur sur la première ligne, puis la dernière étape jouée sur la deuxième. CAB MUST fournir les mêmes données dans la lecture initiale et via Electric. Un décompte historique impossible à établir MUST apparaître comme non renseigné.
 
 #### Scenario: Lecture et actualisation du compteur
 
@@ -4866,3 +4868,19 @@ L’accueil `/agents` MUST présenter le menu latéral « Agents » et trois car
 
 - **WHEN** une fiche individuelle ou la vue Administration Agents est affichée
 - **THEN** son titre de corps MUST rester visible, avec le nom de l’agent pour une fiche et « Agents » pour la vue Administration.
+
+### Requirement: Lot et horodatage des sessions
+
+CAB MUST conserver par RUN dans PostgreSQL le code de lot attesté du change associé et fournir la même valeur à l’API et via Electric dans les deux vues et les trois onglets. Le code est lu depuis le premier titre de niveau 1 hors bloc de code de la source de change observée. Sans code attesté, la cellule MUST rester vide.
+
+#### Scenario: Nouveau lot attesté ou reprise historique
+
+- **WHEN** la source corrélée du change atteste un code
+- **THEN** CAB projette le code pour ce RUN et actualise la cellule Lot sans rechargement
+- **AND** une autre session ou un autre RUN de la même session conserve son propre code.
+
+#### Scenario: Date et heure dans les tableaux
+
+- **WHEN** une session ouverte ou archivée apparaît dans un onglet Sessions
+- **THEN** Horodatage affiche la date sur la première ligne, puis l’heure avec les secondes sur la deuxième, au format français et dans le fuseau du navigateur
+- **AND** l’horodatage est celui de l’archivage pour une session archivée et celui de l’actualisation pour une session ouverte, y compris dans Épinglées.

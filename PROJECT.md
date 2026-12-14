@@ -1549,3 +1549,5 @@ L’enregistrement vérifie la révision et la version.
 
 Les tableaux Sessions affichent le nombre d’étapes terminées par RUN et la dernière étape jouée sur deux lignes. CAB actualise cette colonne via Electric.
 Une dispense finale validée ou une dispense prévue par le profil du RUN compte dans le total. Le détail du RUN signale la décision, par exemple pour une publication non demandée. Une revalidation d’archive clôturée peut ainsi afficher 12/12 avec cinq étapes exécutées. Les archives dont le décompte est vérifiable et incomplet sont épinglées pour le propriétaire du RUN.
+
+Les onglets Sessions des vues globale et par projet affichent le lot attesté du change. La colonne Horodatage sépare la date de l’heure et affiche l’archivage pour une archive, y compris dans les épingles.

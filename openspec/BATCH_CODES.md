@@ -1,5 +1,7 @@
 # Registre des codes de lot — Codex Approval Bridge
 
+[refine-session-tables-and-show-lot-code](changes/archive/2026-12-14-refine-session-tables-and-show-lot-code/), code non attribué. Change archivé.
+
 [generalize-ted-stateful-plans](changes/archive/2026-12-14-generalize-ted-stateful-plans/), code non attribué. Change archivé.
 
 [allow-native-root-prompt-catalog-read](changes/archive/2026-12-14-allow-native-root-prompt-catalog-read/), code non attribué. Change archivé.
