@@ -219,6 +219,79 @@ def delete(actor,data,*,cleanup_terminal=False):
     return receipt
 
 
+PREFLIGHT_EVENTS = (
+    'run-created', 'run-progress', 'native-source-bound', 'finalization-waiting',
+    'stage-agent-started', 'stage-action-declared', 'ted-preflight',
+    'ted-preflight-refusal-retained',
+)
+
+
+def refused_preflight(run):
+    entry = run.configuration.get('stage_protocol', {}).get('current', {})
+    ted = run.configuration.get('ted', {})
+    return (run.mode == 'direct' and run.state in ('WORKING', 'FINALIZATION_PENDING')
+            and run.stage == entry.get('stage') == 1 and not entry.get('validated')
+            and ted.get('state') == 'REFUSED' and bool(ted.get('reason'))
+            and not run.suspension and not run.review and run.change_record_id is not None
+            and not run.configuration.get('git_worktree')
+            and not run.mandate.get('legacy_snapshot_id') and not run.mandate.get('native_frozen_at'))
+
+
+def preflight_has_no_effects(run):
+    from .models import TerminalGitCommit
+
+    events = Event.objects.filter(run=run)
+    latest = events.filter(kind='ted-preflight').values_list('data', flat=True).last()
+    ted = run.configuration['ted']
+    return (latest is not None and latest.get('state') == 'REFUSED'
+            and latest.get('reason') == ted['reason']
+            and not events.exclude(kind__in=PREFLIGHT_EVENTS).exists()
+            and not run.operation_set.exists() and not run.git_effects.exists()
+            and not run.finalization_evidence.exists()
+            and not GitSessionIndex.objects.filter(initial_run=run).exists()
+            and not GitFileReservation.objects.filter(stage_run=run).exists()
+            and not Lease.objects.filter(run=run).exists()
+            and not GitDelivery.objects.filter(run=run).exists()
+            and not TerminalGitCommit.objects.filter(run=run).exists()
+            and not SessionArchive.objects.filter(run=run).exists())
+
+
+def purge_superseded_preflight(observed):
+    """Retire une tentative refusée après preuve d’une reprise du même change."""
+    from .run_lifecycle import require_closed_change, terminal_proof
+    from cab_platform.preexisting_git import git_guard
+
+    if not refused_preflight(observed):
+        return None
+    with git_guard(), transaction.atomic():
+        run = Run.objects.select_for_update().filter(pk=observed.pk).first()
+        if run is None or not refused_preflight(run) or not preflight_has_no_effects(run):
+            return None
+        successor = Run.objects.select_for_update(no_key=True).filter(
+            project_id=run.project_id, change_record_id=run.change_record_id,
+            actor_id=run.actor_id, mode='direct', created__gt=run.created,
+            state='CLOSED', suspension='', session_archive__isnull=False,
+            review__closure__branch='TERMINÉ',
+        ).order_by('-created', '-pk').first()
+        if successor is None:
+            return None
+        require_closed_change(successor)
+        proof = terminal_proof(successor)
+        if proof['kind'] != 'normal' or proof['receipt'].get('branch') != 'TERMINÉ':
+            return None
+
+        scope = {'project_id': run.project_id, 'run_id': run.run_id}
+        preview = deletion_preview(run.actor, scope)
+        if not preview['allowed_without_closure'] or preview['reasons'] != ['session-not-closed']:
+            return None
+        return delete(run.actor, {
+            **scope, 'request_id': f'AUTO-PREFLIGHT-PURGE-{run.pk}-{successor.pk}',
+            'expected_deletion_digest': preview['deletion_digest'],
+            'confirm_irreversible': True, 'confirm_without_closure': True,
+            'confirm_shared': True,
+        })
+
+
 def legacy_run_deleted(project_id, run_id, session_id, change, generation, mode):
     target = dict(project_id=project_id, run_id=run_id, session_id=session_id,
                   change=change, generation=generation, mode=mode)

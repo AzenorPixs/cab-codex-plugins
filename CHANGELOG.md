@@ -1,5 +1,11 @@
 # Historique des versions
 
+## 4.15.3 - 2026-12-14-07-14 - Publié
+
+    - 2026-12-14-07-14 - purge-superseded-refused-preflights
+        * Supprimer automatiquement un RUN arrêté au prévol après une reprise close et archivée du même change.
+        * Vérifier l’absence d’opération ou de réservation et préserver les ressources partagées.
+
 ## 4.15.2 - 2026-12-13-21-23 - Publié
 
     - 2026-12-13-21-23 - reconcile-index-git-filemode
