@@ -636,13 +636,12 @@ def _validate(actor, data):
             return {'validated':False, 'stage':1, 'attempt':current['attempt'],
                     'missing':['stage:1:refactoring-reset-required'], 'reports':reports(run)}
     if name=='initialization':
+        from .git_workspaces import view, worktree_required
         from .ted_host import require_preflight
         require_preflight(run)
-        if run.configuration.get('worktree_required'):
-            from .git_workspaces import view
-            if view(run)['state'] != 'PREPARED':
-                return {'validated':False,'stage':1,'attempt':current['attempt'],
-                        'missing':['stage:1:git-worktree-required'],'reports':reports(run)}
+        if worktree_required(run) and view(run)['state'] != 'PREPARED':
+            return {'validated':False,'stage':1,'attempt':current['attempt'],
+                    'missing':['stage:1:git-worktree-required'],'reports':reports(run)}
     if name=='review':
         from .ted_host import require_report
         require_report(run)

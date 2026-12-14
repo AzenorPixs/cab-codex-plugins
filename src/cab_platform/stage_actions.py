@@ -120,6 +120,12 @@ def add_mandates(actor, data):
     c.require(parent is not None,'stage-parent-not-observed')
     note=redact(authorization.strip())
     run.configuration={**run.configuration,'added_mandates':[*run.configuration.get('added_mandates',[]),*requested]}
+    from .git_workspaces import FULL_DELIVERY_MANDATES
+    full_mandates = {name.upper() for name in requested} & FULL_DELIVERY_MANDATES
+    if full_mandates:
+        run.configuration['worktree_required'] = False
+        if 'CICDF' in full_mandates and run.configuration.get('stage_reservations'):
+            run.configuration['concurrent_delivery'] = True
     if 'catalog_actions' in run.configuration:
         from .action_catalog import selection
         run.configuration['catalog_actions'] += selection([], requested, require_prompt=False)

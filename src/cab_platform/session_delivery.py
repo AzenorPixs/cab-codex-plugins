@@ -1752,13 +1752,15 @@ def start_delivery(actor, run, version, connector_id, *, complete=False, stage_a
     validations=Operation.objects.filter(run=run,state='COMPLETED',source_revision=current_revision).order_by('-updated')[:50]
     require(any(op.receipt.get('exit_code')==0 and (op.request.get('phase') in ('test','verify','verification') or isinstance(op.request.get('host_authorization'),dict)) for op in validations),'session-git-validation-required',409)
     from .stage_actions import mandates_for
-    preserve_cicdf_config = complete and modern and not preserve and 'CICDF' in mandates_for(run)
+    preserve_cicdf_config = (
+        complete and modern and not behavior['git_only']
+        and 'CICDF' in {code.upper() for code in mandates_for(run)}
+    )
     if not preserve_cicdf_config:
         synchronize(run.project_id,include_forges=True,include_git=False)
     project=Project.objects.get(pk=run.project_id)
     policy = delivery_release_policy(run, version)
-    concurrent = bool(complete and run.configuration.get('concurrent_delivery')
-                      and run.configuration.get('git_worktree') and update_project_version)
+    concurrent = bool(preserve_cicdf_config and update_project_version)
     plan=delivery_preflight(project,version,defer_releases=bool(policy and policy.data.get('defer_releases') is True),
                             allow_current_version=update_project_version,concurrent=concurrent,**behavior)
     from .publication_changelog import require_artifact_publication
@@ -2344,7 +2346,7 @@ def _continue_after_commit(delivery_id,receipt):
         from .git_workspaces import project_published_tree, projection_for_delivery, projection_scope_required
         if projection_scope_required(run, plan.get('scope')):
             projection = projection_for_delivery(delivery, apply=True)
-        elif delivery.concurrent:
+        elif delivery.concurrent and run.configuration.get('git_worktree'):
             projection = project_published_tree(run, receipt['commit'], verify_delta=True)
             require(projection is not None and projection['state'] == 'SYNCHRONIZED',
                     'session-delivery-worktree-projection-unconfirmed', 409)

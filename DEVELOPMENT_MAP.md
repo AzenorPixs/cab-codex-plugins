@@ -24,6 +24,8 @@
 
 ## Inventaire CICDF et GITF
 
+[enforce-no-required-worktree-for-full-delivery](openspec/changes/archive/2026-12-14-enforce-no-required-worktree-for-full-delivery/), code non attribué. GITF et CICDF dispensent le RUN de worktree privé obligatoire. Les candidats et les artefacts CICDF restent isolés. Recette CAB `STAGE-1154-8-recette-worktree` et validation OpenSpec stricte.
+
 [exclude-closed-session-indexes-from-full-delivery](openspec/changes/archive/2026-12-09-exclude-closed-session-indexes-from-full-delivery/), code non attribué. Les index isolés des RUN clôturés sont conservés dans le registre et exclus d’une nouvelle livraison intégrale.
 
 ## Réconciliation des worktrees avant Vérifications

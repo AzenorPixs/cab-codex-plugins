@@ -2072,13 +2072,14 @@ def command(request,body:Command):
         commands.require(set(data)<={'project_id','run_id'},'session-git-fields-invalid',400)
         from .connectors import current_worker_run
         current=current_worker_run(actor,getattr(request,'cab_peer',None),read_only=True,native_thread=native_thread,**data)
+        from cab_platform.git_workspaces import worktree_required
         from cab_platform.session_delivery import version_policy
         from cab_platform.version_skill import status as version_skill_status
         return {'project_id':current.project_id,'run_id':current.run_id,'change':current.change,
                 'session_id':current.session_id,'cycle_steps':current.cycle_steps,
                 'version_policy':version_policy(current),'version_skill':version_skill_status(current),
                 'worktree':current.configuration.get('git_worktree'),
-                'worktree_required':current.configuration.get('worktree_required', False)}
+                'worktree_required':worktree_required(current)}
     if name in ('session.reservations', 'session.reservations.renew'):
         from .connectors import current_worker_run, worker_connector
         from cab_platform.resource_reservations import session_reservations

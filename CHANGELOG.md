@@ -1,5 +1,11 @@
 # Historique des versions
 
+## 4.16.5 - 2026-12-14-12-00 - Publié
+
+    - 2026-12-14-12-00 - enforce-no-required-worktree-for-full-delivery
+        * Dispenser les mandats GITF et CICDF de worktree privé obligatoire, y compris après un ajout de mandat.
+        * Conserver les worktrees déjà préparés et isoler les candidats et artefacts des livraisons CICDF.
+
 ## 4.16.4 - 2026-12-14-11-36 - Publié
 
     - 2026-12-14-11-36 - allow-run-operations-with-owned-resource-leases

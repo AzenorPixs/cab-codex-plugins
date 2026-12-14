@@ -12,19 +12,25 @@ from .core import commands as c
 
 
 KEY = 'git_worktree'
+FULL_DELIVERY_MANDATES = frozenset({'GITF', 'CICDF'})
 
 
-def requires_worktree(mandates, *, complete=False):
+def requires_worktree(mandates):
     normalized = {item.upper() for item in mandates}
-    if complete and 'CICDF' in normalized and 'GITF' not in normalized:
-        return True
-    return bool(normalized & {'GIT', 'CICD'}) and not normalized & {'GITF', 'CICDF'}
+    return bool(normalized & {'GIT', 'CICD'}) and FULL_DELIVERY_MANDATES.isdisjoint(normalized)
+
+
+def worktree_required(run):
+    from .stage_actions import mandates_for
+
+    mandates = {item.upper() for item in mandates_for(run)}
+    return bool(run.configuration.get('worktree_required')) and FULL_DELIVERY_MANDATES.isdisjoint(mandates)
 
 
 def admitted(run):
     from .stage_actions import mandates_for
 
-    return requires_worktree(mandates_for(run), complete=run.configuration.get('concurrent_delivery') is True)
+    return requires_worktree(mandates_for(run))
 
 
 def identity(run, directory):
@@ -128,10 +134,10 @@ def prepare(actor, data):
 
     run = c.run_scope(actor, data['run_id'], data['project_id'], lock=True)
     c.working(run)
-    c.require(admitted(run), 'git-worktree-mandate-invalid')
     c.require(set(data) == {'project_id', 'run_id'}, 'git-worktree-fields-invalid', 400)
     if KEY in run.configuration:
         return view(run)
+    c.require(admitted(run), 'git-worktree-mandate-invalid')
     c.require(run.stage == 1 and c.no_pending(run)
               and not run.operation_set.exclude(request__kind='native').exists()
               and not run.change_record.git_indexes.filter(session_id=run.coding_session_id).exists(),

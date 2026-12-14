@@ -47,6 +47,11 @@ vers le dépôt principal vérifie séparément le blob attesté, la tête Git,
 l’index commun et l’empreinte locale. Le reçu distingue ce report de la
 projection des autres fichiers.
 
+Les mandats GITF et CICDF dispensent le RUN de worktree privé obligatoire.
+Le prévol applique les mandats effectifs, y compris après un ajout, et conserve
+la provenance des worktrees déjà préparés. Le candidat de livraison intégrale
+et les artefacts CICDF restent isolés par reçu.
+
 Pour une publication Git sous NV, CAB réutilise le diff d’un worktree
 déjà qualifié si la branche cible a avancé sans modifier ses chemins
 métier. Le Changelog est validé sur la tête courante et les entrées de
