@@ -90,6 +90,13 @@ CAB MUST préparer la réconciliation dans un candidat isolé à partir du trava
 - **THEN** CAB MUST fournir la condition d’attente ou le reçu à réconcilier
 - **AND** un effet indéterminé MUST rester protégé jusqu’à sa réconciliation
 
+#### Scenario: Index privé déjà ouvert avant une reprise
+
+- **WHEN** la cible a avancé et le même RUN possède un index privé ouvert sans livraison ni effet indéterminé
+- **THEN** CAB MUST comparer l’arbre candidat de l’index, les écritures qualifiées du worktree et la tête cible dans un aperçu vérifiable
+- **AND** CAB MUST préserver l’index et refuser une mutation si le contenu, les réservations ou les références divergent de cet aperçu
+- **AND** CAB MUST rattacher à la nouvelle base le candidat et le RUN d’origine, après vérification des écritures et des références, et requalifier le contenu résultant
+
 ### Requirement: Couverture OpenSpec du candidat à publier
 
 CAB MUST tracer les chemins et empreintes de l’archivage avant de publier le change. Il MUST vérifier la présence des pièces qualifiées de l’archive et des amendements documentaires du plan. Si une pièce manque à l’index, CAB MUST suspendre le commit et présenter le delta de reprise.

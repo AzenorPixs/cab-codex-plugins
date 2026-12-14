@@ -20,6 +20,124 @@ RESUMED = 'postcommit-deadlock-resume-admitted'
 LOCAL_STEPS = frozenset({'version', 'version-projection', 'commit', 'project-version'})
 
 
+FINAL_RETIREMENT = 'finish-verified-delivery-retirement'
+
+
+def final_retirement_state(states):
+    if (states.get('commit') != 'COMPLETED'
+            or any(value not in ('COMPLETED', 'SKIPPED') for key, value in states.items() if key != 'retire')):
+        return None
+    return {'PENDING': 'retire', 'COMPLETED': 'attest'}.get(states.get('retire'))
+
+
+def final_retirement_proof(run):
+    """Sélectionne la seule action encore admissible après les effets aval vérifiés."""
+    step = run.configuration.get('stage_protocol', {}).get('current', {})
+    publication = step.get('cab', {})
+    c.require(step.get('stage') == 11 and not step.get('validated')
+              and publication.get('state') == 'ADMITTED' and publication.get('execution_finished'),
+              'postcommit-retirement-stage-divergent')
+    current = GitDelivery.objects.filter(run=run, state='UNKNOWN', version=publication.get('version')).select_related(
+        'project', 'git_index',
+    ).first()
+    c.require(current is not None and current.plan.get('publication_ref') == publication.get('reference')
+              and current.commit_oid and c.revision(run) == current.plan.get('source_revision'),
+              'postcommit-retirement-delivery-divergent')
+    steps = dict((item.key, (item.state, item.receipt)) for item in current.steps.all())
+    c.require(set(steps) == set(delivery._delivery_keys(current.plan)), 'postcommit-steps-divergent')
+    action = final_retirement_state({key: value[0] for key, value in steps.items()})
+    c.require(action is not None, 'postcommit-retirement-effects-protected')
+    interruption = Event.objects.filter(run=run, kind=WORKER_INTERRUPTED, data__delivery_id=current.pk).last()
+    c.require(interruption is not None and interruption.data.get('plan_digest') == c.digest(current.plan)
+              and interruption.data.get('executor') == current.executor and interruption.data.get('active_steps') == [],
+              'postcommit-interruption-unproven')
+    index = current.git_index
+    commit = steps['commit'][1]
+    c.require(commit.get('commit') == current.commit_oid and (commit.get('tag_oid') or '') == current.tag_oid
+              and GitSessionEffect.objects.filter(run=run, git_index=index, state='COMPLETED',
+                  request_id=f'delivery-{current.pk}-commit', receipt=commit).exists(),
+              'postcommit-local-receipts-divergent')
+    c.require(not Maintenance.objects.filter(state__in=('PREPARED','INSTALLING')).exists()
+              and not GitDeliveryReservation.objects.filter(delivery=current,released__isnull=True).exists()
+              and not GitSessionEffect.objects.filter(git_index=index,state__in=('INTENT','RUNNING','UNKNOWN')).exists(),
+              'postcommit-retirement-effects-protected')
+    for forge in current.plan['forges']:
+        verified = steps['verify:'+forge['name']]
+        c.require(verified[0] == 'COMPLETED' and verified[1].get('verified') is True,
+                  'postcommit-retirement-forge-unverified')
+    if 'verify:package' in steps:
+        from re import fullmatch
+        package = steps['verify:package'][1]
+        c.require(package.get('verified') and fullmatch('[a-f0-9]{64}',package.get('package_sha256','')),
+                  'postcommit-retirement-package-unverified')
+    retire_id = f'delivery-{current.pk}-retire'
+    if action == 'retire':
+        c.require(index.state == 'COMMITTED' and not steps['retire'][1]
+                  and not GitSessionEffect.objects.filter(run=run,request_id=retire_id).exists(),
+                  'postcommit-retirement-effect-exists')
+        options, env = context(current.project)
+        tag = 'refs/tags/'+current.version if current.tag_oid else None
+        if tag:
+            target = delivery._git(current.project,options,env,'rev-parse','--verify',tag+'^{commit}')
+            real_tag = delivery._git(current.project,options,env,'rev-parse','--verify',tag)
+            c.require(target.returncode == real_tag.returncode == 0
+                      and target.stdout.decode().strip() == current.commit_oid
+                      and real_tag.stdout.decode().strip() == current.tag_oid,'session-delivery-tag-changed')
+        else:
+            c.require(delivery._head(current.project,options,env)[1] == current.commit_oid,
+                      'session-delivery-head-changed')
+        keep = delivery._git(current.project,options,env,'rev-parse','--verify',index.keep_ref)
+        c.require(keep.returncode == 0 and keep.stdout.decode().strip() == index.keep_oid
+                  and delivery._git(current.project,options,
+                      {**env,'GIT_INDEX_FILE':index.index_path,'GIT_OPTIONAL_LOCKS':'0'},
+                      'diff','--cached','--quiet',index.keep_oid,'--').returncode == 0,
+                  'postcommit-retirement-index-divergent')
+    else:
+        effect = GitSessionEffect.objects.filter(run=run,git_index=index,request_id=retire_id,state='COMPLETED').first()
+        c.require(index.state == 'RETIRED' and steps['retire'][1].get('verified') is True
+                  and effect is not None and effect.receipt.get('state') == 'COMPLETED'
+                  and effect.receipt.get('cleanup_pending') is False,
+                  'postcommit-retirement-proof-incomplete')
+    return {'action': FINAL_RETIREMENT, 'operation': action, 'delivery_id': current.pk, 'attempt': step['attempt'],
+            'commit': current.commit_oid, 'tag_oid': current.tag_oid, 'keep_oid': index.keep_oid,
+            'steps_digest': c.digest(steps), 'plan_digest': c.digest(current.plan),
+            'interruption_id': interruption.pk}
+
+
+def _finish_retirement(delivery_id, action):
+    from django.db import close_old_connections
+
+    close_old_connections()
+    try:
+        if action == 'retire':
+            delivery._retire_index(delivery_id, reconciled=True)
+        delivery.attest_delivery(delivery_id)
+        delivery._set_delivery_state(delivery_id,'COMPLETED')
+    except Exception as error:
+        close_old_connections()
+        delivery._set_delivery_state(delivery_id,'UNKNOWN',
+            worker_interruption={'code':getattr(error,'code',type(error).__name__)})
+    finally:
+        close_old_connections()
+
+
+def resume_final_retirement(run, proof, request_id):
+    from threading import Thread
+
+    current = GitDelivery.objects.select_for_update().get(pk=proof['delivery_id'],run=run)
+    c.require(all(proof.get(key) == value for key,value in final_retirement_proof(run).items()),
+              'run-recovery-preview-stale')
+    executor = identity(os.getpid())
+    c.require(executor is not None,'session-delivery-worker-unavailable')
+    current.state = 'RUNNING'
+    current.executor = executor
+    current.save(update_fields=['state','executor','updated'])
+    transaction.on_commit(lambda: Thread(target=_finish_retirement,args=(current.pk,proof['operation']),
+                                         name='cab-resume-delivery-retirement',daemon=True).start())
+    return {'state':'ADMITTED','delivery_id':current.pk,'operation':proof['operation'],
+            'request_id':request_id}
+
+
 def verify_interruption(current, observed):
     c.require(observed.get('delivery_id') == current.pk and observed.get('sqlstate') == '40P01'
               and observed.get('plan_digest') == c.digest(current.plan)

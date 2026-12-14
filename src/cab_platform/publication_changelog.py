@@ -166,6 +166,60 @@ def git_blob(git, project, options, env, reference, *, required=False):
     return result.stdout
 
 
+def recovered_journal_history(published, draft, candidate, change):
+    """Vérifie que la nouvelle base et l'entrée du RUN sont toutes deux conservées."""
+    from .publication_history import _journal_contains
+
+    try:
+        draft_history = parse(draft)
+        source_history = parse(candidate)
+        published_history = parse(published)
+    except ValueError as error:
+        raise c.Refused('stage-write-recovery-journal-conflict') from error
+    c.require(len(draft_history) > 1 and len(source_history) > 1 and draft_history[1][0]
+              and draft_history[1][1] and draft_history[1][1][0][1] == change
+              and source_history[1] == draft_history[1]
+              and _journal_contains(draft, candidate) and _journal_contains(published, candidate),
+              'stage-write-recovery-journal-incomplete')
+    validate(candidate, {'heading': draft_history[1][0],
+                         'change': draft_history[1][1][0][:2],
+                         'history': c.digest(published_history)})
+    return published_history
+
+
+def recovered_project_history(run, scope, version, raw):
+    from .core.models import Event, GitSessionIndex
+    from .git_commit_remove import context
+    from .run_recovery import APPLIED, RECONCILE_EXPIRED_WRITE
+    from .session_delivery import _git, _head
+
+    if scope != 'project' or raw is None or not version:
+        return None
+    receipt = Event.objects.filter(run=run, kind=APPLIED, data__proof__action=RECONCILE_EXPIRED_WRITE,
+                                   data__proof__previous_stage=11).order_by('-pk').first()
+    if receipt is None:
+        return None
+    proof = receipt.data['proof']
+    snapshot = proof.get('snapshots', {}).get(PATH, {})
+    if 'draft_object' not in snapshot:
+        return None
+    project = run.project
+    options, env = context(project)
+    _, head = _head(project, options, env)
+    c.require(proof['head'] == head and GitSessionIndex.objects.filter(
+        change_id=run.change_record_id, session_id=run.coding_session_id,
+        state='OPEN', base_head=head,
+    ).exists(), 'stage-write-recovery-preview-stale')
+    published = git_blob(_git, project, options, env, head + ':' + PATH, required=True)
+    draft = git_blob(_git, project, options, env, snapshot['draft_object'], required=True)
+    c.require(hashlib.sha256(published).hexdigest() == snapshot['published_journal_sha256'],
+              'stage-write-recovery-journal-conflict')
+    recovered_journal_history(published, draft, raw, run.change)
+    heading = parse(draft)[1][0]
+    c.require(heading[0] == version, 'stage-write-recovery-journal-conflict')
+    return published, head, heading
+
+
 def publication_history(run, raw):
     """Retrouve uniquement une base attestée qui correspond aux octets reçus."""
     from .delivery_scope import unprojected_preimages
@@ -293,7 +347,11 @@ def plan(run, scope, version, current_version, *, previous=None, artifact_public
     sources = c.digest(changed)
     basis = [scope, version, current_version, sources, artifact_publication]
     raw = _source(run) if changed or increased or shared else None
-    history, history_commit = publication_history(run, raw) if raw is not None else (raw, None)
+    recovered = recovered_project_history(run, scope, version, raw)
+    if recovered:
+        history, history_commit, recovered_heading = recovered
+    else:
+        history, history_commit = publication_history(run, raw) if raw is not None else (raw, None)
     if (not shared and previous and previous.get('basis') == basis and previous['state'] == 'PENDING'
             and previous.get('format_version') == PLAN_FORMAT
             and (history_commit is None or history_commit == previous.get('history_commit'))):
@@ -304,6 +362,11 @@ def plan(run, scope, version, current_version, *, previous=None, artifact_public
     heading = [version, stamp] if increased else None
     if heading and artifact_publication:
         heading.append(PUBLISHED)
+    if recovered:
+        c.require(heading is not None and heading[2:] == recovered_heading[2:],
+                  'stage-write-recovery-journal-conflict')
+        heading = recovered_heading
+        stamp = recovered_heading[1]
     result = {
         'basis': basis,
         'format_version': PLAN_FORMAT,

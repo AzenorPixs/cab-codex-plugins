@@ -96,6 +96,12 @@ def _candidate(project, options, env, previous, head, path, recorded):
     return before, mode, ours, None, context
 
 
+def reconciled_index_entries(staged, names, resolutions):
+    c.require(set(resolutions) <= names and set(staged) <= names,
+              'git-worktree-reconciliation-index-scope-divergent')
+    return {path: resolutions.get(path, staged.get(path)) for path in sorted(names)}
+
+
 @contextmanager
 def checkout(project, shared, options, env, target, previous, head, branch, recorded,
              *, preview=False, resolutions=None, expected_digest=None):
@@ -105,7 +111,7 @@ def checkout(project, shared, options, env, target, previous, head, branch, reco
     overlaps = sorted(_paths(project, options, env, previous, head)
                       & _paths(project, options, env, previous))
     details = {'previous': previous, 'target': head, 'paths': overlaps}
-    c.require(overlaps and len(overlaps) <= 128, 'git-worktree-content-conflict', details=details)
+    c.require(len(overlaps) <= 128, 'git-worktree-content-conflict', details=details)
     c.require(_git(project, options, env, 'diff', '--cached', '--quiet', previous, '--').returncode == 0,
               'git-worktree-reconciliation-index-dirty')
     resolutions = {} if resolutions is None else resolutions
@@ -115,6 +121,7 @@ def checkout(project, shared, options, env, target, previous, head, branch, reco
     initial = {}
     conflicts = {}
     diffs = {}
+    entries = {}
     with _index(project, options, env, previous) as before_env, _index(project, options, env, head) as after_env:
         for path in overlaps:
             try:
@@ -144,6 +151,7 @@ def checkout(project, shared, options, env, target, previous, head, branch, reco
                 c.require(path not in resolutions, 'git-worktree-reconciliation-resolution-unnecessary')
             _put(project, options, before_env, path, mode, ours)
             _put(project, options, after_env, path, mode, merged)
+            entries[path] = (mode, merged)
 
         if conflicts:
             if preview:
@@ -152,10 +160,12 @@ def checkout(project, shared, options, env, target, previous, head, branch, reco
             raise c.Refused('git-worktree-content-conflict', details={**details, 'conflicts': sorted(conflicts)})
         before_tree = _oid(project, options, before_env, 'write-tree')
         after_tree = _oid(project, options, after_env, 'write-tree')
-        proof = {**details, 'preimages': initial, 'before_tree': before_tree, 'after_tree': after_tree}
+        proof = {**details, 'preimages': {path: (item['sha256'], item['mode'] & 0o111)
+                                         for path, item in initial.items()},
+                 'before_tree': before_tree, 'after_tree': after_tree}
         digest = c.digest(proof)
         if preview:
-            yield {'state': 'READY', **details, 'digest': digest, 'diffs': diffs}
+            yield {'state': 'READY', **details, 'digest': digest, 'diffs': diffs, 'entries': entries}
             return
         c.require(not resolutions or expected_digest == digest, 'git-worktree-reconciliation-preview-stale')
         c.require(_head(shared, options, env) == (target, head)

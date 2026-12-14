@@ -929,6 +929,7 @@ Pour les nouveaux RUN du profil par tentative, CAB MUST acquérir en bloc les ch
 - **AND** un effet non réconcilié empêche le scellement
 
 ### Requirement: Action Changelog à l’ouverture de Publication
+
 CAB MUST ouvrir le Changelog éditable en première Action de l’étape 11 de chaque nouveau RUN qui peut modifier un change de sources, quel que soit le prompt, le mandat ou l’effet de livraison. CAB MUST décider à partir de la version et du périmètre Git admissible si le fichier doit être écrit. CAB MUST limiter la réservation du fichier racine au codeur et au passage actif de cette Action. CAB MUST vérifier la structure, les dates et l’index du RUN avant de mettre la publication en file.
 
 #### Scenario: Incrément avec publication autorisée
@@ -981,6 +982,12 @@ CAB MUST ouvrir le Changelog éditable en première Action de l’étape 11 de c
 - **WHEN** une autre livraison attestée du projet fait avancer le journal d’un RUN déjà rapproché qui conserve sa version
 - **THEN** CAB MUST permettre un nouvel aperçu de rapprochement sur le même RUN et vérifier les reçus, la progression de tête et le brouillon exact
 - **AND** CAB MUST renouveler les preuves courantes avant clôture, sans répéter la livraison, le retrait ou le déploiement déjà attestés
+
+#### Scenario: Brouillon réconcilié après expiration du bail et avance de la branche
+
+- **WHEN** le même RUN présente une preuve de reprise du brouillon et de l’historique publié sur la tête courante
+- **THEN** CAB MUST valider que le journal candidat conserve les deux contributions, rattacher le plan à la tête attestée et conserver l’identifiant du brouillon
+- **AND** un changement du brouillon, de l’historique ou de la tête MUST invalider l’aperçu avant toute publication
 
 ### Requirement: Rédaction assistée et reprise du journal
 Le LLM MUST rédiger à partir du diff et des preuves et consulter les spécifications archivées si nécessaire. CAB MUST conserver la preuve de la même tentative et MUST refuser toute publication sur preuve absente ou divergente.
@@ -1431,6 +1438,18 @@ CAB MUST vérifier le commit, le tag, la version, les références distantes et 
 
 - **WHEN** une étape aval a été ouverte ou une référence diverge
 - **THEN** CAB refuse la continuation et conserve le reçu incertain.
+
+#### Scenario: Paquet et forges déjà vérifiés avant retrait de l’index
+
+- **WHEN** le même reçu de livraison atteste le commit, le tag et toutes les étapes amont, et que le retrait de l’index n’a pas été émis
+- **THEN** CAB MUST proposer et reprendre le seul retrait natif après vérification des préimages et des réservations
+- **AND** CAB MUST conserver les preuves amont et attester la fin sur le même reçu sans rejouer le commit, les publications ou les constructions
+
+#### Scenario: Retrait déjà attesté ou indéterminé
+
+- **WHEN** le retrait est déjà attesté mais que la livraison attend sa preuve finale
+- **THEN** CAB MUST reprendre uniquement l’attestation sur des preuves concordantes
+- **AND** un retrait ou un effet aval indéterminé MUST rester protégé jusqu’à sa réconciliation
 
 ### Requirement: Réconciliation de l’index privé après clôture
 

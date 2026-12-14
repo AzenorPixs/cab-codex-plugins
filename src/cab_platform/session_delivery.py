@@ -1866,16 +1866,16 @@ def start_delivery(actor, run, version, connector_id, *, complete=False, stage_a
     return _delivery_view(delivery)
 
 
-def _retire_index(delivery_id):
+def _retire_index(delivery_id, *, reconciled=False):
     from django.db import connection
     require(not connection.in_atomic_block,'session-delivery-transaction-invalid',409)
     with connection.cursor() as cursor:cursor.execute('SELECT pg_advisory_lock(%s,%s)',[7348501,7348502])
-    try:return _retire_index_locked(delivery_id)
+    try:return _retire_index_locked(delivery_id, reconciled=reconciled)
     finally:
         with connection.cursor() as cursor:cursor.execute('SELECT pg_advisory_unlock(%s,%s)',[7348501,7348502])
 
 
-def _retire_index_locked(delivery_id):
+def _retire_index_locked(delivery_id, *, reconciled=False):
     """Conserve une copie de secours jusqu'au reçu durable de retrait."""
     import os,stat,subprocess
     from pathlib import Path
@@ -1898,14 +1898,23 @@ def _retire_index_locked(delivery_id):
         require(index.state=='COMMITTED' and not index.effects.filter(state__in=['INTENT','RUNNING','UNKNOWN']).exists(),'session-git-effect-unresolved',409)
         from .git_commit_remove import OID
         require(index.keep_ref=='refs/cab/session-index/'+Path(index.index_path).stem and isinstance(index.keep_oid,str) and OID.fullmatch(index.keep_oid),'session-delivery-index-invalid',409)
-        expected=delivery.steps.get(key='commit').receipt.get('session_index_digest','')
-        require(isinstance(expected,str) and re.fullmatch(r'[a-f0-9]{64}',expected),'session-delivery-index-invalid',409)
+        original_digest=delivery.steps.get(key='commit').receipt.get('session_index_digest','')
+        require(isinstance(original_digest,str) and re.fullmatch(r'[a-f0-9]{64}',original_digest),'session-delivery-index-invalid',409)
+        expected=original_digest
+        if reconciled:
+            options,env=context(delivery.project)
+            kept=_git(delivery.project,options,env,'rev-parse','--verify',index.keep_ref)
+            require(kept.returncode==0 and kept.stdout.decode().strip()==index.keep_oid
+                    and _git(delivery.project,options,{**env,'GIT_INDEX_FILE':index.index_path,'GIT_OPTIONAL_LOCKS':'0'},
+                             'diff','--cached','--quiet',index.keep_oid,'--').returncode==0,
+                    'session-delivery-index-changed',409)
+            expected=_index_digest(index.index_path,delivery.project.owner_uid)
         step=GitDeliveryStep.objects.select_for_update().get(delivery=delivery,key='retire')
         require(step.state=='PENDING','session-delivery-step-state-invalid',409)
         request_id='delivery-'+str(delivery.pk)+'-retire'
         effect=GitSessionEffect.objects.create(run=delivery.run,git_index=index,origin={'run_id':delivery.run.run_id,'session_id':delivery.run.session_id},request_id=request_id,request_digest=digest({'operation':'retire','digest':expected}),state='RUNNING')
         backup_name=Path(index.index_path).name+'.retired-'+str(effect.pk)
-        effect.receipt={'backup_name':backup_name,'index_digest':expected,'keep_ref':index.keep_ref,'keep_oid':index.keep_oid,'base_ref':'refs/cab/session-base/'+Path(index.index_path).stem,'base_oid':index.base_head,'cleanup_pending':True};effect.save(update_fields=['receipt','updated'])
+        effect.receipt={'backup_name':backup_name,'index_digest':expected,'commit_index_digest':original_digest,'keep_ref':index.keep_ref,'keep_oid':index.keep_oid,'base_ref':'refs/cab/session-base/'+Path(index.index_path).stem,'base_oid':index.base_head,'cleanup_pending':True};effect.save(update_fields=['receipt','updated'])
         step.state='RUNNING';step.save(update_fields=['state','updated'])
         index.state='RETIRING';index.save(update_fields=['state','updated'])
     parent=None;backup_identity=None;mutated=False

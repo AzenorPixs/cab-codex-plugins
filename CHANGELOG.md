@@ -1,5 +1,22 @@
 # Historique des versions
 
+## 4.16.1 - 2026-12-14-09-56 - Publié
+
+    - 2026-12-14-09-56 - resume-publication-from-verified-boundaries
+        * Réconcilier un index privé ouvert sur la nouvelle tête Git et requalifier le candidat du même RUN.
+        * Rattacher le brouillon Changelog à l’historique publié attesté après reprise du bail.
+        * Reprendre le retrait de l’index ou l’attestation de la livraison sans rejouer les effets déjà vérifiés.
+
+    - 2026-12-14-07-21 - consolidate-agents-appearance
+        * Rétablir après CABU le retrait du titre principal de l’accueil Agents sur le portail 4.15.3.
+
+    - 2026-12-14-06-56 - consolidate-agents-appearance
+        * Rétablir sur le portail CAB 4.15.2 le retrait du titre principal de l’accueil Agents après la mise à jour.
+
+    - 2026-12-13-20-17 - consolidate-agents-appearance
+        * Regrouper les règles d’apparence de l’accueil Agents et conserver leur provenance.
+        * Retirer le titre principal de l’accueil en conservant le menu, les cartes et les titres des autres vues Agents.
+
 ## 4.16.0 - 2026-12-14-07-49 - Publié
 
     - 2026-12-14-07-49 - complete-scm-openspec-change-reuse
