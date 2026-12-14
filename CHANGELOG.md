@@ -1,5 +1,11 @@
 # Historique des versions
 
+## 4.17.2 - 2026-12-14-21-24 - Publié
+
+    - 2026-12-14-21-24 - allow-owned-sources-and-retry-for-active-package-ted
+        * Utiliser le compte propriétaire admissible pour qualifier et reporter les fichiers du paquet actif TED.
+        * Reprendre un prévol refusé pour droits sur le même RUN, à chemins et empreintes finales vérifiés.
+
 ## 4.17.1 - 2026-12-14-20-52 - Publié
 
     - 2026-12-14-20-52 - reconcile-reported-ted-deployments-with-package-manifests

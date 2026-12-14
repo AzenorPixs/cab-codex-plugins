@@ -454,6 +454,30 @@ def verified_package_baseline(run):
     raise c.Refused(reason, 409)
 
 
+def active_package_grant(run):
+    event = Event.objects.filter(run=run, kind='ted-active-package-authorized').order_by('-pk').first()
+    return event.data['receipt'] if event else None
+
+
+def active_package_retry_grant(run, record):
+    if (record.get('state') != 'REFUSED' or record.get('reason') != 'ted-rights-unavailable'
+            or not record.get('installed_version')):
+        return None
+    proof = active_package_grant(run)
+    if proof and proof['generation'] == run.generation and proof['coder'] == run.actor_id:
+        return proof
+    return None
+
+
+def require_clear_preflight_retry(run):
+    from django.utils import timezone
+    from .core.models import Lease, ResourceReservation
+
+    c.require(not work_started(run) and not Lease.objects.filter(run=run, state='HELD').exists()
+              and not ResourceReservation.objects.filter(run=run, expires__gt=timezone.now()).exists(),
+              'ted-effects-protected')
+
+
 @transaction.atomic
 def authorize_active_package(actor, data):
     from .resource_reservations import resource_guard
@@ -471,8 +495,10 @@ def authorize_active_package(actor, data):
         c.require(prior.data['fingerprint'] == fingerprint, 'ted-active-package-request-conflict')
         return prior.data['receipt']
     c.working(run)
+    record = state(run)
+    retry_grant = active_package_retry_grant(run, record)
     c.require(selected(run) and live_contract(run) and run.project.identifier == 'cab'
-              and run.stage == 1 and not state(run) and c.no_pending(run),
+              and run.stage == 1 and (not record or retry_grant is not None) and c.no_pending(run),
               'ted-preflight-protected')
     c.require(isinstance(data['authorization'], str) and 20 <= len(data['authorization'].strip()) <= 2000,
               'ted-active-package-authorization-required', 400)
@@ -480,6 +506,10 @@ def authorize_active_package(actor, data):
     c.require(isinstance(files, dict) and 1 <= len(files) <= 64,
               'ted-active-package-files-invalid', 400)
     resource_guard()
+    if retry_grant is not None:
+        require_clear_preflight_retry(run)
+        c.require(files == {source: item['approved'] for source, item in retry_grant['files'].items()},
+                  'ted-active-package-authorization-divergent', 409)
     installed = verified_package_baseline(run)
     scope = {}
     for source, final in sorted(files.items()):
@@ -487,7 +517,8 @@ def authorize_active_package(actor, data):
                   'ted-active-package-file-unapproved', 403)
         path = ted_active_files.deployed_name(source)
         before = ted_active_files.read(path)['digest']
-        c.require(installed['files'].get(path.removeprefix('python/')) == before,
+        c.require(installed['files'].get(path.removeprefix('python/')) == before
+                  and (retry_grant is None or retry_grant['files'][source]['baseline'] == before),
                   'ted-active-package-preimage-divergent')
         scope[source] = {'deployed': path, 'baseline': before, 'approved': final}
     receipt = {'files': scope, 'generation': run.generation, 'coder': run.actor_id,
@@ -499,9 +530,8 @@ def authorize_active_package(actor, data):
 
 
 def qualify_active_package(run, deployment):
-    grant = Event.objects.filter(run=run, kind='ted-active-package-authorized').order_by('-pk').first()
-    c.require(grant is not None, 'ted-active-package-authorization-required', 403)
-    proof = grant.data['receipt']
+    proof = active_package_grant(run)
+    c.require(proof is not None, 'ted-active-package-authorization-required', 403)
     c.require(proof['generation'] == run.generation and proof['coder'] == run.actor_id
               and deployment['version_file'] == ted_package.MARKER
               and deployment['files'] == {key: value['deployed'] for key, value in proof['files'].items()},
@@ -760,7 +790,8 @@ def qualify_files(run, record, mappings):
 
     package = record.get('profile') == ted_package.PROFILE
     root = deployment_source_root(run)
-    shared_source = root != run.project.root or record.get('profile') in (CATALOGUE, ted_package.PROFILE)
+    shared_source = (root != run.project.root or record.get('active_package') is True
+                     or record.get('profile') in (CATALOGUE, ted_package.PROFILE))
     key = deployment_key(record)
     held = Lease.objects.filter(state='HELD', resource__key__startswith='deployment:').exclude(run=run)
     c.require(not deployment_conflict(run, key) and not any(
@@ -1071,7 +1102,8 @@ def report(run, record):
     changed = {source: item for source, item in record['files'].items() if item['baseline'] != item['current']}
     targets = {}
     root = deployment_source_root(run)
-    catalogue = root != run.project.root or record.get('profile') in (CATALOGUE, ted_package.PROFILE, ted_web.PROFILE)
+    catalogue = (root != run.project.root or record.get('active_package') is True
+                 or record.get('profile') in (CATALOGUE, ted_package.PROFILE, ted_web.PROFILE))
     for source, item in changed.items():
         reservation = GitFileReservation.objects.filter(git_index__session=run.coding_session,
                                                         project=run.project, path=source, active=True).first()
@@ -1146,15 +1178,16 @@ def _command(actor, run, action, args):
         active_web = (live_contract(run) and isinstance(deployment, dict)
                       and deployment.get('profile') == ted_web.PROFILE)
         intent = c.digest(deployment) if active_web else None
-        retry = (active_web and record.get('state') == 'REFUSED'
-                 and record.get('web_preflight_intent') in (None, intent))
+        web_retry = (active_web and record.get('state') == 'REFUSED' and not record.get('installed_version')
+                     and record.get('web_preflight_intent') in (None, intent))
+        package_retry = (live_contract(run) and isinstance(deployment, dict)
+                         and deployment.get('root') == str(ted_package.ROOT)
+                         and active_package_retry_grant(run, record) is not None)
+        retry = web_retry or package_retry
         c.require(authority(actor, run) and (not record or retry) and run.stage == 1
                   and not work_started(run), 'ted-preflight-protected')
         if retry:
-            from .core.models import Lease
-
-            c.require(not Lease.objects.filter(run=run, state='HELD').exists(),
-                      'ted-effects-protected')
+            require_clear_preflight_retry(run)
             c.event(run, 'ted-preflight-refusal-retained', {
                 'reason': record['reason'], 'digest': c.digest(record),
             })

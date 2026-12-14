@@ -90,6 +90,12 @@ Le témoin renvoie `consumer`, `incarnation`, `deployment_root` et `digest`.
 L’empreinte est le SHA-256 de la table JSON triée des fichiers publics et de
 leurs SHA-256. CAB la recoupe avec les réponses observées pour `routes`.
 
+### Accès aux sources du paquet actif TED
+
+Pour un fichier du projet appartenant au propriétaire non privilégié, CAB vérifie d’abord les droits de lecture et d’écriture du codeur sur le fichier et ses droits d’écriture et de traversée sur le répertoire. Il utilise ensuite le propriétaire pour les opérations source du prévol et du report du paquet actif. Les réservations, les empreintes et le mode du fichier sont contrôlés par les mécanismes existants.
+
+Après un refus de droits, CAB permet de relancer le prévol du même RUN si aucun travail ni effet n’a commencé et qu’aucune réservation n’est détenue. Une nouvelle autorisation administrative revalide le manifeste et les préimages du paquet sur le même ensemble de fichiers et d’empreintes finales. Le refus précédent reste journalisé.
+
 ## Réconciliation du paquet après un report TED
 
 Un report TED qualifié peut laisser le portail actif sur une génération plus récente que le contenu du paquet de même version. Le prévol identifie cet état lorsqu’un reçu du projet, le manifeste de référence et les empreintes des fichiers et du consommateur concordent. Une divergence étrangère au reçu garde son diagnostic d’intégrité.
