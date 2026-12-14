@@ -1817,10 +1817,13 @@ Le manifeste installe aussi `integrations/templates/` dans
 `/usr/share/cab/templates/`. Ce répertoire contient les copies des fichiers
 `AGENTS.md`, `CODING_RULES.md`, `DEVOPS.md` et `.gitignore` du projet
 `template`. Ils sont disponibles dès l’installation du paquet.
-L’espace Modèles utilise ces fichiers comme contenu initial. CAB conserve
-les personnalisations enregistrées par un administrateur dans le sous-répertoire
-`templates` de son état privé, `/var/lib/cab` par défaut. Les mises à jour du
-paquet conservent cet état.
+L’espace Modèles utilise ces fichiers comme contenu initial. La migration
+additive `0090_project_templates` crée la table PostgreSQL `project_templates`
+pour le Markdown et les variables de publication de CODING_RULES.md. En
+l’absence de ligne, CAB lit la personnalisation historique ou le modèle livré.
+Le premier enregistrement sauvegarde le Markdown et les listes dans la même
+transaction. CAB conserve les autres personnalisations et la copie historique
+dans le sous-répertoire `templates` de son état privé, `/var/lib/cab` par défaut.
 
 Le manifeste Debian installe `integrations/prompts/` et `integrations/mandats/`
 sous `/usr/share/cab/`. Le service amorce les répertoires actifs sous

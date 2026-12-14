@@ -1154,3 +1154,12 @@ class ActionInstallation(models.Model):
     class Meta:
         db_table = 'action_installations'
         constraints = [models.UniqueConstraint(fields=('action', 'uid'), name='action_installation_uid_unique')]
+
+
+class ProjectTemplate(models.Model):
+    name = models.TextField(primary_key=True)
+    content = models.TextField()
+    publication_variables = models.JSONField()
+
+    class Meta:
+        db_table = 'project_templates'

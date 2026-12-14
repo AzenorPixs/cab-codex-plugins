@@ -11,7 +11,7 @@ from django.db import transaction
 from django.http import HttpResponse,JsonResponse,StreamingHttpResponse
 from django.middleware.csrf import CsrfViewMiddleware,get_token
 from django.core.exceptions import ObjectDoesNotExist
-from django.db import IntegrityError
+from django.db import DatabaseError, IntegrityError
 from django.utils import timezone
 from ninja import NinjaAPI,Schema
 from ninja.security import HttpBearer,APIKeyHeader,APIKeyCookie
@@ -175,6 +175,7 @@ class ActionEdit(Schema):
 class TemplateEdit(Schema):
     content: str = Field(max_length=524288)
     sha256: str = Field(pattern=r'^[0-9a-f]{64}$')
+    publication_variables: dict[str, str] | None = Field(default=None, max_length=5)
 
 
 class ActionMetadataEdit(Schema):
@@ -362,7 +363,7 @@ def project_template(request, name: str, revision: bool = False):
         return {'content': read_template(name)}
     except KeyError:
         raise commands.Refused('template-not-found', 404) from None
-    except (OSError, ValueError, RuntimeError) as error:
+    except (OSError, ValueError, RuntimeError, DatabaseError) as error:
         raise commands.Refused('template-unavailable', 503) from error
 
 
@@ -372,10 +373,11 @@ def project_template_edit(request, name: str, body: TemplateEdit):
 
     principal(request, admin=True)
     try:
-        return {**save_template(name, body.content, body.sha256), 'editable': True}
+        return {**save_template(name, body.content, body.sha256, body.publication_variables),
+                'editable': True}
     except KeyError:
         raise commands.Refused('template-not-found', 404) from None
-    except (OSError, ValueError, RuntimeError) as error:
+    except (OSError, ValueError, RuntimeError, DatabaseError) as error:
         raise commands.Refused('template-unavailable', 503) from error
 
 

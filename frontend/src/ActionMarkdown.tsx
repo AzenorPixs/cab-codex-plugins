@@ -35,16 +35,36 @@ export function ActionVersionField({version}: {version: string}) {
     pattern={'(?:0|[1-9][0-9]*)\\.(?:0|[1-9][0-9]*)\\.(?:0|[1-9][0-9]*)'} required /></label>
 }
 
-export type MarkdownDraft = {content: string; sha256: string; version: string}
+export type MarkdownDraft = {
+  content: string; sha256: string; version: string; publicationVariables?: Record<string, string>
+}
+
+type PublicationFields = {
+  sections: {heading: string; key: string}[]
+  values: Record<string, string[]>
+}
+
+function publicationKey(publication: PublicationFields, headings: string[], selected: number) {
+  const match = publication.sections.find(section => section.heading === headings[selected])
+  if (match) return match.key
+  if (headings.length !== publication.sections.length) return undefined
+
+  // Keep the remaining assignments when a language heading is renamed.
+  const unassigned = publication.sections.filter(section => !headings.includes(section.heading))
+  const index = headings.slice(0, selected).filter(heading =>
+    !publication.sections.some(section => section.heading === heading)).length
+  return unassigned[index]?.key
+}
 
 export function ActionMarkdown({code, label, version, sha256, content, readOnly, busy, error, conflict, status, onSave, onReload, template}: {
   code: string; label: string; version: string; sha256: string; content: string; readOnly: boolean
   busy: boolean; error: string; conflict: boolean; status: string
   onSave: (draft: MarkdownDraft) => void; onReload: () => void
-  template?: {format: 'markdown' | 'gitignore'; home: ReactNode}
+  template?: {format: 'markdown' | 'gitignore'; home: ReactNode; publication?: PublicationFields}
 }) {
   const [base, setBase] = useState<{content: string; sha256: string; version: string}>()
   const [changes, setChanges] = useState<Record<number, {end: number; text: string}>>({})
+  const [publicationChanges, setPublicationChanges] = useState<Record<string, string>>({})
   const [confirm, setConfirm] = useState(false)
   const [fullDraft, setFullDraft] = useState<MarkdownDraft>()
   const editor = useRef<HTMLElement>(null)
@@ -63,6 +83,16 @@ export function ActionMarkdown({code, label, version, sha256, content, readOnly,
   const value = changes[start]?.text ?? body
   const saveLabel = template ? 'Enregistrer le Modèle' : 'Enregistrer le Markdown'
   const fullDocument = template ? 'Modèle intégral' : 'Markdown intégral'
+  const publication = template?.publication
+  const publicationGroup = groups.find(group =>
+    group.sections[0]?.level === 2 && group.sections.includes(group.selected))
+  const publicationLanguage = publication && publicationGroup ?
+    publicationKey(publication, publicationGroup.sections.map(section => section.title),
+      publicationGroup.sections.indexOf(publicationGroup.selected)) : undefined
+  const publicationDirty = Object.keys(publicationChanges).length > 0
+  const publicationVariables = publication && publicationDirty ? Object.fromEntries(
+    Object.entries(publication.values).map(([key, values]) =>
+      [key, publicationChanges[key] ?? values.join(',')])) : undefined
 
   useLayoutEffect(() => {
     const element = editor.current
@@ -79,6 +109,7 @@ export function ActionMarkdown({code, label, version, sha256, content, readOnly,
     setConfirm(false)
     setBase(undefined)
     setChanges({})
+    setPublicationChanges({})
     if (error) onReload()
   }
 
@@ -91,6 +122,21 @@ export function ActionMarkdown({code, label, version, sha256, content, readOnly,
       return next
     })
   }
+
+  function editPublication(language: string, value: string) {
+    setBase(base ?? {content, sha256, version})
+    setPublicationChanges(previous => {
+      const next = {...previous}
+      if (value === publication?.values[language]?.join(',')) delete next[language]
+      else next[language] = value
+      return next
+    })
+  }
+
+  const sectionEditor = (template || value.trim() || changes[start]) &&
+    <textarea aria-label={template ? selected.title : `Markdown · ${selected.title}`}
+      value={value} readOnly={readOnly || Boolean(template && busy)}
+      onChange={event => edit(event.target.value)} spellCheck={false} />
 
   const tabs = <DocumentSectionTabs groups={groups} select={select} leading={template?.home} />
   return <section className="action-markdown" ref={editor}>
@@ -105,17 +151,25 @@ export function ActionMarkdown({code, label, version, sha256, content, readOnly,
     </div>
     <div className="action-buttons">
       <button type="button" disabled={busy} onClick={() =>
-        setFullDraft({content: markdown, sha256: base?.sha256 ?? sha256, version: base?.version ?? version})}>
+        setFullDraft({content: markdown, sha256: base?.sha256 ?? sha256,
+          version: base?.version ?? version, publicationVariables})}>
         Ouvrir {code}
       </button>
     </div>
     {!template && tabs}
     {readOnly && !template && <p>Dans la corbeille · Lecture seule</p>}
-    {(template || value.trim() || changes[start]) && <textarea aria-label={template ? selected.title : `Markdown · ${selected.title}`}
-      value={value} readOnly={readOnly || Boolean(template && busy)} onChange={event => edit(event.target.value)} spellCheck={false} />}
+    {publication ? <div className="template-publication-panel">
+      {sectionEditor}
+      {publicationLanguage && <label className="template-publication-field">
+        <span>Variables de publication</span>
+        <input type="text" spellCheck={false} maxLength={1024} readOnly={readOnly || busy}
+          value={publicationChanges[publicationLanguage] ?? publication.values[publicationLanguage]?.join(',') ?? ''}
+          onChange={event => editPublication(publicationLanguage, event.target.value)} />
+      </label>}
+    </div> : sectionEditor}
     {!readOnly && <footer className="action-buttons">
-      <button type="button" disabled={!updates.length || busy} onClick={() => {
-        if (template && base) onSave({content: markdown, sha256: base.sha256, version})
+      <button type="button" disabled={(!updates.length && !publicationDirty) || busy} onClick={() => {
+        if (template && base) onSave({content: markdown, sha256: base.sha256, version, publicationVariables})
         else setConfirm(true)
       }}>{saveLabel}</button>
       {status && <span role="status">{status}</span>}
@@ -141,7 +195,8 @@ export function ActionMarkdown({code, label, version, sha256, content, readOnly,
         const nextContent = values.get('content')
         const nextVersion = template ? version : values.get('version')
         if (typeof nextContent === 'string' && typeof nextVersion === 'string')
-          onSave({content: nextContent, sha256: fullDraft.sha256, version: nextVersion})
+          onSave({content: nextContent, sha256: fullDraft.sha256, version: nextVersion,
+            publicationVariables: fullDraft.publicationVariables})
       }}>
       <textarea name="content" aria-label={fullDocument} defaultValue={fullDraft.content}
         spellCheck={false} readOnly={readOnly || busy} />

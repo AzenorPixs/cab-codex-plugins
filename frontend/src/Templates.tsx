@@ -43,7 +43,18 @@ export function TemplatesLayout() {
   </div>
 }
 
-type TemplateDocument = {content: string; sha256?: string; editable?: boolean}
+type TemplateDocument = {
+  content: string; sha256?: string; editable?: boolean
+  publication_variables?: Record<string, string[]>
+}
+
+const codingRuleSections = [
+  {heading: 'Bash et Shell', key: 'bash'},
+  {heading: 'Python', key: 'python'},
+  {heading: 'JavaScript et TypeScript', key: 'javascript'},
+  {heading: 'SQL et PostgreSQL', key: 'postgresql'},
+  {heading: 'HTML, CSS et autres langages', key: 'html_css'},
+]
 
 export function TemplatePage({page}: {page: Template}) {
   const cache = useQueryClient()
@@ -59,7 +70,8 @@ export function TemplatePage({page}: {page: Template}) {
       return result
     }})
   const save = useMutation({
-    mutationFn: ({content, sha256}: MarkdownDraft) => api<TemplateDocument>(endpoint, {content, sha256}),
+    mutationFn: ({content, sha256, publicationVariables}: MarkdownDraft) =>
+      api<TemplateDocument>(endpoint, {content, sha256, publication_variables: publicationVariables}),
     onSuccess: value => {
       cache.setQueryData(key, value)
       setEditorRevision(revision => revision + 1)
@@ -68,12 +80,17 @@ export function TemplatePage({page}: {page: Template}) {
   })
   if (bundled && document.data) {
     const conflict = save.error instanceof ApiError && save.error.code === 'template-conflict'
+    const invalid = save.error instanceof ApiError && save.error.code === 'template-publication-variables-invalid'
     const error = conflict ? 'Le modèle a été modifié ailleurs. Votre brouillon est toujours affiché.' :
+      invalid ? 'Vérifiez les variables de publication séparées par des virgules.' :
       save.error ? 'Impossible d’enregistrer le modèle.' : ''
+    const values = document.data.publication_variables
+    const publication = page.path === 'coding_rules.md' && values
+      ? {sections: codingRuleSections, values} : undefined
     return <ActionMarkdown key={editorRevision} code={page.label} label="" version=""
       content={document.data.content} sha256={document.data.sha256 ?? ''}
       readOnly={!document.data.editable || !document.data.sha256}
-      template={{format: page.format, home: <TemplatesHomeLink />}}
+      template={{format: page.format, home: <TemplatesHomeLink />, publication}}
       busy={save.isPending} error={error} conflict={conflict} status={status}
       onSave={draft => {setStatus(''); save.mutate(draft)}}
       onReload={() => {save.reset(); if (conflict) void document.refetch()}} />

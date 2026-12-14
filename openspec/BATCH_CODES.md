@@ -855,3 +855,8 @@ PostgreSQL/Electric.
 [`factorize-incident-register-layout-and-links`](changes/archive/2026-12-10-factorize-incident-register-layout-and-links/), code non attribué. Accueil documentaire de `refine-incident-tables-and-links`.
 Le [suivi du retrait](changes/archive/2026-12-10-track-incident-archive-factorization/proposal.md)
 conserve le reçu et la provenance.
+
+
+## Variables de publication de CODING_RULES.md — code non attribué
+
+[configure-coding-rules-publication-variables](changes/archive/2026-12-14-configure-coding-rules-publication-variables/) couvre le panneau de section, les variables de publication et leur persistance PostgreSQL. Attribution ultérieure par ACL.

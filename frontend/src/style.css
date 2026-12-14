@@ -637,6 +637,26 @@ header .brand {
   resize: none;
   font-family: var(--mono, monospace);
 }
+.template-publication-panel {
+  flex: 1;
+  min-height: 9rem;
+  display: flex;
+  flex-direction: column;
+  gap: .75rem;
+}
+.action-markdown .template-publication-panel textarea {
+  box-sizing: border-box;
+  flex: 0 0 50%;
+  height: 50%;
+  overflow-y: auto;
+}
+.template-publication-field {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: .75rem;
+  align-items: center;
+}
+.template-publication-field input {width: 100%; box-sizing: border-box}
 .action-markdown footer {margin-block-start: auto; align-items: center}
 .action-overview form {margin: 0}
 .action-overview-full {

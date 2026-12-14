@@ -1,5 +1,9 @@
 # Historique des versions
 
+    - 2026-12-14-20-13 - configure-coding-rules-publication-variables
+        * Réduire de moitié le panneau Markdown de CODING_RULES.md et permettre le défilement des sections longues.
+        * Définir les variables de publication par langage et les enregistrer avec le Markdown dans PostgreSQL.
+
 ## 4.17.0 - 2026-12-14-15-59 - Publié
 
     - 2026-12-14-15-59 - qualify-docker-on-reserved-test-banks
