@@ -1,5 +1,9 @@
 # Historique des versions
 
+    - 2026-12-14-10-19 - recognize-css-and-html-in-project-configuration
+        * Afficher les logos CSS et HTML dans le bloc Configuration en respectant l’ordre des langages déclarés.
+        * Lier CSS à la référence du W3C et HTML au standard WHATWG, avec accès au clavier.
+
 ## 4.16.1 - 2026-12-14-09-56 - Publié
 
     - 2026-12-14-09-56 - resume-publication-from-verified-boundaries

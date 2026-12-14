@@ -1009,6 +1009,7 @@ afficher PROJECT_NAME en grand et gras et PROJECT_VERSION ; PROJECT_LANGUAGES et
 - **THEN** le nom et la version sont affichés en titre et les langages et frameworks dans Configuration
 
 ### Requirement: Cartes et suppression des métadonnées
+
 La page Forges d’un projet prêt MUST afficher Git local, Forgejo, GitHub et GitLab, dans cet ordre, même lorsque les variables d’une forge sont absentes.
 Les cartes Forgejo, GitHub et GitLab MUST afficher les variables publiques
 présentes de leur famille REMOTE respective. Un fichier absent, ambigu ou
@@ -1027,6 +1028,7 @@ MUST disparaître de l'instantané.
 - **WHEN** la fiche d’un projet est affichée
 - **THEN** le bloc « Configuration » de l’accueil affiche ID, nom, langages, frameworks, publication et version depuis PostgreSQL, puis Electric.
 - **AND** les langages reconnus sont représentés dans l’ordre de `PROJECT_LANGUAGES` par des logos liés à leur site officiel ; les valeurs non reconnues restent lisibles.
+- **AND** CAB MUST représenter CSS par le logo de CSS Next lié à `https://www.w3.org/TR/css/` et HTML par le logo HTML5 du W3C lié à `https://html.spec.whatwg.org/`. Les liens MUST être accessibles au clavier et porter le nom du langage.
 - **AND** les logos Debian et Docker sont affichés lorsque leur variable vaut « Yes » et renvoient vers leurs sites officiels.
 
 #### Scenario: Chemin d’un projet initialisé
