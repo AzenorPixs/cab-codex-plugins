@@ -1,6 +1,6 @@
 # coding-session-model
 
-Version : 0.1.11
+Version : 0.1.12
 
 ## CAB obligatoire et coordination autonome
 
@@ -470,6 +470,39 @@ initiale. La présence d’un change actif n’exonère pas de cette évaluation
 et candidats affectés. Soumettre une actualisation si le plan ou le sort
 d’une archive change.
 
+#### Règles communes de reprise des changes
+
+Recenser tous les changes actifs et archivés qui recouvrent le périmètre validé,
+même partiellement. Reprendre dans une cible unique toutes leurs contributions
+pertinentes : exigences, scénarios, tâches et preuves. Dédupliquer les éléments
+communs en gardant la provenance de chaque source. Construire les nouveaux
+deltas à partir de la spécification canonique. Garder l’état des tâches dont
+les critères et les preuves restent applicables. Rouvrir les autres tâches
+héritées qui doivent être revalidées.
+
+Privilégier un change actif cohérent. À défaut, une archive qui couvre
+exactement et exclusivement le périmètre peut être réutilisée comme cible
+unique par un parcours CAB admissible qui conserve son identité. Si un
+nouveau change la remplace, inscrire son retrait dans le plan à faire
+valider. Si aucune cible existante ne convient, proposer un seul change
+avec l’ensemble des contributions pertinentes.
+
+Lorsqu’un change est repris partiellement, conserver le change source.
+Indiquer dans ses artefacts le périmètre repris, les exigences, scénarios,
+tâches et preuves concernés, la destination précise et le périmètre restant.
+Préserver l’historique des tâches, les preuves et la contribution statistique
+du change source. Inscrire ces écritures dans le plan soumis à validation.
+
+Lorsqu’une archive est reprise intégralement, son retrait est possible sur
+autorisation explicite portant sur le chemin d’origine et celui du remplacement.
+Prouver la couverture de toutes ses exigences encore applicables, y compris
+celles qui dépassaient l’objectif initial, ainsi que la conservation des
+tâches, des preuves, des références et des contributions statistiques.
+Exécuter le retrait exclusivement à l’étape 10 Nettoyage du même RUN, après
+validation et archivage du remplacement à l’étape 9, via le parcours de
+retrait CAB. Vérifier son reçu avant la Publication. Si une précondition
+manque, conserver l’archive et signaler le retrait en attente.
+
 #### Rapport OpenSpec à remettre au développeur
 
 Inclure une section « Rapport OpenSpec » dans la proposition visible par le
@@ -482,15 +515,10 @@ au minimum les éléments suivants.
 2. Pour chaque candidat pertinent, son état, les exigences ou scénarios en
    commun, la couverture qui lui est propre, les tâches et preuves disponibles,
    ainsi que les dépendances ou réservations qui influent sur la décision.
-3. Le choix motivé entre la reprise d’un seul change actif cohérent, la
-   factorisation des archives compatibles dans un seul change de remplacement,
-   ou la création d’un seul change ciblé. Privilégier le change actif s’il
-   couvre l’objectif. Sinon, proposer un remplacement unique quand les
-   archives peuvent être reprises intégralement dans un ensemble cohérent.
-   Expliquer pourquoi les autres options sont écartées. Un recouvrement
-   partiel exige une justification
-   portant sur la couverture complète de l’archive avant de proposer un
-   change ciblé. Si la couverture reste incertaine, indiquer ce qui manque.
+3. Le choix motivé de la cible unique selon les règles communes de reprise.
+   Pour chaque recouvrement, identifier les contributions reprises et la
+   couverture qui reste à la source. Pour une archive exacte, justifier sa
+   réutilisation ou documenter le retrait prévu après son remplacement.
 4. Le plan proposé. Nommer la cible, les artefacts et deltas OpenSpec à
    créer ou modifier, les tâches et preuves à reprendre, leur provenance,
    les critères à revalider et les validations prévues. Donner pour chaque
@@ -528,16 +556,10 @@ vérifiable ou un support nécessaire inutilisable impose de conserver
 l’archive. Après le reçu, vérifier la réservation historique et les liens
 de la carte et du registre.
 
-Réaliser, valider et archiver d’abord le remplacement par le parcours CAB
-applicable. Vérifier la couverture complète, les tâches, les preuves, la
-conservation des statistiques et les références dans CAB, la cartographie et
-le registre. Exécuter ensuite dans la même session les retraits explicitement
-autorisés dont les préconditions sont satisfaites, via le parcours de retrait
-d’archives CAB et ses reçus. Vérifier l’absence des seuls dossiers concernés
-et le résultat de la réconciliation des statistiques. Si une autorisation,
-une preuve ou un retrait sûr manque, conserver l’archive et rapporter le motif
-et l’état constaté. Dans le bilan final, rapprocher pour chaque archive le
-sort approuvé, le résultat effectivement vérifié et son reçu éventuel.
+Appliquer les règles communes de reprise et de retrait. Après chaque retrait,
+vérifier le reçu CAB, la réconciliation des statistiques et les références.
+Dans le bilan final, rapprocher pour chaque archive le sort approuvé, le
+résultat effectivement vérifié et le reçu éventuel.
 
 Si la cible est ambiguë, réservée par un autre RUN ou présente des artefacts
 manquants ou incohérents, remettre le rapport avec les constats disponibles

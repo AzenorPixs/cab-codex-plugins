@@ -1,5 +1,12 @@
 # Historique des versions
 
+## 4.16.0 - 2026-12-14-07-49 - Publié
+
+    - 2026-12-14-07-49 - complete-scm-openspec-change-reuse
+        * Reprendre toutes les contributions pertinentes des changes actifs et archivés dans une cible unique pour SCM et SCMP.
+        * Conserver les changes partiellement repris et y consigner le périmètre repris, sa destination et le périmètre restant.
+        * Permettre la réutilisation d’une archive exacte et réserver tout retrait approuvé à l’étape 10 après validation du remplacement.
+
 ## 4.15.4 - 2026-12-14-08-11 - Publié
 
     - 2026-12-14-08-11 - reconcile-cicdf-candidate-conflicts
