@@ -16,8 +16,11 @@ est révisable. Chaque version et reçu reste conservé. Une exécution du contr
 corrigé porte un nouveau request_id ; une réponse perdue se relit sur son
 identifiant initial. Un succès passé ne prouve jamais une nouvelle version.
 
-La commande refuse effets non terminaux/indécis, baux, maintenance, gel, import,
-revue/clôture et contrôle actuellement réussi. La revue finale pilotée reste
+Le RUN peut corriger et relancer son contrôle récupérable sous la même
+réservation de ressource. La révision conserve le bail et ses échéances.
+La commande refuse les effets non terminaux ou indécis, les baux à l’état
+incertain, la maintenance, le gel, l’import, la revue ou la clôture, ainsi
+qu’un contrôle actuellement réussi. La revue finale pilotée reste
 celle du parent. finalization-revision-stale impose de relire le contrat ; un
 doublon identique restitue son reçu. Les anciens RUN ne sont pas migrés
 implicitement. La migration0016 considère les preuves antérieures en révision1

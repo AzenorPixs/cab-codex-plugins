@@ -1,5 +1,11 @@
 # Historique des versions
 
+## 4.16.4 - 2026-12-14-11-36 - Publié
+
+    - 2026-12-14-11-36 - allow-run-operations-with-owned-resource-leases
+        * Permettre au RUN de corriger et relancer son contrôle récupérable sous la même réservation de ressource.
+        * Conserver les protections des effets indécis, l’exclusivité entre RUN et la restitution à la clôture.
+
 ## 4.16.3 - 2026-12-14-11-12 - Publié
 
     - 2026-12-14-11-12 - allow-native-root-prompt-catalog-read

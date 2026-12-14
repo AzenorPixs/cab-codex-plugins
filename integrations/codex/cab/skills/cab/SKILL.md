@@ -42,8 +42,10 @@ finalization_revise_check : request_id stable, expected_policy_digest courant,
 check_id, nouvel argv et justification démontrée. Seul argv change ; critères,
 producteurs, exigences et revue réservée restent fixes. CAB conserve versions
 et reçus ; une preuve nouvelle est requise pour chaque nouvelle révision,
-même après retour à un ancien argv. Un succès courant, effet indécis, bail,
-gel, import ou revue/clôture interdit cette révision. Ne pas modifier SQL.
+même après retour à un ancien argv. Le RUN peut corriger et relancer ce contrôle
+sous la même réservation de ressource. Un succès courant, un effet indécis,
+un bail incertain, un gel, un import ou une revue/clôture interdit cette révision.
+Ne pas modifier SQL.
 finalization_status expose next_actions et pending_operations : corriger ou
 exécuter le seul contrôle affecté avec un nouvel identifiant, lire/réconcilier
 un effet inconnu, attendre le producteur, l'archive ou la revue indiqués.

@@ -137,7 +137,7 @@ def revise_check(actor,data):
         return previous.data['receipt']
     c.working(run)
     from .run_lifecycle import guard
-    guard(run,allow_measurement=True)
+    guard(run, allow_measurement=True, allow_held_resources=True)
     c.require(not run.mandate.get('native_frozen_at') and not run.mandate.get('legacy_snapshot_id'),'finalization-revision-protected')
     plan=FinalizationPlan.objects.select_for_update().filter(run=run).first()
     c.require(plan and plan.policy and not plan.receipt,'finalization-contract-required')

@@ -57,10 +57,13 @@ def closed_change_issue(run):
     return None
 
 
-def guard(run,*,allow_measurement=False,allow_terminal_git=False,allow_stage_release=False):
+def guard(run, *, allow_measurement=False, allow_terminal_git=False,
+          allow_stage_release=False, allow_held_resources=False):
     c.require(not Maintenance.objects.filter(state__in=['PREPARED','INSTALLING']).exists(),'maintenance-in-progress')
     leases = Lease.objects.filter(run=run, state='HELD')
-    if allow_stage_release:
+    if allow_held_resources:
+        leases = leases.filter(evidence__uncertain=True)
+    elif allow_stage_release:
         from cab_platform import stage_reservations
         entry = stage_reservations.current(run)
         if stage_reservations.enabled(run) and entry.get('stage') == 12:

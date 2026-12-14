@@ -1,5 +1,9 @@
 # DEVELOPMENT_MAP.md - Codex Approval Bridge
 
+## Révision des contrôles sous une réservation du RUN
+
+[allow-run-operations-with-owned-resource-leases](openspec/changes/archive/2026-12-14-allow-run-operations-with-owned-resource-leases/), code non attribué. Le contrôle CSS et HTML a été corrigé puis relancé avec les mêmes baux et la même génération du portail lors de la recette PostgreSQL isolée (reçu CAB 2520). La publication et l’activation suivent les reçus de livraison et CABU.
+
 ## Consultation depuis la racine native
 
 [allow-native-root-prompt-catalog-read](openspec/changes/archive/2026-12-14-allow-native-root-prompt-catalog-read/), code non attribué. La consultation native sans grant couvre les prompts directs et pilotés du catalogue. Le RUN SCM-NATIVE-PROMPT-READ-20261214-01 a qualifié le catalogue et les refus d’effets en atelier (reçu 2513). La livraison, l’activation et le rejeu OpenIDM suivent leurs propres preuves.
