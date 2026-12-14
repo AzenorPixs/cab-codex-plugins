@@ -245,18 +245,22 @@ publiée avec le numéro et les tags existants.
 ## Actions
 
 Depuis un chat Codex authentifié auprès de CAB et ouvert à la racine canonique
-d’un projet enregistré et `READY`, `cab prompt DOP --project-root "$PWD"`
-résout DOP. L’outil MCP `project_read` consulte les métadonnées du projet par
-son identifiant. CAB vérifie le contexte natif pour les deux opérations. Cette
-règle s’applique aux projets historiques et nouveaux et aux profils rattachés
-ou non. Ces appels ne créent aucun rattachement ni droit de travail.
+d’un projet enregistré et `READY`, `cab prompt CGP --project-root "$PWD"`
+résout CGP. La même voie de consultation donne accès à `LIST` et à tout prompt
+actif, direct ou piloté. L’outil MCP `project_read` consulte les métadonnées du
+projet par son identifiant. Cette voie exige un profil Codex actif et s’applique
+aux projets historiques et nouveaux, y compris sans créateur Web, association
+Web–Codex, rattachement ni grant individuel. La résolution fournit le texte,
+la version, le SHA-256 et les métadonnées d’exécution du prompt. Les autorisations
+d’ouverture et de reprise d’un RUN et celles des mandats sont vérifiées par leurs
+opérations respectives.
 
 Dans **Administration → Projets → Associations Web–Codex**, l’administrateur
 sélectionne le compte créateur et le profil Codex. Le profil confirme la demande
 avec la commande affichée, puis l’administrateur active l’association. CAB
-attribue les droits utilisés par les autres résolutions de prompts aux projets
-Web vérifiés lorsqu’ils sont prêts, y compris les projets existants. La liste
-des projets à résoudre précise la preuve manquante.
+gère le rattrapage des droits de consultation des projets Web vérifiés lorsqu’ils
+sont prêts, y compris les projets existants. La liste des projets à résoudre
+précise la preuve manquante.
 Une révocation explicite sur un projet est conservée lors des rattrapages.
 
 Un administrateur peut également gérer un droit manuel en utilisant
@@ -268,8 +272,7 @@ sudo cab call --admin project.codex_read.grant <<'JSON'
 JSON
 ```
 
-`project.codex_read.revoke` accepte les mêmes arguments pour retirer un droit
-utilisé par ces autres résolutions.
+`project.codex_read.revoke` accepte les mêmes arguments pour retirer ce droit.
 
 NCP et NCPP préparent un nettoyage du projet sur preuves, en direct ou en
 piloté. DOP et DOPP peuvent proposer cette orientation après un repérage.

@@ -2,6 +2,8 @@
 
 ## Consultation depuis la racine native
 
+[allow-native-root-prompt-catalog-read](openspec/changes/archive/2026-12-14-allow-native-root-prompt-catalog-read/), code non attribué. La consultation native sans grant couvre les prompts directs et pilotés du catalogue. Le RUN SCM-NATIVE-PROMPT-READ-20261214-01 a qualifié le catalogue et les refus d’effets en atelier (reçu 2513). La livraison, l’activation et le rejeu OpenIDM suivent leurs propres preuves.
+
 [allow-ready-project-consultation-from-native-root](openspec/changes/archive/2026-12-11-allow-ready-project-consultation-from-native-root/), code non attribué. La spécification applique à DOP et à la lecture des métadonnées MCP la même vérification de la racine native des projets READY. Réalisation qualifiée en atelier par les reçus CAB 2318 et 2319. Livraison et activation à vérifier.
 
 ## Livraisons concurrentes d’un projet

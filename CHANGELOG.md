@@ -1,5 +1,12 @@
 # Historique des versions
 
+## 4.16.3 - 2026-12-14-11-12 - Publié
+
+    - 2026-12-14-11-12 - allow-native-root-prompt-catalog-read
+        * Autoriser la lecture des prompts actifs depuis un chat Codex vérifié à la racine d’un projet READY, sans grant ni rattachement.
+        * Appliquer le même contrôle aux prompts directs et pilotés, aux alias, aux variantes et à LIST.
+        * Conserver les contrôles d’ouverture et de reprise des RUN, d’ajout de mandats et d’activation hôte.
+
 ## 4.16.2 - 2026-12-14-10-50 - Publié
 
     - 2026-12-14-10-50 - reconcile-published-worktree-before-closure

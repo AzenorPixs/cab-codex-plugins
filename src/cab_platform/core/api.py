@@ -342,7 +342,7 @@ def resolve_prompt(request, code: str, project_root: str, change: str | None = N
         project = consult_project(
             actor, ready.filter(root=root), session_id if native_thread is None else native_thread,
             peer=getattr(request, 'cab_peer', None), mcp=native_thread is not None,
-            require_grant=code != 'DOP',
+            require_grant=False,
         )
     try:
         result = dispatch(code, root, lambda: rows('prompt'), active_prompt, change=change)

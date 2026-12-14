@@ -1,5 +1,7 @@
 # Registre des codes de lot — Codex Approval Bridge
 
+[allow-native-root-prompt-catalog-read](changes/archive/2026-12-14-allow-native-root-prompt-catalog-read/), code non attribué. Change archivé.
+
 [allow-ready-project-consultation-from-native-root](changes/archive/2026-12-11-allow-ready-project-consultation-from-native-root/), code non attribué. Change archivé.
 
 [preserve-version-without-publication](changes/archive/2026-12-11-preserve-version-without-publication/),
