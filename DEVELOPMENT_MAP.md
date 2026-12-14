@@ -1,5 +1,9 @@
 # DEVELOPMENT_MAP.md - Codex Approval Bridge
 
+## Reprise Git post-commit sans changement de version
+
+[recover-interrupted-git-publication-after-commit](openspec/changes/archive/2026-12-14-recover-interrupted-git-publication-after-commit/), code non attribué. Change archivé. Reprise du reçu 484 vérifiée sur les deux forges. Livraison pérenne et CABU à vérifier.
+
 ## Présentation et code de lot des tableaux Sessions
 
 [refine-session-tables-and-show-lot-code](openspec/changes/archive/2026-12-14-refine-session-tables-and-show-lot-code/), code non attribué. Change archivé. Révision active validée visuellement, contrôles techniques TED réussis et report vérifié.

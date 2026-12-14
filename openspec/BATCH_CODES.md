@@ -1,5 +1,7 @@
 # Registre des codes de lot — Codex Approval Bridge
 
+[recover-interrupted-git-publication-after-commit](changes/archive/2026-12-14-recover-interrupted-git-publication-after-commit/), code non attribué. Change archivé.
+
 [refine-session-tables-and-show-lot-code](changes/archive/2026-12-14-refine-session-tables-and-show-lot-code/), code non attribué. Change archivé.
 
 [generalize-ted-stateful-plans](changes/archive/2026-12-14-generalize-ted-stateful-plans/), code non attribué. Change archivé.

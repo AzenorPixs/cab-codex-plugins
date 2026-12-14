@@ -407,9 +407,9 @@ def apply_projection_paths(project, options, env, parent, commit, head, names):
 
 def projection_for_delivery(delivery, *, apply=False):
     from .core.models import GitFileReservation, GitSessionEffect
-    from .git_commit_remove import context, managed_statistics_path
+    from .git_commit_remove import context
     from .reports_git import report_path
-    from .session_delivery import _git, _head
+    from .session_delivery import _git, _head, managed_statistics_path
 
     project = delivery.project
     options, env = context(project)

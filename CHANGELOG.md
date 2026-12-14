@@ -1,5 +1,11 @@
 # Historique des versions
 
+## 4.16.8 - 2026-12-14-14-44 - Publié
+
+    - 2026-12-14-14-44 - recover-interrupted-git-publication-after-commit
+        * Corriger le filtre des rapports lors de la projection des worktrees.
+        * Reprendre une publication Git sous NV sur le commit et le reçu d’origine lorsque les preuves concordent.
+
     - 2026-12-14-14-21 - refine-session-tables-and-show-lot-code
         * Harmoniser les tableaux Sessions globaux et par projet et afficher les horodatages sur deux lignes.
         * Stocker le code de lot attesté par RUN et l’exposer dans les tableaux via Electric.

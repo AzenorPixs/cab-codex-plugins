@@ -1,4 +1,4 @@
-'''Continuation administrative après un interblocage sans émission aval.'''
+'''Continuation administrative après commit et avant tout effet aval.'''
 
 import os
 
@@ -17,6 +17,7 @@ from .undispatched_delivery_recovery import WORKER_INTERRUPTED
 
 ACTIONS = ('inspect_interrupted_postcommit', 'resume_interrupted_postcommit')
 RESUMED = 'postcommit-deadlock-resume-admitted'
+PRESERVED_RESUMED = 'postcommit-preserved-resume-admitted'
 LOCAL_STEPS = frozenset({'version', 'version-projection', 'commit', 'project-version'})
 
 
@@ -139,25 +140,39 @@ def resume_final_retirement(run, proof, request_id):
 
 
 def verify_interruption(current, observed):
-    c.require(observed.get('delivery_id') == current.pk and observed.get('sqlstate') == '40P01'
+    reason = observed.get('code')
+    interruption_attested = (isinstance(reason, str) and reason.isidentifier()
+                             if current.plan.get('preserve_version') else observed.get('sqlstate') == '40P01')
+    c.require(observed.get('delivery_id') == current.pk and interruption_attested
               and observed.get('plan_digest') == c.digest(current.plan)
               and observed.get('executor') == current.executor and observed.get('active_steps') == [],
               'postcommit-interruption-unproven')
 
 
 def verify_steps(current, steps):
+    preserved = current.plan.get('preserve_version') is True
+    local = LOCAL_STEPS - {'project-version'} if preserved else LOCAL_STEPS
     by_key = {step['key']: step for step in steps}
-    c.require(set(by_key) == set(delivery._delivery_keys(current.plan)) and LOCAL_STEPS <= by_key.keys(),
+    c.require(set(by_key) == set(delivery._delivery_keys(current.plan)) and local <= by_key.keys(),
               'postcommit-steps-divergent')
     for key, step in by_key.items():
-        expected = 'COMPLETED' if key in LOCAL_STEPS else 'PENDING'
-        c.require(step['state'] == expected and (key in LOCAL_STEPS or not step['receipt']),
+        expected = ('SKIPPED' if preserved and key in ('version', 'version-projection')
+                    else 'COMPLETED' if key in local else 'PENDING')
+        c.require(step['state'] == expected and (key in local or not step['receipt']),
                   'postcommit-downstream-dispatched')
     commit = by_key['commit']['receipt']
-    version = by_key['project-version']['receipt']
-    c.require(commit.get('state') == 'COMPLETED' and commit.get('commit') == current.commit_oid
-              and commit.get('tag_oid') == current.tag_oid and commit.get('tag') == current.version
-              and version.get('version') == current.version and version.get('verified') is True,
+    if preserved:
+        c.require(not current.tag_oid and commit.get('tag_oid') is None and commit.get('tag') is None
+                  and by_key['version']['receipt'] == {
+                      'reason': 'NV', 'after_sha256': current.plan['env_sha256'],
+                  } and by_key['version-projection']['receipt'] == {'reason': 'NV'},
+                  'postcommit-local-receipts-divergent')
+    else:
+        version = by_key['project-version']['receipt']
+        c.require(commit.get('tag_oid') == current.tag_oid and commit.get('tag') == current.version
+                  and version.get('version') == current.version and version.get('verified') is True,
+                  'postcommit-local-receipts-divergent')
+    c.require(commit.get('state') == 'COMPLETED' and commit.get('commit') == current.commit_oid,
               'postcommit-local-receipts-divergent')
     return commit
 
@@ -165,11 +180,14 @@ def verify_steps(current, steps):
 def snapshot(current):
     run = current.run
     c.working(run)
+    plan = current.plan
+    preserved = plan.get('preserve_version') is True
+    supported = ((plan.get('git_only') is True and not plan.get('project_version_after_commit')
+                  and not current.tag_oid) if preserved else
+                 (current.concurrent and plan.get('project_version_after_commit') is True and current.tag_oid))
     c.require(not run.review and not run.mandate.get('native_frozen_at')
-              and current.state == 'UNKNOWN' and current.concurrent
-              and current.plan.get('project_version_after_commit') is True
-              and current.commit_oid and current.tag_oid and current.git_index.state == 'COMMITTED',
-              'postcommit-state-protected')
+              and current.state == 'UNKNOWN' and supported and current.commit_oid
+              and current.git_index.state == 'COMMITTED', 'postcommit-state-protected')
     entry = run.configuration.get('stage_protocol', {}).get('current', {})
     stage = entry.get('cab', {})
     c.require(entry.get('stage') == 11 and not entry.get('validated')
@@ -177,6 +195,14 @@ def snapshot(current):
               and stage.get('reference') and stage['reference'] == current.plan.get('publication_ref')
               and stage.get('version') == current.version and stage.get('scope') == current.plan.get('scope'),
               'postcommit-stage-divergent')
+    if preserved:
+        from .core.models import Lease, Operation
+        from .requested_effects import pending
+        c.require(stage.get('preserve_version') is True and stage.get('git_only') is True
+                  and c.revision(run) == plan.get('source_revision')
+                  and not Operation.objects.filter(run=run).exclude(state__in=c.TERMINAL).exists()
+                  and not Lease.objects.filter(run=run, state='HELD', operation__isnull=False).exists()
+                  and not pending(run), 'postcommit-effects-protected')
 
     interruption = Event.objects.filter(
         run=run, kind=WORKER_INTERRUPTED, data__delivery_id=current.pk, created__gte=current.created,
@@ -206,17 +232,20 @@ def snapshot(current):
               'postcommit-effects-protected')
     options, env = context(project)
     branch, head = delivery._head(project, options, env)
-    tag = delivery._git(project, options, env, 'rev-parse', '--verify', 'refs/tags/' + current.version)
     index_digest = delivery._index_digest(current.git_index.index_path, project.owner_uid)
-    c.require(branch == commit.get('branch') == current.plan['git']['branch'] and head == current.commit_oid
-              and tag.returncode == 0 and tag.stdout.decode('ascii').strip() == current.tag_oid
-              and index_digest == commit.get('session_index_digest'),
-              'postcommit-local-references-divergent')
+    c.require(branch == commit.get('branch') == plan['git']['branch'] and head == current.commit_oid
+              and index_digest == commit.get('session_index_digest'), 'postcommit-local-references-divergent')
     config = delivery.file_operation(project, {'op': 'env-read'})
-    version = next(item['receipt'] for item in steps if item['key'] == 'project-version')
-    c.require(config['digest'] == version.get('after_sha256')
-              and delivery.configuration_digest(config['content']) == current.plan.get('artifact_config_digest'),
-              'postcommit-version-divergent')
+    if preserved:
+        c.require(config['digest'] == plan['env_sha256'], 'postcommit-version-divergent')
+    else:
+        tag = delivery._git(project, options, env, 'rev-parse', '--verify', 'refs/tags/' + current.version)
+        c.require(tag.returncode == 0 and tag.stdout.decode('ascii').strip() == current.tag_oid,
+                  'postcommit-local-references-divergent')
+        version = next(item['receipt'] for item in steps if item['key'] == 'project-version')
+        c.require(config['digest'] == version.get('after_sha256')
+                  and delivery.configuration_digest(config['content']) == plan.get('artifact_config_digest'),
+                  'postcommit-version-divergent')
     return {
         'delivery_id': current.pk, 'run_id': run.run_id, 'stage_attempt': entry['attempt'],
         'state': current.state, 'branch': branch, 'commit': head, 'tag_oid': current.tag_oid,
@@ -228,11 +257,15 @@ def snapshot(current):
 
 def observe_forges(current):
     plan = current.plan
+    preserved = plan.get('preserve_version') is True
     observed = delivery.delivery_preflight(
         current.project, current.version, defer_releases=plan.get('defer_releases', False),
-        git_only=plan.get('git_only', False), allow_current_version=True, concurrent=True,
+        git_only=plan.get('git_only', False), preserve_version=preserved,
+        allow_current_version=True, concurrent=current.concurrent,
     )
-    fields = ('name', 'branch', 'remote', 'signature')
+    fields = ('name', 'branch', 'remote', 'signature') + (('tag_snapshot',) if preserved else ())
+    c.require(all(item.get('tag_snapshot') for item in plan['forges']) if preserved else True,
+              'postcommit-forge-references-divergent')
     selected = lambda values: [{key: forge[key] for key in fields} for forge in values]
     c.require(selected(observed['forges']) == selected(plan['forges']),
               'postcommit-forge-references-divergent')
@@ -240,7 +273,9 @@ def observe_forges(current):
 
 
 def _prior(current, request_id, fingerprint):
-    event = Event.objects.filter(run=current.run, kind=RESUMED, data__request_id=request_id).first()
+    event = Event.objects.filter(
+        run=current.run, kind__in=(RESUMED, PRESERVED_RESUMED), data__request_id=request_id,
+    ).first()
     if event is None:
         return None
     c.require(event.data['fingerprint'] == fingerprint, 'postcommit-request-conflict')
@@ -297,7 +332,8 @@ def dispatch(actor, data):
             'commit': current.commit_oid, 'tag_oid': current.tag_oid, 'expected_digest': expected,
             'interruption_id': before['interruption_id'], 'commit_replayed': False,
         }
-        c.event(current.run, RESUMED, {
+        resumed = PRESERVED_RESUMED if current.plan.get('preserve_version') else RESUMED
+        c.event(current.run, resumed, {
             'request_id': request_id, 'fingerprint': fingerprint, 'authorization': authorization,
             'authority': actor.pk, 'original_proof': before, 'receipt': receipt,
         })

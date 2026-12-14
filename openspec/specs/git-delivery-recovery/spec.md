@@ -202,3 +202,12 @@ la branche privée, la base et la tête cible sans modifier le worktree.
 - **WHEN** la tête, l’arbre ou l’index diverge de l’aperçu, ou que la cible ne descend plus de la base
 - **THEN** CAB MUST refuser l’avance sans appliquer de résolution implicite
 - **AND** le parcours de rapprochement avec conflits reste disponible pour les modifications admissibles
+
+### Requirement: Périmètre de la projection Git après commit
+
+La projection du worktree MUST utiliser le filtre commun des rapports de statistiques et préserver les écritures hors périmètre de la livraison.
+
+#### Scenario: Projection d’un commit qualifié avec des rapports préexistants
+
+- **WHEN** CAB inspecte la projection du commit attesté avant les envois
+- **THEN** il MUST distinguer la projection qualifiée des rapports et des écritures étrangères au change.

@@ -2802,3 +2802,12 @@ avant validation de la transaction réelle. Le statut relit le runtime et
 le schéma actifs après redémarrage sans réémettre une transition en attente.
 
 Le lot est lu sur la source attestée du change et enregistré dans la table PostgreSQL des sessions avec une clé par RUN. La projection nullable des sessions fournit le même champ aux API d’archives et d’épingles ainsi qu’aux formes Electric.
+
+### Reprise Git après commit sous NV
+
+La projection du worktree utilise le même filtre des rapports que la
+publication. L’admission post-commit sous NV vérifie le reçu d’interruption,
+les effets distants vierges, la révision qualifiée et les dispenses de version.
+L’aperçu capture les références distantes, y compris les empreintes des tags.
+La reprise réutilise le worker post-commit du même reçu après contrôle sous
+verrou de l’empreinte attendue.
