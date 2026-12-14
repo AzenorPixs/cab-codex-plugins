@@ -12,6 +12,12 @@ RECONCILE_EXPIRED_WRITE = 'reconcile-expired-write'
 REFRESH_SHARED_DELIVERY = 'refresh-shared-delivery'
 RELEASE_CLOSED_INDEX = 'release-closed-session-index'
 APPLIED = 'run-recovery-applied'
+PREVIEW_CICDF = 'reconcile-cicdf-candidate'
+CANDIDATE_REFUSALS = {
+    'session-delivery-full-index-conflict', 'session-delivery-full-effect-protected',
+    'session-delivery-head-changed', 'session-delivery-index-changed',
+    'session-delivery-full-source-changed',
+}
 
 
 def undispatched_refusal(run, operation):
@@ -61,6 +67,9 @@ def choices(run, operation=None):
                         'changelog_sha256': current['changelog']['sha256'],
                         'publication': current['cab'].get('reference')})
     if current.get('stage') == 11 and not current.get('validated'):
+        if publication_refusal(current):
+            offered.append({'action': PREVIEW_CICDF, 'attempt': current['attempt'],
+                            'reference': current['cab']['reference']})
         publication = forge_proof(run)
         if publication:
             offered.append({'action': CONTINUE_FORGES, 'attempt': current['attempt'], **publication})
@@ -147,8 +156,130 @@ def continue_forges(run, proof, key):
     return {'delivery': delivery.pk, 'state': 'ADMITTED', 'commit': delivery.commit_oid}
 
 
+def publication_refusal(step):
+    cab = step.get('cab', {})
+    return (step.get('stage') == 11 and not step.get('validated')
+            and cab.get('scope') == 'project' and cab.get('state') == 'FAILED'
+            and cab.get('execution_finished') and cab.get('error') in CANDIDATE_REFUSALS)
+
+
+def reconciliation_next_action(conflicts, reason=None):
+    if reason == 'session-delivery-full-effect-protected':
+        return 'wait-project-effects'
+    if reason and reason != 'session-delivery-full-index-conflict':
+        return 'inspect-candidate-readiness'
+    if not conflicts:
+        return 'reopen-cleanup' if reason is None else 'inspect-candidate-readiness'
+    if all(item['reason'] == 'qualified-base-changed' for item in conflicts):
+        return 'preview-worktree-reconciliation'
+    if all(item['reason'] == 'requalify' for item in conflicts):
+        return 'requalify-candidate'
+    if all(item['reason'] == 'projection-required' for item in conflicts):
+        return 'review-shared-projection'
+    return 'review-candidate-conflicts'
+
+
+def candidate_conflict_proof(run):
+    from .core.models import GitDelivery, GitSessionIndex
+    from .delivery_scope import capture_full
+    from .git_commit_remove import context
+    from .session_delivery import _git, _gitdir, _head, _index_digest
+    from .stage_reservations import current
+
+    step = current(run)
+    c.require(publication_refusal(step) and c.no_pending(run),
+              'run-recovery-candidate-protected')
+    cab = step['cab']
+    c.require(not GitDelivery.objects.filter(run=run, version=cab['version']).exists(),
+              'run-recovery-candidate-delivery-exists')
+    index = GitSessionIndex.objects.filter(
+        change_id=run.change_record_id, session_id=run.coding_session_id, state='OPEN',
+    ).first()
+    c.require(index is not None, 'session-delivery-index-invalid')
+    project = run.project
+    options, env = context(project)
+    branch, head = _head(project, options, env)
+    index_digest = _index_digest(index.index_path, project.owner_uid)
+    revision = c.revision(run)
+    reason, conflicts, tree = None, [], None
+    try:
+        candidate = capture_full(project, index, options, env, head, _gitdir(project, options, env))
+    except c.Refused as error:
+        c.require(error.code in CANDIDATE_REFUSALS, error.code, error.status, details=error.details)
+        reason = error.code
+        conflicts = (error.details or {}).get('conflicts', [])
+    else:
+        tree = candidate['tree']
+    c.require(_head(project, options, env) == (branch, head)
+              and _index_digest(index.index_path, project.owner_uid) == index_digest
+              and c.revision(run) == revision, 'run-recovery-preview-stale')
+    return {'action': PREVIEW_CICDF, 'attempt': step['attempt'], 'reference': cab['reference'],
+            'version': cab['version'], 'branch': branch, 'head': head,
+            'index_sha256': index_digest, 'source_revision': revision, 'candidate_tree': tree,
+            'reason': reason, 'conflicts': conflicts,
+            'next_action': reconciliation_next_action(conflicts, reason)}
+
+
+def candidate_diffs(run, conflicts):
+    from pathlib import Path
+    from .delivery_scope import MERGE_LIMIT
+    from .git_commit_remove import context
+    from .logging import redact
+    from .session_delivery import _git
+
+    result = []
+    options, env = context(run.project)
+    for conflict in conflicts[:12]:
+        path = conflict.get('path')
+        if not path or not any(path == base or path.startswith(base + '/') for base in run.mandate['paths']):
+            continue
+        try:
+            c.safe_path(Path(run.project.root), path, exists=False)
+        except c.Refused:
+            continue
+        if conflict['reason'] == 'requalify':
+            pairs = [('proposed', conflict.get('qualified'), conflict.get('proposed'))]
+        elif conflict['reason'] == 'projection-required':
+            pairs = [('proposed', conflict.get('shared'), conflict.get('proposed'))]
+        else:
+            pairs = [(side, conflict.get('base'), conflict.get(side)) for side in ('qualified', 'shared')]
+        for side, before, after in pairs:
+            if not before or not after:
+                continue
+            sizes = [_git(run.project, options, env, 'cat-file', '-s', entry[1])
+                     for entry in (before, after)]
+            if any(size.returncode or not size.stdout.strip().isdigit()
+                   or int(size.stdout) > MERGE_LIMIT for size in sizes):
+                continue
+            diff = _git(run.project, options, env, 'diff', '--no-ext-diff', '--no-textconv',
+                        '--no-color', before[1], after[1])
+            if not diff.returncode:
+                result.append({'path': path, 'side': side, 'truncated': len(diff.stdout) > 6000,
+                               'diff': redact(diff.stdout[:6000].decode('utf-8', 'replace'))})
+    return result
+
+
+def candidate_continuation(run, proof):
+    action = proof['next_action']
+    if action == 'reopen-cleanup':
+        return {'state': 'RETRY_ALLOWED', 'stage': 10, 'restart': False}
+    if action == 'preview-worktree-reconciliation':
+        return {'state': 'RECONCILIATION_REQUIRED', 'command': 'run.worktree.reconcile_preview'}
+    if action == 'requalify-candidate':
+        paths = sorted(item['path'] for item in proof['conflicts'])
+        writable = all(any(path == base or path.startswith(base + '/') for base in run.mandate['paths'])
+                       for path in paths)
+        if writable and 'CHANGELOG.md' not in paths:
+            return {'state': 'REQUALIFICATION_REQUIRED', 'stage': 6, 'write_paths': paths,
+                    'resume_stage': 11}
+    review = {'review-candidate-conflicts', 'review-shared-projection', 'requalify-candidate'}
+    return {'state': 'REVIEW_REQUIRED' if action in review else 'WAITING', 'next_action': action}
+
+
 def preview(run, data, operation=None):
-    if data['recovery'] == RECONCILE_EXPIRED_WRITE:
+    if data['recovery'] == PREVIEW_CICDF:
+        offered = [candidate_conflict_proof(run)]
+    elif data['recovery'] == RECONCILE_EXPIRED_WRITE:
         from .stage_reservations import current, expired_advance_proof
 
         offered = [{'action': RECONCILE_EXPIRED_WRITE, **expired_advance_proof(run, current(run))}]
@@ -187,6 +318,13 @@ def publication_next_actions(run):
                  'delivery_id':receipt['delivery_id'], 'receipt':receipt['request_id']}]
     item = GitDelivery.objects.filter(run=run, version=cab.get('version'), state='UNKNOWN').first()
     if item is None:
+        if publication_refusal(step):
+            diagnostic = cab.get('candidate_refusal', {})
+            return [{'action': PREVIEW_CICDF, 'stage': 11, 'attempt': step['attempt'],
+                     'reference': cab['reference'], 'reason': cab['error'], **diagnostic}]
+        if cab.get('state') in ('QUEUED', 'DISPATCHING', 'UNKNOWN'):
+            return [{'action': 'inspect-publication-admission' if cab.get('state') == 'UNKNOWN' else 'wait-publication',
+                     'stage': 11, 'reference': cab.get('reference'), 'state': cab['state']}]
         return []
     if not item.commit_oid and not item.tag_oid:
         return [{'action':'inspect-unstarted-delivery', 'delivery_id':item.pk, 'stage':11,
@@ -212,13 +350,18 @@ def command(actor, action, data):
         return {'actions': choices(run), 'next_actions': publication_next_actions(run),
                 'effects_issued': False}
     if action == 'preview':
+        if data['recovery'] == PREVIEW_CICDF:
+            from .preexisting_git import git_guard
+            with git_guard():
+                result = preview(run, data)
+                return {**result, 'diffs': candidate_diffs(run, result['proof']['conflicts'])}
         return preview(run, data)
     if action == 'status':
         receipt = Event.objects.filter(run=run, kind=APPLIED,
                                        data__request_id=c.identifier(data['request_id'])).first()
         c.require(receipt is not None, 'run-recovery-receipt-not-found', 404)
         return receipt.data['receipt']
-    if data['recovery'] in (CONFIRM_JOURNAL, CONTINUE_FORGES, RECONCILE_EXPIRED_WRITE, REFRESH_SHARED_DELIVERY, RELEASE_CLOSED_INDEX):
+    if data['recovery'] in (CONFIRM_JOURNAL, CONTINUE_FORGES, RECONCILE_EXPIRED_WRITE, REFRESH_SHARED_DELIVERY, RELEASE_CLOSED_INDEX, PREVIEW_CICDF):
         from .preexisting_git import git_guard
         with git_guard():
             return apply(actor, data)
@@ -252,6 +395,8 @@ def apply(actor, data):
         c.require(refusal is not None, 'run-recovery-preview-stale')
         c.refuse_before_dispatch(operation, refusal)
         outcome = {'operation_state': operation.state, 'operation_receipt': operation.receipt_digest}
+    elif data['recovery'] == PREVIEW_CICDF:
+        outcome = candidate_continuation(run, plan['proof'])
     elif data['recovery'] == CONTINUE_FORGES:
         outcome = continue_forges(run, plan['proof'], key)
     elif data['recovery'] == RELEASE_CLOSED_INDEX:

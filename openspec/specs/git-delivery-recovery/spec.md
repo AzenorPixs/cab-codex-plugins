@@ -77,6 +77,19 @@ CAB MUST préparer la réconciliation dans un candidat isolé à partir du trava
 - **AND** CAB MUST appliquer uniquement le résultat revu et autorisé si la tête et les préimages concordent encore
 - **AND** le RUN MUST garder son identité et reprendre ses vérifications
 
+#### Scenario: Refus CICDF récupérable avant commit
+
+- **WHEN** l’admission CICDF refuse un candidat avant l’émission d’un effet Git
+- **THEN** CAB MUST exposer une prochaine action de reprise, d’attente ou d’arbitrage liée au RUN et à sa tentative
+- **AND** CAB MUST réexaminer les préimages et la tête avant de permettre la reprise sur le même RUN
+- **AND** une résolution assistée MUST présenter les chemins et les différences à arbitrer
+
+#### Scenario: Attente de ressource ou effet indéterminé
+
+- **WHEN** une réservation bloque la reprise ou un effet Git reste indéterminé
+- **THEN** CAB MUST fournir la condition d’attente ou le reçu à réconcilier
+- **AND** un effet indéterminé MUST rester protégé jusqu’à sa réconciliation
+
 ### Requirement: Couverture OpenSpec du candidat à publier
 
 CAB MUST tracer les chemins et empreintes de l’archivage avant de publier le change. Il MUST vérifier la présence des pièces qualifiées de l’archive et des amendements documentaires du plan. Si une pièce manque à l’index, CAB MUST suspendre le commit et présenter le delta de reprise.
@@ -122,6 +135,19 @@ Avant la construction d’une livraison CICDF, CAB MUST figer l’inventaire adm
 - **WHEN** une autre livraison fait avancer la tête visée
 - **THEN** CAB applique la reprise Git sur le même RUN et compare le contenu à publier au candidat qualifié
 - **AND** CAB exige les contrôles affectés lorsqu’un contenu qualifié change.
+
+#### Scenario: Divergence des sources avant commit CICDF
+
+- **WHEN** le worktree principal, l’index commun ou le RUN présentent des entrées différentes pour un chemin admissible
+- **THEN** CAB MUST distinguer la concordance qualifiée, le rapprochement compatible à requalifier et le conflit qui exige une décision
+- **AND** CAB MUST fournir les chemins, les provenances et les entrées Git nécessaires à un aperçu vérifiable
+- **AND** CAB MUST isoler le candidat et MUST NOT écraser les sources ni les index de travail
+
+#### Scenario: Rapprochement déjà couvert ou nouvelle révision
+
+- **WHEN** la comparaison prouve que le résultat correspond exactement à l’entrée qualifiée du RUN
+- **THEN** CAB MAY continuer sur cette preuve en préservant les entrées partagées
+- **AND** une proposition qui change le contenu qualifié MUST être revalidée avant la publication
 
 ### Requirement: Rapprochement propre de la base avant prévol
 

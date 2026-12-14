@@ -974,6 +974,9 @@ def start_queued_publication(run_id):
         start_delivery(run.actor,run,cab['version'],next(iter(usable)),complete=cab['scope']=='project',stage_authorized=True)
     except c.Refused as error:
         state,details=('UNKNOWN' if any(word in error.code for word in ('unknown','uncertain','unconfirmed')) else 'FAILED'),{'error':error.code}
+        from .run_recovery import CANDIDATE_REFUSALS
+        if cab['scope'] == 'project' and error.code in CANDIDATE_REFUSALS:
+            details['candidate_refusal'] = error.details or {}
     except Exception as error:
         cause=error.__cause__
         sqlstate=getattr(cause,'sqlstate',None) or getattr(cause,'pgcode',None)

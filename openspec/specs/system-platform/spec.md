@@ -1610,11 +1610,11 @@ Seule la version littérale change ; une nouvelle preuve MUST être exigée.
 - **THEN** CAB refuse la transition et conserve toutes les protections
 
 ### Requirement: Catalogue et navigation des agents
-La page /agents MUST présenter les trois fiches et une colonne latérale listant les agents déclarés dans la table PostgreSQL `agents`, dans l'ordre Codex, Codex CLI, OpenCode. Les liens /agents/codex, /agents/codex-cli et /agents/opencode MUST afficher chacun la fiche correspondante sans recharger le document. Les états de processus, versions et connexions MUST rester issus des observations courantes et les secrets MUST NOT être stockés dans ce catalogue.
+La page /agents MUST alimenter les fiches et le menu latéral avec les agents déclarés dans la table PostgreSQL `agents`. Leur présentation suit l’exigence « Apparence de l’accueil Agents ». Les liens /agents/codex, /agents/codex-cli et /agents/opencode MUST afficher chacun la fiche correspondante sans recharger le document. Les états de processus, versions et connexions MUST rester issus des observations courantes et les secrets MUST NOT être stockés dans ce catalogue.
 
 #### Scenario: Accueil des agents
-- **WHEN** la page `/agents` présente les trois agents
-- **THEN** leurs blocs ne présentent pas les lignes « Binaire », « Connecteur MCP » ou « Configurations MCP » ; ces informations restent disponibles dans la fiche individuelle.
+- **WHEN** la page `/agents` est ouverte
+- **THEN** les trois entrées du catalogue sont disponibles dans le menu et leurs états observés alimentent les cartes prévues par l’exigence « Apparence de l’accueil Agents ».
 
 #### Scenario: Sélection d'un agent
 - **WHEN** un administrateur sélectionne un agent dans la colonne
@@ -1755,14 +1755,6 @@ Les fichiers de projet MUST NOT être supprimés et un reçu minimal MUST subsis
 #### Scenario: Validation fraîche et suppression
 - **WHEN** une session CLOSED prouvée est confirmée sur un aperçu courant
 - **THEN** CAB supprime ses enregistrements propres atomiquement, conserve les ressources partagées et restitue le même reçu après une répétition de la même requête
-
-#### Scenario: Prévol refusé remplacé par une reprise archivée
-
-- **WHEN** un RUN direct reste à l’étape initiale après un refus de prévol attesté et qu’un RUN ultérieur du même acteur et du même change est clos sur preuves et archivé
-- **THEN** CAB MUST vérifier sous verrou que le RUN refusé ne contient aucune opération, écriture réservée, livraison, revue ni preuve d’exécution
-- **AND** CAB MUST supprimer automatiquement le RUN refusé et ses données propres, sans créer d’archive de session pour lui
-- **AND** CAB MUST conserver le reçu minimal de suppression, les ressources partagées et les fichiers du projet
-- **AND** tout effet, réservation, reprise non archivée ou preuve divergente MUST maintenir le RUN protégé.
 
 ### Requirement: Retrait administratif explicite d'une session technique importée
 Sur décision explicite du développeur, un administrateur MUST pouvoir retirer
@@ -4842,3 +4834,24 @@ archivés du projet au format `(ouverts / archivés)`.
 - **WHEN** un compteur du projet est inconnu
 - **THEN** CAB MUST afficher « Inconnu » à sa position
 - **AND** CAB MUST omettre le couple de compteurs si aucun logo de spécification n’est affiché
+
+### Requirement: Apparence de l’accueil Agents
+
+L’accueil `/agents` MUST présenter le menu latéral « Agents » et trois cartes dans l’ordre Codex, Codex CLI, OpenCode. La grille MUST s’adapter à la largeur disponible. Les noms et les indicateurs visuels d’installation, d’activité et de connexion MCP MUST refléter les états observés.
+
+#### Scenario: Accueil dépourvu de titre de corps redondant
+
+- **WHEN** la route `/agents` est affichée
+- **THEN** le corps de page MUST commencer par les cartes après la navigation Agents, sans titre principal « Agents »
+- **AND** le menu latéral MUST afficher son intitulé « Agents » et les trois accès aux fiches.
+
+#### Scenario: Cartes synthétiques et responsive
+
+- **WHEN** l’accueil présente les agents à une largeur de bureau ou de mobile
+- **THEN** chaque carte MUST garder le nom, les versions et les états disponibles, avec le nom en vert si l’agent est installé et en rouge sinon
+- **AND** les cartes MUST s’adapter à leur conteneur et réserver les lignes « Binaire », « Connecteur MCP » et « Configurations MCP » aux fiches individuelles.
+
+#### Scenario: Titres des autres vues Agents
+
+- **WHEN** une fiche individuelle ou la vue Administration Agents est affichée
+- **THEN** son titre de corps MUST rester visible, avec le nom de l’agent pour une fiche et « Agents » pour la vue Administration.

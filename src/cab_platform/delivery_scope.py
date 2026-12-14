@@ -11,6 +11,48 @@ from .session_git import (
 )
 
 
+FULL_INDEX_CONFLICT = 'session-delivery-full-index-conflict'
+REGULAR_MODES = {'100644', '100755'}
+MERGE_LIMIT = 1024 * 1024
+
+
+def compare_entries(git, project, options, env, base, qualified, shared):
+    """Compare les entrées sans modifier les index ni les fichiers sources."""
+    if shared == qualified or shared == base:
+        return 'qualified', qualified
+    if qualified == base:
+        return 'requalify', shared
+    if not all((base, qualified, shared)) or base[0] not in REGULAR_MODES:
+        return 'conflict', None
+    if base[0] != qualified[0] or base[0] != shared[0]:
+        return 'conflict', None
+
+    for _, oid in (base, qualified, shared):
+        require(OID.fullmatch(oid), 'session-delivery-index-invalid')
+        size = git(project, options, env, 'cat-file', '-s', oid)
+        require(size.returncode == 0 and size.stdout.strip().isdigit(),
+                'session-delivery-index-invalid')
+        if int(size.stdout) > MERGE_LIMIT:
+            return 'conflict', None
+    result = git(project, options, env, 'merge-file', '--object-id',
+                 qualified[1], base[1], shared[1])
+    if result.returncode:
+        return 'conflict', None
+    oid = result.stdout.decode('ascii').strip()
+    require(OID.fullmatch(oid), 'session-delivery-index-invalid')
+    merged = qualified[0], oid
+    return ('qualified' if merged == qualified else 'requalify'), merged
+
+
+def conflict(path, reason, **evidence):
+    return {'path': path, 'reason': reason, **evidence}
+
+
+def require_resolved(conflicts):
+    if conflicts:
+        raise Refused(FULL_INDEX_CONFLICT, 409, details={'conflicts': conflicts})
+
+
 def index_entries(git, project, options, env, paths):
     selected = {}
     if not paths:
@@ -26,7 +68,8 @@ def index_entries(git, project, options, env, paths):
             continue
         mode, oid, stage = metadata.decode('ascii').split()
         require(stage == '0' and mode in ('100644', '100755', '120000') and OID.fullmatch(oid),
-                'session-delivery-full-index-conflict', 409)
+                FULL_INDEX_CONFLICT, 409,
+                details={'conflicts': [conflict(path, 'unmerged-index', stage=stage)]})
         selected[path] = mode, oid
     return selected
 
@@ -35,7 +78,8 @@ def working_paths(snapshot):
     work, staged = set(), set()
     for entry in snapshot['entries']:
         status, path = entry['status'], entry['path']
-        require('U' not in status and status not in ('AA', 'DD'), 'session-delivery-full-index-conflict', 409)
+        require('U' not in status and status not in ('AA', 'DD'), FULL_INDEX_CONFLICT, 409,
+                details={'conflicts': [conflict(path, 'unmerged-worktree', status=status)]})
         names = {path}
         if 'previous' in entry:
             names.add(entry['previous'])
@@ -189,14 +233,21 @@ def capture_full(project, own, options, env, head, gitdir,*,exclude_reports=Fals
             value = blobs.get(path)
             if value == current_head.get(path.encode('utf-8')):
                 continue
-            require(path not in drift, 'session-delivery-full-index-conflict', 409,
-                    details={'path': path, 'reason': 'qualified-base-changed'})
+            require(path not in drift, FULL_INDEX_CONFLICT, 409,
+                    details={'conflicts': [conflict(path, 'qualified-base-changed',
+                                                    base=index.base_head, head=head)]})
             require(value is None or not test_artifact_path(path),'session-delivery-test-artifact-present',409)
+            source = f'index:{index.pk}'
             if path in work:
-                private_overlaps[path] = value
+                previous = private_overlaps.get(path)
+                if previous is not None and previous[0] != value:
+                    require_resolved([conflict(path, 'competing-indexes', sources=[previous[1], source],
+                                               qualified=previous[0], shared=value)])
+                private_overlaps[path] = (value, source)
                 continue
             if path in selected and selected[path] != value:
-                raise Refused('session-delivery-full-index-conflict', 409)
+                require_resolved([conflict(path, 'competing-indexes', sources=[provenance[path], source],
+                                           qualified=value, shared=selected[path])])
             selected[path] = value
             provenance[path] = f'index:{index.pk}'
     names = sorted(work | set(selected))
@@ -224,15 +275,41 @@ def capture_full(project, own, options, env, head, gitdir,*,exclude_reports=Fals
             pathspec = b'\0'.join(path.encode('utf-8') for path in sorted(work_entries)) + b'\0'
             require(_git(project, options, candidate, 'add', '-A', '-f', '--pathspec-from-file=-',
                          '--pathspec-file-nul', data=pathspec).returncode == 0, 'session-delivery-index-invalid', 409)
+        conflicts = []
         if private_overlaps:
             observed = index_entries(_git, project, options, candidate, set(private_overlaps))
-            for path, value in private_overlaps.items():
-                require(observed.get(path) == value, 'session-delivery-full-index-conflict', 409,
-                        details={'path': path, 'sources': ['worktree-principal', 'index-du-run']})
+            verify_projection = bool(own.initial_run_id
+                                     and own.initial_run.configuration.get('concurrent_delivery'))
+            reconciled = {}
+            for path, (value, source) in sorted(private_overlaps.items()):
+                shared = observed.get(path)
+                base = current_head.get(path.encode('utf-8'))
+                # Les rapports ont leur propre parcours de réconciliation.
+                state, merged = ('conflict', None)
+                if shared == value:
+                    continue
+                if not reports_only and source == f'index:{own.pk}':
+                    state, merged = compare_entries(_git, project, options, env, base, value, shared)
+                if state == 'qualified':
+                    if verify_projection and shared != base:
+                        state = 'projection-required'
+                    else:
+                        reconciled[path] = merged
+                        provenance[path] = source
+                        continue
+                conflicts.append(conflict(
+                    path, state, sources=['worktree-principal', source],
+                    base=base, qualified=value, shared=shared, proposed=merged,
+                ))
+            require_resolved(conflicts)
+            write_entries(_git, project, options, candidate, reconciled, len(head))
         changed = _changed_paths(project, options, candidate, head)
         if reports_only and not changed:
             return None
-        require(changed and set(changed).issubset(names), 'session-delivery-full-index-conflict', 409)
+        require(changed and set(changed).issubset(names), FULL_INDEX_CONFLICT, 409,
+                details={'conflicts': [conflict(path, 'candidate-outside-inventory')
+                                       for path in sorted(set(changed) - set(names))],
+                         'reason': 'candidate-inconsistent'})
         captured=index_entries(_git, project, options, candidate, set(changed))
         if reports_only:
             require(all(mode in ('100644','100755') for mode,_ in captured.values()),

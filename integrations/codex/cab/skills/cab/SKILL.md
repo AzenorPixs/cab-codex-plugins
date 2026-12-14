@@ -54,12 +54,6 @@ Le service réévalue et clôture les RUN admissibles sur preuves, sans tour LLM
 restent protégés. L'archivage de session `session_archive` exige CLOSED prouvé
 et conserve RUN/SID/liens. Il est distinct de l'archive OpenSpec du change.
 
-Pour un RUN clos dont l’index privé est encore ouvert, consulter l’aperçu
-`release-closed-session-index`. La comparaison du bit exécutable suit
-`core.fileMode` dans le dépôt. La restitution vérifie le contenu et conserve
-les permissions locales et l’instantané Git. Si la politique change après
-l’aperçu, consulter une nouvelle preuve avant d’appliquer la reprise.
-
 Historique : sur autorisation développeur explicite, `run_inspect_historical`
 puis `run_close_historical` pour un RUN direct ancien archivé. Conserver digest,
 receipt_id, référence d'autorisation et justification. Lire le reçu après une

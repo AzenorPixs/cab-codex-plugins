@@ -1,5 +1,12 @@
 # Historique des versions
 
+## 4.15.4 - 2026-12-14-08-11 - Publié
+
+    - 2026-12-14-08-11 - reconcile-cicdf-candidate-conflicts
+        * Identifier les chemins et les preuves Git derrière les refus d’admission du candidat CICDF.
+        * Fournir un aperçu de réconciliation, une action de reprise et les différences utiles sur le même RUN.
+        * Requalifier les fusions qui changent le candidat et préserver la copie principale avant le commit.
+
 ## 4.15.3 - 2026-12-14-07-14 - Publié
 
     - 2026-12-14-07-14 - purge-superseded-refused-preflights

@@ -2,7 +2,7 @@
 from datetime import date
 from pathlib import Path
 from types import SimpleNamespace
-from django.db import DatabaseError, transaction
+from django.db import transaction
 from . import commands as c,historical,monitor
 from .models import Change,Event,GitSessionIndex,Lease,Maintenance,MeasurementPeriod,Run,SessionArchive
 from cab_platform.statistics_documents import read_source
@@ -286,13 +286,6 @@ def sweep(*, historical=None):
     try:
         for run in rows:
             from .models import FinalizationPlan
-            from .session_cleanup import purge_superseded_preflight
-
-            try:
-                if purge_superseded_preflight(run):
-                    continue
-            except (c.Refused, OSError, ValueError, DatabaseError):
-                continue
             if run.state in ('CLOSED','CLOSURE_INVALID'):
                 try:run=reconcile_closed_change(run)
                 except (c.Refused,OSError,ValueError):continue
