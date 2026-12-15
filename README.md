@@ -305,14 +305,20 @@ justifiée.
 La barre principale ouvre le catalogue Actions avant Administration. Le bouton
 + de la colonne de gauche ouvre le formulaire d’ajout. Le menu dans le corps
 donne accès à l’accueil, aux mandats et aux prompts. Chaque entrée ouvre une
-fiche dédiée pour consulter ou modifier son Markdown. Le menu latéral ouvre
-l’export des prompts et des mandats, puis la corbeille.
+fiche dédiée pour consulter ou modifier son Markdown. Le menu latéral
+donne accès à la corbeille.
 
-La page Export conserve deux destinations par administrateur dans PostgreSQL.
-Les chemins par défaut sont `/var/lib/cab/exports/mandates` et
-`/var/lib/cab/exports/prompts`. Si un dossier commun était enregistré,
-CAB propose les deux sous-dossiers correspondants sous ce dossier. Sur la
-Debian qui héberge CAB, chaque icône ouvre sa destination dans Nautilus.
+La page **Administration → Export** regroupe les prompts, les mandats et
+les modèles. Elle conserve une destination par famille et par administrateur
+dans PostgreSQL. Les valeurs par défaut pour les actions sont
+`/var/lib/cab/exports/mandates` et `/var/lib/cab/exports/prompts`. Un réglage
+commun historique fournit les deux sous-dossiers correspondants.
+
+Le champ Modèles propose `integrations/templates` sous la racine du projet CAB
+lorsque ce dossier est autorisé, et `/var/lib/cab/exports/templates` dans les
+autres installations. La liste permet d’exporter les sept modèles exportables
+ou un seul fichier. Les licences restent gérées dans CAB. Sur la Debian qui
+héberge CAB, chaque icône ouvre sa destination dans Nautilus.
 Le navigateur peut demander d’autoriser l’ouverture. GNOME peut demander une
 authentification pour accéder aux dossiers d’état protégés.
 

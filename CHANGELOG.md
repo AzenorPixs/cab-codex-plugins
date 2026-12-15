@@ -1,5 +1,10 @@
 # Historique des versions
 
+    - 2026-12-15-18-15 - move-export-to-administration-and-add-templates
+        * Déplacer Export dans Administration et rediriger l’ancienne adresse.
+        * Exporter un modèle ou les sept modèles autorisés, avec destination dédiée et aperçu des conflits.
+        * Conserver les réglages des prompts et des mandats et garder les licences dans CAB.
+
 ## 4.18.2 - 2026-12-15-17-30 - Publié
 
     - 2026-12-15-17-30 - allow-ted-runtime-without-postgresql-migration

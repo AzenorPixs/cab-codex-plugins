@@ -11,7 +11,7 @@ type Kind = 'prompt' | 'mandat'
 type ActionStatus = 'active' | 'inactive' | 'Delete'
 type Operation = 'enable' | 'disable' | 'delete' | 'restore'
 export type ActionPage =
-  | {page: 'home' | 'add' | 'export' | 'trash'}
+  | {page: 'home' | 'add' | 'trash'}
   | {page: 'list'; kind: Kind}
   | {page: 'detail'; kind: Kind; code: string}
 type Action = {
@@ -32,11 +32,14 @@ type Action = {
 }
 type Markdown = Action & {content: string}
 type ExportMode = 'selection' | 'revised' | 'all'
-type ExportDestinations = Record<Kind, string>
+type ExportFamily = Kind | 'template'
+type ExportDestinations = Record<ExportFamily, string>
+type ExportSettings = {destinations: ExportDestinations; templates: {name: string; label: string}[]}
 type ExportResult = {preview?: string; files: {path: string; state: string; diff?: string}[]}
 const destinationLabels = {
   mandat: {field: 'Dossier de destination des mandats', open: 'Ouvrir le dossier des mandats'},
   prompt: {field: 'Dossier de destination des prompts', open: 'Ouvrir le dossier des prompts'},
+  template: {field: 'Dossier de destination des Modèles', open: 'Ouvrir le dossier des modèles'},
 }
 const labels = {
   create: 'À créer', update: 'À modifier', conflict: 'Conflit', written: 'Écrit',
@@ -69,7 +72,6 @@ export function ActionsPage(view: ActionPage) {
   switch (view.page) {
     case 'home': content = <ActionComposer />; break
     case 'add': content = <AddActionPage />; break
-    case 'export': content = <ExportActions />; break
     case 'trash': content = <TrashTable />; break
     case 'list': content = <CatalogTable key={view.kind} kind={view.kind} />; break
     case 'detail': content = <ActionDetail key={view.kind + ':' + view.code} kind={view.kind} code={view.code.toUpperCase()} />; break
@@ -81,7 +83,6 @@ export function ActionsPage(view: ActionPage) {
         <Link to="/actions/add" className="add-project" aria-label="Ajouter une action" title="Ajouter une action">+</Link>
       </div>
       <nav aria-label="Gestion des actions">
-        <Link to="/actions/export" className={view.page === 'export' ? 'project-link selected' : 'project-link'}>Export</Link>
         <Link to="/actions/trash" className={view.page === 'trash' ? 'project-link selected' : 'project-link'}>Corbeille</Link>
       </nav>
     </aside>
@@ -468,7 +469,8 @@ function exportError(failure: unknown, fallback: string) {
   if (failure instanceof ApiError) {
     switch (failure.code) {
       case 'action-export-destination-invalid': return 'Indiquez un chemin absolu valide dans les dossiers autorisés.'
-      case 'action-export-destination-conflict': return 'Choisissez des destinations distinctes sans fichier commun aux deux exports.'
+      case 'action-export-destination-conflict': return 'Choisissez des destinations distinctes sans fichier commun entre les exports.'
+      case 'action-export-template-invalid': return 'Choisissez un modèle exportable.'
       case 'action-export-project-required': return 'Choisissez un dossier d’export CAB ou un dossier autorisé d’un projet.'
       case 'action-export-preview-stale': return 'L’export a changé. Prévisualisez à nouveau avant de l’appliquer.'
       case 'action-export-folder-missing': return 'Ce dossier de destination n’existe pas.'
@@ -477,16 +479,18 @@ function exportError(failure: unknown, fallback: string) {
   return failure instanceof Error ? failure.message : fallback
 }
 
-function ExportActions() {
+export function ExportActions() {
   const prompts = useActions('prompt')
   const mandates = useActions('mandat')
   const [includePrompts, setIncludePrompts] = useState(true)
   const [includeMandates, setIncludeMandates] = useState(false)
+  const [includeTemplates, setIncludeTemplates] = useState(false)
+  const [template, setTemplate] = useState('')
   const [promptCodes, setPromptCodes] = useState<string[]>([])
   const [mandateCodes, setMandateCodes] = useState<string[]>([])
   const cache = useQueryClient()
   const settings = useQuery({queryKey: ['action-export-settings'], networkMode: 'always',
-    queryFn: () => api<{destinations: ExportDestinations}>('actions/export/settings')})
+    queryFn: () => api<ExportSettings>('actions/export/settings')})
   const [draft, setDraft] = useState<Partial<ExportDestinations>>({})
   const [nativeLink, setNativeLink] = useState<string>()
   const [mode, setMode] = useState<ExportMode>('revised')
@@ -497,12 +501,17 @@ function ExportActions() {
   const destinations = {
     mandat: draft.mandat ?? settings.data?.destinations.mandat ?? '',
     prompt: draft.prompt ?? settings.data?.destinations.prompt ?? '',
+    template: draft.template ?? settings.data?.destinations.template ?? '',
   }
-  const type = includePrompts && includeMandates ? 'both' : includePrompts ? 'prompt' : 'mandat'
-  const hasSelection = (includePrompts || includeMandates) && (mode !== 'selection' ||
-    ((!includePrompts || promptCodes.length > 0) && (!includeMandates || mandateCodes.length > 0)))
-  const canExport = hasSelection && (!includePrompts || !!destinations.prompt.trim()) &&
-    (!includeMandates || !!destinations.mandat.trim())
+  const families: ExportFamily[] = []
+  if (includePrompts) families.push('prompt')
+  if (includeMandates) families.push('mandat')
+  if (includeTemplates) families.push('template')
+  const hasActions = includePrompts || includeMandates
+  const hasActionSelection = mode !== 'selection' ||
+    ((!includePrompts || promptCodes.length > 0) && (!includeMandates || mandateCodes.length > 0))
+  const canExport = families.length > 0 && hasActionSelection && !!settings.data &&
+    families.every(kind => !!destinations[kind].trim())
 
   function clearPreview() {
     setPreview(undefined)
@@ -513,9 +522,10 @@ function ExportActions() {
     setError('')
     setBusy(true)
     try {
-      const result = await api<ExportResult>('actions/export', {type, mode, destinations,
-        codes: mode === 'selection' ? (type === 'mandat' ? mandateCodes : promptCodes) : [],
-        mandate_codes: type === 'both' && mode === 'selection' ? mandateCodes : [],
+      const result = await api<ExportResult>('actions/export', {families, mode, destinations,
+        codes: includePrompts && mode === 'selection' ? promptCodes : [],
+        mandate_codes: includeMandates && mode === 'selection' ? mandateCodes : [],
+        template: includeTemplates && template ? template : null,
         preview: apply ? preview?.preview : '', overwrite})
       setPreview(result)
       setOverwrite([])
@@ -525,7 +535,7 @@ function ExportActions() {
       setBusy(false)
     }
   }
-  async function openFolder(kind: Kind) {
+  async function openFolder(kind: ExportFamily) {
     setError('')
     setNativeLink(undefined)
     setBusy(true)
@@ -549,7 +559,7 @@ function ExportActions() {
     setError('')
     setBusy(true)
     try {
-      const saved = await api<{destinations: ExportDestinations}>('actions/export/settings', {destinations})
+      const saved = await api<ExportSettings>('actions/export/settings', {destinations})
       cache.setQueryData(['action-export-settings'], saved)
       setDraft({})
     } catch (failure) {
@@ -569,9 +579,12 @@ function ExportActions() {
         <label><input type="checkbox" checked={includeMandates} onChange={event => {
           setIncludeMandates(event.target.checked); clearPreview()
         }} />Mandats</label>
+        <label><input type="checkbox" checked={includeTemplates} onChange={event => {
+          setIncludeTemplates(event.target.checked); clearPreview()
+        }} />Modèles</label>
       </fieldset>
       <div className="action-export-destinations">
-        {(['mandat', 'prompt'] as const).map(kind => <div key={kind}>
+        {(['mandat', 'prompt', 'template'] as const).map(kind => <div key={kind}>
           <label htmlFor={`action-export-destination-${kind}`}>{destinationLabels[kind].field}</label>
           <div className="action-export-destination">
             <button type="button" className="action-status-button" aria-label={destinationLabels[kind].open}
@@ -586,7 +599,7 @@ function ExportActions() {
           </div>
         </div>)}
       </div>
-      <label>Périmètre
+      {hasActions && <label>Périmètre
         <select value={mode} disabled={busy} onChange={event => {
           const value = event.target.value
           if (value === 'revised' || value === 'all' || value === 'selection') setMode(value)
@@ -596,7 +609,15 @@ function ExportActions() {
           <option value="all">Référentiel complet</option>
           <option value="selection">Sélection de documents</option>
         </select>
-      </label>
+      </label>}
+      {includeTemplates && <label>Modèles
+        <select value={template} disabled={busy || !settings.data} onChange={event => {
+          setTemplate(event.target.value); clearPreview()
+        }}>
+          <option value="">Tous les modèles</option>
+          {settings.data?.templates.map(item => <option key={item.name} value={item.name}>{item.label}</option>)}
+        </select>
+      </label>}
       {mode === 'selection' && includePrompts && <label>Prompts
         <select multiple value={promptCodes} disabled={busy} onChange={event => {
           setPromptCodes(Array.from(event.target.selectedOptions, item => item.value)); clearPreview()
@@ -613,7 +634,7 @@ function ExportActions() {
       </label>}
       <div className="action-buttons">
         <button disabled={busy || !canExport}>Prévisualiser</button>
-        <button type="button" disabled={busy || !destinations.prompt.trim() || !destinations.mandat.trim()}
+        <button type="button" disabled={busy || !settings.data || Object.values(destinations).some(path => !path.trim())}
           onClick={() => void remember()}>Enregistrer les dossiers</button>
       </div>
     </form>

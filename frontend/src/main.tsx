@@ -1,5 +1,5 @@
 import {TemplatesLayout, TemplatesHome, TemplatePage, templatePages} from './Templates'
-import {ActionsPage} from './Actions'
+import {ActionsPage, ExportActions} from './Actions'
 import {DevOpsLayout,DevOpsLanguages,DevOpsSection,devOpsSections,devOpsLanguages} from './DevOps'
 import {filterTableRows,TableFiller,TableNavigation,tablePage,useTableSearch} from './TableNavigation'
 import {agentCatalogPages} from './AgentCatalog'
@@ -343,13 +343,14 @@ const administrationPages=(['database','interface','projects','web-server'] as c
 const incidentRoute=createRoute({getParentRoute:()=>rootRoute,path:'/incidents',validateSearch:projectSearch,component:()=> <Gate><Projects>{projects=><ProjectScreen projects={projects} incidents/>}</Projects></Gate>})
 const actionsRoute=createRoute({getParentRoute:()=>rootRoute,path:'/actions',component:()=> <Gate><ActionsPage page="home"/></Gate>})
 const addActionRoute=createRoute({getParentRoute:()=>rootRoute,path:'/actions/add',component:()=> <Gate><ActionsPage page="add"/></Gate>})
-const exportActionsRoute=createRoute({getParentRoute:()=>rootRoute,path:'/actions/export',component:()=> <Gate><ActionsPage page="export"/></Gate>})
+const administrationExportRoute=createRoute({getParentRoute:()=>rootRoute,path:'/administration/export',component:()=> <AdministrationShell><Gate><ExportActions/></Gate></AdministrationShell>})
+const exportActionsRoute=createRoute({getParentRoute:()=>rootRoute,path:'/actions/export',beforeLoad:()=>{throw redirect({to:'/administration/export',replace:true})}})
 const trashActionsRoute=createRoute({getParentRoute:()=>rootRoute,path:'/actions/trash',component:()=> <Gate><ActionsPage page="trash"/></Gate>})
 const mandatesRoute=createRoute({getParentRoute:()=>rootRoute,path:'/actions/mandates',component:()=> <Gate><ActionsPage page="list" kind="mandat"/></Gate>})
 const promptsRoute=createRoute({getParentRoute:()=>rootRoute,path:'/actions/prompts',component:()=> <Gate><ActionsPage page="list" kind="prompt"/></Gate>})
 const mandateActionRoute=createRoute({getParentRoute:()=>rootRoute,path:'/actions/mandates/$code',component:()=> <Gate><ActionsPage page="detail" kind="mandat" code={mandateActionRoute.useParams().code}/></Gate>})
 const promptActionRoute=createRoute({getParentRoute:()=>rootRoute,path:'/actions/prompts/$code',component:()=> <Gate><ActionsPage page="detail" kind="prompt" code={promptActionRoute.useParams().code}/></Gate>})
 const legacyMandatesRoute=createRoute({getParentRoute:()=>rootRoute,path:'/actions/mandats',beforeLoad:()=>{throw redirect({to:'/actions/mandates',replace:true})}})
-const router=createRouter({routeTree:rootRoute.addChildren([indexRoute,devOpsTree,templatesTree,actionsRoute,addActionRoute,exportActionsRoute,trashActionsRoute,mandatesRoute,promptsRoute,mandateActionRoute,promptActionRoute,legacyMandatesRoute,projectRoute,allProjectSessionsRoute,allProjectIncidentsRoute,projectReservationsRoute,projectDetailRoute,projectFactoryRoute,projectForgesRoute,projectSessionsRoute,projectChangesRoute,projectChangeDetailRoute,projectRunRoute,projectIncidentRoute,newProjectRoute,administrationRoute,administrationBinariesRoute,agentsRoute,...agentPages,...agentCatalogueRoutes,administrationAgentsRoute,administrationGitRoute,administrationUpdateRoute,...administrationPages,incidentRoute])})
+const router=createRouter({routeTree:rootRoute.addChildren([indexRoute,devOpsTree,templatesTree,actionsRoute,addActionRoute,exportActionsRoute,trashActionsRoute,mandatesRoute,promptsRoute,mandateActionRoute,promptActionRoute,legacyMandatesRoute,projectRoute,allProjectSessionsRoute,allProjectIncidentsRoute,projectReservationsRoute,projectDetailRoute,projectFactoryRoute,projectForgesRoute,projectSessionsRoute,projectChangesRoute,projectChangeDetailRoute,projectRunRoute,projectIncidentRoute,newProjectRoute,administrationRoute,administrationBinariesRoute,agentsRoute,...agentPages,...agentCatalogueRoutes,administrationAgentsRoute,administrationGitRoute,administrationUpdateRoute,administrationExportRoute,...administrationPages,incidentRoute])})
 declare module '@tanstack/react-router'{interface Register{router:typeof router}}
 createRoot(document.getElementById('root')!).render(<QueryClientProvider client={client}><AppearanceProvider><CabVersionProvider><McpConnectionsProvider><RouterProvider router={router}/></McpConnectionsProvider></CabVersionProvider></AppearanceProvider></QueryClientProvider>)

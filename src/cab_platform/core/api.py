@@ -203,9 +203,13 @@ class ActionSelection(Schema):
     mandates: list[str] = Field(default_factory=list, max_length=32)
 
 
+ExportFamily = Literal['prompt', 'mandat', 'template']
+
+
 class ActionExportDestinations(Schema):
     prompt: str = Field(max_length=1500)
     mandat: str = Field(max_length=1500)
+    template: str | None = Field(default=None, max_length=1500)
 
 
 class ActionExportSettings(Schema):
@@ -214,10 +218,12 @@ class ActionExportSettings(Schema):
 
 
 class ActionExport(Schema):
-    type: Literal['prompt', 'mandat', 'both']
+    type: Literal['prompt', 'mandat', 'both'] | None = None
+    families: list[ExportFamily] | None = Field(default=None, max_length=3)
     mode: Literal['selection', 'revised', 'all']
     destination: str | None = Field(default=None, max_length=1500)
-    destinations: dict[Literal['prompt', 'mandat'], str] | None = None
+    destinations: dict[ExportFamily, str] | None = None
+    template: str | None = Field(default=None, max_length=80)
     codes: list[str] = Field(default_factory=list, max_length=200)
     mandate_codes: list[str] = Field(default_factory=list, max_length=200)
     preview: str = Field(default='', max_length=64)
@@ -231,7 +237,7 @@ class ActionExportFolder(Schema):
 
 
 class ActionExportFolderOpen(Schema):
-    type: Literal['prompt', 'mandat']
+    type: ExportFamily
     destination: str = Field(max_length=1500)
 
 
@@ -258,7 +264,7 @@ def action_export_settings(request):
 @api.post('/actions/export/settings')
 def action_save_export_settings(request, body: ActionExportSettings):
     from cab_platform.action_export import settings
-    destinations = body.destinations.model_dump() if body.destinations else None
+    destinations = body.destinations.model_dump(exclude_none=True) if body.destinations else None
     commands.require(body.destination is not None or destinations is not None,
                      'action-export-destination-invalid', 400)
     return settings(principal(request, admin=True), body.destination, destinations)

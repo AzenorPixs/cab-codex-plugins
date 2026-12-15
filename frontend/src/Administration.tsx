@@ -13,7 +13,7 @@ import {InterfaceSettings} from './InterfaceSettings'
 import {CodexWebProjectAccess} from './CodexWebProjectAccess'
 
 type Section='agents'|'agent-administration'|'database'|'interface'|'projects'|'web-server'
-const pages=[['agents','Agents'],['database','Base de données'],['binaries','Binaires'],['git','Git'],['interface','Interface'],['update','Mise à jour'],['projects','Projets'],['web-server','Serveur Web']] as const
+const pages=[['agents','Agents'],['database','Base de données'],['binaries','Binaires'],['export','Export'],['git','Git'],['interface','Interface'],['update','Mise à jour'],['projects','Projets'],['web-server','Serveur Web']] as const
 export function AdministrationShell({children}:{children:ReactNode}){
   const path=useRouterState({select:state=>state.location.pathname})
   return <div className="administration-layout administration-shell"><aside className="administration-sidebar"><h2>Administration</h2><nav aria-label="Administration">{pages.map(([id,label])=><Link key={id} to={`/administration/${id}`} activeOptions={{exact:true}} className={path===`/administration/${id}`?'selected':''}>{label}</Link>)}</nav></aside><div className="administration-content">{children}</div></div>

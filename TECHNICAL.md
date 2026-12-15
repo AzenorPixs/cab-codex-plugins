@@ -2825,9 +2825,13 @@ utilisent l’intégration commune du paquet. Pour les autres mandats, une
 déclaration associe les composants du paquet ou une marketplace privée au
 compte reçoit le trio dérivé du Markdown.
 
-L’export conserve les chemins relatifs dans la destination PostgreSQL de
-chaque famille. La prévisualisation lie les écritures aux destinations et aux
-empreintes des fichiers. Les icônes produisent un lien temporaire à usage
+La page `/administration/export` conserve les chemins relatifs dans la
+destination PostgreSQL de chaque famille. L’ancienne route redirige vers
+Administration. La prévisualisation lie les écritures aux familles, au modèle
+choisi, aux destinations et aux empreintes. L’export des modèles utilise les
+textes courants des quatre modèles distribués et les contenus initiaux de
+BUILD.md, README.md et TECHNICAL.md. Le serveur applique cette liste, qui exclut
+LICENSE. Les icônes produisent un lien temporaire à usage
 unique. Le lanceur Debian le valide auprès de CAB par le socket Unix,
 puis ouvre Nautilus dans la session utilisateur. GNOME contrôle l’accès
 aux dossiers d’état protégés via GVfs.

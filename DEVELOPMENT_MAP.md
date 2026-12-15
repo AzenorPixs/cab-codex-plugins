@@ -2295,6 +2295,11 @@ requalifiés par la recette Chromium à quatre largeurs.
 
 ## Catalogue Actions CAB
 
+[`move-export-to-administration-and-add-templates`](openspec/changes/archive/2026-12-15-move-export-to-administration-and-add-templates/),
+code non attribué. Administration regroupe trois familles d’export. La liste
+Modèles permet l’export d’un fichier ou des sept modèles exportables. Les
+licences restent gérées dans CAB.
+
 [`consolidate-actions-appearance`](openspec/changes/archive/2026-12-11-consolidate-actions-appearance/), code non attribué.
 L’exigence d’apparence du catalogue rassemble les sept archives de
 présentation. Le titre principal de l’accueil a été retiré sur le portail

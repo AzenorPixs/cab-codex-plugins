@@ -30,6 +30,69 @@ TEMPLATE_FILES = {
 }
 TEMPLATE_NAMES = (*TEMPLATE_FILES, 'build.md', 'license', 'readme.md', 'technical.md')
 TEMPLATE_ROUTES = frozenset(f'templates/{name}' for name in TEMPLATE_NAMES)
+
+EXPORT_TEMPLATE_FILES = {
+    'agents.md': 'AGENTS.md',
+    'build.md': 'BUILD.md',
+    'coding_rules.md': 'CODING_RULES.md',
+    'devops.md': 'DEVOPS.md',
+    'readme.md': 'README.md',
+    'technical.md': 'TECHNICAL.md',
+    '.gitignore': '.gitignore',
+}
+EXPORT_TEMPLATE_STARTERS = {
+    'build.md': """# Construction et déploiement
+
+## Prérequis
+
+Indiquer les outils, versions et services nécessaires à la construction.
+
+## Construction
+
+Indiquer les commandes de construction et les artefacts attendus.
+
+## Déploiement et vérification
+
+Décrire l’installation, la vérification du service et le retour arrière.
+""",
+    'readme.md': """# Nom du projet
+
+Décrire le projet et son usage principal.
+
+## Démarrage
+
+Indiquer les prérequis, l’installation et la première commande à exécuter.
+
+## Documentation
+
+Indiquer où trouver les informations de configuration et d’utilisation.
+""",
+    'technical.md': """# Architecture technique
+
+## Composants et interfaces
+
+Décrire les composants, leurs responsabilités et leurs interfaces.
+
+## Données et configuration
+
+Décrire les données persistantes, les sources de configuration et les dépendances.
+
+## Exploitation et validation
+
+Décrire les contrôles, les erreurs attendues et les procédures de vérification.
+""",
+}
+
+
+def export_template_documents(selection):
+    names = (selection,) if selection is not None else EXPORT_TEMPLATE_FILES
+    for name in names:
+        filename = EXPORT_TEMPLATE_FILES[name]
+        if name in TEMPLATE_FILES:
+            yield filename, read_template(name), (TEMPLATE_ROOT / filename).read_text(encoding='utf-8')
+        else:
+            content = EXPORT_TEMPLATE_STARTERS[name]
+            yield filename, content, content
 GITIGNORE_VERSION = re.compile(r'^([ \t]*#[ \t]*version[ \t]*:[ \t]*)([^\r\n]*)', re.I | re.M)
 
 

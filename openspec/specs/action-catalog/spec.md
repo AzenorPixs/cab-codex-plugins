@@ -84,18 +84,20 @@ CAB MUST conserver le statut de chaque action en base et le diffuser via Electri
 
 ### Requirement: Export unique des familles d’actions
 
-L’export MUST être accessible à /actions/export et la corbeille à /actions/trash. L’écran d’export MUST permettre de choisir les prompts, les mandats ou les deux, puis prévisualiser et appliquer l’écriture dans la destination de chaque famille. Les listes et fiches MUST utiliser cette page pour l’export. CAB MUST conserver indépendamment les deux destinations dans la configuration PostgreSQL de l’administrateur.
+L’export MUST se trouver à `/administration/export`. Les accès existants et l’ancienne adresse MUST mener à cette page. La corbeille MUST rester à `/actions/trash`. CAB MUST permettre de sélectionner et de prévisualiser une ou plusieurs des trois familles, puis d’appliquer l’export dans leurs dossiers. Les destinations MUST être conservées indépendamment dans PostgreSQL pour chaque administrateur.
 
 #### Scenario: Export conjoint des deux familles
 
-- **WHEN** les deux familles sont sélectionnées
-- **THEN** l’export utilise chacune des destinations configurées et conserve un aperçu des conflits avant l’écriture
+- **WHEN** plusieurs familles sont sélectionnées
+- **THEN** l’export utilise chacune des destinations configurées et présente les conflits avant l’écriture
 
 #### Scenario: Valeurs par défaut et réglage historique
 
 - **WHEN** l’administrateur ouvre l’export sans réglage de destination
-- **THEN** CAB propose `exports/mandates` et `exports/prompts` sous la racine d’état CAB, normalement `/var/lib/cab`
+- **THEN** CAB propose `exports/mandates` et `exports/prompts` sous la racine d’état CAB
+- **AND** CAB propose `integrations/templates` sous la racine du projet CAB enregistré si ce dossier existe et est autorisé, ou `exports/templates` sous la racine d’état CAB
 - **AND** si un dossier commun historique existe, CAB propose ses sous-dossiers `mandates` et `prompts` sans déplacer les anciens fichiers
+- **AND** les destinations individuelles déjà enregistrées sont reprises
 
 #### Scenario: Ouvrir la destination d’une famille
 
@@ -385,8 +387,7 @@ L’admission MUST refuser l’absence d’une révision active utilisable de CA
 La barre principale MUST présenter Actions avant Administration. Le
 catalogue MUST reprendre la disposition de Projets, avec le titre latéral
 Actions et le bouton + à gauche. Le corps MUST présenter les onglets
-Accueil, Mandats et Prompts dans cet ordre. Le menu latéral MUST présenter
-Export puis Corbeille.
+Accueil, Mandats et Prompts dans cet ordre. Le menu latéral MUST présenter Corbeille.
 
 #### Scenario: Consulter l’accueil Actions
 
@@ -414,5 +415,5 @@ Export puis Corbeille.
 #### Scenario: Consulter la page Export
 
 - **WHEN** l’administrateur ouvre l’export des actions
-- **THEN** la page distingue les champs de destination des mandats et des prompts
+- **THEN** la colonne gauche d’Administration sélectionne Export et le formulaire distingue les trois destinations
 - **AND** une icône d’ouverture au nom accessible précède chaque champ

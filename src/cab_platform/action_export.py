@@ -19,32 +19,62 @@ from . import action_catalog as catalog
 from .core import commands
 from .core.models import ActionMarkdown, CatalogAction, Configuration, GitFileReservation, Project
 from .paths import STATE, private_dir
+from .project_templates import EXPORT_TEMPLATE_FILES, export_template_documents
 from .preexisting_git import git_guard
 
 
-FAMILY_DIRS = {'prompt': 'prompts', 'mandat': 'mandates'}
+ACTION_FAMILIES = ('prompt', 'mandat')
+FAMILY_DIRS = {'prompt': 'prompts', 'mandat': 'mandates', 'template': 'templates'}
 FOLDER_TICKET_PREFIX = 'action-export-folder-'
 FOLDER_TICKET_AGE = timedelta(seconds=90)
+
+
+def default_template_destination(actor):
+    root = (Project.objects.filter(identifier='cab', creation_state='READY')
+            .values_list('root', flat=True).first())
+    if root is not None:
+        target = Path(root) / 'integrations' / 'templates'
+        if target.is_dir():
+            try:
+                _target(actor, str(target), create=False)
+            except commands.Refused:
+                pass
+            else:
+                return str(target)
+    return str(STATE / 'exports' / 'templates')
 
 
 def settings(actor, destination=None, destinations=None):
     commands.require(actor.role == 'admin', 'administrator-required', 403)
     key = 'action-export-' + str(actor.pk)
-    if destinations is not None:
-        commands.require(destination is None and set(destinations) == set(FAMILY_DIRS),
-                         'action-export-destination-invalid', 400)
-        roots = [_target(actor, path, create=False)[0] for path in destinations.values()]
-        commands.require(len(set(roots)) == len(roots), 'action-export-destination-conflict', 400)
-        Configuration.objects.update_or_create(key=key, defaults={'value': {'destinations': destinations}})
-    if destination is not None:
-        _target(actor, destination)
-        Configuration.objects.update_or_create(key=key, defaults={'value': {'destination': destination}})
-    row = Configuration.objects.filter(pk=key).first()
+    if destination is not None or destinations is not None:
+        with transaction.atomic():
+            row, _ = Configuration.objects.select_for_update().get_or_create(key=key, defaults={'value': {}})
+            saved = dict(row.value)
+            previous = saved.get('destinations', {})
+            if destinations is None:
+                _target(actor, destination)
+                saved = {'destination': destination}
+                selected = {}
+            else:
+                commands.require(destination is None and set(ACTION_FAMILIES) <= destinations.keys() <= FAMILY_DIRS.keys(),
+                                 'action-export-destination-invalid', 400)
+                selected = dict(destinations)
+            if 'template' in previous:
+                selected.setdefault('template', previous['template'])
+            roots = [_target(actor, path, create=False)[0] for path in selected.values()]
+            commands.require(len(set(roots)) == len(roots), 'action-export-destination-conflict', 400)
+            row.value = {**saved, 'destinations': selected}
+            row.save(update_fields=['value', 'updated'])
+    else:
+        row = Configuration.objects.filter(pk=key).first()
     saved = row.value if row else {}
     common = saved.get('destination', str(STATE / 'exports'))
-    return {'destination': common, 'destinations': saved.get('destinations', {
-        kind: str(Path(common) / folder) for kind, folder in FAMILY_DIRS.items()
-    })}
+    configured = saved.get('destinations', {})
+    active = {kind: configured.get(kind, str(Path(common) / FAMILY_DIRS[kind])) for kind in ACTION_FAMILIES}
+    active['template'] = configured.get('template') or default_template_destination(actor)
+    return {'destination': common, 'destinations': active,
+            'templates': [{'name': name, 'label': label} for name, label in EXPORT_TEMPLATE_FILES.items()]}
 
 
 def _target(actor, destination, *, create=True):
@@ -269,6 +299,22 @@ def _plan(root, project, kind, mode, codes):
         baseline = catalog.sha256(catalog.read_file(bundled)) if bundled.is_file() else None
         if mode != 'revised' or baseline != file.sha256:
             files.append((file, path, baseline))
+    return _compare_export_files(project, files)
+
+
+def _template_plan(root, project, selection):
+    commands.require(selection is None or selection in EXPORT_TEMPLATE_FILES,
+                     'action-export-template-invalid', 400)
+    files = []
+    for name, content, bundled in export_template_documents(selection):
+        path = root / name
+        commands.require(path.resolve() == path, 'action-export-destination-invalid', 400)
+        document = ExportDocument(name, content, catalog.sha256(content.encode('utf-8')))
+        files.append((document, path, catalog.sha256(bundled.encode('utf-8'))))
+    return _compare_export_files(project, files)
+
+
+def _compare_export_files(project, files):
     if project:
         originals = json.loads(_as_owner(project, READ, [str(path) for _, path, _ in files]))
     else:
@@ -283,7 +329,16 @@ def _plan(root, project, kind, mode, codes):
 
 
 def export(actor, body):
-    kinds = tuple(FAMILY_DIRS) if body.type == 'both' else (body.type,)
+    families = body.families
+    if families is None:
+        commands.require(body.type is not None, 'action-export-selection-invalid', 400)
+        kinds = ACTION_FAMILIES if body.type == 'both' else (body.type,)
+    else:
+        commands.require(body.type is None and body.destination is None
+                         and 1 <= len(families) == len(set(families)),
+                         'action-export-selection-invalid', 400)
+        kinds = tuple(kind for kind in FAMILY_DIRS if kind in families)
+    commands.require(body.template is None or 'template' in kinds, 'action-export-template-invalid', 400)
     legacy = body.destination is not None
     if legacy:
         commands.require(body.destinations is None, 'action-export-destination-invalid', 400)
@@ -296,22 +351,28 @@ def export(actor, body):
         targets = {kind: _target(actor, body.destinations[kind], create=False) for kind in kinds}
         commands.require(len({root for root, _ in targets.values()}) == len(targets),
                          'action-export-destination-conflict', 400)
-    catalog.synchronize()
+    if any(kind in ACTION_FAMILIES for kind in kinds):
+        catalog.synchronize()
     with git_guard():
         plan = []
         planned_paths = set()
         for kind, (root, project) in targets.items():
-            codes = body.mandate_codes if body.type == 'both' and kind == 'mandat' else body.codes
-            changes, paths = _plan(root, project, kind, body.mode, codes)
+            if kind == 'template':
+                changes, paths = _template_plan(root, project, body.template)
+            else:
+                separate_mandates = kind == 'mandat' and (families is not None or body.type == 'both')
+                codes = body.mandate_codes if separate_mandates else body.codes
+                changes, paths = _plan(root, project, kind, body.mode, codes)
             commands.require(planned_paths.isdisjoint(paths), 'action-export-destination-conflict', 400)
             planned_paths.update(paths)
             for file, path, expected, conflict, current in changes:
                 relative = path.relative_to(root).as_posix()
-                if body.type == 'both':
+                if len(kinds) > 1:
                     relative = f'{FAMILY_DIRS[kind]}/{relative}'
                 plan.append((relative, file, path, project, expected, conflict, current))
         digest = commands.digest([
-            body.type, body.mode, [(kind, str(root)) for kind, (root, _) in targets.items()],
+            body.type if families is None else [kinds, body.template],
+            body.mode, [(kind, str(root)) for kind, (root, _) in targets.items()],
             [(relative, str(path), file.sha256, expected) for relative, file, path, _, expected, _, _ in plan],
         ])
         if not body.preview:
