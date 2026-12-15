@@ -590,9 +590,10 @@ def refresh_baseline(run, *, preview=False, resolutions=None, expected_digest=No
     ancestor = _git(run.project, options, env, 'merge-base', '--is-ancestor', previous, head)
     c.require(ancestor.returncode == 0, 'git-worktree-target-divergent')
 
-    clean_advance = resolutions == {} and not preview
+    approved_preview = expected_digest is not None
+    clean_advance = False
     clean_proof = None
-    if preview and not resolutions or clean_advance:
+    if (preview or approved_preview) and not resolutions:
         status = _git(source, options, env, 'status', '--porcelain', '-z',
                       '--untracked-files=all', '--ignore-submodules=none')
         c.require(status.returncode == 0, 'git-worktree-reconciliation-status-unavailable')
@@ -603,19 +604,19 @@ def refresh_baseline(run, *, preview=False, resolutions=None, expected_digest=No
             clean_proof['digest'] = c.digest(clean_proof)
             if preview:
                 return clean_proof
-        if clean_advance:
-            c.require(clean_proof is not None and clean_proof['digest'] == expected_digest,
+            c.require(clean_proof['digest'] == expected_digest
+                      and _head(run.project, options, env) == (target, head),
                       'git-worktree-reconciliation-preview-stale')
-            c.require(_head(run.project, options, env) == (target, head),
-                      'git-worktree-reconciliation-preview-stale')
+            clean_advance = True
 
     def advance_reference():
         moved = _git(source, options, env, 'update-ref', branch, head, previous)
         c.require(moved.returncode == 0, 'git-worktree-reconciliation-unconfirmed')
 
     evidence = {}
-    updated = None if preview or resolutions else _git(
-        source, options, env, 'read-tree', '-m', '-u', previous, head)
+    updated = None
+    if clean_advance or not (preview or approved_preview or resolutions):
+        updated = _git(source, options, env, 'read-tree', '-m', '-u', previous, head)
     if clean_advance:
         c.require(updated is not None and updated.returncode == 0,
                   'git-worktree-reconciliation-preview-stale')
@@ -827,6 +828,9 @@ def reconcile(actor, data, *, preview):
                 return prior.data['receipt']
             c.require(isinstance(resolutions, dict) and isinstance(data['authorization'], str)
                       and bool(data['authorization'].strip()), 'git-worktree-reconciliation-authorization-required', 403)
+            digest = data['digest']
+            c.require(isinstance(digest, str) and len(digest) == 64,
+                      'git-worktree-reconciliation-preview-stale')
         c.working(run)
         c.require(run.stage is not None and run.stage <= 6 and view(run)['state'] == 'PREPARED',
                   'git-worktree-reconciliation-stage-invalid')

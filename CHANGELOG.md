@@ -1,5 +1,12 @@
 # Historique des versions
 
+## 4.17.6 - 2026-12-15-08-16 - Publié
+
+    - 2026-12-15-08-16 - refresh-ted-preflight-after-host-update
+        * Appliquer sur aperçu vérifié le rapprochement d’un worktree qui conserve des fichiers locaux.
+        * Renouveler le prévol Web TED inutilisé après mise à jour vérifiée de la cible, avec conservation du reçu précédent.
+        * Maintenir le profil PostgreSQL lors des contrôles du déploiement actif.
+
 ## 4.17.5 - 2026-12-15-07-40 - Publié
 
     - 2026-12-15-07-40 - extend-ted-reversible-electric-plans

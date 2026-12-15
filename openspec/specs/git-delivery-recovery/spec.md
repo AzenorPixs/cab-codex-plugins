@@ -203,6 +203,13 @@ la branche privée, la base et la tête cible sans modifier le worktree.
 - **THEN** CAB MUST refuser l’avance sans appliquer de résolution implicite
 - **AND** le parcours de rapprochement avec conflits reste disponible pour les modifications admissibles
 
+#### Scenario: Avance avec fichiers locaux admissibles
+
+- **GIVEN** la branche cible descend de la base du RUN et des fichiers locaux existent dans son worktree
+- **WHEN** la comparaison à trois voies sans conflit est approuvée avec son empreinte
+- **THEN** CAB MUST appliquer le rapprochement vérifié, conserver les fichiers locaux et enregistrer l’avance sur le même RUN
+- **AND** CAB MUST refuser l’application si l’aperçu devient obsolète.
+
 ### Requirement: Périmètre de la projection Git après commit
 
 La projection du worktree MUST utiliser le filtre commun des rapports de statistiques et préserver les écritures hors périmètre de la livraison.

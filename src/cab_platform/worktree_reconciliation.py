@@ -167,7 +167,8 @@ def checkout(project, shared, options, env, target, previous, head, branch, reco
         if preview:
             yield {'state': 'READY', **details, 'digest': digest, 'diffs': diffs, 'entries': entries}
             return
-        c.require(not resolutions or expected_digest == digest, 'git-worktree-reconciliation-preview-stale')
+        c.require((expected_digest is None and not resolutions) or expected_digest == digest,
+                  'git-worktree-reconciliation-preview-stale')
         c.require(_head(shared, options, env) == (target, head)
                   and _head(project, options, env) == (branch, previous)
                   and all(_written_fingerprint(project, path) == fingerprint for path, fingerprint in initial.items()),

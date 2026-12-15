@@ -597,6 +597,14 @@ CAB MUST vérifier la cible et la restauration avant une migration sous TED. Le 
 - **WHEN** un changement qualifie un portail dont seul le build Web évolue
 - **THEN** le profil Web statique MUST conserver son prévol et son mode de restauration.
 
+#### Scenario: Renouveler un prévol inutilisé après mise à jour de la cible
+
+- **GIVEN** le RUN possède un prévol Web actif et inutilisé, et une version plus récente du même consommateur est vérifiée
+- **WHEN** la source correspond à cette version et le RUN demande le réalignement sous ses réservations et avec l’empreinte du reçu antérieur
+- **THEN** CAB MUST vérifier à nouveau le candidat, la cible et le point de restauration selon le même profil, y compris le runtime et le schéma pour PostgreSQL
+- **AND** CAB MUST conserver le reçu antérieur sans rejouer d’effet sur l’hôte
+- **AND** CAB MUST refuser le renouvellement après une édition TED, une qualification ou une bascule, ou si la cible ou la preuve divergent.
+
 ### Requirement: Plans TED PostgreSQL successifs sur une même cible
 
 Au prévol, CAB MUST vérifier l’état PostgreSQL et le runtime réellement utilisés par le consommateur et la capacité de restauration de la cible, indépendamment de la dernière migration accomplie. Avant tout effet, l’adaptateur MUST vérifier un plan administratif déclaratif lié au projet, au RUN, à la génération, aux empreintes exactes des fichiers, aux objets SQL concernés et à leur inverse.

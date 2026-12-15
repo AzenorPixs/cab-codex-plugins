@@ -108,6 +108,13 @@ Un report TED qualifié peut laisser le portail actif sur une génération plus 
 
 La réconciliation s’effectue par une livraison contenant les sources reportées et les migrations déjà appliquées, suivie de CABU. La finalisation et la réutilisation d’un reçu CABU revérifient les empreintes Python et Web réellement installées avant de confirmer l’activation. Les migrations sont vérifiées sur le service après installation.
 
+Un rapprochement Git sans conflit peut être appliqué sur aperçu même lorsque
+le worktree conserve des fichiers locaux. Le RUN peut ensuite réaligner un
+prévol Web inutilisé avec `ted_host rebase` et l’empreinte du reçu antérieur.
+CAB vérifie l’adaptateur, la nouvelle version active et son point de
+restauration sous les réservations de la cible. Une édition déjà engagée ou
+une bascule enregistrée protègent le prévol précédent.
+
 ### Adaptateur TED avec migration PostgreSQL
 
 Le prévol `active-web` avec `stateful=true` requiert une définition d’adaptateur étendue par `stateful.socket` et `stateful.target`. Le socket Unix doit appartenir au compte serveur CAB, sans accès groupe ou autres et sous des répertoires de confiance. La cible désigne le périmètre de déploiement et de données que le contrôleur protège. Les fichiers de runtime et de migration à éditer doivent faire partie des entrées publiques déclarées. Un nouveau fichier est admissible sous un répertoire d’entrée déjà déclaré.

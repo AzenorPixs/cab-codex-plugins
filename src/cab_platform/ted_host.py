@@ -571,7 +571,7 @@ def build_web_reference(run, descriptor, base, candidate):
     return ted_web.inventory(reference_build, owner=run.actor.uid)
 
 
-def qualify_web(run, request, *, retry=False):
+def qualify_web(run, request, *, retry=False, candidate_path=None):
     from .resource_reservations import overlaps
     from .stage_reservations import deployment_conflict
     from .workshops import workshop
@@ -613,7 +613,7 @@ def qualify_web(run, request, *, retry=False):
     served = ted_web.inventory(root, owner=os.geteuid(), protected=True)
     baseline = ted_package.payload_digest(served)
     checks = ted_web.routes(descriptor, served)
-    candidate = workshop(run, testing=True) / ted_package.CANDIDATE
+    candidate = candidate_path or workshop(run, testing=True) / ted_package.CANDIDATE
     if retry and os.path.lexists(candidate):
         info = candidate.lstat()
         c.require(stat.S_ISDIR(info.st_mode) and info.st_uid == run.actor.uid,
@@ -840,7 +840,7 @@ def prepare_reported_web(run, record):
     c.require(record.get('state') == 'REPORTED' and record.get('profile') == ted_web.PROFILE,
               'ted-report-required')
     require_uses(run, resources=[deployment_key(record)])
-    descriptor = ted_web.resolve_adapter(run.project_id)
+    descriptor = resolve_web_adapter(run, record)
     c.require(descriptor == record['web_adapter'], 'ted-web-adapter-changed')
     version, marker = ted_web.version(descriptor)
     c.require(version == source_version(run)
@@ -896,10 +896,16 @@ def inspect_files(run, record):
         c.require(present['digest'] == item['current'], 'ted-deployment-drift:' + source)
 
 
+def resolve_web_adapter(run, record):
+    if 'stateful_baseline' in record:
+        return ted_web.resolve_adapter(run.project_id, stateful=True)
+    return ted_web.resolve_adapter(run.project_id)
+
+
 def require_matching_versions(run, record):
     admitted = record['version']
     if record.get('profile') == ted_web.PROFILE:
-        current = ted_web.resolve_adapter(run.project_id)
+        current = resolve_web_adapter(run, record)
         c.require(current == record['web_adapter'], 'ted-web-adapter-changed')
         deployed, marker = ted_web.version(current)
         c.require(marker == record['marker_digest'], 'ted-version-mismatch')
@@ -1207,7 +1213,8 @@ def _command(actor, run, action, args):
                 record['installed_version'] = __version__
     elif action == 'rebase':
         c.require(authority(actor, run) and run.stage < 7, 'ted-rebase-protected')
-        record = rebase_version(run, record, args)
+        record = (refresh_web_preflight(run, record, args) if record.get('profile') == ted_web.PROFILE
+                  else rebase_version(run, record, args))
     elif action == 'edit':
         c.require(actor.pk == run.actor_id and record.get('state') == 'ACTIVE', 'ted-write-protected')
         if record.get('profile') == ted_web.PROFILE:
@@ -1383,6 +1390,42 @@ def effective_host_version(run, record):
         marker = Path(record['version_root']) / record['version_file']
         return catalogue_version(run, record['root'], marker)
     return version_marker(run, record['root'], record['version_file'])
+
+
+def refresh_web_preflight(run, record, args):
+    from .session_delivery import delivery_version_order
+    from .version_skill import publication_only
+    from .workshops import workshop
+
+    c.require(record.get('state') == 'ACTIVE' and live_contract(run) and publication_only(run)
+              and not work_started(run) and not os.path.lexists(web_slot(run, record))
+              and all(item['baseline'] == item['current'] for item in record['files'].values())
+              and record.get('stateful_baseline') == record.get('stateful_current'),
+              'ted-rebase-protected')
+    previous = deployment_digest(record)
+    c.require(args == {'digest': previous}, 'ted-rebase-stale')
+    adapter = resolve_web_adapter(run, record)
+    c.require(adapter == record['web_adapter'], 'ted-web-adapter-changed')
+    version, marker = ted_web.version(adapter)
+    c.require(version == source_version(run) and marker != record['marker_digest']
+              and delivery_version_order(version) > delivery_version_order(record['version']),
+              'ted-rebase-version-divergent')
+
+    deployment = {'profile': ted_web.PROFILE, 'files': sorted(record['files'])}
+    if 'stateful_baseline' in record:
+        deployment['stateful'] = True
+    candidate = workshop(run, testing=True) / (ted_package.CANDIDATE + '-refresh-' + uuid.uuid4().hex)
+    try:
+        updated = qualify_web(run, deployment, candidate_path=candidate)
+    except OSError as error:
+        raise c.Refused('ted-restore-point-unavailable') from error
+    c.require(updated['version'] == version and updated['marker_digest'] == marker
+              and updated['web_adapter'] == adapter, 'ted-rebase-version-divergent')
+    c.event(run, 'ted-web-preflight-superseded', {
+        'previous': record, 'previous_digest': previous, 'version': version,
+        'deployment_digest': deployment_digest(updated),
+    })
+    return updated
 
 
 def rebase_version(run, record, args):
