@@ -178,6 +178,11 @@ class TemplateEdit(Schema):
     publication_variables: dict[str, str] | None = Field(default=None, max_length=5)
 
 
+class TemplateMetadataEdit(Schema):
+    version: str = Field(max_length=80)
+    sha256: str = Field(pattern=r'^[0-9a-f]{64}$')
+
+
 class ActionMetadataEdit(Schema):
     label: str = Field(max_length=275)
     scope: str = Field(max_length=300)
@@ -350,6 +355,30 @@ def resolve_prompt(request, code: str, project_root: str, change: str | None = N
     except PromptError as error:
         raise commands.Refused(str(error), error.status) from error
     return {**result, 'project_id': project.pk}
+
+
+@api.get('/templates')
+def project_template_catalogue(request):
+    from cab_platform.project_templates import template_catalogue
+
+    actor = principal(request)
+    try:
+        return {'models': template_catalogue(), 'editable': actor.role == 'admin'}
+    except (OSError, ValueError, RuntimeError, DatabaseError) as error:
+        raise commands.Refused('template-unavailable', 503) from error
+
+
+@api.post('/templates/{name}/metadata')
+def project_template_metadata(request, name: str, body: TemplateMetadataEdit):
+    from cab_platform.project_templates import save_template_version
+
+    principal(request, admin=True)
+    try:
+        return {**save_template_version(name, body.version, body.sha256), 'editable': True}
+    except KeyError:
+        raise commands.Refused('template-not-found', 404) from None
+    except (OSError, ValueError, RuntimeError, DatabaseError) as error:
+        raise commands.Refused('template-unavailable', 503) from error
 
 
 @api.get('/templates/{name}')

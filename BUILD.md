@@ -1862,6 +1862,12 @@ Le premier enregistrement sauvegarde le Markdown et les listes dans la même
 transaction. CAB conserve les autres personnalisations et la copie historique
 dans le sous-répertoire `templates` de son état privé, `/var/lib/cab` par défaut.
 
+La migration additive `0091_project_template_catalog` conserve le catalogue
+dans `project_templates` et crée sa projection publique reconstruisible.
+L’amorçage et la mise à niveau inscrivent cette seule projection dans Electric.
+Le retour retire les objets dérivés sans supprimer les documents de référence
+ni les personnalisations.
+
 Le manifeste Debian installe `integrations/prompts/` et `integrations/mandats/`
 sous `/usr/share/cab/`. Le service amorce les répertoires actifs sous
 `/var/lib/cab/` et conserve leurs révisions lorsque le paquet est mis à jour.

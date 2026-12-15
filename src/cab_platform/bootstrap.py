@@ -54,7 +54,13 @@ END $$;
 ACTION_CATALOG_ELECTRIC_SQL = """
 GRANT SELECT (id, type, code, version, status) ON actions TO cab_electric;
 ALTER TABLE actions REPLICA IDENTITY FULL;
+GRANT SELECT (name, data) ON project_template_catalog TO cab_electric;
+ALTER TABLE project_template_catalog REPLICA IDENTITY FULL;
 DO $$ BEGIN
+    IF NOT EXISTS (SELECT 1 FROM pg_publication_tables
+        WHERE pubname='electric_publication_default' AND schemaname='public' AND tablename='project_template_catalog') THEN
+        ALTER PUBLICATION electric_publication_default ADD TABLE project_template_catalog;
+    END IF;
     IF NOT EXISTS (SELECT 1 FROM pg_publication_tables
         WHERE pubname='electric_publication_default' AND schemaname='public'
           AND tablename='actions') THEN

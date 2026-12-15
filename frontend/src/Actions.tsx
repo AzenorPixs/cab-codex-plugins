@@ -107,13 +107,13 @@ const controls: Record<Operation, {label: string; icon: string}> = {
   restore: {label: 'Restaurer', icon: 'M4 10h5m-5 0V5m0 5 3-3a7 7 0 1 1-1 10'},
 }
 
-const actionIcons = {
+export const actionIcons = {
   metadata: 'M4 4h16v16H4zM8 8h8M8 12h8M8 16h5',
   edit: 'm14 6 4 4M4 20l1-5L16 4l4 4L9 19l-5 1',
   folder: 'M3 19V5h6l2 3h10v11z',
 }
 
-function ActionIcon({path}: {path: string}) {
+export function ActionIcon({path}: {path: string}) {
   return <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor"
     strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={path} /></svg>
 }

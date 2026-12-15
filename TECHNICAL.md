@@ -1,5 +1,14 @@
 # TECHNICAL.md — Codex Approval Bridge (CAB)
 
+## Catalogue des modèles de projet
+
+Les métadonnées calculées sont conservées dans `project_templates` et
+projetées dans `project_template_catalog` dans la même transaction.
+La projection Electric contient uniquement le nom et les données de la ligne.
+Le catalogue réconcilie les compteurs à partir des documents courants. La
+révision protège les deux overviews et l’édition des fiches contre les
+écritures concurrentes.
+
 ## Projection de l’état du projet
 
 `PROJECT_STATE` est une métadonnée publique littérale de `project.env`.

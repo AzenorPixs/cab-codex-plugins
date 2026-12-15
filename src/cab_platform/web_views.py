@@ -183,6 +183,9 @@ def ted_preview(request, path):
     return response
 
 
+def sync_template_catalogue(request):return sync_projection(request,'project_template_catalog')
+
+
 def sync_sessions(request):return sync_projection(request,'cab_core_sessionprojection')
 
 def sync_reservations(request):
@@ -284,7 +287,7 @@ def sync_projection(request,table,*,all_projects=False,archived=False):
             if not actor.active:raise Refused('project-not-authorized',403)
             if table not in ('cab_core_sessionprojection', 'resource_reservations', 'ccab', 'session_pin_projection'):raise Refused('session-projection-invalid',403)
             project=None
-        elif table in ('cab_version_projection','interface_preferences_projection','actions'):project=None
+        elif table in ('cab_version_projection','interface_preferences_projection','actions','project_template_catalog'):project=None
         elif table in ('administration','agents','agent_users','agent_catalog_projection','cab_notifications','cab_binary_counts','cab_observed_binaries'):
             if actor.role!='admin':raise Refused('administrator-required',403)
             if table=='agent_users' and request.GET.get('agent') not in ('codex_desktop','codex','opencode'):raise Refused('agent-not-found',404)
@@ -307,7 +310,7 @@ def sync_projection(request,table,*,all_projects=False,archived=False):
     elif all_projects:where=all_sessions_where(actor,archived=archived)
     elif table in ('cab_version_projection','interface_preferences_projection','cab_binary_counts'):where='id = 1'
     elif table=='administration':where="key = 'projects'"
-    elif table in ('agents','agent_catalog_projection','cab_notifications','cab_observed_binaries','actions'):where='true'
+    elif table in ('agents','agent_catalog_projection','cab_notifications','cab_observed_binaries','actions','project_template_catalog'):where='true'
     elif table=='agent_users':where="agent_id = '"+request.GET['agent']+"'"
     elif table=='mcp_connector_projection':where='true' if actor.role=='admin' else 'uid = '+str(actor.uid)
     else:
@@ -328,6 +331,7 @@ def sync_projection(request,table,*,all_projects=False,archived=False):
     if table=='cab_binary_counts':params['columns']='id,inactive,active'
     if table=='cab_observed_binaries':params['columns']='id,pid,username,executable,role,active,first_seen,last_seen,stopped'
     if table=='agent_catalog_projection':params['columns']='id,kind,data'
+    if table=='project_template_catalog':params['columns']='name,data'
     if table=='actions':params['columns']='id,type,code,version,status,word_count,token_count'
     if table=='agents':params['columns']='id,label,position,installed,running,local_version,mcp_connected,mcp_versions'
     if table=='agent_users':params['columns']='id,agent_id,username,home,config_present,config_path,mcp_declared,config_error,reconcile_state'

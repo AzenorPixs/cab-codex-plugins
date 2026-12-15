@@ -199,3 +199,9 @@
   background: var(--ui-monitor-header);
   color: var(--ui-monitor-header-text);
 }
+
+/* Le nom le plus long fixe la largeur de la première colonne. */
+.template-catalogue :is(th, td):first-child {
+  width: 1%;
+  white-space: nowrap;
+}

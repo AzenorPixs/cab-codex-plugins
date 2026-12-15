@@ -315,6 +315,12 @@ authentification pour accéder aux dossiers d’état protégés.
 
 ## Modèles
 
+L’accueil présente les huit fiches avec les colonnes Nom, Révision, Version,
+Mots, Tokens, Horodatage et Actions. Le nom ouvre la fiche du modèle. Sur
+les quatre documents éditables, un administrateur peut ouvrir les métadonnées
+ou le document complet depuis les deux icônes de la ligne. Electric actualise
+le tableau après un enregistrement.
+
 Dans **Modèles**, un administrateur peut adapter une section de `AGENTS.md`,
 `CODING_RULES.md`, `DEVOPS.md` ou `.gitignore` et cliquer sur
 **Enregistrer le Modèle**. Le bouton **Ouvrir AGENTS.md**, ou son équivalent

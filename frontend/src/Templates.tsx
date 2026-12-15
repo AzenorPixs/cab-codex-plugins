@@ -1,8 +1,10 @@
 import {Link, Outlet} from '@tanstack/react-router'
 import {useMutation, useQuery, useQueryClient} from '@tanstack/react-query'
-import {useState} from 'react'
+import {useEffect, useState} from 'react'
+import {Shape, ShapeStream} from '@electric-sql/client'
 import {api, ApiError} from './api'
-import {ActionMarkdown, type MarkdownDraft} from './ActionMarkdown'
+import {ActionMarkdown, ActionOverview, ActionVersionField, type MarkdownDraft} from './ActionMarkdown'
+import {ActionIcon, actionIcons} from './Actions'
 
 export const templatePages = [
   {path: 'agents.md', label: 'AGENTS.md', format: 'markdown'},
@@ -26,8 +28,130 @@ function TemplatesHomeLink() {
   </Link>
 }
 
-export function TemplatesHome() {
+function TemplatesNavigation() {
   return <nav className="project-tabs" aria-label="Navigation des modèles"><TemplatesHomeLink /></nav>
+}
+
+type TemplateMetrics = {
+  sha256?: string; version?: string; word_count?: number; token_count?: number; updated?: string
+}
+type TemplateCatalogue = {models: Record<string, TemplateMetrics>; editable: boolean}
+type TemplatePanel = {page: Template; fields: boolean}
+const catalogueKey = ['project-template-catalogue']
+
+function TemplateEditor({panel, metrics, onClose}: {
+  panel: TemplatePanel; metrics: TemplateMetrics; onClose: () => void
+}) {
+  const cache = useQueryClient()
+  const endpoint = 'templates/' + panel.page.path
+  const document = useQuery({
+    queryKey: ['project-template-catalogue-editor', panel.page.path],
+    queryFn: () => api<TemplateDocument>(endpoint + '?revision=true'),
+    gcTime: 0, staleTime: Infinity, refetchOnWindowFocus: false, refetchOnReconnect: false,
+  })
+  const save = useMutation({
+    mutationFn: (values: FormData) => {
+      const sha256 = document.data?.sha256
+      return panel.fields
+        ? api<TemplateDocument>(endpoint + '/metadata', {sha256, version: values.get('version')})
+        : api<TemplateDocument>(endpoint, {sha256, content: values.get('content')})
+    },
+    onSuccess: async value => {
+      cache.setQueryData(['project-template', panel.page.path], value)
+      await cache.invalidateQueries({queryKey: catalogueKey})
+      onClose()
+    },
+  })
+  const title = (panel.fields ? 'Éditer les métadonnées' : 'Éditer') + ' · ' + panel.page.label
+  const current = document.data
+  const error = save.error instanceof ApiError && save.error.code === 'template-conflict'
+    ? 'Le modèle a été modifié ailleurs. Votre brouillon est toujours affiché.'
+    : save.error?.message ?? document.error?.message ?? ''
+  return <ActionOverview title={title} busy={save.isPending} error={error} onCancel={onClose}
+    fullScreen={!panel.fields} submitLabel={current?.editable && current.sha256 ? 'Enregistrer' : null}
+    onConfirm={event => {
+      event.preventDefault()
+      if (current?.editable && current.sha256 && !save.isPending) {
+        save.mutate(new FormData(event.currentTarget))
+      }
+    }}>
+    {document.isPending && <p role="status">Chargement du modèle…</p>}
+    {current && (panel.fields
+      ? <>
+        <label>Nom <output>{panel.page.label}</output></label>
+        <label>Révision <code>{current.sha256 ?? '—'}</code></label>
+        <ActionVersionField version={metrics.version ?? ''} />
+        <label>Mots <output>{metrics.word_count?.toLocaleString('fr-FR') ?? '—'}</output></label>
+        <label>Tokens <output>{formatTokens(metrics.token_count)}</output></label>
+        <label>Horodatage <output>{formatDate(metrics.updated)}</output></label>
+      </>
+      : <textarea aria-label={'Contenu · ' + panel.page.label} name="content"
+          spellCheck={false} defaultValue={current.content} readOnly={!current.editable || save.isPending} />)}
+  </ActionOverview>
+}
+
+function formatTokens(count?: number) {
+  return count == null ? '—' : '≈ ' + count.toLocaleString('fr-FR')
+}
+
+function formatDate(value?: string) {
+  return value ? new Date(value).toLocaleString('fr-FR') : '—'
+}
+
+export function TemplatesHome() {
+  const cache = useQueryClient()
+  const [panel, setPanel] = useState<TemplatePanel>()
+  const catalogue = useQuery({
+    queryKey: catalogueKey, queryFn: () => api<TemplateCatalogue>('templates'), refetchInterval: 15000,
+  })
+  useEffect(() => {
+    const controller = new AbortController()
+    const stream = new ShapeStream({
+      url: new URL('/api/v1/sync/templates', location.origin).href,
+      signal: controller.signal,
+      onError: () => ({}),
+    })
+    const shape = new Shape(stream)
+    const unsubscribe = shape.subscribe(() => {void cache.invalidateQueries({queryKey: catalogueKey})})
+    return () => { unsubscribe(); controller.abort() }
+  }, [cache])
+  return <>
+    <TemplatesNavigation />
+    {catalogue.error && <p role="alert">{catalogue.error.message}</p>}
+    <div className="table-wrap">
+      <table className="monitor-table template-catalogue" aria-label="Catalogue des modèles">
+        <thead><tr>
+          <th>Nom</th><th>Révision</th><th>Version</th><th>Mots</th>
+          <th title="Estimation à partir de la taille du contenu en UTF-8">Tokens</th>
+          <th>Horodatage</th><th>Actions</th>
+        </tr></thead>
+        <tbody>
+          {templatePages.map(page => {
+            const row = catalogue.data?.models[page.path] ?? {}
+            const canEdit = catalogue.data?.editable && 'format' in page && row.sha256
+            return <tr key={page.path}>
+              <td><Link className="text-button" to={`/templates/${page.path}`}>{page.label}</Link></td>
+              <td>{row.sha256 ? <code title={row.sha256}>{row.sha256.slice(0, 12)}</code> : '—'}</td>
+              <td>{row.version || '—'}</td>
+              <td>{row.word_count?.toLocaleString('fr-FR') ?? '—'}</td>
+              <td>{formatTokens(row.token_count)}</td>
+              <td>{formatDate(row.updated)}</td>
+              <td>{canEdit && <div className="action-status-buttons">
+                <button type="button" className="action-status-button" title="Éditer les métadonnées"
+                  aria-label={'Éditer les métadonnées · ' + page.label}
+                  onClick={() => setPanel({page, fields: true})}><ActionIcon path={actionIcons.metadata} /></button>
+                <button type="button" className="action-status-button" title="Éditer"
+                  aria-label={'Éditer · ' + page.label}
+                  onClick={() => setPanel({page, fields: false})}><ActionIcon path={actionIcons.edit} /></button>
+              </div>}</td>
+            </tr>
+          })}
+        </tbody>
+      </table>
+    </div>
+    {panel && <TemplateEditor key={panel.page.path + String(panel.fields)} panel={panel}
+      metrics={catalogue.data?.models[panel.page.path] ?? {}} onClose={() => setPanel(undefined)} />}
+  </>
 }
 
 export function TemplatesLayout() {
@@ -76,6 +200,7 @@ export function TemplatePage({page}: {page: Template}) {
       cache.setQueryData(key, value)
       setEditorRevision(revision => revision + 1)
       setStatus('Modèle enregistré.')
+      void cache.invalidateQueries({queryKey: catalogueKey})
     },
   })
   if (bundled && document.data) {
@@ -96,7 +221,7 @@ export function TemplatePage({page}: {page: Template}) {
       onReload={() => {save.reset(); if (conflict) void document.refetch()}} />
   }
   return <>
-    <TemplatesHome />
+    <TemplatesNavigation />
     <h1>{page.label}</h1>
     {bundled && (document.error ? <p role="alert">{document.error.message}</p> :
       <p role="status">Chargement du modèle…</p>)}

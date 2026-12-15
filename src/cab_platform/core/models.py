@@ -1160,6 +1160,15 @@ class ProjectTemplate(models.Model):
     name = models.TextField(primary_key=True)
     content = models.TextField()
     publication_variables = models.JSONField()
+    catalogue = models.JSONField(null=True)
 
     class Meta:
         db_table = 'project_templates'
+
+
+class ProjectTemplateCatalog(models.Model):
+    name = models.TextField(primary_key=True)
+    data = models.JSONField(null=True)
+
+    class Meta:
+        db_table = 'project_template_catalog'

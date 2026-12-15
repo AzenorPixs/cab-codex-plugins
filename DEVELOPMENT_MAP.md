@@ -97,6 +97,8 @@ attestés par `STAGE-1135-11-ted-web-adapter` et
 
 ## Navigation Modèles
 
+[add-project-template-catalog](openspec/changes/archive/2026-12-15-add-project-template-catalog/), code non attribué. Tableau des huit modèles, deux overviews et projection PostgreSQL diffusée par Electric. Le développeur a confirmé sa recette sur le portail actif.
+
 [edit-distributed-project-templates](openspec/changes/archive/2026-12-06-edit-distributed-project-templates/), code non attribué. Les recettes du 6 décembre 2026 qualifient les droits et la persistance des quatre modèles, le refus d’une révision concurrente et l’édition des sections et du document intégral sur Chromium et Firefox. La publication Git et l’activation suivent leurs preuves propres.
 
 [show-template-section-headings](openspec/changes/archive/2026-12-03-show-template-section-headings/), code non attribué. Change archivé le 3 décembre 2026 après qualification des titres source dans le lecteur des quatre modèles, sur Chromium et Firefox. La publication et l’activation suivent les reçus CAB.

@@ -1,5 +1,10 @@
 # Historique des versions
 
+    - 2026-12-15-09-38 - add-project-template-catalog
+        * Afficher les huit fiches du catalogue de modèles avec révision, version, compteurs et dernier horodatage.
+        * Ouvrir les métadonnées et le document intégral depuis les actions administrateur.
+        * Diffuser les champs publics par PostgreSQL et Electric.
+
 ## 4.17.7 - 2026-12-15-08-58 - Publié
 
     - 2026-12-15-08-58 - admit-refreshed-ted-preflight-candidate
