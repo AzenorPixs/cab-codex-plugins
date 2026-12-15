@@ -39,12 +39,10 @@ def validate_operations(operations):
     require(isinstance(operations, list) and 1 <= len(operations) <= 16)
     tables = set()
     for entry in operations:
-        require(isinstance(entry, dict)
-                and set(entry) in ({'kind', 'table', 'columns', 'electric'},
-                                   {'kind', 'table', 'columns', 'electric', 'primary_key'}))
+        fields = {'kind', 'table', 'columns', 'electric'}
+        require(isinstance(entry, dict) and fields <= entry.keys())
         kind = entry['kind']
-        require(kind in ('add-columns', 'create-table')
-                and ('primary_key' in entry) == (kind == 'create-table'))
+        require(kind in ('add-columns', 'create-table'))
         table = entry['table']
         require(name(table) and table not in tables and table != 'django_migrations')
         tables.add(table)
@@ -54,7 +52,18 @@ def validate_operations(operations):
                         for column, data_type in columns.items()))
         require(type(entry['electric']) is bool)
         if kind == 'create-table':
+            fields.add('primary_key')
+            require(fields <= entry.keys() <= fields | {'derived_projection'})
             require(name(entry['primary_key']) and entry['primary_key'] in columns)
+            if 'derived_projection' in entry:
+                require(type(entry['derived_projection']) is bool
+                        and (entry['electric'] or not entry['derived_projection']))
+        else:
+            require(entry.keys() <= fields | {'derived_columns'})
+            derived = entry.get('derived_columns', [])
+            require(isinstance(derived, list) and len(derived) <= len(columns)
+                    and all(name(column) and column in columns for column in derived)
+                    and len(set(derived)) == len(derived))
     return operations
 
 
@@ -87,10 +96,21 @@ def approved_plan(directory, packet):
     return plan
 
 
+def require_standalone_table(cursor, entry, table, sql):
+    cursor.execute(sql.SQL('LOCK TABLE ONLY {} IN ACCESS EXCLUSIVE MODE').format(table))
+    cursor.execute("""
+        SELECT c.relkind = 'r' AND NOT c.relispartition AND NOT EXISTS (
+            SELECT 1 FROM pg_inherits WHERE inhparent = c.oid OR inhrelid = c.oid
+        )
+          FROM pg_class c WHERE c.oid = to_regclass(%s)
+    """, ('public.' + entry['table'],))
+    require(cursor.fetchone() == (True,), 'ted-stateful-schema-divergent')
+
+
 def add_objects(cursor, entry, config, sql):
     table = sql.Identifier('public', entry['table'])
     columns = [sql.SQL('{} {}').format(sql.Identifier(column), sql.SQL(data_type))
-               for column, data_type in entry['columns'].items()]
+               for column, data_type in sorted(entry['columns'].items())]
     if entry['kind'] == 'create-table':
         columns.append(sql.SQL('PRIMARY KEY ({})').format(sql.Identifier(entry['primary_key'])))
         cursor.execute(sql.SQL('CREATE TABLE {} ({})').format(table, sql.SQL(', ').join(columns)))
@@ -99,6 +119,8 @@ def add_objects(cursor, entry, config, sql):
         if entry['electric']:
             cursor.execute(sql.SQL('ALTER TABLE {} REPLICA IDENTITY FULL').format(table))
     else:
+        if entry.get('derived_columns'):
+            require_standalone_table(cursor, entry, table, sql)
         cursor.execute(sql.SQL('ALTER TABLE {} {}').format(
             table, sql.SQL(', ').join(sql.SQL('ADD COLUMN {}').format(column) for column in columns)))
     if entry['electric']:
@@ -124,15 +146,20 @@ def electric_columns(cursor, entry, sql):
 def remove_objects(cursor, entry, sql):
     table = sql.Identifier('public', entry['table'])
     cursor.execute(sql.SQL('LOCK TABLE {} IN ACCESS EXCLUSIVE MODE').format(table))
+    if entry.get('derived_columns') or entry.get('derived_projection'):
+        require_standalone_table(cursor, entry, table, sql)
     if entry['kind'] == 'create-table':
-        cursor.execute(sql.SQL('SELECT NOT EXISTS (SELECT 1 FROM {})').format(table))
-        require(cursor.fetchone()[0], 'ted-stateful-restore-protected')
+        if not entry.get('derived_projection'):
+            cursor.execute(sql.SQL('SELECT NOT EXISTS (SELECT 1 FROM {})').format(table))
+            require(cursor.fetchone()[0], 'ted-stateful-restore-protected')
         cursor.execute(sql.SQL('DROP TABLE {}').format(table))
     else:
-        match = sql.SQL(' OR ').join(sql.SQL('{} IS NOT NULL').format(sql.Identifier(column))
-                                    for column in entry['columns'])
-        cursor.execute(sql.SQL('SELECT NOT EXISTS (SELECT 1 FROM {} WHERE {})').format(table, match))
-        require(cursor.fetchone()[0], 'ted-stateful-restore-protected')
+        protected = sorted(entry['columns'].keys() - set(entry.get('derived_columns', [])))
+        if protected:
+            match = sql.SQL(' OR ').join(sql.SQL('{} IS NOT NULL').format(sql.Identifier(column))
+                                        for column in protected)
+            cursor.execute(sql.SQL('SELECT NOT EXISTS (SELECT 1 FROM {} WHERE {})').format(table, match))
+            require(cursor.fetchone()[0], 'ted-stateful-restore-protected')
         cursor.execute(sql.SQL('ALTER TABLE {} {}').format(
             table, sql.SQL(', ').join(sql.SQL('DROP COLUMN {}').format(sql.Identifier(column))
                                       for column in entry['columns'])))
@@ -156,6 +183,16 @@ def apply_database(connection, request, sql):
             cursor.execute("SELECT count(*) FROM public.django_migrations "
                            "WHERE app = 'cab_core' AND name = %s", (migration,))
             require(cursor.fetchone()[0] == int(mode == 'restore'), 'ted-stateful-schema-divergent')
+            initial_schema = request.get('initial_schema')
+            if initial_schema is not None:
+                for entry in sorted(operations, key=lambda operation: operation['table']):
+                    if mode == 'restore' or entry['kind'] == 'add-columns':
+                        cursor.execute(sql.SQL('LOCK TABLE {} IN ACCESS EXCLUSIVE MODE').format(
+                            sql.Identifier('public', entry['table'])))
+                cursor.execute(sql.SQL('SET LOCAL ROLE {}').format(app))
+                require(cab_components(request['runtime'], connection)['schema'] == initial_schema,
+                        'ted-stateful-schema-divergent')
+                cursor.execute('RESET ROLE')
             cursor.execute(sql.SQL('SET LOCAL ROLE {}').format(sql.Identifier(request['migration_role'])))
             if mode == 'restore':
                 for entry in reversed(operations):

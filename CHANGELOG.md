@@ -1,5 +1,12 @@
 # Historique des versions
 
+## 4.17.5 - 2026-12-15-07-40 - Publié
+
+    - 2026-12-15-07-40 - extend-ted-reversible-electric-plans
+        * Qualifier avec TED une projection Electric dédiée aux champs publics d’une table PostgreSQL métier.
+        * Restaurer une projection reconstruisible et les colonnes dérivées autorisées après remplissage, en préservant les données métier.
+        * Stabiliser l’ordre des colonnes entre le prévol et la reprise du plan.
+
 ## 4.17.4 - 2026-12-15-05-12 - Publié
 
     - 2026-12-15-05-12 - prove-published-extensions-of-closed-index

@@ -613,6 +613,20 @@ Au prévol, CAB MUST vérifier l’état PostgreSQL et le runtime réellement ut
 - **THEN** CAB MUST refuser l’effet concerné et restituer un motif exploitable sans révéler le contenu du plan.
 - **AND** CAB MUST conserver la protection d’une opération dont l’effet ou la restauration reste à réconcilier.
 
+#### Scenario: Publication Electric d’une projection reconstruisible
+
+- **GIVEN** une table PostgreSQL métier contient la source des champs à diffuser
+- **WHEN** un plan administratif crée une table de projection reconstruisible réservée aux champs publics
+- **THEN** CAB MUST inscrire la projection dans Electric avec l’identité de réplication intégrale et les droits de lecture des seules colonnes du plan
+- **AND** la table métier conserve sa publication, son identité de réplication et ses droits initiaux.
+
+#### Scenario: Retour après alimentation d’une projection reconstruisible
+
+- **GIVEN** le plan désigne explicitement la projection et, le cas échéant, les nouvelles colonnes dont les valeurs sont reconstruisibles
+- **WHEN** CAB vérifie et réalise le retour arrière, y compris après interruption sur le même reçu
+- **THEN** CAB MUST retirer la projection, sa publication et les colonnes déclarées, y compris après remplissage
+- **AND** CAB MUST conserver les données métier et refuser le retour si un autre objet ajouté contient des valeurs ou si le schéma à inverser diverge du plan.
+
 ### Requirement: Attribution des écarts du paquet actif à un report TED
 
 CAB MUST distinguer le paquet conforme au manifeste, la génération active attribuable à un report TED vérifié et la dérive non attribuable. Cette attribution MUST utiliser la version, le manifeste de référence, un reçu de report du même projet et les empreintes des charges utiles observées. Lorsqu'un adaptateur avec état est concerné, CAB MUST vérifier aussi la génération du consommateur et les composantes attestées. L'attribution seule MUST NOT autoriser une nouvelle écriture sur le paquet.

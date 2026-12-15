@@ -141,6 +141,16 @@ couvrir les colonnes ajoutées. Pour une nouvelle projection, CAB enregistre
 la table dans la publication. Le prévol et la préparation laissent le schéma
 en place. L’application agit sur la base de l’hôte. L’inverse protège les
 tables peuplées et les valeurs écrites dans les nouvelles colonnes.
+
+Une opération `create-table` avec `electric: true` peut déclarer
+`derived_projection: true` pour une projection entièrement reconstruisible.
+Seule cette table est publiée avec l’identité de réplication intégrale. Une
+opération `add-columns` peut désigner des colonnes ajoutées et reconstruisibles
+par `derived_columns`. L’inverse peut retirer ces objets après remplissage.
+CAB verrouille les tables concernées et vérifie le schéma attendu avant la
+mutation. Une divergence ou une valeur renseignée dans un autre objet protégé
+bloque l’inverse. Pour une projection dédiée, la table métier conserve sa
+configuration de publication et ses droits.
 Les adaptateurs externes enregistrés continuent à utiliser leur définition
 et leur contrat propres.
 

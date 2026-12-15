@@ -90,7 +90,11 @@ Le mandat **TED — Travail En Direct** s’applique au déploiement actif.
 CAB interroge le consommateur déclaré pour vérifier la révision
 chargée et les essais métier. Un adaptateur avec migration peut aussi vérifier le runtime et le schéma actifs. Le report intervient après contrôle de ces
 preuves et des préimages du projet. En cas d’échec, CAB protège les sources
-et vérifie la restauration du service. Le [mandat TED](integrations/mandats/TED.md)
+et vérifie la restauration du service. Un plan administratif peut publier
+dans Electric une projection PostgreSQL dédiée aux champs publics.
+Le retour peut retirer la projection reconstruisible après remplissage,
+en préservant les données métier.
+Le [mandat TED](integrations/mandats/TED.md)
 détaille le prévol, les reçus et l’autorisation des chemins du paquet CAB.
 
 Dans le change validé, l’orchestrateur décide, contrôle et valide ; l’agent de

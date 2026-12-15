@@ -54,7 +54,7 @@ class CabAdapter:
                 for path, digest in ted_package.python_files(ROOT, trusted=True).items()}
 
     @staticmethod
-    def database(mode, files, plan=None, expected=None, baseline_runtime=None):
+    def database(mode, files, plan=None, expected=None, baseline_runtime=None, *, initial_schema=None):
         config = runtime_config()
         roles = {key: config.get(source) for key, source in (
             ('application_role', 'database_user'), ('migration_role', 'migrator_user'),
@@ -65,7 +65,8 @@ class CabAdapter:
                 and type(port) is int and 1 <= port <= 65535 and name(database)
                 and all(map(name, roles.values())), 'ted-stateful-database-unavailable')
         request = {'mode': mode, 'runtime': files, 'expected': expected,
-                   'port': port, 'database': database, 'baseline_runtime': baseline_runtime, **roles}
+                   'port': port, 'database': database, 'baseline_runtime': baseline_runtime,
+                   'initial_schema': initial_schema, **roles}
         if plan is not None:
             request.update(migration=plan['migration'], operations=plan['operations'])
         result = subprocess.run(
@@ -178,7 +179,7 @@ class CabAdapter:
                 self.write_runtime(relative, entry, restore)
                 written.append((relative, entry))
             self.database('restore' if restore else 'apply', self.runtime_files(),
-                          data['plan'], data[desired])
+                          data['plan'], data[desired], initial_schema=data[initial]['schema'])
         except (OSError, ValueError, subprocess.SubprocessError) as error:
             if self.database('observe', self.runtime_files())['schema'] == data[initial]['schema']:
                 for relative, entry in reversed(written):
