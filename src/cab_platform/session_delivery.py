@@ -1743,6 +1743,10 @@ def start_delivery(actor, run, version, connector_id, *, complete=False, stage_a
     from .change_stage_metrics import statistics_at_closure
     deferred=statistics_at_closure(run)
     with (git_guard() if complete or deferred else nullcontext()):
+        if index.origin.get('unborn_recovery'):
+            from .unborn_index_recovery import require_publication_guard
+
+            require_publication_guard(run, index, version)
         git_plan=preflight_commit(run.project,index,version,reservations,complete=complete,
                                   separate_reports=modern and not deferred,include_reports=deferred,without_tag=preserve)
         from .publication_changelog import require_publication

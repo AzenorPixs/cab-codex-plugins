@@ -704,6 +704,19 @@ def _stage_files_locked(actor, data, connector_id=None):
         validations = Operation.objects.filter(run=current, state='COMPLETED', source_revision=current_revision).order_by('-updated')[:50]
         require(any(op.receipt.get('exit_code') == 0 and (op.request.get('phase') in ('test', 'verify', 'verification') or isinstance(op.request.get('host_authorization'), dict)) for op in validations), 'session-git-validation-required', 409)
         initializing = index.state == 'PENDING'
+        if initializing and not index.base_head and current.configuration.get('git_at_publication') is True:
+            from .session_delivery import _git, _head
+
+            options, env = context(current.project)
+            observed = git_snapshot(current.project)
+            require(observed['head'], 'session-git-first-commit-required', 409)
+            _, head = _head(current.project, options, env)
+            parents = _git(current.project, options, env, 'rev-list', '--parents', '-1', head)
+            require(head == observed['head'] and parents.returncode == 0
+                    and parents.stdout.strip() == head.encode(), 'session-git-first-head-divergent', 409)
+            index.base_head = head
+            index.save(update_fields=['base_head', 'updated'])
+            event(current, 'session-index-first-commit-attached', {'index_id': index.pk, 'head': head})
         effect = GitSessionEffect.objects.create(run=current, git_index=index, request_id=request_id, request_digest=fingerprint, state='RUNNING', **_origin_if_supported(GitSessionEffect,current))
         index.state = 'INITIALIZING' if initializing else 'STAGING'
         index.save(update_fields=['state', 'updated'])

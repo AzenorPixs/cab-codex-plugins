@@ -357,6 +357,10 @@ def _begin(actor, data):
                                  previous=previous_changelog,
                                  artifact_publication=planned_artifact_publication(run, publication))
         changelog = _recovered_changelog(run, changelog)
+        if restart and previous and previous.get('stage') == 11:
+            from .unborn_index_recovery import reuse_changelog
+
+            changelog = reuse_changelog(run, previous, changelog)
         changelog = _reuse_changelog_draft(run, changelog, previous_changelog)
         if changelog['state'] == 'PENDING':
             reservation_plan = {**reservation_plan, 'write_paths': [journal.PATH]}

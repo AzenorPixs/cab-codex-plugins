@@ -321,6 +321,9 @@ def commit_local(project_id, tag=None, description="", expected_tag="", request_
                     initial_head = git_output('rev-parse', '--verify', 'HEAD^{commit}')
                     if initial_head.returncode == 0:
                         first_commit = initial_head.stdout.decode('ascii').strip()
+                        from .unborn_index_recovery import attach_pending_indexes
+
+                        attach_pending_indexes(project, first_commit)
                 if tag:
                     commit_progress(project_id, request_id, 'tagging')
                 if tag and existing_tag:

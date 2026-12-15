@@ -1,5 +1,12 @@
 # Historique des versions
 
+## 4.17.8 - 2026-12-15-10-25 - Publié
+
+    - 2026-12-15-10-25 - recover-unborn-session-index-for-full-delivery
+        * Rattacher les index de session encore en attente au premier commit créé par CAB.
+        * Rapprocher un index ouvert sans base après un refus CICDF, avec aperçu, empreintes et conservation de l’original.
+        * Reprendre la publication du même RUN après contrôle du changelog, de l’archive et des références Git.
+
     - 2026-12-15-09-38 - add-project-template-catalog
         * Afficher les huit fiches du catalogue de modèles avec révision, version, compteurs et dernier horodatage.
         * Ouvrir les métadonnées et le document intégral depuis les actions administrateur.

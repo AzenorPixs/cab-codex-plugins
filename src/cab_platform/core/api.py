@@ -2077,6 +2077,11 @@ def command(request,body:Command):
             return delivery_status(current.actor,current,data['version'],None,administrator=actor)
         current,connector_id=administrative_run(actor,data)
         return start_delivery(current.actor,current,data['version'],connector_id,complete=name=='session.delivery.full_start_adopted')
+    if name in ('session.git.preview_unborn_recovery', 'session.git.apply_unborn_recovery'):
+        principal(request, admin=True)
+        from cab_platform.unborn_index_recovery import dispatch
+
+        return dispatch(actor, data, apply=name == 'session.git.apply_unborn_recovery')
     if name == 'run.recover_delivery_contract':
         principal(request, admin=True)
         from cab_platform.host_completion import recover_delivery_contract
