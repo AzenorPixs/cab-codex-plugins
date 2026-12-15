@@ -1,5 +1,12 @@
 # Historique des versions
 
+## 4.19.1 - 2026-12-15-20-37 - Publié
+
+    - 2026-12-15-20-37 - extend-ted-public-template-assets
+        * Renouveler le prévol TED après mise à jour en conservant les éditions dont les préimages concordent.
+        * Vérifier les modèles publics par manifeste et les restaurer avec la révision Web.
+        * Réserver la lecture des modèles embarqués aux API authentifiées du portail.
+
 ## 4.19.0 - 2026-12-15-18-50
 
     - 2026-12-15-18-50 - select-single-action-in-administration-export

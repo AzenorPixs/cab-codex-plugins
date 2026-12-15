@@ -83,6 +83,12 @@ du même paquet. Sept essais en atelier et la validation stricte du canon sont
 attestés par `STAGE-1135-11-ted-web-adapter` et
 `STAGE-1135-11-openspec-strict`. La recette sur le portail actif suit CABU.
 
+## Lot de modèles publics en TED
+
+[extend-ted-public-template-assets](openspec/changes/archive/2026-12-15-extend-ted-public-template-assets/), code non attribué.
+Étend le renouvellement du candidat d’un RUN et atteste le lot par le témoin
+Web existant. La publication Debian et l’activation suivent leurs reçus CAB.
+
 ## Continuité du candidat TED
 
 [complete-ted-candidate-continuity-and-report](openspec/changes/archive/2026-12-09-complete-ted-candidate-continuity-and-report/), code non attribué. Change moteur couvrant la traversée du lecteur commun, le report sous réservation et la requalification après mise à jour. La disponibilité sur l’hôte suit le reçu CABU.

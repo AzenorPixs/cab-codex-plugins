@@ -16,7 +16,7 @@ from django.db import transaction
 from .core import commands as c
 from .core.models import Event, FinalizationPlan, Operation, Run
 from .paths import STATE, atomic_json, read_json
-from . import ted_active_files, ted_live_evidence, ted_package, ted_web
+from . import ted_active_files, ted_live_evidence, ted_package, ted_template_assets, ted_web
 
 
 OPEN = ('ACTIVE', 'REVIEWED', 'REPORTED', 'RESTORE_PENDING')
@@ -652,7 +652,7 @@ def build_web_active(run, record):
     root = Path(record['root'])
     slot = web_slot(run, record)
     source = Path(record['web_source'])
-    source_revision = c.digest(record['files'])
+    source_revision = web_build_revision(record)
     require_matching_versions(run, record)
     if slot.exists():
         inspect_files(run, record)
@@ -667,8 +667,14 @@ def build_web_active(run, record):
         output = source.parent / ('.ted-build-' + uuid.uuid4().hex)
         build_active_web(run, source.parent, source, output, record['web_adapter']['argv'])
         inspect_deployment(run, record)
-        journal = ted_web.prepare(root, output, slot, owner=run.actor.uid, expected=record['web_baseline'],
-                                  definition=record['web_adapter'], source_revision=source_revision)
+        options = dict(owner=run.actor.uid, expected=record['web_baseline'],
+                       definition=record['web_adapter'], source_revision=source_revision)
+        if 'template_assets' in record:
+            with template_asset_snapshot(run, record, record['template_assets']) as (assets_root, manifest):
+                c.require(manifest == record['template_assets'], 'ted-template-assets-divergent')
+                journal = ted_web.prepare(root, output, slot, template_assets=(assets_root, manifest), **options)
+        else:
+            journal = ted_web.prepare(root, output, slot, **options)
     if 'stateful_baseline' in record:
         controller = record['web_adapter']['stateful']
         if 'stateful_operation' not in journal:
@@ -951,7 +957,7 @@ def rebuild_web(run, record, *, baseline=False):
 
 def require_current_web(record, deployment):
     if record.get('profile') == ted_web.PROFILE:
-        c.require(record.get('web_built') == c.digest(record['files']), 'ted-web-build-required')
+        c.require(record.get('web_built') == web_build_revision(record), 'ted-web-build-required')
     if 'frontend_files' in record:
         c.require(record.get('build_revision') == deployment, 'ted-package-web-rebuild-required')
 
@@ -998,6 +1004,8 @@ def deployment_digest(record):
         keys += ('profile', 'marker_digest', 'web_active', 'web_adapter')
     if 'stateful_current' in record:
         keys += ('stateful_current',)
+    if 'template_assets' in record:
+        keys += ('template_assets',)
     if 'frontend_files' in record:
         keys += ('installed_web_digest', 'frontend_files')
     evidence = {key: record[key] for key in keys}
@@ -1103,6 +1111,9 @@ def report(run, record):
     deployment = inspect_deployment(run, record)
     require_current_web(record, deployment)
     c.require(record['review'] == deployment and passed(run, deployment), 'ted-report-unreviewed')
+    if 'template_assets' in record:
+        with template_asset_snapshot(run, record, record['template_assets']) as (_, manifest):
+            c.require(manifest == record['template_assets'], 'ted-template-assets-divergent')
     from .core.models import GitFileReservation
     from .resource_reservations import live
     changed = {source: item for source, item in record['files'].items() if item['baseline'] != item['current']}
@@ -1174,7 +1185,7 @@ def _command(actor, run, action, args):
     c.working(run)
     c.require(c.no_pending(run), 'ted-effects-protected')
     resource_guard()
-    if action in ('edit', 'review', 'restore', 'report', 'build', 'preview', 'rebase', 'live_check') and record.get('state') in OPEN:
+    if action in ('edit', 'review', 'restore', 'report', 'build', 'preview', 'rebase', 'template_assets', 'live_check') and record.get('state') in OPEN:
         require_uses(run, resources=deployment_keys(record))
     worktree = record.get('profile') == PROJECT_WORKTREE
     if worktree:
@@ -1215,6 +1226,14 @@ def _command(actor, run, action, args):
         c.require(authority(actor, run) and run.stage < 7, 'ted-rebase-protected')
         record = (refresh_web_preflight(run, record, args) if record.get('profile') == ted_web.PROFILE
                   else rebase_version(run, record, args))
+    elif action == 'template_assets':
+        c.require(actor.pk == run.actor_id and record.get('state') == 'ACTIVE'
+                  and record.get('profile') == ted_web.PROFILE and 'stateful_baseline' in record
+                  and not os.path.lexists(web_slot(run, record)), 'ted-write-protected')
+        c.require(set(args) == {'paths'}, 'ted-template-assets-invalid', 400)
+        inspect_deployment(run, record)
+        with template_asset_snapshot(run, record, args['paths']) as (_, manifest):
+            record['template_assets'] = manifest
     elif action == 'edit':
         c.require(actor.pk == run.actor_id and record.get('state') == 'ACTIVE', 'ted-write-protected')
         if record.get('profile') == ted_web.PROFILE:
@@ -1392,6 +1411,20 @@ def effective_host_version(run, record):
     return version_marker(run, record['root'], record['version_file'])
 
 
+def web_build_revision(record):
+    if 'template_assets' in record:
+        return c.digest([record['files'], record['template_assets']])
+    return c.digest(record['files'])
+
+
+def template_asset_snapshot(run, record, paths):
+    paths = ted_template_assets.asset_paths(sorted(paths) if isinstance(paths, dict) else paths)
+    c.require(all(framed(run, path) for path in paths), 'ted-source-outside-framing', 403)
+    return ted_template_assets.snapshot(
+        run, deployment_source_root(run), paths, Path(record['web_source']).parent,
+    )
+
+
 def refresh_web_preflight(run, record, args):
     from .session_delivery import delivery_version_order
     from .version_skill import publication_only
@@ -1399,11 +1432,22 @@ def refresh_web_preflight(run, record, args):
 
     c.require(record.get('state') == 'ACTIVE' and live_contract(run) and publication_only(run)
               and not work_started(run) and not os.path.lexists(web_slot(run, record))
-              and all(item['baseline'] == item['current'] for item in record['files'].values())
+              and record.get('web_active') == record.get('web_baseline')
               and record.get('stateful_baseline') == record.get('stateful_current'),
               'ted-rebase-protected')
     previous = deployment_digest(record)
-    c.require(args == {'digest': previous}, 'ted-rebase-stale')
+    c.require(set(args) <= {'digest', 'files'} and args.get('digest') == previous, 'ted-rebase-stale')
+    extra = args.get('files', [])
+    c.require(isinstance(extra, list) and all(isinstance(item, str) for item in extra),
+              'ted-web-preflight-invalid', 400)
+    edited = {path: item for path, item in record['files'].items()
+              if item['baseline'] != item['current']}
+    c.require(not edited or 'files' in args, 'ted-rebase-protected')
+    contents = {}
+    for path, item in edited.items():
+        current = deployment_file(run, record, item['deployed'])
+        c.require(current['digest'] == item['current'], 'ted-deployment-drift:' + path)
+        contents[path] = current['text']
     adapter = resolve_web_adapter(run, record)
     c.require(adapter == record['web_adapter'], 'ted-web-adapter-changed')
     version, marker = ted_web.version(adapter)
@@ -1411,7 +1455,7 @@ def refresh_web_preflight(run, record, args):
               and delivery_version_order(version) > delivery_version_order(record['version']),
               'ted-rebase-version-divergent')
 
-    deployment = {'profile': ted_web.PROFILE, 'files': sorted(record['files'])}
+    deployment = {'profile': ted_web.PROFILE, 'files': sorted(set(record['files']) | set(extra))}
     if 'stateful_baseline' in record:
         deployment['stateful'] = True
     candidate = workshop(run, testing=True) / (ted_package.CANDIDATE + '-refresh-' + uuid.uuid4().hex)
@@ -1421,6 +1465,15 @@ def refresh_web_preflight(run, record, args):
         raise c.Refused('ted-restore-point-unavailable') from error
     c.require(updated['version'] == version and updated['marker_digest'] == marker
               and updated['web_adapter'] == adapter, 'ted-rebase-version-divergent')
+    for path, item in edited.items():
+        target = updated['files'][path]
+        c.require(target['baseline'] == item['baseline'], 'ted-source-drift:' + path)
+        copied = deployment_file(run, updated, target['deployed'],
+                                 expected=target['baseline'], content=contents[path])
+        c.require(copied['digest'] == item['current'], 'ted-deployment-drift:' + path)
+        target['current'] = copied['digest']
+    if 'template_assets' in record:
+        updated['template_assets'] = record['template_assets']
     c.event(run, 'ted-web-preflight-superseded', {
         'previous': record, 'previous_digest': previous, 'version': version,
         'deployment_digest': deployment_digest(updated),

@@ -8,6 +8,7 @@ from .core.commands import Refused,scope
 from .core.models import Project
 from .paths import runtime_config as config
 from .project_templates import TEMPLATE_ROUTES
+from .ted_template_assets import PRIVATE_WEB
 import os
 
 WEB=Path(os.environ.get('CAB_WEB_ROOT','/usr/lib/cab/web'))
@@ -44,7 +45,12 @@ def frontend(request,path=''):
     if path.startswith('ted-actif/empreinte/'):
         return active_package_witness(request, path.removeprefix('ted-actif/empreinte/').strip('/'))
     target=(WEB/path) if path else WEB/'index.html'
-    if target.resolve().is_relative_to(WEB.resolve()) and target.is_file():return FileResponse(target.open('rb'),content_type=mimetypes.guess_type(str(target))[0] or 'application/octet-stream')
+    resolved = target.resolve()
+    web_root = WEB.resolve()
+    if resolved.is_relative_to(web_root / PRIVATE_WEB):
+        return HttpResponse(status=404)
+    if resolved.is_relative_to(web_root) and resolved.is_file():
+        return FileResponse(resolved.open('rb'), content_type=mimetypes.guess_type(str(resolved))[0] or 'application/octet-stream')
     index=WEB/'index.html'
     action_detail = re.fullmatch(r'actions/(?:prompts|mandates)/[A-Za-z0-9][A-Za-z0-9_.:-]{0,79}/?', path)
     template_detail = path.removesuffix('/') in TEMPLATE_ROUTES

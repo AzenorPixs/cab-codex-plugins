@@ -289,7 +289,7 @@ def exchange(root: Path, saved: Path, expected: tuple[str, str]):
 
 
 def prepare(root: Path, built: Path, slot: Path, *, owner: int, expected: str,
-            definition: dict, source_revision: str):
+            definition: dict, source_revision: str, template_assets=None):
     """Conserve une intention durable avant la première écriture active."""
     trusted(root.parent)
     if revision(root) != expected:
@@ -300,6 +300,13 @@ def prepare(root: Path, built: Path, slot: Path, *, owner: int, expected: str,
     saved.chmod(0o755)
     try:
         files = inventory(built, owner=owner, output=saved)
+        from .ted_template_assets import PRIVATE_WEB, copy_snapshot
+
+        if (saved / PRIVATE_WEB).exists():
+            raise WebDeploymentError('ted-template-assets-invalid')
+        if template_assets is not None:
+            assets_root, manifest = template_assets
+            files.update(copy_snapshot(assets_root, saved / PRIVATE_WEB, manifest, owner))
         if files != inventory(saved, owner=os.geteuid()):
             raise WebDeploymentError('ted-web-build-copy-divergent')
         record = {'root': str(root), 'baseline': expected, 'candidate': payload_digest(files),

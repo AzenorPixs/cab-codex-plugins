@@ -117,6 +117,20 @@ une bascule enregistrée protègent le prévol précédent. Le candidat renouvel
 porte un identifiant propre. L’atelier monte en lecture seule ce répertoire
 privé du RUN après les mêmes contrôles de chemin que pour le candidat initial.
 
+### Modèles publics dans un prévol TED Web
+
+Le renouvellement du prévol après une mise à jour vérifiée peut inclure des
+fichiers supplémentaires déjà cadrés pour le RUN. CAB transfère les éditions
+du candidat précédent après comparaison des préimages et des empreintes. Le
+renouvellement intervient avant une bascule ou une qualification active.
+
+Un RUN peut déclarer les fichiers Markdown de `integrations/templates/` comme
+lot de modèles publics. CAB prépare une copie contrôlée du worktree, recalcule
+les empreintes au montage puis au report et place le lot dans la même révision
+réversible que les ressources Web. Le répertoire interne du lot est exclu du
+service HTTP des fichiers statiques. Les API du portail conservent leurs
+contrôles d’accès.
+
 ### Adaptateur TED avec migration PostgreSQL
 
 Le prévol `active-web` avec `stateful=true` requiert une définition d’adaptateur étendue par `stateful.socket` et `stateful.target`. Le socket Unix doit appartenir au compte serveur CAB, sans accès groupe ou autres et sous des répertoires de confiance. La cible désigne le périmètre de déploiement et de données que le contrôleur protège. Les fichiers de runtime et de migration à éditer doivent faire partie des entrées publiques déclarées. Un nouveau fichier est admissible sous un répertoire d’entrée déjà déclaré.
