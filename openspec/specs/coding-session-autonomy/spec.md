@@ -605,6 +605,13 @@ CAB MUST vérifier la cible et la restauration avant une migration sous TED. Le 
 - **AND** CAB MUST conserver le reçu antérieur sans rejouer d’effet sur l’hôte
 - **AND** CAB MUST refuser le renouvellement après une édition TED, une qualification ou une bascule, ou si la cible ou la preuve divergent.
 
+#### Scenario: Monter le candidat renouvelé dans l’atelier du RUN
+
+- **GIVEN** CAB a créé un candidat de renouvellement sous un nom attesté dans l’atelier privé du RUN
+- **WHEN** la recette du prévol demande ce candidat
+- **THEN** CAB MUST le monter en lecture seule comme le candidat initial
+- **AND** CAB MUST refuser un chemin non canonique, un lien symbolique ou un répertoire au nom différent dans ce périmètre.
+
 ### Requirement: Plans TED PostgreSQL successifs sur une même cible
 
 Au prévol, CAB MUST vérifier l’état PostgreSQL et le runtime réellement utilisés par le consommateur et la capacité de restauration de la cible, indépendamment de la dernière migration accomplie. Avant tout effet, l’adaptateur MUST vérifier un plan administratif déclaratif lié au projet, au RUN, à la génération, aux empreintes exactes des fichiers, aux objets SQL concernés et à leur inverse.

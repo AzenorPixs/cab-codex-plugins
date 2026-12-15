@@ -113,7 +113,9 @@ le worktree conserve des fichiers locaux. Le RUN peut ensuite réaligner un
 prévol Web inutilisé avec `ted_host rebase` et l’empreinte du reçu antérieur.
 CAB vérifie l’adaptateur, la nouvelle version active et son point de
 restauration sous les réservations de la cible. Une édition déjà engagée ou
-une bascule enregistrée protègent le prévol précédent.
+une bascule enregistrée protègent le prévol précédent. Le candidat renouvelé
+porte un identifiant propre. L’atelier monte en lecture seule ce répertoire
+privé du RUN après les mêmes contrôles de chemin que pour le candidat initial.
 
 ### Adaptateur TED avec migration PostgreSQL
 

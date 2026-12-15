@@ -48,6 +48,8 @@
 
 ## Réconciliation des worktrees avant Vérifications
 
+[admit-refreshed-ted-preflight-candidate](openspec/changes/archive/2026-12-15-admit-refreshed-ted-preflight-candidate/), code non attribué. Admission du candidat renouvelé dans l’atelier avec montage en lecture seule et refus des chemins divergents.
+
 [refresh-ted-preflight-after-host-update](openspec/changes/archive/2026-12-15-refresh-ted-preflight-after-host-update/), code non attribué. Le reçu CAB 2630 qualifie le rapprochement avec des fichiers locaux et le renouvellement du prévol Web inutilisé. La recette sur le RUN catalogue suit l’activation.
 
 [reconcile-dirty-worktrees-before-verification](openspec/changes/archive/2026-12-09-reconcile-dirty-worktrees-before-verification/), code non attribué.

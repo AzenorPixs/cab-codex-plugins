@@ -214,7 +214,8 @@ def sandbox_command(args,grant):
     if deployment is not None:
         target=Path(deployment)
         from ..ted_package import CANDIDATE
-        private_deployment = target == expected / CANDIDATE
+        renewed = re.fullmatch(re.escape(CANDIDATE) + r'-refresh-[a-f0-9]{32}', target.name)
+        private_deployment = target.parent == expected and (target.name == CANDIDATE or renewed is not None)
         if (not target.is_absolute() or target==Path('/') or target.resolve()!=target
                 or not target.is_dir() or expected.is_relative_to(target)
                 or target.is_relative_to(expected) and not private_deployment):

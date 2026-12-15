@@ -1,5 +1,11 @@
 # Historique des versions
 
+## 4.17.7 - 2026-12-15-08-58 - Publié
+
+    - 2026-12-15-08-58 - admit-refreshed-ted-preflight-candidate
+        * Monter en lecture seule le candidat renouvelé d’un prévol TED dans l’atelier de son RUN.
+        * Conserver les refus des autres répertoires et des liens symboliques.
+
 ## 4.17.6 - 2026-12-15-08-16 - Publié
 
     - 2026-12-15-08-16 - refresh-ted-preflight-after-host-update
