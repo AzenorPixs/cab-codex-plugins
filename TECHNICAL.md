@@ -2827,8 +2827,10 @@ compte reçoit le trio dérivé du Markdown.
 
 La page `/administration/export` conserve les chemins relatifs dans la
 destination PostgreSQL de chaque famille. L’ancienne route redirige vers
-Administration. La prévisualisation lie les écritures aux familles, au modèle
-choisi, aux destinations et aux empreintes. L’export des modèles utilise les
+Administration. La prévisualisation lie les écritures aux familles, à chaque
+document choisi, aux destinations et aux empreintes. L’API accepte une sélection
+indépendante pour les prompts et les mandats. Le choix complet exporte le
+référentiel de la famille et un code unique limite l’export à son Markdown. L’export des modèles utilise les
 textes courants des quatre modèles distribués et les contenus initiaux de
 BUILD.md, README.md et TECHNICAL.md. Le serveur applique cette liste, qui exclut
 LICENSE. Les icônes produisent un lien temporaire à usage

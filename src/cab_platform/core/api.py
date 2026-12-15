@@ -204,6 +204,7 @@ class ActionSelection(Schema):
 
 
 ExportFamily = Literal['prompt', 'mandat', 'template']
+ExportActionCode = Annotated[str, Field(min_length=1, max_length=80)]
 
 
 class ActionExportDestinations(Schema):
@@ -224,6 +225,7 @@ class ActionExport(Schema):
     destination: str | None = Field(default=None, max_length=1500)
     destinations: dict[ExportFamily, str] | None = None
     template: str | None = Field(default=None, max_length=80)
+    action_selection: dict[Literal['prompt', 'mandat'], ExportActionCode | None] | None = None
     codes: list[str] = Field(default_factory=list, max_length=200)
     mandate_codes: list[str] = Field(default_factory=list, max_length=200)
     preview: str = Field(default='', max_length=64)

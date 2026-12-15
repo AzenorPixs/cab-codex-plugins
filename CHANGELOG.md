@@ -1,5 +1,11 @@
 # Historique des versions
 
+## 4.19.0 - 2026-12-15-18-50
+
+    - 2026-12-15-18-50 - select-single-action-in-administration-export
+        * Ajouter les listes déroulantes indépendantes Prompts et Mandats dans Administration → Export.
+        * Exporter un référentiel complet ou un seul document par famille et lier ces choix à l’aperçu.
+
     - 2026-12-15-18-15 - move-export-to-administration-and-add-templates
         * Déplacer Export dans Administration et rediriger l’ancienne adresse.
         * Exporter un modèle ou les sept modèles autorisés, avec destination dédiée et aperçu des conflits.

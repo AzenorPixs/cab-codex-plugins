@@ -2295,6 +2295,10 @@ requalifiés par la recette Chromium à quatre largeurs.
 
 ## Catalogue Actions CAB
 
+[`select-single-action-in-administration-export`](openspec/changes/archive/2026-12-15-select-single-action-in-administration-export/), code non attribué.
+Administration permet de choisir indépendamment chaque référentiel ou un
+document précis pour les prompts et les mandats.
+
 [`move-export-to-administration-and-add-templates`](openspec/changes/archive/2026-12-15-move-export-to-administration-and-add-templates/),
 code non attribué. Administration regroupe trois familles d’export. La liste
 Modèles permet l’export d’un fichier ou des sept modèles exportables. Les

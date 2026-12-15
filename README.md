@@ -309,7 +309,9 @@ fiche dédiée pour consulter ou modifier son Markdown. Le menu latéral
 donne accès à la corbeille.
 
 La page **Administration → Export** regroupe les prompts, les mandats et
-les modèles. Elle conserve une destination par famille et par administrateur
+les modèles. Chaque famille cochée propose une liste pour exporter tous ses
+documents ou un seul. Les choix se combinent entre les familles. La page
+conserve une destination par famille et par administrateur
 dans PostgreSQL. Les valeurs par défaut pour les actions sont
 `/var/lib/cab/exports/mandates` et `/var/lib/cab/exports/prompts`. Un réglage
 commun historique fournit les deux sous-dossiers correspondants.

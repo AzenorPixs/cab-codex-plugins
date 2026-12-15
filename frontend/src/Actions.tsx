@@ -31,7 +31,6 @@ type Action = {
   updated: string | null
 }
 type Markdown = Action & {content: string}
-type ExportMode = 'selection' | 'revised' | 'all'
 type ExportFamily = Kind | 'template'
 type ExportDestinations = Record<ExportFamily, string>
 type ExportSettings = {destinations: ExportDestinations; templates: {name: string; label: string}[]}
@@ -486,14 +485,13 @@ export function ExportActions() {
   const [includeMandates, setIncludeMandates] = useState(false)
   const [includeTemplates, setIncludeTemplates] = useState(false)
   const [template, setTemplate] = useState('')
-  const [promptCodes, setPromptCodes] = useState<string[]>([])
-  const [mandateCodes, setMandateCodes] = useState<string[]>([])
+  const [promptCode, setPromptCode] = useState('')
+  const [mandateCode, setMandateCode] = useState('')
   const cache = useQueryClient()
   const settings = useQuery({queryKey: ['action-export-settings'], networkMode: 'always',
     queryFn: () => api<ExportSettings>('actions/export/settings')})
   const [draft, setDraft] = useState<Partial<ExportDestinations>>({})
   const [nativeLink, setNativeLink] = useState<string>()
-  const [mode, setMode] = useState<ExportMode>('revised')
   const [preview, setPreview] = useState<ExportResult>()
   const [overwrite, setOverwrite] = useState<string[]>([])
   const [error, setError] = useState('')
@@ -507,11 +505,20 @@ export function ExportActions() {
   if (includePrompts) families.push('prompt')
   if (includeMandates) families.push('mandat')
   if (includeTemplates) families.push('template')
-  const hasActions = includePrompts || includeMandates
-  const hasActionSelection = mode !== 'selection' ||
-    ((!includePrompts || promptCodes.length > 0) && (!includeMandates || mandateCodes.length > 0))
-  const canExport = families.length > 0 && hasActionSelection && !!settings.data &&
-    families.every(kind => !!destinations[kind].trim())
+  const actionSelection = {
+    ...(includePrompts ? {prompt: promptCode || null} : {}),
+    ...(includeMandates ? {mandat: mandateCode || null} : {}),
+  }
+  const actionChoices = [
+    {kind: 'prompt', enabled: includePrompts, label: 'Prompts', allLabel: 'Tous les prompts',
+      catalogue: prompts, value: promptCode, select: setPromptCode},
+    {kind: 'mandat', enabled: includeMandates, label: 'Mandats', allLabel: 'Tous les mandats',
+      catalogue: mandates, value: mandateCode, select: setMandateCode},
+  ]
+  const canExport = families.length > 0 && !!settings.data &&
+    families.every(kind => !!destinations[kind].trim()) &&
+    actionChoices.every(choice => !choice.enabled || !choice.value ||
+      choice.catalogue.data?.actions.some(row => row.code === choice.value))
 
   function clearPreview() {
     setPreview(undefined)
@@ -522,9 +529,8 @@ export function ExportActions() {
     setError('')
     setBusy(true)
     try {
-      const result = await api<ExportResult>('actions/export', {families, mode, destinations,
-        codes: includePrompts && mode === 'selection' ? promptCodes : [],
-        mandate_codes: includeMandates && mode === 'selection' ? mandateCodes : [],
+      const result = await api<ExportResult>('actions/export', {
+        families, mode: 'all', destinations, action_selection: actionSelection,
         template: includeTemplates && template ? template : null,
         preview: apply ? preview?.preview : '', overwrite})
       setPreview(result)
@@ -599,37 +605,23 @@ export function ExportActions() {
           </div>
         </div>)}
       </div>
-      {hasActions && <label>Périmètre
-        <select value={mode} disabled={busy} onChange={event => {
-          const value = event.target.value
-          if (value === 'revised' || value === 'all' || value === 'selection') setMode(value)
-          clearPreview()
+      {actionChoices.filter(choice => choice.enabled).map(choice => <label key={choice.kind}>{choice.label}
+        <select value={choice.value} disabled={busy || !choice.catalogue.data} onChange={event => {
+          choice.select(event.target.value); clearPreview()
         }}>
-          <option value="revised">Révisions actives</option>
-          <option value="all">Référentiel complet</option>
-          <option value="selection">Sélection de documents</option>
+          <option value="">{choice.allLabel}</option>
+          {choice.catalogue.data?.actions.map(row => <option key={row.code} value={row.code}>
+            {row.code} — {row.label}
+          </option>)}
         </select>
-      </label>}
+        {choice.catalogue.isError && <span role="alert">Impossible de charger la liste.</span>}
+      </label>)}
       {includeTemplates && <label>Modèles
         <select value={template} disabled={busy || !settings.data} onChange={event => {
           setTemplate(event.target.value); clearPreview()
         }}>
           <option value="">Tous les modèles</option>
           {settings.data?.templates.map(item => <option key={item.name} value={item.name}>{item.label}</option>)}
-        </select>
-      </label>}
-      {mode === 'selection' && includePrompts && <label>Prompts
-        <select multiple value={promptCodes} disabled={busy} onChange={event => {
-          setPromptCodes(Array.from(event.target.selectedOptions, item => item.value)); clearPreview()
-        }}>
-          {prompts.data?.actions.map(row => <option key={row.code} value={row.code}>{row.code} — {row.label}</option>)}
-        </select>
-      </label>}
-      {mode === 'selection' && includeMandates && <label>Mandats
-        <select multiple value={mandateCodes} disabled={busy} onChange={event => {
-          setMandateCodes(Array.from(event.target.selectedOptions, item => item.value)); clearPreview()
-        }}>
-          {mandates.data?.actions.map(row => <option key={row.code} value={row.code}>{row.code} — {row.label}</option>)}
         </select>
       </label>}
       <div className="action-buttons">

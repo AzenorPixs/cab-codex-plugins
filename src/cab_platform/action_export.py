@@ -271,7 +271,7 @@ def _public_index(content: str, deleted: set[str]) -> str:
     return ''.join(result)
 
 
-def _plan(root, project, kind, mode, codes):
+def _plan(root, project, kind, mode, codes, *, include_index=True):
     commands.require(kind in catalog.FOLDERS and mode in ('selection', 'revised', 'all'),
                      'action-export-selection-invalid', 400)
     commands.require(mode != 'selection' or bool(codes), 'action-export-selection-invalid', 400)
@@ -281,8 +281,10 @@ def _plan(root, project, kind, mode, codes):
         commands.require(all(action.status != catalog.DELETED for action in actions),
                          'action-export-deleted', 409)
         selected = [action.markdown_id for action in actions]
-        if any(not (catalog.BUNDLED / catalog.FOLDERS[kind] / action.markdown.path).is_file()
-               for action in actions):
+        if include_index and any(
+            not (catalog.BUNDLED / catalog.FOLDERS[kind] / action.markdown.path).is_file()
+            for action in actions
+        ):
             selected += list(corpus.filter(path='INDEX.md').values_list('pk', flat=True))
         corpus = corpus.filter(pk__in=selected)
     files = []
@@ -339,6 +341,12 @@ def export(actor, body):
                          'action-export-selection-invalid', 400)
         kinds = tuple(kind for kind in FAMILY_DIRS if kind in families)
     commands.require(body.template is None or 'template' in kinds, 'action-export-template-invalid', 400)
+    action_selection = body.action_selection
+    if action_selection is not None:
+        selected_families = set(kinds).intersection(ACTION_FAMILIES)
+        commands.require(families is not None and action_selection.keys() == selected_families
+                         and body.mode == 'all' and not body.codes and not body.mandate_codes,
+                         'action-export-selection-invalid', 400)
     legacy = body.destination is not None
     if legacy:
         commands.require(body.destinations is None, 'action-export-destination-invalid', 400)
@@ -359,6 +367,10 @@ def export(actor, body):
         for kind, (root, project) in targets.items():
             if kind == 'template':
                 changes, paths = _template_plan(root, project, body.template)
+            elif action_selection is not None:
+                code = action_selection[kind]
+                mode, codes = ('all', []) if code is None else ('selection', [code])
+                changes, paths = _plan(root, project, kind, mode, codes, include_index=False)
             else:
                 separate_mandates = kind == 'mandat' and (families is not None or body.type == 'both')
                 codes = body.mandate_codes if separate_mandates else body.codes
@@ -370,8 +382,11 @@ def export(actor, body):
                 if len(kinds) > 1:
                     relative = f'{FAMILY_DIRS[kind]}/{relative}'
                 plan.append((relative, file, path, project, expected, conflict, current))
+        selection = body.type if families is None else [kinds, body.template]
+        if action_selection is not None:
+            selection = [selection, sorted(action_selection.items())]
         digest = commands.digest([
-            body.type if families is None else [kinds, body.template],
+            selection,
             body.mode, [(kind, str(root)) for kind, (root, _) in targets.items()],
             [(relative, str(path), file.sha256, expected) for relative, file, path, _, expected, _, _ in plan],
         ])
