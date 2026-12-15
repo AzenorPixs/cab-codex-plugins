@@ -78,7 +78,8 @@ class FirstCommitRecoveryTests(SimpleTestCase):
     def changes(self):
         with patch.object(recovery.Event.objects, 'filter') as events:
             events.return_value.order_by.return_value.first.return_value = SimpleNamespace(
-                data={'source': 'openspec/changes/example', 'archive': str(Path(self.archive).parent)})
+                pk=31, data={'source': 'openspec/changes/example', 'archive': str(Path(self.archive).parent)})
+            events.return_value.first.return_value = SimpleNamespace(pk=30)
             return recovery._qualified_entries(
                 self.run, self.index, self.entries(ref=self.head),
                 self.entries(env=self.private_env), self.entries(), self.project, self.options, self.env)
@@ -165,12 +166,13 @@ class FirstCommitRecoveryTests(SimpleTestCase):
         arguments = {'project_id': 'project', 'run_id': 'run', 'version': '0.0.1',
                      'expected_head': self.head, 'request_id': 'recovery', 'preview_sha256': 'b' * 64}
         self.index.effects = Mock()
+        self.index.initial_run_id = self.run.pk
         lookup = self.index.effects.filter.return_value.first
         lookup.return_value = None
         with (patch.object(recovery, 'git_guard', side_effect=nullcontext),
               patch.object(recovery.transaction, 'atomic', side_effect=nullcontext),
               patch.object(recovery.c, 'run_scope', return_value=SimpleNamespace(
-                  change_record_id=1, coding_session_id='session')),
+                  pk=self.run.pk, project_id='project', change_record_id=1, coding_session_id='session')),
               patch.object(recovery.GitSessionIndex.objects, 'select_for_update') as indexes,
               patch.object(recovery, '_snapshot', return_value={'head': self.head}),
               patch.object(recovery, '_install') as install):
@@ -182,6 +184,98 @@ class FirstCommitRecoveryTests(SimpleTestCase):
                 request_digest=recovery.c.digest(arguments), state='COMPLETED', receipt={'state': 'COMPLETED'})
             self.assertEqual(recovery.dispatch(actor, arguments, apply=True), lookup.return_value.receipt)
             install.assert_not_called()
+
+    def inherited_blocker(self):
+        source = 'openspec/changes/example/BLOCKERS.md'
+        path = str(Path(self.archive).with_name('BLOCKERS.md'))
+        content = 'Dépendance résolue\n'
+        self.write(path, content)
+        self.git('add', path)
+        (self.root / path).unlink()
+        self.index.origin['finished_writes'][path] = None
+        identities = dict(project_id='project', change_record_id=1, coding_session_id='session',
+                          session_id='native-session', actor_id='agent')
+        self.run.__dict__.update(identities)
+        self.index.initial_run_id = 12
+        self.index.initial_run = SimpleNamespace(
+            pk=12, run_id='initial', state='BLOCKED', **identities,
+            review={'closure': {'branch': 'BLOQUÉ', 'blockers': {
+                'path': source, 'sha256': hashlib.sha256(content.encode()).hexdigest()}}})
+        self.index.effects = Mock()
+        self.index.effects.filter.return_value.order_by.return_value.first.return_value = SimpleNamespace(pk=32)
+        entries = [{'path': path, 'status': 'AD'}]
+        self.run.configuration = {'stage_protocol': {'active': {'10': {
+            'attempt': 13, 'validated': True, 'cab': {'state': 'COMPLETED',
+                'inventory': {'entries': entries, 'digest': recovery.c.digest(entries)}}}}}}
+        return path
+
+    def test_inherited_index_and_archived_blocker_are_qualified_together(self):
+        path = self.inherited_blocker()
+        before = (self.gitdir / 'index').read_bytes()
+        with patch.object(recovery.Event.objects, 'filter') as events:
+            events.return_value.first.return_value = SimpleNamespace(pk=30)
+            lineage = recovery._index_lineage(self.run, self.index)
+        self.assertEqual(lineage['stage_effect'], 32)
+        self.assertEqual(self.index.effects.filter.call_args.kwargs['run'], self.run)
+        changes = self.changes()
+        self.assertIsNone(changes[path]['after'])
+        self.assertEqual(changes[path]['removed_blocker']['cleanup_attempt'], 13)
+        self.assertEqual(changes[path]['removed_blocker']['archive_event'], 31)
+        self.assertEqual((self.gitdir / 'index').read_bytes(), before)
+        self.assertEqual(self.changes(), changes)
+
+    def test_inherited_index_refuses_divergent_identity_and_missing_use(self):
+        self.inherited_blocker()
+        initial = self.index.initial_run
+        for field in ('project_id', 'change_record_id', 'coding_session_id', 'session_id', 'actor_id'):
+            with self.subTest(field=field), patch.object(initial, field, 'other'):
+                with self.assertRaises(Refused) as refused:
+                    recovery._index_lineage(self.run, self.index)
+                self.assertEqual(refused.exception.code, 'unborn-index-lineage-divergent')
+        with patch.object(recovery.Event.objects, 'filter') as events:
+            events.return_value.first.return_value = SimpleNamespace(pk=30)
+            self.index.effects.filter.return_value.order_by.return_value.first.return_value = None
+            with self.assertRaises(Refused) as refused:
+                recovery._index_lineage(self.run, self.index)
+            self.assertEqual(refused.exception.code, 'unborn-index-lineage-unproven')
+
+    def test_inherited_blocker_refuses_altered_blob_or_missing_cleanup(self):
+        path = self.inherited_blocker()
+        protocol = self.run.configuration
+        self.run.configuration = {}
+        with self.assertRaisesRegex(Refused, 'unborn-index-shared-entry-changed'):
+            self.changes()
+        self.run.configuration = protocol
+        self.write(path, 'Écriture concurrente\n')
+        self.git('add', path)
+        (self.root / path).unlink()
+        with self.assertRaisesRegex(Refused, 'unborn-index-shared-entry-changed'):
+            self.changes()
+
+    def test_unexpected_remote_reference_refuses(self):
+        values = {'REMOTE_GITHUB_OWNER': 'atelier'}
+        self.project.public_metadata = {'values': values}
+        with (patch('cab_platform.project_metadata.read_metadata', return_value={'state': 'ready', 'values': values}),
+              patch('cab_platform.forge_repository.identity', return_value='identity'),
+              patch('cab_platform.forge_push.context', return_value=(None, 'atelier', 'main', 'fixture', None, {}, {})),
+              patch('cab_platform.forge_push.remote_git', return_value=SimpleNamespace(returncode=0, stdout=b'ref\n'))):
+            with self.assertRaisesRegex(Refused, 'unborn-index-unexpected-remote-refs'):
+                recovery._empty_forges(self.project)
+
+    def test_changelog_expiry_follows_only_an_identical_index_entry(self):
+        expiry = {'path': 'CHANGELOG.md', 'head': self.head, 'base_head': '', 'index_sha256': 'a' * 64}
+        stage = {'attempt': 14, 'changelog': {'state': 'COMPLETED', 'sha256': 'b' * 64}}
+        with (patch('cab_platform.stage_reservations.expired_writes', return_value={'CHANGELOG.md': expiry}),
+              patch('cab_platform.stage_reservations.write_snapshot', return_value=expiry),
+              patch('cab_platform.publication_changelog.validate_index', return_value='b' * 64),
+              patch.object(recovery.Event.objects, 'filter') as events):
+            events.return_value.order_by.return_value.first.return_value = SimpleNamespace(pk=50, data={'reservation': 51})
+            change = {'CHANGELOG.md': {'private': ('100644', 'a'), 'after': ('100644', 'a')}}
+            proof = recovery._changelog_expiry(self.run, self.index, stage, change)
+            self.assertEqual(proof, {'event': 50, 'reservation': 51, 'before': expiry})
+            change['CHANGELOG.md']['after'] = ('100644', 'b')
+            with self.assertRaisesRegex(Refused, 'unborn-index-changelog-expiry-divergent'):
+                recovery._changelog_expiry(self.run, self.index, stage, change)
 
     def test_apply_builds_candidate_for_the_cicdf_git_path(self):
         from cab_platform.core.models import GitSessionEffect, GitSessionIndex

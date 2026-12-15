@@ -1,5 +1,12 @@
 # Historique des versions
 
+## 4.17.9 - 2026-12-15-11-55 - Publié
+
+    - 2026-12-15-11-55 - recover-inherited-unborn-session-index
+        * Reprendre un index privé sans base déjà utilisé par le RUN successeur de la même session.
+        * Écarter du candidat le bilan archivé retiré lorsque les preuves CAB et le blob concordent.
+        * Conserver le changelog soumis et rapprocher son reçu d’expiration avec l’index réparé.
+
 ## 4.17.8 - 2026-12-15-10-25 - Publié
 
     - 2026-12-15-10-25 - recover-unborn-session-index-for-full-delivery

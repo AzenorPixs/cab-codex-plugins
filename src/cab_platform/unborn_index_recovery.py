@@ -2,6 +2,7 @@
 
 import os
 from contextlib import contextmanager
+from hashlib import sha256
 from pathlib import Path
 import shutil
 import stat
@@ -124,11 +125,79 @@ def reuse_changelog(run, previous, plan):
     return old
 
 
+def _index_lineage(run, index):
+    if index.initial_run_id == run.pk:
+        return None
+    initial = index.initial_run
+    c.require(initial is not None and initial.state == 'BLOCKED'
+              and initial.project_id == run.project_id and initial.change_record_id == run.change_record_id
+              and initial.coding_session_id == run.coding_session_id and initial.session_id == run.session_id
+              and initial.actor_id == run.actor_id
+              and index.change_id == run.change_record_id and index.session_id == run.coding_session_id,
+              'unborn-index-lineage-divergent', 409)
+    closure = initial.review.get('closure', {})
+    c.require(closure.get('branch') == 'BLOQUÉ', 'unborn-index-lineage-unproven', 409)
+    closed = Event.objects.filter(run=initial, kind='run-closed', data=closure).first()
+    staged = index.effects.filter(run=run, state='COMPLETED', receipt__staged_count__gt=0).order_by('-pk').first()
+    c.require(closed is not None and staged is not None, 'unborn-index-lineage-unproven', 409)
+    return {'initial_run': initial.run_id, 'closure_event': closed.pk, 'stage_effect': staged.pk,
+            'session_id': run.session_id, 'actor_id': run.actor_id}
+
+
+def _removed_blocker(run, index, path, archive_event, finished, previous, indexed, entry, project, options, env):
+    if (archive_event is None or path != archive_event.data['archive'] + '/BLOCKERS.md'
+            or path not in finished or finished[path] is not None or previous is not None
+            or entry is None or entry[0] != '100644' or indexed not in (None, entry)):
+        return None
+    initial = index.initial_run
+    if initial is None or initial.state != 'BLOCKED':
+        return None
+    closure = initial.review.get('closure', {})
+    blocker = closure.get('blockers', {})
+    if closure.get('branch') != 'BLOQUÉ' or blocker.get('path') != archive_event.data['source'] + '/BLOCKERS.md':
+        return None
+    event = Event.objects.filter(run=initial, kind='run-closed', data=closure).first()
+    cleanup = run.configuration.get('stage_protocol', {}).get('active', {}).get('10', {})
+    check = cleanup.get('cab', {})
+    inventory = check.get('inventory', {})
+    entries = inventory.get('entries', [])
+    if (event is None or not cleanup.get('validated') or check.get('state') != 'COMPLETED'
+            or inventory.get('digest') != c.digest(entries) or {'path': path, 'status': 'AD'} not in entries):
+        return None
+    blob = _git(project, options, env, 'cat-file', 'blob', entry[1])
+    if blob.returncode != 0 or sha256(blob.stdout).hexdigest() != blocker.get('sha256'):
+        return None
+    return {'closure_event': event.pk, 'archive_event': archive_event.pk, 'cleanup_attempt': cleanup['attempt'],
+            'inventory_digest': inventory['digest'], 'sha256': blocker['sha256']}
+
+
+def _changelog_expiry(run, index, stage, changes):
+    from .publication_changelog import PATH, validate_index
+    from .stage_reservations import EXPIRED_WRITE, expired_writes, write_snapshot
+
+    changelog = stage.get('changelog', {})
+    if changelog.get('state') != 'COMPLETED':
+        return None
+    expiry = expired_writes(run, stage).get(PATH)
+    if expiry is None:
+        return None
+    change = changes.get(PATH)
+    c.require(expiry == write_snapshot(run, index, PATH)
+              and (change is None or change['private'] == change['after'])
+              and validate_index(run, changelog) == changelog.get('sha256'),
+              'unborn-index-changelog-expiry-divergent', 409)
+    event = Event.objects.filter(run=run, kind=EXPIRED_WRITE, data__attempt=stage['attempt'],
+                                 data__proof=expiry).order_by('-pk').first()
+    c.require(event is not None, 'unborn-index-changelog-expiry-divergent', 409)
+    return {'event': event.pk, 'reservation': event.data['reservation'], 'before': expiry}
+
+
 def _qualified_entries(run, index, head, private, shared, project, options, env):
     finished = index.origin.get('finished_writes', {})
     staged = set(index.origin.get('staged_sources', ()))
     moves = index.origin.get('archive_publication_moves', {})
     move_sources = {}
+    event = None
     if moves:
         event = Event.objects.filter(run=run, kind='archive-publication-moves-recorded',
                                      data__files=moves).order_by('-pk').first()
@@ -166,11 +235,17 @@ def _qualified_entries(run, index, head, private, shared, project, options, env)
             candidate = mode, oid
             c.require(candidate in (indexed, previous) or path in finished or path in moves,
                       'unborn-index-qualified-file-changed', details={'path': path})
-        c.require(shared.get(path) in (previous, candidate),
+        residual = None
+        if shared.get(path) not in (previous, candidate) and candidate is None:
+            residual = _removed_blocker(run, index, path, event, finished, previous, indexed,
+                                        shared.get(path), project, options, env)
+        c.require(shared.get(path) in (previous, candidate) or residual is not None,
                   'unborn-index-shared-entry-changed', details={'path': path})
-        if candidate != previous:
+        if candidate != previous or residual is not None:
             changes[path] = {'before': previous, 'private': indexed, 'shared': shared.get(path),
                              'after': candidate, 'file': local, 'archive_destination': move_sources.get(path)}
+            if residual is not None:
+                changes[path]['removed_blocker'] = residual
     return changes
 
 
@@ -179,6 +254,7 @@ def _snapshot(run, index, version, expected_head):
 
     c.working(run)
     stage = _stage(run, version)
+    lineage = _index_lineage(run, index) if index.initial_run_id is not None else None
     revision = c.revision(run)
     c.require(stage['cab'].get('source_revision') == revision, 'unborn-index-qualified-revision-changed')
     project = run.project
@@ -216,6 +292,7 @@ def _snapshot(run, index, version, expected_head):
     first = _entries(project, options, env, 'ls-tree', '-rz', head)
     shared = _entries(project, options, env, 'ls-files', '--stage', '-z', indexed=True)
     changes = _qualified_entries(run, index, first, private, shared, project, options, env)
+    expiry = _changelog_expiry(run, index, stage, changes)
     c.require(not GitFileReservation.objects.filter(project=project, active=True, path__in=changes)
               .exclude(git_index=index).exists(), 'unborn-index-foreign-reservation')
     forges = _empty_forges(project)
@@ -227,7 +304,8 @@ def _snapshot(run, index, version, expected_head):
             'attempt': stage['attempt'], 'publication': stage['cab']['reference'],
             'keep_ref': keep_ref, 'keep_oid': index.keep_oid, 'base_ref': base_ref,
             'private_sha256': private_digest, 'shared_sha256': shared_digest,
-            'source_revision': revision, 'forges': forges, 'changes': changes}
+            'source_revision': revision, 'forges': forges, 'changes': changes,
+            'lineage': lineage, 'changelog_expiry': expiry}
 
 
 @contextmanager
@@ -318,6 +396,19 @@ def _install(run, index, proof, request_id, request_digest):
                                                     index.origin.get('finished_writes', {}).items()
                                                     if name not in transfers}}
                 index.save(update_fields=['base_head', 'keep_oid', 'origin', 'updated'])
+                expiry = proof.get('changelog_expiry')
+                if expiry:
+                    from .stage_reservations import EXPIRED_WRITE
+
+                    c.event(run, EXPIRED_WRITE, {
+                        'attempt': proof['attempt'], 'reservation': expiry['reservation'],
+                        'origin': 'unborn-index-rebased', 'previous_event': expiry['event'],
+                        'repair_request_id': request_id,
+                        'proof': {**expiry['before'], 'base_head': index.base_head,
+                                  'index_sha256': receipt['index_sha256']}})
+                receipt['lineage'] = proof.get('lineage')
+                receipt['removed_blockers'] = {name: change['removed_blocker'] for name, change in
+                                               proof['changes'].items() if 'removed_blocker' in change}
                 operation.state = 'COMPLETED'
                 operation.receipt = receipt
                 operation.save(update_fields=['state', 'receipt', 'updated'])
@@ -342,8 +433,10 @@ def dispatch(actor, data, *, apply=False):
         with transaction.atomic():
             run = c.run_scope(actor, data['run_id'], data['project_id'], owner=False, lock=True)
             index = GitSessionIndex.objects.select_for_update().filter(
-                change_id=run.change_record_id, session_id=run.coding_session_id, initial_run=run).first()
-            c.require(index is not None, 'unborn-index-open-required')
+                change__project_id=run.project_id, change_id=run.change_record_id,
+                session_id=run.coding_session_id).first()
+            c.require(index is not None and index.initial_run_id is not None, 'unborn-index-open-required')
+            _index_lineage(run, index)
             if apply:
                 request_id = c.identifier(data['request_id'])
                 request_digest = c.digest(data)
