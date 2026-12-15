@@ -1501,6 +1501,13 @@ ainsi que la provenance de chaque écriture indexée ou restante.
 - **AND** CAB MUST tenir compte de la politique Git de comparaison des modes et conserver le mode POSIX observé dans la preuve locale
 - **AND** CAB MUST conserver ses protections si des octets ou un mode significatif divergent
 
+#### Scenario: Livraison cumulée qui préserve les écritures indexées
+
+- **WHEN** une livraison vérifiée du même projet a enrichi un fichier de l’index privé et que la copie locale correspond à la révision livrée
+- **THEN** CAB MUST vérifier que la fusion de la base, des octets indexés et de la livraison reproduit exactement le résultat publié
+- **AND** pour le journal de version, CAB MUST vérifier l’entrée du change et son historique indexé à partir de la base privée
+- **AND** CAB MUST refuser toute modification locale, tout conflit ou toute preuve de livraison insuffisante
+
 ### Requirement: Reprise d’une publication Git sans tag sur commit attesté
 
 CAB MUST proposer un aperçu d’une livraison Git sous NV interrompue après son commit et avant tout envoi attesté. Il MUST vérifier le commit, l’index, le reçu d’interruption, les dispenses de version ainsi que les branches et tags des forges sur le plan d’origine.

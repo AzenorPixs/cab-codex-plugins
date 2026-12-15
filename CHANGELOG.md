@@ -1,5 +1,11 @@
 # Historique des versions
 
+## 4.17.4 - 2026-12-15-05-12 - Publié
+
+    - 2026-12-15-05-12 - prove-published-extensions-of-closed-index
+        * Prouver la conservation d’une écriture de session dans une livraison qui enrichit le même fichier.
+        * Rapprocher le journal et les autres blobs avec leur base privée, et refuser les divergences.
+
 ## 4.17.3 - 2026-12-15-04-38 - Publié
 
     - 2026-12-15-04-38 - complete-cab-session-finalization-autonomously

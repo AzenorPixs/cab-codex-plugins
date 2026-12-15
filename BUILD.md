@@ -100,6 +100,8 @@ Après un refus de droits, CAB permet de relancer le prévol du même RUN si auc
 
 Après une clôture attestée, CAB réévalue l’index privé du même RUN. Il vérifie la provenance des écritures, l’archive, l’identité de l’index et les protections d’effets, puis enregistre une restitution idempotente. Le mode Git suit `core.filemode` et le mode POSIX observé reste dans la preuve. Une divergence reste visible dans l’évaluation de la clôture. L’archivage de session suit la politique autorisée par le développeur.
 
+Une livraison cumulée peut enrichir des fichiers présents dans un index clos. CAB vérifie alors le reçu de livraison, l’égalité avec la copie locale et une fusion exacte des blobs à partir de la base privée. Le journal de version utilise le rapprochement de l’entrée du change et de son historique indexé. La preuve se calcule en lecture seule.
+
 ## Réconciliation du paquet après un report TED
 
 Un report TED qualifié peut laisser le portail actif sur une génération plus récente que le contenu du paquet de même version. Le prévol identifie cet état lorsqu’un reçu du projet, le manifeste de référence et les empreintes des fichiers et du consommateur concordent. Une divergence étrangère au reçu garde son diagnostic d’intégrité.

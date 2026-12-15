@@ -113,7 +113,65 @@ def pending_write(run, root, head, name, observed, options, env):
     return {'path': name, 'destination': destination, **status}
 
 
-def staged_write(run, source, root, head, name, mode_oid, options, env, private, *, filemode=True):
+def tree_entry(git, project, options, env, commit, name):
+    from .git_commit_remove import OID
+
+    result = git(project, options, {**env, 'GIT_LITERAL_PATHSPECS': '1'},
+                 'ls-tree', '-z', commit, '--', name)
+    metadata, separator, path = result.stdout.partition(b'\t')
+    parts = metadata.decode('ascii', 'replace').split()
+    if (result.returncode or not separator or path != name.encode() + b'\0'
+            or len(parts) != 3):
+        return None
+    mode, kind, oid = parts
+    if mode in ('100644', '100755') and kind == 'blob' and OID.fullmatch(oid):
+        return mode, oid
+    return None
+
+
+def cumulative_publication(run, head, name, indexed, entry, base_head, options, env, local, mode):
+    from .core.session_refresh import changelog_matches
+    from .delivery_scope import MERGE_LIMIT
+    from .publication_history import _journal_contains
+    from .session_delivery import _git
+    from .shared_delivery_recovery import verified_delivery
+
+    details = {'path': name}
+    project = run.project
+    c.require(_git(project, options, env, 'merge-base', '--is-ancestor', base_head, head).returncode == 0,
+              'closed-index-publication-base-divergent', details=details)
+    baseline = tree_entry(_git, project, options, env, base_head, name)
+    published = tree_entry(_git, project, options, env, head, name)
+    c.require(baseline and published and baseline[0] == entry[0] == published[0],
+              'closed-index-publication-mode-divergent', details=details)
+    for _, oid in (baseline, entry, published):
+        size = _git(project, options, env, 'cat-file', '-s', oid)
+        c.require(size.returncode == 0 and size.stdout.strip().isdigit()
+                  and int(size.stdout) <= MERGE_LIMIT,
+                  'closed-index-publication-blob-unavailable', details=details)
+    candidate = git_blob(_git, project, options, env, published[1], required=True)
+    c.require(fingerprint_bytes(candidate) == local,
+              'closed-index-local-divergence', details=details)
+    if name == PATH:
+        before = git_blob(_git, project, options, env, baseline[1], required=True)
+        c.require(changelog_matches(indexed, candidate, run.change, base=before)
+                  and _journal_contains(before, candidate),
+                  'closed-index-journal-divergent', details=details)
+        method = 'journal-change'
+    else:
+        merged = _git(project, options, env, 'merge-file', '-p', '--object-id',
+                      entry[1], baseline[1], published[1])
+        c.require(merged.returncode == 0 and merged.stdout == candidate,
+                  'closed-index-publication-content-divergent', details=details)
+        method = 'three-way-merge'
+    receipt = verified_delivery(run, head)
+    return {**receipt, 'disposition': 'published-preserved', 'method': method,
+            'base_commit': base_head, 'base_oid': baseline[1], 'index_oid': entry[1],
+            'published_oid': published[1], 'sha256': local, 'local_mode': mode}
+
+
+def staged_write(run, source, root, head, name, mode_oid, options, env, private, *,
+                 filemode=True, base_head=None):
     from .session_delivery import _git
 
     local, mode = local_file(root, name)
@@ -125,11 +183,20 @@ def staged_write(run, source, root, head, name, mode_oid, options, env, private,
     if local == digest and same_mode:
         return {'path': name, 'disposition': 'preserved-local', 'sha256': digest,
                 'local_mode': mode}
-    if name == PATH and indexed is not None:
-        c.require(local is not None and mode_oid[0] == ('100755' if mode & 0o111 else '100644'),
-                  'closed-index-journal-divergent')
+    from .shared_delivery_recovery import KEY
+
+    if name == PATH and indexed is not None and run.configuration.get(KEY):
+        c.require(local is not None and same_mode,
+                  'closed-index-journal-divergent', details={'path': name})
         return {'path': name, 'sha256': digest, **journal_proof(run, head, indexed, options, env)}
-    return {'path': name, **published_write(run, head, name, digest, bool(mode_oid and mode_oid[0] == '100755'), options, env)}
+    try:
+        return {'path': name, **published_write(
+            run, head, name, digest, bool(mode_oid and mode_oid[0] == '100755'), options, env)}
+    except c.Refused:
+        if not (indexed is not None and local is not None and same_mode and base_head):
+            raise
+    return {'path': name, **cumulative_publication(
+        run, head, name, indexed, mode_oid, base_head, options, env, local, mode)}
 
 
 def git_uses_filemode(git, project, options, env):
@@ -197,7 +264,7 @@ def checked_snapshot(run):
         'closed-index-effects-protected')
     filemode = git_uses_filemode(_git, run.project, options, env)
     files = [staged_write(run, source_project(run), root, head, path, entries.get(path),
-                          options, env, private, filemode=filemode) for path in paths]
+                          options, env, private, filemode=filemode, base_head=index.base_head) for path in paths]
     files.extend(pending_write(run, root, head, path, observed, options, env)
                  for path, observed in sorted(pending.items()))
     c.require(_index_digest(Path(index.index_path), run.project.owner_uid) == before
