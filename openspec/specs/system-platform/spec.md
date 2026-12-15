@@ -112,7 +112,7 @@ Le bandeau MUST proposer Accueil vers / avec contenu vide, puis les liens textue
 - **THEN** la page /devops s’ouvre et le lien DevOps indique la zone active
 
 ### Requirement: Espace Modèles
-CAB MUST proposer Modèles vers `/templates` entre DevOps et Projets. La page MUST reprendre la disposition de Projets, avec une colonne gauche sans bouton d’ajout. La colonne MUST lister AGENTS.md, BUILD.md, CODING_RULES.md, DEVOPS.md, LICENSE, README.md, TECHNICAL.md et .gitignore dans cet ordre. Le menu horizontal MUST commencer par une Maison vers `/templates`.
+CAB MUST proposer Modèles vers `/templates` entre DevOps et Projets. La page MUST reprendre la disposition de Projets, avec une colonne gauche sans bouton d’ajout. La colonne MUST lister AGENTS.md, BUILD.md, CODING_RULES.md, DEVOPS.md, Licences, README.md, TECHNICAL.md et .gitignore dans cet ordre. Le menu horizontal MUST commencer par une Maison vers `/templates`.
 
 #### Scenario: Accueil et navigation
 - **WHEN** l’utilisateur ouvre `/templates`
@@ -120,8 +120,13 @@ CAB MUST proposer Modèles vers `/templates` entre DevOps et Projets. La page MU
 - **AND** les huit liens latéraux ouvrent leur fiche, y compris après un rechargement direct
 
 #### Scenario: Fiches simples
-- **WHEN** l’utilisateur ouvre BUILD.md, LICENSE, README.md ou TECHNICAL.md
+- **WHEN** l’utilisateur ouvre BUILD.md, README.md ou TECHNICAL.md
 - **THEN** la fiche conserve la colonne gauche, affiche le nom du fichier et le lien Maison
+
+#### Scenario: Accès aux licences
+- **WHEN** l’utilisateur sélectionne Licences dans la colonne latérale ou le tableau Modèles, ou charge directement `/templates/licenses`
+- **THEN** la fiche Licences s’affiche dans l’espace Modèles
+- **AND** un accès à `/templates/license` redirige vers `/templates/licenses`
 
 ### Requirement: Consultation des modèles distribués
 CAB MUST lire ses quatre modèles embarqués sur une liste fixe de fichiers. Les fiches MUST afficher les sections dans l’ordre du fichier, avec des onglets après la Maison. Les administrateurs MUST pouvoir éditer chaque section et enregistrer avec « Enregistrer le Modèle ». Le bouton « Ouvrir <Nom du Modèle> » MUST ouvrir le document complet, y compris les modifications de sections en cours, dans une vue éditable par les administrateurs.
@@ -5038,3 +5043,17 @@ CAB MUST proposer l’export des modèles à l’administrateur. La case Modèle
 
 - **WHEN** une demande d’export sélectionne LICENSE
 - **THEN** CAB refuse la demande avant toute écriture
+
+### Requirement: Catalogue des licences Forgejo
+CAB MUST fournir un fichier Markdown versionné par licence du catalogue standard Forgejo retenu. Les fichiers MUST se trouver sous `integrations/templates/licences/` dans les sources et être distribués avec le paquet CAB. Le catalogue et les textes MUST être accessibles au portail authentifié depuis les ressources locales.
+
+#### Scenario: Affichage de la liste des licences
+- **WHEN** l’utilisateur ouvre la fiche Licences
+- **THEN** un titre « Licences », de la taille de « Registre des Incidents », précède la liste
+- **AND** un bouton par licence affiche son nom sans l’extension `.md`, dans l’ordre alphabétique
+- **AND** les boutons suivent la largeur de leurs libellés et passent à la ligne sans défilement horizontal
+
+#### Scenario: Consultation d’une licence
+- **WHEN** l’utilisateur active le bouton d’une licence au clavier ou à la souris
+- **THEN** un overview charge et affiche le Markdown intégral de cette licence en lecture seule
+- **AND** la fermeture de l’overview renvoie le focus au bouton de la licence

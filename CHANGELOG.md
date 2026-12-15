@@ -1,5 +1,10 @@
 # Historique des versions
 
+    - 2026-12-15-21-08 - add-forgejo-license-catalog
+        * Ajouter la fiche Licences et rediriger l’ancienne adresse vers la nouvelle.
+        * Afficher les licences par ordre alphabétique dans des blocs qui reviennent à la ligne et ouvrent un overview en lecture seule.
+        * Distribuer les 776 licences standard de Forgejo et les cinq nouveaux modèles.
+
 ## 4.19.1 - 2026-12-15-20-37 - Publié
 
     - 2026-12-15-20-37 - extend-ted-public-template-assets

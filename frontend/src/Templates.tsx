@@ -11,7 +11,7 @@ export const templatePages = [
   {path: 'build.md', label: 'BUILD.md'},
   {path: 'coding_rules.md', label: 'CODING_RULES.md', format: 'markdown'},
   {path: 'devops.md', label: 'DEVOPS.md', format: 'markdown'},
-  {path: 'license', label: 'LICENSE'},
+  {path: 'licenses', label: 'Licences'},
   {path: 'readme.md', label: 'README.md'},
   {path: 'technical.md', label: 'TECHNICAL.md'},
   {path: '.gitignore', label: '.gitignore', format: 'gitignore'},
@@ -179,6 +179,46 @@ const codingRuleSections = [
   {heading: 'SQL et PostgreSQL', key: 'postgresql'},
   {heading: 'HTML, CSS et autres langages', key: 'html_css'},
 ]
+
+function LicenseOverview({name, onClose}: {name: string; onClose: () => void}) {
+  const document = useQuery({
+    queryKey: ['project-license', name],
+    queryFn: () => api<{content: string}>(`templates/licenses/${encodeURIComponent(name)}`),
+  })
+  return <ActionOverview title={name} busy={false} error={document.error?.message ?? ''}
+    fullScreen submitLabel={null} onCancel={onClose} onConfirm={event => event.preventDefault()}>
+    {document.isPending && <p role="status">Chargement de la licence…</p>}
+    {document.data && <pre className="template-license-text">{document.data.content}</pre>}
+  </ActionOverview>
+}
+
+export function TemplateLicenses() {
+  const [selected, setSelected] = useState<{name: string; button: HTMLButtonElement}>()
+  const catalogue = useQuery({
+    queryKey: ['project-licenses'],
+    queryFn: () => api<{licenses: string[]}>('templates/licenses'),
+    select: data => [...data.licenses].sort((first, second) => first.localeCompare(second, 'fr')),
+  })
+
+  function closeLicense() {
+    const button = selected?.button
+    setSelected(undefined)
+    requestAnimationFrame(() => button?.focus())
+  }
+
+  return <>
+    <TemplatesNavigation />
+    <h2>Licences</h2>
+    {catalogue.isPending && <p role="status">Chargement des licences…</p>}
+    {catalogue.error && <p role="alert">{catalogue.error.message}</p>}
+    {catalogue.data && <ul className="template-license-list">
+      {catalogue.data.map(name => <li key={name}>
+        <button type="button" onClick={event => setSelected({name, button: event.currentTarget})}>{name}</button>
+      </li>)}
+    </ul>}
+    {selected && <LicenseOverview name={selected.name} onClose={closeLicense} />}
+  </>
+}
 
 export function TemplatePage({page}: {page: Template}) {
   const cache = useQueryClient()

@@ -389,6 +389,30 @@ def project_template_metadata(request, name: str, body: TemplateMetadataEdit):
         raise commands.Refused('template-unavailable', 503) from error
 
 
+@api.get('/templates/licenses')
+def project_license_catalogue(request):
+    from cab_platform.project_templates import license_names
+
+    principal(request)
+    try:
+        return {'licenses': license_names()}
+    except (OSError, ValueError) as error:
+        raise commands.Refused('license-catalogue-unavailable', 503) from error
+
+
+@api.get('/templates/licenses/{name}')
+def project_license_document(request, name: str):
+    from cab_platform.project_templates import read_license
+
+    principal(request)
+    try:
+        return {'content': read_license(name)}
+    except KeyError:
+        raise commands.Refused('license-not-found', 404) from None
+    except (OSError, ValueError) as error:
+        raise commands.Refused('license-unavailable', 503) from error
+
+
 @api.get('/templates/{name}')
 def project_template(request, name: str, revision: bool = False):
     from cab_platform.project_templates import read_template, template_revision

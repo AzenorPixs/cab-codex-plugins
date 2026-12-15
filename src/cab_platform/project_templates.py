@@ -1,6 +1,7 @@
 """Modèles du paquet et copies personnalisées conservées par CAB."""
 import fcntl
 import json
+import os
 import re
 from datetime import datetime, timezone
 from hashlib import sha256
@@ -11,9 +12,12 @@ from django.db import transaction
 from .action_catalog import WORD
 from .action_version import LEGACY, VERSION, markdown_version, with_version
 from .paths import STATE, atomic_json, private_dir, read_json
+from .ted_template_assets import PRIVATE_WEB
 
 TEMPLATE_ROOT = Path('/usr/share/cab/templates')
 MAX_TEMPLATE_BYTES = 512 * 1024
+LICENSE_NAME = re.compile(r'[A-Za-z0-9][A-Za-z0-9_.+-]*')
+WEB_ROOT = Path(os.environ.get('CAB_WEB_ROOT', '/usr/lib/cab/web'))
 CODING_RULES = 'coding_rules.md'
 PUBLICATION_DEFAULTS = {
     'bash': ['Bash'],
@@ -84,6 +88,30 @@ Décrire les contrôles, les erreurs attendues et les procédures de vérificati
 }
 
 
+def public_template_root():
+    active = WEB_ROOT / PRIVATE_WEB
+    return active if active.is_dir() else TEMPLATE_ROOT
+
+
+def license_names():
+    directory = public_template_root() / 'licences'
+    return sorted(item.stem for item in directory.glob('*.md')
+                  if LICENSE_NAME.fullmatch(item.stem) and item.is_file() and not item.is_symlink())
+
+
+def read_license(name):
+    if not LICENSE_NAME.fullmatch(name):
+        raise KeyError(name)
+    path = public_template_root() / 'licences' / (name + '.md')
+    if not path.is_file() or path.is_symlink():
+        raise KeyError(name)
+    with path.open('rb') as stream:
+        raw = stream.read(MAX_TEMPLATE_BYTES + 1)
+    if len(raw) > MAX_TEMPLATE_BYTES:
+        raise ValueError('license-too-large')
+    return raw.decode('utf-8')
+
+
 def export_template_documents(selection):
     names = (selection,) if selection is not None else EXPORT_TEMPLATE_FILES
     for name in names:
@@ -91,7 +119,8 @@ def export_template_documents(selection):
         if name in TEMPLATE_FILES:
             yield filename, read_template(name), (TEMPLATE_ROOT / filename).read_text(encoding='utf-8')
         else:
-            content = EXPORT_TEMPLATE_STARTERS[name]
+            path = public_template_root() / filename
+            content = path.read_text(encoding='utf-8') if path.is_file() else EXPORT_TEMPLATE_STARTERS[name]
             yield filename, content, content
 GITIGNORE_VERSION = re.compile(r'^([ \t]*#[ \t]*version[ \t]*:[ \t]*)([^\r\n]*)', re.I | re.M)
 

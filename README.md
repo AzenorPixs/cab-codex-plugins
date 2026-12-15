@@ -326,6 +326,11 @@ authentification pour accéder aux dossiers d’état protégés.
 
 ## Modèles
 
+La fiche **Licences** de l’espace Modèles ouvre le catalogue standard Forgejo.
+Sélectionner un nom pour lire la licence entière en lecture seule. Les boutons
+reviennent à la ligne selon la largeur disponible. L’ancienne adresse
+`/templates/license` redirige vers `/templates/licenses`.
+
 L’accueil présente les huit fiches avec les colonnes Nom, Révision, Version,
 Mots, Tokens, Horodatage et Actions. Le nom ouvre la fiche du modèle. Sur
 les quatre documents éditables, un administrateur peut ouvrir les métadonnées
