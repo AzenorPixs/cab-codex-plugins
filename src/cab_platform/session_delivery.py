@@ -1804,6 +1804,16 @@ def start_delivery(actor, run, version, connector_id, *, complete=False, stage_a
             require(locked_index.state=='OPEN' and not locked_index.effects.filter(state__in=['INTENT','RUNNING','UNKNOWN']).exists(),'session-git-effect-unresolved',409)
             require(_index_digest(locked_index.index_path,current.project.owner_uid)==git_plan['index_digest'],'session-delivery-index-changed',409)
             require(revision(current)==current_revision,'session-delivery-source-changed',409)
+            if preserve_cicdf_config:
+                plan['cicdf_prepared_version'] = True
+                if concurrent:
+                    plan['isolated_artifacts'] = True
+            if modern and not preserve and not plan.get('git_only'):
+                from pathlib import Path
+                from .git_workspaces import source_root
+                if source_root(current) != Path(current.project.root):
+                    plan['worktree_version'] = True
+            preparation = prepared_version_event(current, version) if uses_prepared_version(plan) else None
             if modern:
                 from .publication_boundary import prepare
                 boundary=prepare(current,commit_reports=not deferred)
@@ -1811,18 +1821,9 @@ def start_delivery(actor, run, version, connector_id, *, complete=False, stage_a
                     plan['statistics_job']=boundary['statistics_job']
                     plan['separate_reports']=True
                 plan['publication_ref']=boundary['publication_ref']
-            if preserve_cicdf_config:
-                plan['cicdf_prepared_version'] = True
-                if concurrent:
-                    plan['isolated_artifacts'] = True
             if update_project_version:
                 require_uses(current, resources=[project_version_resource(current)])
                 plan['project_version_after_commit'] = True
-            if modern and not preserve and not plan.get('git_only'):
-                from pathlib import Path
-                from .git_workspaces import source_root
-                if source_root(current) != Path(current.project.root):
-                    plan['worktree_version'] = True
             if retry:
                 delivery = GitDelivery.objects.select_for_update().get(pk=existing.pk, run=current)
                 old = delivery.plan
@@ -1831,14 +1832,34 @@ def start_delivery(actor, run, version, connector_id, *, complete=False, stage_a
                         and plan['publication_ref'] != old['publication_ref'],
                         'worktree-delivery-reconciliation-snapshot-divergent', 409)
                 if before_effect_retry(delivery):
-                    from .undispatched_delivery_recovery import unstarted_steps
+                    from .undispatched_delivery_recovery import missing_preparation_failure, unstarted_steps
                     steps = delivery.steps.values('key', 'state', 'receipt')
+                    late_preparation = old['before_effect_reconciliation'].get('reason') == 'missing-version-preparation'
+                    retryable_steps = missing_preparation_failure(delivery, list(steps)) if late_preparation else unstarted_steps(list(steps))
                     forge_identity = lambda value: [(item['name'], item['signature'], item['branch']) for item in value]
-                    require(unstarted_steps(list(steps))
+                    require(retryable_steps
                             and set(steps.values_list('key',flat=True)) == set(_delivery_keys(plan))
                             and plan['scope'] == old['scope']
                             and forge_identity(plan['forges']) == forge_identity(old['forges']),
                             'unstarted-delivery-retry-divergent', 409)
+                    if late_preparation:
+                        recovery = old['before_effect_reconciliation']
+                        require(preparation is not None and preparation.pk == recovery['preparation_event'],
+                                'unstarted-delivery-preparation-divergent', 409)
+                        if recovery['resume_stage'] == 7:
+                            require(any(op.created >= preparation.created and op.receipt.get('exit_code') == 0
+                                        and (op.request.get('phase') in ('test', 'verify', 'verification')
+                                             or isinstance(op.request.get('host_authorization'), dict))
+                                        for op in validations), 'session-git-validation-required', 409)
+                        else:
+                            require(plan['source_revision'] == old['source_revision'] and digest(plan['git']) == digest(old['git']),
+                                    'unstarted-delivery-retry-divergent', 409)
+                        require(plan['git']['head'] == old['git']['head'] and plan['git']['branch'] == old['git']['branch']
+                                and plan['forges'] == old['forges'] and plan['env_sha256'] == old['env_sha256'],
+                                'unstarted-delivery-retry-divergent', 409)
+                        version_step = delivery.steps.select_for_update().get(key='version', state='FAILED')
+                        version_step.state, version_step.receipt = 'PENDING', {}
+                        version_step.save(update_fields=['state', 'receipt', 'updated'])
                     receipt_key, event_kind = 'before_effect_reconciliation', 'unstarted-delivery-readmitted'
                 else:
                     require(plan.get('worktree_version') and plan['env_sha256'] == old['env_sha256']
@@ -1988,18 +2009,27 @@ def _retire_index_locked(delivery_id, *, reconciled=False):
     _publish_delivery(delivery_id)
 
 
+def prepared_version_event(run, version):
+    from .core.models import Event
+
+    event = Event.objects.filter(run=run, kind='package-version-prepared',
+                                 data__receipt__version=version,
+                                 data__receipt__aligned=True).order_by('-pk').first()
+    require(event is not None, 'session-delivery-worktree-version-unprepared', 409)
+    require(not Event.objects.filter(run=run, kind='package-version-preparing', pk__gt=event.pk).exists(),
+            'package-version-outcome-unknown', 409)
+    return event
+
+
 def worktree_version_receipt(run, plan, version):
     from pathlib import Path
-    from .core.models import Event
     from .git_workspaces import source_root
     from .package_versions import require_aligned
 
     root = source_root(run)
     cicdf = plan.get('cicdf_prepared_version') is True and plan.get('scope') == 'project'
     require(cicdf or root != Path(run.project.root), 'session-delivery-worktree-version-required', 409)
-    require(Event.objects.filter(run=run, kind='package-version-prepared',
-                                 data__receipt__version=version, data__receipt__aligned=True).exists(),
-            'session-delivery-worktree-version-unprepared', 409)
+    prepared_version_event(run, version)
     require_aligned(root, version)
     observed = file_operation(run.project, {'op': 'env-read'})['digest']
     require(observed == plan['env_sha256'], 'session-delivery-config-changed', 409)

@@ -1,0 +1,23 @@
+## ADDED Requirements
+
+### Requirement: Reprise CICDF après une préparation de version manquante
+
+CAB MUST vérifier au prévol la préparation exigée par le plan de livraison et revérifier sa validité dans le worker.
+
+#### Scenario: Préparation manquante à l’admission
+
+- **WHEN** la livraison requiert une préparation de la version cible et que son reçu manque
+- **THEN** CAB MUST refuser l’admission avant création d’une livraison
+
+#### Scenario: Échec certain de la version avant tout effet
+
+- **WHEN** un reçu CICDF a échoué au contrôle de la préparation, que les étapes suivantes sont vierges et que la préparation correspond désormais à la cible
+- **THEN** CAB MUST présenter en lecture seule les preuves du reçu, du premier effet absent, du HEAD, de l’index, de la version, des références distantes et de la qualification
+- **AND** CAB MUST revérifier ces preuves sous verrou à partir de l’empreinte et autoriser la reprise sur le même reçu en conservant l’échec original
+- **AND** une répétition du même identifiant MUST restituer le reçu de l’application déjà effectuée
+
+#### Scenario: Préparation tardive modifiant les sources
+
+- **WHEN** la préparation modifie la révision qualifiée ou les chemins de version
+- **THEN** CAB MUST demander la requalification avant d’admettre la reprise de la publication
+- **AND** CAB MUST refuser la reprise en présence d’une divergence non attestée ou d’un effet aval.

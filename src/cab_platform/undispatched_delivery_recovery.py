@@ -22,6 +22,21 @@ def unstarted_steps(steps):
     return bool(steps) and all(step['state'] == 'PENDING' and not step['receipt'] for step in steps)
 
 
+def missing_preparation_failure(current, steps=None):
+    if (current.state != 'FAILED' or not current.plan.get('cicdf_prepared_version')
+            or current.plan.get('scope') != 'project' or current.commit_oid or current.tag_oid):
+        return False
+    if steps is None:
+        steps = list(current.steps.values('key', 'state', 'receipt'))
+    by_key = {step['key']: step for step in steps}
+    if set(by_key) != set(delivery._delivery_keys(current.plan)):
+        return False
+    version = by_key.get('version')
+    return (version is not None and version['state'] == 'FAILED'
+            and version['receipt'] == {'error': 'session-delivery-worktree-version-unprepared'}
+            and unstarted_steps([step for step in steps if step['key'] != 'version']))
+
+
 def resume_stage(admitted, observed, inventory_unchanged):
     if admitted != observed:
         return 7
@@ -56,7 +71,9 @@ def before_effect_snapshot(current):
     c.working(run)
     c.require(not run.review and not run.mandate.get('native_frozen_at'),
               'unstarted-delivery-run-protected')
-    c.require(current.state == 'UNKNOWN' and not current.commit_oid and not current.tag_oid
+    steps = list(current.steps.order_by('pk').values('key', 'state', 'receipt'))
+    late = missing_preparation_failure(current, steps)
+    c.require((current.state == 'UNKNOWN' or late) and not current.commit_oid and not current.tag_oid
               and current.git_index.state == 'OPEN', 'unstarted-delivery-state-protected')
     step = run.configuration.get(KEY, {}).get('current', {})
     cab = step.get('cab', {})
@@ -67,15 +84,30 @@ def before_effect_snapshot(current):
               and cab.get('reference') and cab['reference'] == plan.get('publication_ref')
               and cab.get('version') == current.version and cab.get('scope') == plan.get('scope')
               and all(bool(cab.get(key)) == bool(plan.get(key)) for key in ('git_only', 'preserve_version'))
-              and admitted.get('index') == current.git_index_id
-              and admitted.get('revision') == plan.get('source_revision')
-              and admitted.get('git_sha256') == c.digest(plan.get('git')),
+              and ((late and not admitted) or (
+                  admitted.get('index') == current.git_index_id
+                  and admitted.get('revision') == plan.get('source_revision')
+                  and admitted.get('git_sha256') == c.digest(plan.get('git')))),
               'unstarted-delivery-admission-divergent')
-
-    steps = list(current.steps.order_by('pk').values('key', 'state', 'receipt'))
-    c.require(unstarted_steps(steps) and any(item['key'] == 'commit' for item in steps),
+    c.require((late or unstarted_steps(steps)) and any(item['key'] == 'commit' for item in steps),
               'unstarted-delivery-step-dispatched')
     project = current.project
+    reservations = Lease.objects.filter(run__project=project, state='HELD')
+    if late:
+        from .stage_reservations import project_version_resource
+
+        reservations = reservations.exclude(run=run, stage_attempt=step['attempt'],
+                                            resource_id=project_version_resource(run), operation__isnull=True)
+    preparation = None
+    if late:
+        failed = current.steps.get(key='version', state='FAILED')
+        prepared = delivery.prepared_version_event(run, current.version)
+        receipt = prepared.data['receipt']
+        paths = receipt.get('updated_paths')
+        c.require(prepared.created >= failed.updated and isinstance(paths, list),
+                  'unstarted-delivery-preparation-divergent')
+        delivery.worktree_version_receipt(run, plan, current.version)
+        preparation = {'event': prepared.pk, 'request_id': prepared.data['request_id'], 'receipt': receipt}
     c.require(not pending(run)
               and not Maintenance.objects.filter(state__in=('PREPARED', 'INSTALLING')).exists()
               and not GitDelivery.objects.filter(project=project, state__in=(
@@ -85,7 +117,7 @@ def before_effect_snapshot(current):
                   | Q(state__in=('INTENT', 'RUNNING', 'UNKNOWN'))
                   | Q(created__gte=current.created)).exists()
               and not Operation.objects.filter(run__project=project).exclude(state__in=c.TERMINAL).exists()
-              and not Lease.objects.filter(run__project=project, state='HELD').exists()
+              and not reservations.exists()
               and not TerminalGitCommit.objects.filter(run=run).exists()
               and not ProjectArtifactBuild.objects.filter(project=project, created__gte=current.created).exists()
               and not ProjectForgeArtifactPublication.objects.filter(project=project, created__gte=current.created).exists(),
@@ -93,7 +125,8 @@ def before_effect_snapshot(current):
 
     options, env = context(project)
     branch, head = delivery._head(project, options, env)
-    c.require(head == admitted.get('head') == plan['git']['head'] and branch == plan['git']['branch'],
+    c.require(head == plan['git']['head'] and (not admitted or head == admitted.get('head'))
+              and branch == plan['git']['branch'],
               'unstarted-delivery-local-references-divergent')
     if not plan.get('preserve_version'):
         tag = delivery._git(project, options, env, 'show-ref', '--verify', '--quiet', 'refs/tags/' + current.version)
@@ -101,25 +134,40 @@ def before_effect_snapshot(current):
     observed = delivery.delivery_preflight(project, current.version,
         defer_releases=plan.get('defer_releases', False), git_only=plan.get('git_only', False),
         preserve_version=plan.get('preserve_version', False),
-        allow_current_version=plan.get('project_version_after_commit', False))
-    c.require(c.digest(observed) == admitted.get('delivery_sha256')
-              and observed['env_sha256'] == plan['env_sha256'],
+        allow_current_version=plan.get('project_version_after_commit', False),
+        **({'concurrent':current.concurrent} if late else {}))
+    same_delivery = (all(plan.get(key) == value for key, value in observed.items()) if late
+                     else c.digest(observed) == admitted.get('delivery_sha256'))
+    c.require(same_delivery and observed['env_sha256'] == plan['env_sha256'],
               'unstarted-delivery-forges-or-configuration-divergent')
 
     index_digest = delivery._index_digest(current.git_index.index_path, project.owner_uid)
-    c.require(index_digest == admitted.get('index_sha256') == plan['git']['index_digest'],
+    c.require(index_digest == plan['git']['index_digest']
+              and (not admitted or index_digest == admitted.get('index_sha256')),
               'unstarted-delivery-index-divergent')
+    if late:
+        from .session_git import shared_scope_digest
+
+        adoption = plan['git']['full']['adoption']
+        c.require(shared_scope_digest(project, options, env, adoption['paths']) == adoption['shared_digest'],
+                  'unstarted-delivery-index-divergent')
     revision = c.revision(run)
-    candidate = _publication_snapshot(run, cab) if revision == admitted['revision'] else None
+    requalify = late and (revision != plan['source_revision'] or bool(preparation['receipt']['updated_paths']))
+    candidate = _publication_snapshot(run, cab) if not requalify and revision == plan['source_revision'] else None
+    if late and not requalify:
+        c.require(candidate is not None and candidate['git_sha256'] == c.digest(plan['git']),
+                  'unstarted-delivery-admission-divergent')
     cleanup = run.configuration[KEY].get('active', {}).get('10', {}).get('cab', {}).get('inventory')
     inventory_unchanged = cleanup is not None and inventory(run).get('digest') == cleanup.get('digest')
     worker = Event.objects.filter(run=run, kind=WORKER_INTERRUPTED, data__delivery_id=current.pk,
                                   data__executor=current.executor, data__plan_digest=c.digest(plan),
                                   created__gte=current.created).last()
     legacy_receipt = publication_interruption_receipt(current, cab['reference']) if worker is None else None
-    stopped = bool(current.executor) and (
+    stopped = late or bool(current.executor) and (
         worker is not None or legacy_receipt is not None or not alive(current.executor)
     )
+    next_stage = (7 if requalify else 11) if late else resume_stage(admitted, candidate, inventory_unchanged)
+    remote_heads = {forge['name']: forge['remote'] for forge in observed['forges']}
     return {'delivery_id':current.pk, 'run_id':run.run_id, 'session_id':run.session_id,
             'generation':run.generation, 'framing_digest':run.mandate.get('framing_digest'),
             'policy_digest':run.finalization_plan.digest, 'version':current.version,
@@ -131,9 +179,10 @@ def before_effect_snapshot(current):
             'worker_publication_receipt_id':legacy_receipt,
             'worker_stopped':stopped, 'ready':stopped,
             'blockers':[] if stopped else ['unstarted-delivery-worker-still-observed'],
-            'head':head, 'remote_heads':admitted['remote_heads'], 'index_sha256':index_digest,
+            'head':head, 'remote_heads':remote_heads, 'index_sha256':index_digest,
             'source_revision':revision, 'candidate':candidate, 'admission':admitted,
-            'resume_stage':resume_stage(admitted, candidate, inventory_unchanged)}
+            'resume_stage':next_stage,
+            **({'reason':'missing-version-preparation', 'preparation':preparation} if late else {})}
 
 
 def dispatch_before_effect(actor, data):
@@ -168,9 +217,11 @@ def dispatch_before_effect(actor, data):
         c.require(proof['ready'], 'unstarted-delivery-worker-still-observed')
         c.require(data['expected_digest'] == digest, 'unstarted-delivery-preview-stale')
         receipt = {'delivery_id':row.pk, 'run_id':run.run_id, 'request_id':key,
-                   'state':'FAILED_NO_EFFECTS', 'original_state':'UNKNOWN',
+                   'state':'FAILED_NO_EFFECTS', 'original_state':proof['state'],
                    'proof_digest':digest, 'resume_stage':proof['resume_stage'],
-                   'effects_issued':False}
+                   'effects_issued':False,
+                   **({'reason':proof['reason'], 'preparation_event':proof['preparation']['event']}
+                      if 'reason' in proof else {})}
         c.event(run, BEFORE_EFFECT_RECONCILED, {'request_id':key, 'request_digest':c.digest(data),
             'authority':actor.pk, 'authorization':authorization, 'proof':proof, 'receipt':receipt})
         row.state = 'FAILED'

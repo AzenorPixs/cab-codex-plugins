@@ -1,5 +1,12 @@
 # Historique des versions
 
+## 4.18.1 - 2026-12-15-14-44 - Publié
+
+    - 2026-12-15-14-44 - recover-cicdf-after-missing-version-preparation
+        * Vérifier la préparation de la version cible avant l’admission CICDF.
+        * Reprendre le reçu en échec certain avant commit après préparation tardive, avec aperçu et empreinte attendue.
+        * Demander une nouvelle qualification des sources modifiées et préserver les reçus de la tentative initiale.
+
 ## 4.18.0 - 2026-12-15-13-55 - Publié
 
     - 2026-12-15-13-55 - edit-stored-agent-api-keys

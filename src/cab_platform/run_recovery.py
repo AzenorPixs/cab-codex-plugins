@@ -337,7 +337,12 @@ def publication_next_actions(run):
         return [{'action':'reopen-publication-stage' if receipt['resume_stage'] == 11 else 'return-to-stage',
                  'stage':receipt['resume_stage'], 'restart':receipt['resume_stage'] == 11,
                  'delivery_id':receipt['delivery_id'], 'receipt':receipt['request_id']}]
-    item = GitDelivery.objects.filter(run=run, version=cab.get('version'), state='UNKNOWN').first()
+    from .undispatched_delivery_recovery import missing_preparation_failure
+
+    item = GitDelivery.objects.filter(run=run, version=cab.get('version'), state__in=('UNKNOWN', 'FAILED')).first()
+    if (item is not None and item.state == 'FAILED'
+            and (item.plan.get('before_effect_reconciliation') or not missing_preparation_failure(item))):
+        item = None
     if item is None:
         if publication_refusal(step):
             diagnostic = cab.get('candidate_refusal', {})
