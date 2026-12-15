@@ -214,7 +214,8 @@ class Controller:
                         {key: baseline[key] for key in ('runtime', 'schema')}):
                         raise WebDeploymentError('ted-stateful-baseline-divergent')
                     candidate = self.execute(hook, 'prepare', packet)
-                    if candidate['state'] != 'PREPARED' or candidate['schema'] == baseline['schema']:
+                    if (candidate['state'] != 'PREPARED'
+                            or all(candidate[key] == baseline[key] for key in ('schema', 'runtime'))):
                         raise WebDeploymentError('ted-stateful-plan-invalid')
                     current = {'operation': operation, 'fingerprint': fingerprint, 'hook': hook_digest,
                                'baseline': baseline, 'candidate': candidate, 'receipt': candidate}

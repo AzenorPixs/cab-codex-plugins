@@ -1,5 +1,11 @@
 # Historique des versions
 
+## 4.18.2 - 2026-12-15-17-30 - Publié
+
+    - 2026-12-15-17-30 - allow-ted-runtime-without-postgresql-migration
+        * Qualifier conjointement le Web et le runtime Python sous un schéma PostgreSQL stable.
+        * Vérifier les empreintes et restaurer le runtime et le Web sans opération de migration.
+
 ## 4.18.1 - 2026-12-15-14-44 - Publié
 
     - 2026-12-15-14-44 - recover-cicdf-after-missing-version-preparation

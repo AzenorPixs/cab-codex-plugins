@@ -130,8 +130,13 @@ class CabAdapter:
         require(baseline == packet['baseline'], 'ted-stateful-baseline-divergent')
         baseline_runtime = files.copy()
         changes = self.runtime_changes(packet['files'], files)
-        candidate = self.database('preview', files, plan, baseline, baseline_runtime)
-        require(candidate['schema'] != baseline['schema'], 'ted-stateful-plan-invalid')
+        if plan['migration'] is None:
+            candidate = self.database('observe', files)
+            require(candidate['schema'] == baseline['schema'], 'ted-stateful-schema-divergent')
+            require(candidate['runtime'] != baseline['runtime'], 'ted-stateful-plan-invalid')
+        else:
+            candidate = self.database('preview', files, plan, baseline, baseline_runtime)
+            require(candidate['schema'] != baseline['schema'], 'ted-stateful-plan-invalid')
         atomic_json(journal, {'state': 'PREPARED', 'baseline': baseline, 'candidate': candidate,
                               'changes': changes, 'plan': plan})
         return candidate
@@ -174,14 +179,21 @@ class CabAdapter:
         data.update(state='RESTORING' if restore else 'APPLYING')
         atomic_json(journal, data)
         written = []
+        migration = data['plan']['migration'] is not None
         try:
             for relative, entry in data['changes'].items():
                 self.write_runtime(relative, entry, restore)
                 written.append((relative, entry))
-            self.database('restore' if restore else 'apply', self.runtime_files(),
-                          data['plan'], data[desired], initial_schema=data[initial]['schema'])
+            files = self.runtime_files()
+            if migration:
+                self.database('restore' if restore else 'apply', files, data['plan'],
+                              data[desired], initial_schema=data[initial]['schema'])
+            else:
+                observed = self.database('observe', files)
+                require(observed['schema'] == data[desired]['schema'], 'ted-stateful-schema-divergent')
+                require(observed['runtime'] == data[desired]['runtime'], 'ted-stateful-runtime-divergent')
         except (OSError, ValueError, subprocess.SubprocessError) as error:
-            if self.database('observe', self.runtime_files())['schema'] == data[initial]['schema']:
+            if not migration or self.database('observe', self.runtime_files())['schema'] == data[initial]['schema']:
                 for relative, entry in reversed(written):
                     self.write_runtime(relative, entry, not restore)
                 if self.preflight()[0] == data[initial]:

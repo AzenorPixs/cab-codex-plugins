@@ -2849,16 +2849,20 @@ Les résultats portent l’identité du RUN et une empreinte de leur observation
 
 Un RUN clôturé peut afficher les tâches d’une archive attestée par un autre RUN du même projet et du même change. CAB garde la priorité à la livraison du RUN consulté et identifie la livraison et le RUN éditeur utilisés. Cette provenance ne modifie pas les preuves de validation du RUN consulté.
 
-### Plans de migration TED du portail
+### Plans TED du portail
 
 Le contrôleur conserve un journal par cible sur toute la durée de
 l’opération. Le reçu associe à la même opération l’adaptateur, la source,
 le Web, le runtime et le schéma. L’adaptateur PostgreSQL intégré observe
-le témoin actif séparément de l’admission administrative du plan. La
-préparation expérimente la modification et son inverse dans une transaction
-annulée. L’application et la restauration vérifient l’empreinte attendue
-avant validation de la transaction réelle. Le statut relit le runtime et
-le schéma actifs après redémarrage sans réémettre une transition en attente.
+le témoin actif séparément de l’admission administrative du plan. Pour une
+migration, la préparation expérimente la modification et son inverse dans
+une transaction annulée. L’application et la restauration vérifient
+l’empreinte attendue avant validation de la transaction réelle. Un plan mixte
+sans migration déclare une migration nulle et aucune opération. Il constate
+l’empreinte PostgreSQL et exige une modification du runtime. La bascule et la
+restauration vérifient les empreintes sans modifier le schéma. Le statut relit
+le runtime et le schéma actifs après redémarrage sans réémettre une transition
+en attente.
 
 Le lot est lu sur la source attestée du change et enregistré dans la table PostgreSQL des sessions avec une clé par RUN. La projection nullable des sessions fournit le même champ aux API d’archives et d’épingles ainsi qu’aux formes Electric.
 

@@ -95,6 +95,10 @@ attestés par `STAGE-1135-11-ted-web-adapter` et
 
 [align-openspec-prompts-with-acl](openspec/changes/archive/2026-12-08-align-openspec-prompts-with-acl/), code non attribué. Change archivé le 8 décembre 2026 après qualification des 33 révisions du catalogue CAB, du maintien des repères historiques et de la reprise documentaire RCF. Les reçus CAB attestent séparément le report TED et la publication Git.
 
+## Qualification TED du runtime sans migration
+
+[`allow-ted-runtime-without-postgresql-migration`](openspec/changes/archive/2026-12-15-allow-ted-runtime-without-postgresql-migration/), code non attribué. Ce change traite la bascule et la restauration sur le même schéma PostgreSQL. Son activation est un prérequis du RUN Export.
+
 ## Navigation Modèles
 
 [add-project-template-catalog](openspec/changes/archive/2026-12-15-add-project-template-catalog/), code non attribué. Tableau des huit modèles, deux overviews et projection PostgreSQL diffusée par Electric. Le développeur a confirmé sa recette sur le portail actif.

@@ -89,10 +89,14 @@ def approved_plan(directory, packet):
     }, 'ted-stateful-plan-divergent')
     require(all((key.startswith('frontend/') or key.startswith(PREFIX) and key.endswith('.py'))
                 and public_input(key) for key in offered))
-    require(name(plan['migration'], MIGRATION_NAME)
-            and MIGRATION_PATH + plan['migration'] + '.py' in offered)
-    require(sum(key.startswith(MIGRATION_PATH) for key in offered) == 1)
-    validate_operations(plan['operations'])
+    migration_files = {key for key in offered if key.startswith(MIGRATION_PATH)}
+    if plan['migration'] is None:
+        require(not migration_files and plan['operations'] == []
+                and any(key.startswith(PREFIX) for key in offered))
+    else:
+        require(name(plan['migration'], MIGRATION_NAME)
+                and migration_files == {MIGRATION_PATH + plan['migration'] + '.py'})
+        validate_operations(plan['operations'])
     return plan
 
 

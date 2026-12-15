@@ -695,8 +695,8 @@ def build_web_active(run, record):
                 source=source_revision, files=edited, **identity,
             )
             journal['stateful_candidate'] = ted_web.stateful_revision(plan)
-            c.require(journal['stateful_candidate']['schema'] != record['stateful_baseline']['schema'],
-                      'ted-stateful-migration-not-observed')
+            c.require(journal['stateful_candidate'] != record['stateful_baseline'],
+                      'ted-stateful-revision-not-observed')
             atomic_json(slot / 'intent.json', journal)
         ted_web.stateful_transition(controller, slot, journal, 'apply', 'APPLIED',
                                     journal['stateful_candidate'])
