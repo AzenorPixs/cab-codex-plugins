@@ -160,6 +160,9 @@ def evaluate(run, *, lock_archive_index=False):
             index = archive_index(run, lock=lock_archive_index)
             if index is not None:
                 result['archive_index'] = index
+                if index['state'] == 'OPEN':
+                    blocked = Event.objects.filter(run=run, kind='post-closure-index-blocked').order_by('-pk').first()
+                    result['post_close_index'] = blocked.data if blocked else {'reason': ARCHIVE_INDEX_OPEN}
                 c.require(index['state'] != 'OPEN', ARCHIVE_INDEX_OPEN, details={'index': index})
         if run.mode=='service':
             result['tasks_applicable']=False
@@ -276,6 +279,51 @@ def reconcile_closed_change(run):
     return current
 
 
+def advance_closed_session(run):
+    from datetime import timedelta
+    from django.utils import timezone
+    from cab_platform.closed_index_recovery import checked_snapshot, release
+    from cab_platform.preexisting_git import git_guard
+    from cab_platform.resource_reservations import resource_guard
+    from .models import FinalizationPlan
+
+    if run.mode not in ('direct', 'piloted') or not run.actor.active or run.suspension:
+        return
+    plan = FinalizationPlan.objects.filter(run=run, phase='CLOSED').first()
+    if plan is None or not plan.receipt or SessionArchive.objects.filter(run=run).exists():
+        return
+    index = archive_index(run)
+    if index and index['state'] == 'OPEN':
+        previous = Event.objects.filter(run=run, kind='post-closure-index-blocked').order_by('-pk').first()
+        if previous and previous.created > timezone.now() - timedelta(minutes=2):
+            return
+        with git_guard(), transaction.atomic():
+            current = Run.objects.select_for_update().get(pk=run.pk)
+            resource_guard()
+            index = archive_index(current, lock=True)
+            if index and index['state'] == 'OPEN':
+                try:
+                    proof = checked_snapshot(current)
+                    c.require(proof == checked_snapshot(current), 'closed-index-snapshot-changed')
+                except c.Refused as error:
+                    diagnosis = {'reason': error.code, 'path': (error.details or {}).get('path'),
+                                 'index': index['id']}
+                    if not previous or previous.data != diagnosis:
+                        c.event(current, 'post-closure-index-blocked', diagnosis)
+                    return
+                release(current, proof, f'AUTO-RELEASE-INDEX-{current.pk}')
+    if plan.policy.get('archive_on_close') and not plan.policy.get('post_close_cabu'):
+        with transaction.atomic():
+            current = Run.objects.select_for_update().get(pk=run.pk)
+            evaluation = evaluate(current)
+            if evaluation['archive_allowed']:
+                archive_session(current.actor, {
+                    'project_id': current.project_id, 'run_id': current.run_id,
+                    'request_id': f'AUTO-ARCHIVE-{current.pk}',
+                    'evaluation_digest': evaluation['evaluation_digest'],
+                })
+
+
 def sweep(*, historical=None):
     if Maintenance.objects.filter(state__in=['PREPARED','INSTALLING']).exists():return
     closed_states=('CLOSED','CLOSURE_INVALID')
@@ -290,7 +338,10 @@ def sweep(*, historical=None):
         for run in rows:
             from .models import FinalizationPlan
             if run.state in ('CLOSED','CLOSURE_INVALID'):
-                try:run=reconcile_closed_change(run)
+                try:
+                    run = reconcile_closed_change(run)
+                    if run.state == 'CLOSED':
+                        advance_closed_session(run)
                 except (c.Refused,OSError,ValueError):continue
             if run.state not in ('CLOSED','CLOSURE_INVALID','BLOCKED','BLOCKING','CANCELLED_BEFORE_START') and FinalizationPlan.objects.filter(run=run).exists():
                 from .run_finalization import process

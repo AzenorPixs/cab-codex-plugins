@@ -965,11 +965,16 @@ les adresses.
 - **THEN** CAB affiche les branches et les informations locales des dépôts
 
 ### Requirement: Consultation de l’historique des commits locaux
-Le nombre de commits du bloc Git MUST ouvrir une fenêtre de consultation de l’historique du projet autorisé, avec au plus 25 commits par page. Chaque commit MUST apparaître sur une seule ligne avec son identifiant court, sa date, son auteur, ses références et son message. La pagination MUST afficher la page courante et le nombre total de pages, permettre de parcourir l’historique jusqu’au dernier commit et conserver le point de départ de la consultation. Un filtre de recherche MUST affiner à la saisie l’ensemble de l’historique selon les informations affichées, et adapter la pagination aux résultats. Chaque identifiant MUST ouvrir une fenêtre de détail par-dessus l’historique, limitée aux commits accessibles depuis la branche affichée et au projet autorisé.
+
+CAB MUST afficher l’historique Git du projet autorisé à raison de 25 commits maximum par page, avec une ligne par commit. Chaque ligne MUST présenter l’identifiant court, la date, l’auteur, les tags éventuels et le message. L’historique MUST offrir un filtre sur les informations affichées et une fenêtre de détail pour les commits accessibles depuis la branche du projet.
 
 #### Scenario: Ouvrir et parcourir l’historique
+
 - **WHEN** un utilisateur sélectionne le nombre de commits dans le bloc Git
-- **THEN** CAB affiche la première page et permet de naviguer entre les pages disponibles.
+- **THEN** CAB affiche la première page et permet de naviguer entre les pages disponibles
+- **AND** CAB affiche la page courante et le nombre total de pages, permet d’atteindre le dernier commit et conserve le point de départ de la consultation
+- **AND** le filtre affine l’ensemble de l’historique à la saisie et adapte la pagination
+- **AND** l’identifiant ouvre le détail par-dessus l’historique du projet autorisé
 
 ### Requirement: Retrait de commits sélectionnés dans l’historique
 L’historique Git MUST permettre de sélectionner un ou plusieurs commits, à l’exception du commit HEAD, et de demander leur retrait de la branche locale. Une case « Tout cocher » MUST sélectionner ou désélectionner les commits de la page affichée, sauf HEAD, sans modifier les sélections des autres pages. CAB MUST conserver l’arbre et les modifications locales, vérifier que HEAD n’a pas changé et ne pas déplacer les tags ni les autres branches. Les commits descendants réécrits changent d’identifiant ; CAB MUST en avertir l’utilisateur. CAB MUST refuser la réécriture de commits signés qu’il ne peut préserver.
@@ -4575,13 +4580,20 @@ CAB MUST enregistrer l’identifiant stable du change dans un trailer Git `OpenS
 - **THEN** les commits portant cet identifiant peuvent être retrouvés.
 
 ### Requirement: Visibilité des branches privées dans l’historique Git
-CAB MUST masquer les branches privées locales `refs/heads/cab/change/*` dans les décorations de la liste des commits et conserver les autres décorations.
+
+Dans la liste des commits, CAB MUST afficher exclusivement les tags Git comme décorations. CAB MUST masquer les branches, HEAD et les autres références, dont les références internes CAB. La consultation MUST préserver les références Git.
 
 #### Scenario: Afficher un commit portant une branche privée CAB
-- **WHEN** un commit apparaît avec une branche privée locale CAB, un tag, une branche ordinaire et un trailer `OpenSpec-Change`
-- **THEN** l’historique masque la branche privée et affiche les autres décorations applicables
-- **AND** CAB affiche le sujet suivi de ` | ` puis de l’identifiant du change et permet la recherche par cet identifiant
-- **AND** la consultation laisse les références Git intactes.
+
+- **WHEN** un commit porte des tags ainsi que des références de branche ou des références internes
+- **THEN** CAB affiche seulement les tags dans la colonne de décoration avant le sujet
+- **AND** CAB affiche le sujet suivi de ` | ` puis de l’identifiant du change lorsqu’un trailer `OpenSpec-Change` est présent
+
+#### Scenario: Commit sans tag
+
+- **WHEN** un commit ne porte aucun tag
+- **THEN** CAB omet la colonne des décorations et son séparateur
+- **AND** CAB conserve le sujet et l’identifiant de change disponible ainsi que la recherche par cet identifiant
 
 ### Requirement: Épinglage personnel des sessions
 CAB MUST permettre à un compte authentifié d’épingler ou de désépingler tout
@@ -4783,13 +4795,21 @@ CAB MUST vérifier dans l’ordre le rattachement natif, les étapes, la durée,
 
 ### Requirement: Réconciliation vérifiée d’un index de RUN clôturé
 
-CAB MUST libérer un index ouvert d’un RUN clôturé seulement après rapprochement de ses écritures avec une livraison attestée et vérification de l’identité et de l’intégrité de l’index. CAB MUST conserver l’instantané et un reçu idempotent. Une divergence ou un effet incertain MUST bloquer cette réconciliation.
+CAB MUST libérer un index ouvert d’un RUN clôturé seulement après rapprochement de ses écritures avec une livraison attestée ou la copie locale préservée, et après vérification de l’identité et de l’intégrité de l’index. CAB MUST conserver l’instantané et un reçu idempotent. Une divergence ou un effet incertain MUST bloquer cette réconciliation.
 
 #### Scenario: Écritures présentes dans la publication
 
 - **WHEN** CAB vérifie qu’une livraison attestée contient les écritures de l’index, y compris les déplacements vers l’archive du change
 - **THEN** CAB enregistre la libération et réévalue l’archivabilité
 - **AND** l’archivage reste une action distincte.
+
+#### Scenario: Reprise automatique et archivage autorisé
+
+- **WHEN** la clôture est attestée et les écritures du RUN sont vérifiables
+- **THEN** CAB MUST reprendre la restitution sur le même index et en conserver le reçu, y compris après redémarrage
+- **AND** CAB MUST poursuivre sur l’archivage de session si la politique l’autorise
+- **AND** CAB MUST exposer l’opération en attente et son motif si une protection empêche la progression
+- **AND** le LLM MUST utiliser les reçus CAB et poursuivre la reprise autorisée sans demander de confirmation intermédiaire
 
 ### Requirement: Apparence de l’administration CAB
 

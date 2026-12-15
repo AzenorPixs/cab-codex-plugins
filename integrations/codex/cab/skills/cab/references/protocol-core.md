@@ -290,6 +290,12 @@ SKIPPED en publication : présenter les étapes effectivement exécutées et leu
 résultat. Les builds DIU opèrent sur le projet courant, qui peut inclure des
 modifications postérieures au commit. L'installation relève séparément de CABU.
 
+## Suivi de la clôture après la fin native
+
+CAB poursuit la production des statistiques et la restitution de l’index du même RUN après la fin native. Le codeur relit le reçu terminal, l’état de l’index et le reçu d’archive lorsqu’elle est autorisée. Il suit les reprises proposées dans les droits déjà accordés. Un refus identifie le chemin ou l’effet protégé. Le codeur conserve le même RUN et les mêmes reçus.
+
+La politique `archive_on_close` demande l’archivage automatique lorsque le développeur l’autorise. L’activation `post_close_cabu` conserve son parcours d’archivage et son reçu CABU.
+
 ## Clôture Git des RUN de codage
 
 Lorsque la publication est autorisée, la clôture suit les reçus du cycle.

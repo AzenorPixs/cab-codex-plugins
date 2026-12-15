@@ -1,5 +1,16 @@
 # Historique des versions
 
+## 4.17.3 - 2026-12-15-04-38 - Publié
+
+    - 2026-12-15-04-38 - complete-cab-session-finalization-autonomously
+        * Réconcilier les écritures OpenSpec et les modes Git avant la restitution de l’index privé.
+        * Poursuivre la libération de l’index et l’archivage autorisé après la fin native du RUN.
+        * Conserver les preuves d’écart et exposer le motif de reprise dans CAB.
+
+    - 2026-12-14-21-44 - show-only-tags-in-git-history
+        * Afficher uniquement les tags dans la liste des commits Git.
+        * Omettre la décoration pour les commits sans tag et conserver la recherche par change.
+
 ## 4.17.2 - 2026-12-14-21-24 - Publié
 
     - 2026-12-14-21-24 - allow-owned-sources-and-retry-for-active-package-ted

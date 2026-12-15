@@ -113,20 +113,32 @@ def pending_write(run, root, head, name, observed, options, env):
     return {'path': name, 'destination': destination, **status}
 
 
-def staged_write(run, source, root, head, name, mode_oid, options, env, private):
+def staged_write(run, source, root, head, name, mode_oid, options, env, private, *, filemode=True):
     from .session_delivery import _git
 
     local, mode = local_file(root, name)
     indexed = git_blob(_git, source, options, private, ':' + name,
                        required=mode_oid is not None) if mode_oid else None
     digest = None if indexed is None else fingerprint_bytes(indexed)
-    if local == digest and (mode_oid is None or mode_oid[0] == ('100755' if mode & 0o111 else '100644')):
-        return {'path': name, 'disposition': 'preserved-local', 'sha256': digest}
+    same_mode = mode_oid is None or (mode is not None and
+        (not filemode or mode_oid[0] == ('100755' if mode & 0o111 else '100644')))
+    if local == digest and same_mode:
+        return {'path': name, 'disposition': 'preserved-local', 'sha256': digest,
+                'local_mode': mode}
     if name == PATH and indexed is not None:
         c.require(local is not None and mode_oid[0] == ('100755' if mode & 0o111 else '100644'),
                   'closed-index-journal-divergent')
         return {'path': name, 'sha256': digest, **journal_proof(run, head, indexed, options, env)}
     return {'path': name, **published_write(run, head, name, digest, bool(mode_oid and mode_oid[0] == '100755'), options, env)}
+
+
+def git_uses_filemode(git, project, options, env):
+    value = git(project, options, env, 'config', '--type=bool', '--get', 'core.filemode')
+    setting = value.stdout.strip()
+    c.require((value.returncode == 1 and not setting) or
+              (value.returncode == 0 and setting in (b'true', b'false')),
+              'closed-index-filemode-unavailable')
+    return setting != b'false'
 
 
 def checked_snapshot(run):
@@ -183,15 +195,16 @@ def checked_snapshot(run):
     c.require(not GitFileReservation.objects.filter(
         project=run.project,path__in=staged | destination,active=True).exists(),
         'closed-index-effects-protected')
+    filemode = git_uses_filemode(_git, run.project, options, env)
     files = [staged_write(run, source_project(run), root, head, path, entries.get(path),
-                          options, env, private) for path in paths]
+                          options, env, private, filemode=filemode) for path in paths]
     files.extend(pending_write(run, root, head, path, observed, options, env)
                  for path, observed in sorted(pending.items()))
     c.require(_index_digest(Path(index.index_path), run.project.owner_uid) == before
               and _head(run.project, options, env) == (branch, head),
               'closed-index-snapshot-changed')
     return {'index_id': index.pk, 'index_sha256': before, 'keep_oid': index.keep_oid,
-            'head': head, 'files': files, 'closure_receipt': proof['receipt']['receipt_id'],
+            'head': head, 'core_filemode': filemode, 'files': files, 'closure_receipt': proof['receipt']['receipt_id'],
             'source_revision': proof['receipt'].get('source_revision')}
 
 

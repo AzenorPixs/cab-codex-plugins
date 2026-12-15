@@ -72,13 +72,22 @@ def record_moves(run, proof, archive):
     for path, fingerprint in moved.items():
         c.require(_written_fingerprint(project, path) == fingerprint,
                   'archive-publication-files-divergent')
+    previous = {source + '/' + name for name in files}
+    pending = {name: value for name, value in index.origin.get('finished_writes', {}).items()
+               if name not in previous}
+    tracked = set(index.origin.get('staged_sources', ())) & previous
+    if index.base_head:
+        from .git_commit_remove import context
+        from .session_delivery import _git
+
+        options, env = context(project)
+        baseline = _git(project, options, {**env, 'GIT_LITERAL_PATHSPECS': '1'},
+                        'ls-tree', '-r', '-z', '--name-only', index.base_head, '--', source)
+        c.require(baseline.returncode == 0, 'archive-publication-baseline-unavailable')
+        tracked.update(previous & set(baseline.stdout.decode('utf-8').split('\0')))
     index.origin = {
         **index.origin, 'archive_publication_moves': moved,
-        'finished_writes': {
-            **index.origin.get('finished_writes', {}),
-            **{source + '/' + name: None for name in files},
-            **moved,
-        },
+        'finished_writes': {**pending, **dict.fromkeys(tracked), **moved},
     }
     index.save(update_fields=['origin', 'updated'])
     c.event(run, 'archive-publication-moves-recorded',

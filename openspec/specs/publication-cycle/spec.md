@@ -1494,6 +1494,13 @@ ainsi que la provenance de chaque écriture indexée ou restante.
 - **AND** les autres opérations MUST conserver les protections de leur état de RUN
 - **AND** un connecteur étranger ou une source native divergente MUST être refusé
 
+#### Scenario: Rapprochement de l’archive locale
+
+- **WHEN** un change est archivé OpenSpec avec un index privé et des écritures attestées dans le RUN
+- **THEN** CAB MUST rapprocher les chemins et leurs empreintes quelle que soit la politique de livraison
+- **AND** CAB MUST tenir compte de la politique Git de comparaison des modes et conserver le mode POSIX observé dans la preuve locale
+- **AND** CAB MUST conserver ses protections si des octets ou un mode significatif divergent
+
 ### Requirement: Reprise d’une publication Git sans tag sur commit attesté
 
 CAB MUST proposer un aperçu d’une livraison Git sous NV interrompue après son commit et avant tout envoi attesté. Il MUST vérifier le commit, l’index, le reçu d’interruption, les dispenses de version ainsi que les branches et tags des forges sur le plan d’origine.

@@ -427,7 +427,10 @@ def _begin(actor, data):
             entry['cab']={'state':'ADMITTED','operations':ids}
     elif name == 'archival' and _plan(run).get('checks'):
         entry['cab']={'state':'ARCHIVE_WAITING'}
-        if _requires_delivery(run):
+        from .core.models import GitSessionIndex
+        if _requires_delivery(run) or GitSessionIndex.objects.filter(
+                change_id=run.change_record_id, session_id=run.coding_session_id,
+                state__in=('OPEN', 'PENDING')).exists():
             from .archive_publication import inspect_source
             previous_archive = protocol.get('active', {}).get('9', {})
             entry['archive_source'] = inspect_source(run) or previous_archive.get('archive_source', {})

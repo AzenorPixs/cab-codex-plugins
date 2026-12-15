@@ -497,7 +497,7 @@ def commit_history(project, page=1, head='', search=''):
             total_pages = max(1, (int(total_result.stdout.strip()) + 24) // 25)
         command = [
             *base, 'log', '-z', '--no-color', '--decorate=short',
-            '--decorate-refs-exclude=refs/heads/cab/change/*', '--date=iso',
+            '--decorate-refs=refs/tags/*', '--date=iso',
             '--format=%H%x00%cd%x00%an%x00%D%x00%s%x00%(trailers:key=OpenSpec-Change,valueonly,unfold)',
         ]
         if not search:
