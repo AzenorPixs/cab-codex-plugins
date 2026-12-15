@@ -1,5 +1,12 @@
 # Historique des versions
 
+## 4.18.0 - 2026-12-15-13-55 - Publié
+
+    - 2026-12-15-13-55 - edit-stored-agent-api-keys
+        * Ouvrir l’édition de la clé API d’une ligne depuis le crayon de la colonne Actions.
+        * Afficher la clé enregistrée au clic sur l’œil, avec une lecture réservée aux administrateurs et sans cache.
+        * Remplacer la clé sur la même ligne et relancer sa vérification en écartant les résultats de l’ancienne valeur.
+
 ## 4.17.9 - 2026-12-15-11-55 - Publié
 
     - 2026-12-15-11-55 - recover-inherited-unborn-session-index

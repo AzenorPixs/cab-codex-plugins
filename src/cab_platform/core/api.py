@@ -609,6 +609,10 @@ class AgentApiKeyID(Schema):
     id: UUID
 
 
+class AgentApiKeyReplacement(AgentApiKeyID):
+    key: SecretStr
+
+
 def agent_catalog_response(key, data):
     response = JsonResponse({key: data})
     response['Cache-Control'] = 'private, no-store'
@@ -642,6 +646,20 @@ def save_agent_api_key(request, body: AgentApiKeyInput):
     principal(request, admin=True)
     from cab_platform.agent_catalog import add_key
     return add_key(body.provider_id, body.key.get_secret_value())
+
+
+@api.post('/administration/agent-api-keys/reveal')
+def reveal_agent_api_key(request, body: AgentApiKeyID):
+    principal(request, admin=True)
+    from cab_platform.agent_catalog import reveal_key
+    return agent_catalog_response('key', reveal_key(body.id))
+
+
+@api.post('/administration/agent-api-keys/replace')
+def replace_agent_api_key(request, body: AgentApiKeyReplacement):
+    principal(request, admin=True)
+    from cab_platform.agent_catalog import replace_key
+    return replace_key(body.id, body.key.get_secret_value())
 
 
 @api.post('/administration/agent-api-keys/refresh')

@@ -12,3 +12,8 @@ L’administration expose les catalogues et les clés associées. Les liens, le 
 - Authentification du catalogue avec les clés valides du fournisseur et tirage au sort si plusieurs sont disponibles.
 - Vérification manuelle et périodique des clés, avec état, détail, quotas disponibles et dernière réussite dans PostgreSQL et Electric.
 - Qualification sur l’hôte avec OpenAI, puis report, archivage, CICD et CABU.
+
+
+## Reprise partielle
+
+Le change `edit-stored-agent-api-keys` réutilise la vérification et la projection des tâches 1.1, 1.2 et 2.2 après remplacement d’une clé. Les quotas, le choix d’une clé pour les catalogues, le suivi des actualisations et les validations d’origine restent couverts par cette archive.

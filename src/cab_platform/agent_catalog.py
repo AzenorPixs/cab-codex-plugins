@@ -94,10 +94,10 @@ def download(url, *, openai_key=None):
     return payload
 
 
-def key_secret(key):
+def key_secret(key, *, encoding='ascii'):
     try:
         return crypt_credential('cab-agent-api-' + key.id.hex, key.ciphertext.encode(),
-                                decrypt=True, failure='agent-api-key-tpm-unavailable').decode('ascii')
+                                decrypt=True, failure='agent-api-key-tpm-unavailable').decode(encoding)
     except UnicodeError:
         raise Refused('agent-api-key-invalid', 422) from None
 
@@ -424,9 +424,7 @@ def save_provider(provider_id, name, api_url, models_url, key=None):
                     setattr(provider, field, value)
                 provider.save(update_fields=fields.keys())
                 if changed_endpoint:
-                    AgentApiKey.objects.filter(provider=provider).update(
-                        valid=None, checked_at=None, refreshed_at=None, refresh_after=None,
-                        refresh_requested=True, checking_at=None, check_error='', metrics_error='', metrics={})
+                    AgentApiKey.objects.filter(provider=provider).update(**unverified_key_values())
     except IntegrityError:
         raise Refused('agent-provider-duplicate', 409) from None
     configure_source('provider-'+str(provider.pk), models_url, provider)
@@ -459,7 +457,12 @@ def keys():
                   key=lambda row: (row['provider'], row['id']))
 
 
-def add_key(provider_id, secret):
+def unverified_key_values():
+    return dict(valid=None, checked_at=None, refreshed_at=None, refresh_after=None,
+                refresh_requested=True, checking_at=None, check_error='', metrics_error='', metrics={})
+
+
+def encode_key(secret):
     try:
         encoded = secret.encode()
     except UnicodeError:
@@ -467,10 +470,19 @@ def add_key(provider_id, secret):
     require(0 < len(encoded) <= 16_384 and secret == secret.strip()
             and not any(char.isspace() or ord(char) < 32 for char in secret),
             'agent-api-key-invalid', 400)
+    return encoded
+
+
+def encrypt_key(key_id, encoded):
+    return crypt_credential('cab-agent-api-' + key_id.hex, encoded,
+                            failure='agent-api-key-tpm-unavailable').decode()
+
+
+def add_key(provider_id, secret):
+    encoded = encode_key(secret)
     require(AgentProvider.objects.filter(pk=provider_id).exists(), 'agent-provider-not-found', 404)
     key_id = uuid4()
-    ciphertext = crypt_credential('cab-agent-api-' + key_id.hex, encoded,
-                                  failure='agent-api-key-tpm-unavailable').decode()
+    ciphertext = encrypt_key(key_id, encoded)
     with transaction.atomic():
         provider = AgentProvider.objects.select_for_update().filter(pk=provider_id).first()
         require(provider is not None, 'agent-provider-not-found', 404)
@@ -479,6 +491,22 @@ def add_key(provider_id, secret):
             from .agent_catalog_files import request_download
             request_download('provider-'+str(provider.pk), supersede=True)
     return key_metadata(key_id, provider.name)
+
+
+def reveal_key(key_id):
+    key = AgentApiKey.objects.filter(pk=key_id).only('id', 'ciphertext').first()
+    require(key is not None, 'agent-api-key-not-found', 404)
+    return key_secret(key, encoding='utf-8')
+
+
+def replace_key(key_id, secret):
+    keys = AgentApiKey.objects.filter(pk=key_id)
+    require(keys.exists(), 'agent-api-key-not-found', 404)
+    ciphertext = encrypt_key(key_id, encode_key(secret))
+    # Effacer la prise en charge invalide le résultat d’un contrôle déjà lancé.
+    updated = keys.update(ciphertext=ciphertext, **unverified_key_values())
+    require(updated == 1, 'agent-api-key-not-found', 404)
+    return {'replaced': True}
 
 
 def remove_key(key_id):

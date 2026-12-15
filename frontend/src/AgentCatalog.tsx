@@ -98,7 +98,10 @@ function CatalogTable<Row extends {id:number|string}>({title,columns,rows,action
   </>
 }
 
-function AddOverview({title,children,submit,onClose,onOpen,edit=false,wide=false,editIcon=false}:{title:string;children:ReactNode;submit:(values:FormData)=>Promise<unknown>;onClose?:()=>void;onOpen?:()=>void;edit?:boolean;wide?:boolean;editIcon?:boolean}){
+function AddOverview({title,children,submit,onClose,onOpen,edit=false,wide=false,editIcon=false,submitDisabled=false}:{
+  title:string;children:ReactNode;submit:(values:FormData)=>Promise<unknown>;onClose?:()=>void;onOpen?:()=>void;
+  edit?:boolean;wide?:boolean;editIcon?:boolean;submitDisabled?:boolean
+}){
   const dialog=useRef<HTMLDialogElement>(null)
   const form=useRef<HTMLFormElement>(null)
   const [pending,setPending]=useState(false)
@@ -106,6 +109,7 @@ function AddOverview({title,children,submit,onClose,onOpen,edit=false,wide=false
   const pencil=edit&&editIcon
   async function save(event:FormEvent<HTMLFormElement>){
     event.preventDefault()
+    if(pending||submitDisabled)return
     setPending(true)
     setError('')
     try{
@@ -130,7 +134,7 @@ function AddOverview({title,children,submit,onClose,onOpen,edit=false,wide=false
         {error&&<p role="alert">{error}</p>}
         <div className="form-actions">
           <button type="button" className="secondary-button" disabled={pending} onClick={()=>dialog.current?.close()}>Annuler</button>
-          <button type="submit" disabled={pending}>{pending?'Enregistrement…':edit?'Enregistrer':'Ajouter'}</button>
+          <button type="submit" disabled={pending||submitDisabled}>{pending?'Enregistrement…':edit?'Enregistrer':'Ajouter'}</button>
         </div>
       </form>
     </dialog>
@@ -166,12 +170,20 @@ function DeleteOverview({label,title,name,detail,remove,trash=false}:{label:stri
   </>
 }
 
-function SecretKeyField({visible,toggle,required=false}:{visible:boolean;toggle:()=>void;required?:boolean}){
-  return <>
-    <label>{required?'Clé API':'Clé API (facultatif)'}<input name="key" type={visible?'text':'password'} autoComplete="off" spellCheck={false} maxLength={16384} required={required}/></label>
-    <button className="lifecycle-icon" type="button" aria-label={visible?'Masquer la clé API':'Afficher la clé API'} aria-pressed={visible} onClick={toggle}>
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="M2 12s3.6-6 10-6 10 6 10 6-3.6 6-10 6S2 12 2 12Z"/><circle cx="12" cy="12" r="2.5"/>{visible&&<path d="m3 3 18 18"/>}</svg>
-    </button>
+function SecretKeyField({visible,toggle,required=false,value,onChange,loading=false}:{
+  visible:boolean;toggle:()=>void;required?:boolean;value?:string;onChange?:(value:string)=>void;loading?:boolean
+}){
+  const label=required?'Clé API':'Clé API (facultatif)'
+  const input=<input name="key" aria-label={label} type={visible?'text':'password'} value={value}
+    onChange={onChange?event=>onChange(event.target.value):undefined} readOnly={loading}
+    autoComplete="off" spellCheck={false} maxLength={16384} required={required}/>
+  const eye=<button className="lifecycle-icon" type="button"
+    aria-label={visible?'Masquer la clé API':'Afficher la clé API'}
+    title={visible?'Masquer la clé API':'Afficher la clé API'} aria-pressed={visible} disabled={loading} onClick={toggle}>
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="M2 12s3.6-6 10-6 10 6 10 6-3.6 6-10 6S2 12 2 12Z"/><circle cx="12" cy="12" r="2.5"/>{visible&&<path d="m3 3 18 18"/>}</svg>
+  </button>
+  return onChange?<label>{label}<span className="forge-token-field">{input}{eye}</span></label>:<>
+    <label>{label}{input}</label>{eye}
   </>
 }
 
@@ -307,6 +319,55 @@ function KeyStatus({row}:{row:KeyRow}){
   </StateOverview>
 }
 
+function KeyEditor({row}:{row:KeyRow}){
+  const [value,setValue]=useState('')
+  const [original,setOriginal]=useState<string|null>(null)
+  const [visible,setVisible]=useState(false)
+  const [loading,setLoading]=useState(false)
+  const [error,setError]=useState('')
+  const revealRequest=useRef(0)
+
+  function clear(){
+    revealRequest.current++
+    setValue('')
+    setOriginal(null)
+    setVisible(false)
+    setLoading(false)
+    setError('')
+  }
+
+  async function toggle(){
+    if(visible||value||original!==null){
+      setVisible(!visible)
+      return
+    }
+    const request=++revealRequest.current
+    setLoading(true)
+    setError('')
+    try{
+      const data=await api<{key:unknown}>(keyPath+'/reveal',{id:row.id})
+      if(revealRequest.current!==request)return
+      if(typeof data.key!=='string')throw new Error('Clé API indisponible.')
+      setOriginal(data.key)
+      setValue(data.key)
+      setVisible(true)
+    }catch{
+      if(revealRequest.current===request)setError('Impossible de lire la clé API enregistrée.')
+    }finally{
+      if(revealRequest.current===request)setLoading(false)
+    }
+  }
+
+  return <AddOverview edit editIcon title={'Modifier la clé API de '+row.provider} onClose={clear}
+    submitDisabled={loading||!value||value===original}
+    submit={values=>api(keyPath+'/replace',{id:row.id,key:values.get('key')})}>
+    <label>Fournisseur<input value={row.provider} readOnly/></label>
+    <SecretKeyField visible={visible} toggle={()=>void toggle()} value={value} onChange={setValue} loading={loading} required/>
+    {loading&&<p role="status">Lecture de la clé API…</p>}
+    {error&&<p role="alert">{error}</p>}
+  </AddOverview>
+}
+
 function KeyCatalog({catalog}:{catalog:Catalog}){
   const [visible,setVisible]=useState(false)
   const providers=new Map(catalog.data.providers.map(row=>[row.id,row.name]))
@@ -322,6 +383,7 @@ function KeyCatalog({catalog}:{catalog:Catalog}){
     {label:'Actions',render:row=><div className="catalog-provider-actions">
       <RefreshControl path={keyPath+'/refresh'} body={{id:row.id}} busy={row.queued||row.checking}
         label={'Actualiser la clé API de '+row.provider}/>
+      <KeyEditor key={row.id} row={row}/>
       <DeleteOverview trash label={'Supprimer une clé API de '+row.provider}
         title="Supprimer la clé API" name={row.provider} remove={()=>api(keyPath+'/remove',{id:row.id})}/>
     </div>},

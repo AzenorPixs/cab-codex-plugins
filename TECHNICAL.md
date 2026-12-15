@@ -2631,7 +2631,13 @@ réussite lorsqu’une tentative échoue.
 
 Le tableau utilise un instantané de `agent_catalog_projection`, que les
 triggers PostgreSQL actualisent pour Electric. Le chiffrement TPM reste dans
-la table privée. Pour un catalogue authentifié, CAB choisit une clé valide
+la table privée. Dans l’édition administrative, le bouton œil appelle
+`POST /administration/agent-api-keys/reveal` pour la seule clé sélectionnée.
+La réponse est privée et sans cache. La route `replace` chiffre la nouvelle
+valeur et efface les résultats et la prise en charge dans la même mise à jour
+PostgreSQL. La fin d’un contrôle est conditionnée à sa prise en charge initiale
+et ne peut donc plus réécrire les mesures de la clé remplacée.
+Pour un catalogue authentifié, CAB choisit une clé valide
 du fournisseur et ouvre la connexion HTTPS vers son origine sans redirection.
 Une modification du domaine requiert le retrait préalable des clés liées.
 La dernière tentative de catalogue conserve un horodatage et un résultat

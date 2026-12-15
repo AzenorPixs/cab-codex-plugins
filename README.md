@@ -173,7 +173,10 @@ identités internes ; voir docs/platform-operations.md pour la compatibilité.
 
 Sous **Agents → Fournisseurs**, les URL ouvrent les sites et l’état ouvre le
 détail du dernier essai de catalogue. Sous **Agents → Clés API**, le bouton
-d’actualisation demande un contrôle immédiat. L’état ouvre le résultat et les
+d’actualisation demande un contrôle immédiat. Le crayon ouvre l’édition de la
+clé sélectionnée. L’œil affiche ou masque la clé enregistrée. Enregistrer une
+nouvelle valeur conserve le fournisseur et remet la clé en attente de
+vérification. L’état ouvre le résultat et les
 mesures disponibles. La colonne **Dernière actualisation réussie** conserve
 l’horodatage du dernier contrôle réussi. Chaque clé est aussi contrôlée à un
 créneau aléatoire dans chaque fenêtre de quatre heures. L’aperçu OpenAI affiche

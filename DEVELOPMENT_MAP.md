@@ -297,6 +297,14 @@ code non attribué. Les recettes PostgreSQL, Electric, Chromium et Firefox
 ont qualifié la page Changes et la synchronisation des sources OpenSpec.
 La livraison et l’activation sont vérifiées sur les reçus CAB.
 
+## Édition des clés API enregistrées
+
+[edit-stored-agent-api-keys](openspec/changes/archive/2026-12-15-edit-stored-agent-api-keys/),
+code non attribué. Consultation et remplacement d’une clé par un administrateur.
+Le 15 décembre 2026, PostgreSQL isolé, Chromium et Firefox ont qualifié le change
+dans les reçus CAB `STAGE-1173-11-api-key-data` et `STAGE-1173-11-api-key-web`.
+La publication et l’activation sont suivies sur les reçus CICDF et CABU.
+
 ## Actualisation des clés et des catalogues fournisseurs
 
 [refresh-provider-api-key-health](openspec/changes/archive/2026-11-23-refresh-provider-api-key-health/),

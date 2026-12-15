@@ -1,6 +1,6 @@
 {
   "name": "CICDF",
-  "version": "4.17.9",
+  "version": "4.18.0",
   "description": "Livrer par CAB tous les fichiers admissibles modifiés ou indexés du projet.",
   "author": {
     "name": "CAB"

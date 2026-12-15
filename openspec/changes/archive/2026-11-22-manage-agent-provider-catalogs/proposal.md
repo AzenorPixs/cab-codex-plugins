@@ -10,3 +10,8 @@ Les rappels d’inactivité relèvent de l’administration des agents. CAB doit
 - Ajouter les pages Clés API, Fournisseurs et Modèles au menu Agents.
 - Stocker les clés chiffrées au TPM et les catalogues en PostgreSQL.
 - Actualiser les listes fournisseurs et enrichir leurs modèles depuis models.dev.
+
+
+## Reprise partielle
+
+Le change `edit-stored-agent-api-keys` réutilise le chiffrement TPM et le contrôle administrateur de la tâche de données pour la consultation individuelle et le remplacement. L’ajout, la suppression, la navigation et les catalogues restent couverts par cette archive.
