@@ -52,7 +52,32 @@ def _shared_workspace(run, branch):
         pk=run.pk).exclude(state__in=('CLOSED', 'BLOCKED', 'CANCELLED_BEFORE_START')).exists()
 
 
-def _clean_checkout(run, checkout, options, env, revision, integrated):
+def integrated_report_paths(delivery, revision, options, env):
+    """Identifie les rapports ajoutés depuis l’index commun au commit attesté."""
+    from .core.models import GitSessionEffect
+    from .reports_git import report_path
+    from .session_delivery import _git
+
+    snapshot = delivery.plan['git'].get('publication_reports', {}).get('snapshot') or {}
+    paths = snapshot.get('paths', [])
+    if not paths or snapshot.get('head') != revision:
+        return []
+    effect = GitSessionEffect.objects.filter(
+        run_id=delivery.run_id, git_index_id=delivery.git_index_id,
+        request_id=f'delivery-{delivery.pk}-commit', state='COMPLETED',
+    ).first()
+    c.require(effect is not None and effect.receipt.get('commit') == delivery.commit_oid
+              and set(effect.receipt.get('system_paths', ())) == set(paths)
+              and all(report_path(path) for path in paths), 'git-alignment-reports-unproven')
+    from .git_workspaces import _tree_entries
+
+    committed = _tree_entries(delivery.project, options, env, delivery.commit_oid, paths)
+    expected = _tree_entries(delivery.project, options, env, snapshot['tree'], paths)
+    c.require(committed == expected, 'git-alignment-reports-unproven')
+    return paths
+
+
+def _clean_checkout(run, checkout, options, env, revision, integrated, *, delivery=None):
     from .git_workspaces import source_project
     from .session_delivery import _git, _gitdir, _head, _temp_index
 
@@ -78,8 +103,30 @@ def _clean_checkout(run, checkout, options, env, revision, integrated):
         c.require(index.returncode == 0, 'git-alignment-commit-unavailable')
         comparison = _git(source, options, isolated, 'diff', '--quiet', '--no-ext-diff', '--')
         extra = _git(source, options, isolated, 'ls-files', '--others', '-z')
-        c.require(comparison.returncode == extra.returncode == 0 and not extra.stdout,
-                  'git-alignment-worktree-local-content')
+        if comparison.returncode == 1 and extra.returncode == 0 and not extra.stdout and delivery:
+            local = _git(source, options, isolated, 'diff', '--name-only', '-z', '--no-ext-diff', '--')
+            c.require(local.returncode == 0, 'git-alignment-worktree-status-unavailable')
+            paths = [os.fsdecode(path) for path in local.stdout.split(b'\0') if path]
+            allowed = integrated_report_paths(delivery, revision, options, env)
+            c.require(paths and set(paths) <= set(allowed), 'git-alignment-worktree-local-content')
+            from .git_workspaces import _tree_entries
+            from .delivery_scope import write_entries
+
+            prior = _tree_entries(source, options, env, revision, paths)
+            write_entries(_git, source, options, isolated, {path: prior.get(path) for path in paths}, len(revision))
+            c.require(_git(source, options, isolated, 'diff', '--quiet', '--no-ext-diff', '--').returncode == 0
+                      and not _git(source, options, isolated, 'ls-files', '--others', '-z').stdout,
+                      'git-alignment-worktree-local-content')
+            tree = _git(source, options, isolated, 'write-tree')
+            c.require(tree.returncode == 0, 'git-alignment-commit-unavailable')
+            updated = _git(source, options, isolated, 'read-tree', '-m', '-u',
+                           tree.stdout.decode('ascii').strip(), integrated)
+            c.require(updated.returncode == 0
+                      and _git(source, options, isolated, 'diff', '--quiet', '--no-ext-diff', '--').returncode == 0,
+                      'git-alignment-worktree-reports-unconfirmed')
+        else:
+            c.require(comparison.returncode == extra.returncode == 0 and not extra.stdout,
+                      'git-alignment-worktree-local-content')
         c.require(_head(source, options, env) ==
                   ('refs/heads/' + _workspace(run)['branch'], revision),
                   'git-alignment-worktree-identity-changed')
@@ -93,7 +140,7 @@ def _clean_checkout(run, checkout, options, env, revision, integrated):
         Path(str(temporary) + '.lock').unlink(missing_ok=True)
 
 
-def retire_workspace(run, target, *, integrated=None, intent=None):
+def retire_workspace(run, target, *, integrated=None, intent=None, delivery=None):
     """S’exécute sous le verrou Git. Chaque retrait est confirmé par relecture."""
     from .git_workspaces import KEY
     from .session_delivery import _git
@@ -120,7 +167,7 @@ def retire_workspace(run, target, *, integrated=None, intent=None):
                   'git-alignment-branch-not-integrated')
         if checkout:
             c.require(checkout == root, 'git-alignment-worktree-identity-changed')
-            _clean_checkout(run, checkout, options, env, revision, integrated)
+            _clean_checkout(run, checkout, options, env, revision, integrated, delivery=delivery)
             revision = local_heads(project, options, env)[ref][0]
             removed = _git(project, options, env, 'worktree', 'remove', '--', root)
             c.require(removed.returncode == 0, 'git-worktree-remove-refused')
@@ -334,7 +381,7 @@ def complete_publication_cleanup(delivery_id, commit, *, retention=None):
             projection = delivery.plan.get('workspace_projection') or {}
             c.require(projection.get('state') == 'SYNCHRONIZED' and projection.get('commit') == commit,
                       projection.get('reason') or 'git-alignment-projection-unconfirmed')
-            result = retire_workspace(run, workspace['target'], integrated=commit, intent=delivery.pk)
+            result = retire_workspace(run, workspace['target'], integrated=commit, intent=delivery.pk, delivery=delivery)
         except (c.Refused, OSError, UnicodeError) as error:
             reason = getattr(error, 'code', type(error).__name__)
             result = {**proof, 'state': 'RETAINED', 'reason': reason}

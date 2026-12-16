@@ -2475,3 +2475,10 @@ publication Git et l’activation du catalogue sur l’hôte suivent leurs preuv
 
 
 [Variables de publication de CODING_RULES.md](openspec/changes/archive/2026-12-14-configure-coding-rules-publication-variables/), code non attribué. Change archivé le 14 décembre 2026 après qualification TED Web et PostgreSQL. La publication Git suit son reçu CAB.
+
+## Reprise après projection du worktree
+
+`recover-postcommit-worktree-projection` — code non attribué.
+CAB rapproche la preuve de projection locale retenue et le reçu du même
+commit avant de reprendre une publication Git NV. Le change complète le
+scénario d’interruption du worker archivé le 14 décembre 2026.

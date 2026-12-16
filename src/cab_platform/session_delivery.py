@@ -1495,6 +1495,13 @@ def _publish_delivery(delivery_id):
             ProjectMetadataProjection.objects.update_or_create(pk=project.pk,defaults={'public_metadata':snapshot})
 
 
+def _observed_delivery_step(step):
+    delivery = step.delivery
+    if reference := delivery.plan.get('recovery_publication_ref'):
+        delivery.plan = {**delivery.plan, 'publication_ref': reference, 'recovery_intent': reference}
+    return delivery
+
+
 def _set_step(delivery_id, key, state, receipt=None):
     from django.db import transaction
     from .core.models import GitDeliveryStep
@@ -1511,7 +1518,7 @@ def _set_step(delivery_id, key, state, receipt=None):
         if state in ('COMPLETED', 'FAILED'):
             release_step(delivery_id, key)
         from .stage_substeps import delivery_step
-        linked=delivery_step(step.delivery,key,state,step.receipt)
+        linked=delivery_step(_observed_delivery_step(step),key,state,step.receipt)
         if linked:step.stage_iteration=linked;step.save(update_fields=['stage_iteration'])
     _publish_delivery(delivery_id)
 
@@ -1526,7 +1533,7 @@ def _update_step_receipt(delivery_id,key,receipt):
         step.receipt=receipt;step.save(update_fields=['receipt','updated'])
         record_dispatch(delivery_id, key, receipt)
         from .stage_substeps import delivery_step
-        delivery_step(step.delivery,key,step.state,receipt)
+        delivery_step(_observed_delivery_step(step),key,step.state,receipt)
 
 
 def _start_reserved_step(delivery, key):
@@ -1676,7 +1683,7 @@ def _set_delivery_state(delivery_id,state,*,worker_interruption=None):
                                        'active_steps':active})
     if state in ('COMPLETED','PARTIAL','FAILED','UNKNOWN'):
         from .stage_substeps import phase
-        reference=delivery.plan.get('publication_ref')
+        reference=delivery.plan.get('recovery_publication_ref') or delivery.plan.get('publication_ref')
         if reference:
             phase(delivery.run,'publication',reference,'COMPLETED' if state=='COMPLETED' else 'UNKNOWN' if state=='UNKNOWN' else 'FAILED',{'delivery_id':delivery.pk,'state':state})
     _publish_delivery(delivery_id)
@@ -2204,6 +2211,10 @@ def _delivery_worker(delivery_id):
             receipt = delivery.steps.get(key='commit', state='COMPLETED').receipt
             require(delivery.commit_oid and receipt.get('commit') == delivery.commit_oid,
                     'session-delivery-commit-proof-divergent', 409)
+            if boundary := plan.get('resume_worktree_projection'):
+                from .postcommit_delivery_recovery import finish_projection
+
+                finish_projection(delivery, boundary)
             _continue_after_commit(delivery_id, receipt)
             return
         preserve = plan.get('preserve_version', False)

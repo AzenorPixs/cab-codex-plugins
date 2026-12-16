@@ -1,5 +1,12 @@
 # Historique des versions
 
+## 4.20.2 - 2026-12-16-13-12 - Publié
+
+    - 2026-12-16-13-12 - recover-postcommit-worktree-projection
+        * Reprendre la publication Git NV après une projection locale retenue, avec le même commit et le même reçu.
+        * Vérifier les réservations, les preuves Git et les références distantes avant de poursuivre les envois.
+        * Retirer le worktree sur preuve des rapports intégrés et conserver les passages de suivi lors de la reprise des envois.
+
     - 2026-12-16-11-25 - configure-project-default-license
         * Disposer les chemins et la licence par défaut à gauche et les identités POSIX à droite dans Administration → Projets.
         * Proposer le catalogue des licences et conserver la préférence globale en PostgreSQL, initialisée à WTFPL.

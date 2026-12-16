@@ -7,7 +7,7 @@ from django.db import transaction
 from . import session_delivery as delivery
 from .connector_process import identity
 from .core import commands as c
-from .core.models import Event, GitDelivery, GitDeliveryReservation, GitSessionEffect, Maintenance
+from .core.models import ChangeStageIteration, Event, GitDelivery, GitDeliveryReservation, GitSessionEffect, Maintenance
 from .core.models import Project, ProjectArtifactBuild, ProjectForgeArtifactPublication
 from .delivery_recovery import admin
 from .git_commit_remove import context
@@ -177,6 +177,131 @@ def verify_steps(current, steps):
     return commit
 
 
+def projection_boundary(current):
+    """Retient uniquement un arrêt enregistré sur des réservations étrangères."""
+    from .git_workspaces import projection_for_delivery, view
+
+    run = current.run
+    plan = current.plan
+    cleanup = plan.get('worktree_cleanup', {})
+    projection = plan.get('workspace_projection', {})
+    workspace = view(run)
+    c.require(plan.get('git_only') is True and plan.get('preserve_version') is True
+              and cleanup.get('state') == 'RETAINED'
+              and cleanup.get('reason') == 'git-alignment-projection-unconfirmed'
+              and cleanup.get('commit') == projection.get('commit') == projection.get('head') == current.commit_oid
+              and workspace.get('state') == 'PREPARED'
+              and cleanup.get('branch') == workspace.get('branch')
+              and cleanup.get('worktree') == workspace.get('root')
+              and projection.get('state') == 'PENDING' and not projection.get('pending'),
+              'postcommit-projection-history-divergent')
+    conflicts = projection.get('conflicts', [])
+    paths = sorted({item['path'] for item in conflicts if item.get('reason') == 'foreign-reservation'})
+    c.require(paths and len(paths) == len(conflicts) and set(paths) <= set(projection.get('paths', [])),
+              'postcommit-projection-history-divergent')
+    phase = ChangeStageIteration.objects.filter(
+        run=run, reference=c.digest([run.pk, 'phase', f'worktree-cleanup-{current.pk}']),
+        state='FAILED', ended_at__isnull=False, receipt__contains=cleanup,
+    ).first()
+    evidence = Event.objects.filter(
+        run=run, kind='git-worktree-projection-observed', data=projection, created__gte=current.created,
+    ).order_by('-pk').first()
+    c.require(phase is not None and evidence is not None and evidence.created <= phase.ended_at,
+              'postcommit-projection-history-divergent')
+    observed = projection_for_delivery(current)
+    c.require(not observed.get('conflicts') and not observed.get('reason')
+              and observed.get('head') == observed.get('commit') == current.commit_oid
+              and observed.get('parent') == projection.get('parent')
+              and observed.get('paths') == projection['paths']
+              and set(observed.get('pending', [])) <= set(paths),
+              'postcommit-projection-still-protected', details={
+                  'conflicts': observed.get('conflicts', []), 'reason': observed.get('reason'),
+              })
+    return {'event_id': evidence.pk, 'cleanup_id': phase.pk, 'paths': paths,
+            'commit': current.commit_oid}
+
+
+def finish_projection(current, boundary):
+    from .git_workspaces import projection_for_delivery
+
+    # Les réservations et références peuvent changer après l’aperçu.
+    with git_guard(), transaction.atomic():
+        current = GitDelivery.objects.select_for_update(of=('self',)).select_related(
+            'project', 'run', 'git_index',
+        ).get(pk=current.pk)
+        c.require(projection_boundary(current) == boundary, 'postcommit-projection-proof-changed')
+        result = projection_for_delivery(current, apply=True)
+        c.require(result['state'] == 'SYNCHRONIZED' and result['commit'] == boundary['commit'],
+                  'postcommit-projection-still-protected')
+        current.plan = {**current.plan, 'workspace_projection': result}
+        current.plan.pop('resume_worktree_projection')
+        current.save(update_fields=['plan', 'updated'])
+        c.event(current.run, 'git-worktree-projection-observed', result)
+
+
+def retained_cleanup_boundary(current):
+    """Vérifie la reprise partielle d’un retrait après projection réussie."""
+    from .branch_alignment import integrated_report_paths
+    from .git_workspaces import projection_for_delivery, view
+
+    run = current.run
+    plan = current.plan
+    cleanup = plan.get('worktree_cleanup', {})
+    projection = plan.get('workspace_projection', {})
+    workspace = view(run)
+    c.require(cleanup.get('state') == 'RETAINED'
+              and cleanup.get('reason') == 'git-alignment-worktree-local-content'
+              and workspace.get('state') == 'PREPARED'
+              and cleanup.get('commit') == projection.get('commit') == current.commit_oid
+              and cleanup.get('worktree') == workspace.get('root')
+              and cleanup.get('branch') == workspace.get('branch')
+              and projection.get('state') == 'SYNCHRONIZED'
+              and projection_for_delivery(current).get('state') == 'SYNCHRONIZED',
+              'postcommit-cleanup-history-divergent')
+    prior = Event.objects.filter(
+        run=run, kind=PRESERVED_RESUMED, data__receipt__delivery_id=current.pk,
+        data__receipt__commit=current.commit_oid, data__receipt__projection_boundary__isnull=False,
+    ).order_by('-pk').first()
+    c.require(prior is not None, 'postcommit-cleanup-history-divergent')
+    options, env = context(current.project)
+    reports = integrated_report_paths(current, workspace['base'], options, env)
+    c.require(reports, 'postcommit-cleanup-reports-unproven')
+    return {'admission_id': prior.pk, 'reports': reports}
+
+
+def retired_projection(current):
+    from .git_workspaces import projection_for_delivery, view
+
+    cleanup = current.plan.get('worktree_cleanup', {})
+    if cleanup.get('state') != 'COMPLETED':
+        return False
+    workspace = view(current.run)
+    observed = projection_for_delivery(current)
+    return (workspace.get('state') == 'RETIRED'
+            and workspace.get('retirement') == current.pk
+            and workspace.get('commit') == cleanup.get('commit') == current.commit_oid
+            and workspace.get('root') == cleanup.get('worktree')
+            and current.plan.get('workspace_projection', {}).get('state') == 'SYNCHRONIZED'
+            and observed.get('state') == 'SYNCHRONIZED'
+            and observed.get('commit') == observed.get('head') == current.commit_oid)
+
+
+def resume_observation(current, request_id):
+    """Rattache l’effet restant à un nouveau passage si le précédent est terminal."""
+    from .stage_substeps import phase
+
+    original = current.plan['publication_ref']
+    previous = current.plan.get('recovery_publication_ref', original)
+    reference = c.digest([current.run_id, 'phase', previous])
+    if not ChangeStageIteration.objects.filter(run=current.run, reference=reference,
+                                                ended_at__isnull=False).exists():
+        return previous
+    resumed = 'publication-postcommit-' + c.digest(request_id)[:32]
+    phase(current.run, 'publication', resumed, 'RUNNING',
+          {'delivery_id': current.pk, 'prior': previous, 'commit_replayed': False})
+    return resumed
+
+
 def snapshot(current):
     run = current.run
     c.working(run)
@@ -186,7 +311,8 @@ def snapshot(current):
                   and not current.tag_oid) if preserved else
                  (current.concurrent and plan.get('project_version_after_commit') is True and current.tag_oid))
     c.require(not run.review and not run.mandate.get('native_frozen_at')
-              and current.state == 'UNKNOWN' and supported and current.commit_oid
+              and (current.state == 'UNKNOWN' or preserved and current.state == 'PARTIAL')
+              and supported and current.commit_oid
               and current.git_index.state == 'COMMITTED', 'postcommit-state-protected')
     entry = run.configuration.get('stage_protocol', {}).get('current', {})
     stage = entry.get('cab', {})
@@ -199,16 +325,23 @@ def snapshot(current):
         from .core.models import Lease, Operation
         from .requested_effects import pending
         c.require(stage.get('preserve_version') is True and stage.get('git_only') is True
-                  and c.revision(run) == plan.get('source_revision')
+                  and (c.revision(run) == plan.get('source_revision') or retired_projection(current))
                   and not Operation.objects.filter(run=run).exclude(state__in=c.TERMINAL).exists()
                   and not Lease.objects.filter(run=run, state='HELD', operation__isnull=False).exists()
                   and not pending(run), 'postcommit-effects-protected')
 
-    interruption = Event.objects.filter(
-        run=run, kind=WORKER_INTERRUPTED, data__delivery_id=current.pk, created__gte=current.created,
-    ).last()
-    c.require(interruption is not None, 'postcommit-interruption-unproven')
-    verify_interruption(current, interruption.data)
+    if current.state == 'PARTIAL':
+        boundary = {'cleanup_boundary': retained_cleanup_boundary(current)}
+    elif (preserved and plan.get('worktree_cleanup', {}).get('state') == 'RETAINED'
+            and plan.get('workspace_projection', {}).get('state') == 'PENDING'):
+        boundary = {'projection_boundary': projection_boundary(current)}
+    else:
+        interruption = Event.objects.filter(
+            run=run, kind=WORKER_INTERRUPTED, data__delivery_id=current.pk, created__gte=current.created,
+        ).last()
+        c.require(interruption is not None, 'postcommit-interruption-unproven')
+        verify_interruption(current, interruption.data)
+        boundary = {'interruption_id': interruption.pk, 'interruption_digest': c.digest(interruption.data)}
     steps = list(current.steps.order_by('pk').values('key', 'state', 'receipt'))
     commit = verify_steps(current, steps)
     effect = GitSessionEffect.objects.filter(
@@ -251,7 +384,7 @@ def snapshot(current):
         'state': current.state, 'branch': branch, 'commit': head, 'tag_oid': current.tag_oid,
         'index_digest': index_digest, 'project_version_digest': config['digest'],
         'plan_digest': c.digest(current.plan), 'steps_digest': c.digest(steps), 'commit_effect': effect.pk,
-        'interruption_id': interruption.pk, 'interruption_digest': c.digest(interruption.data),
+        **boundary,
     }
 
 
@@ -306,8 +439,15 @@ def dispatch(actor, data):
         if prior is not None:
             return prior
 
-    before = snapshot(current)
-    forges = observe_forges(current)
+    try:
+        before = snapshot(current)
+        forges = observe_forges(current)
+    except c.Refused:
+        if not inspect:
+            prior = _prior(current, request_id, fingerprint)
+            if prior is not None:
+                return prior
+        raise
     expected = c.digest({'local': before, 'preflight': forges})
     if inspect:
         return {'proof': before, 'forges': [
@@ -330,7 +470,8 @@ def dispatch(actor, data):
         receipt = {
             'delivery_id': current.pk, 'request_id': request_id, 'original_state': current.state,
             'commit': current.commit_oid, 'tag_oid': current.tag_oid, 'expected_digest': expected,
-            'interruption_id': before['interruption_id'], 'commit_replayed': False,
+            'commit_replayed': False,
+            **{name: before[name] for name in ('interruption_id', 'projection_boundary', 'cleanup_boundary') if name in before},
         }
         resumed = PRESERVED_RESUMED if current.plan.get('preserve_version') else RESUMED
         c.event(current.run, resumed, {
@@ -340,6 +481,10 @@ def dispatch(actor, data):
         current.state = 'PENDING'
         current.executor = executor
         current.plan = {**current.plan, 'resume_committed': True}
+        if 'projection_boundary' in before:
+            current.plan['resume_worktree_projection'] = before['projection_boundary']
+        if 'publication_ref' in current.plan:
+            current.plan['recovery_publication_ref'] = resume_observation(current, request_id)
         current.save(update_fields=['state', 'executor', 'plan', 'updated'])
         transaction.on_commit(lambda: delivery._launch_delivery(current.pk))
         return {'receipt': receipt, 'delivery': delivery._delivery_view(current), 'replay': False}
