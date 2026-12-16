@@ -55,6 +55,10 @@ de recette, de livraison et d’activation suivent les reçus CAB.
 
 ## Réconciliation des worktrees avant Vérifications
 
+[`fix-publication-closure-projection-call`](openspec/changes/archive/2026-12-16-fix-publication-closure-projection-call/),
+code non attribué. L’ouverture et le scellement de la clôture utilisent le contrôle de projection
+publié. Une projection divergente continue de suspendre la clôture.
+
 [`resume-versioned-delivery-on-verified-projection`](openspec/changes/archive/2026-12-16-resume-versioned-delivery-on-verified-projection/),
 code non attribué. Reprise d’une projection post-commit versionnée sur le même reçu
 et conservation des préimages locales attestées. Le reçu historique 519 sert de référence.

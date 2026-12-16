@@ -276,7 +276,7 @@ def _begin(actor, data):
     if name == 'closure':
         from .git_workspaces import source_projection_issue
 
-        issue = source_projection_issue(run, closing=True)
+        issue = source_projection_issue(run)
         c.require(issue is None, issue)
     from . import stage_reservations
     reservation_plan = stage_reservations.manifest(run, data)
@@ -569,7 +569,7 @@ def close_missing(run):
     if current.get('stage') == 12:
         from .git_workspaces import source_projection_issue
 
-        issue = source_projection_issue(run, closing=True)
+        issue = source_projection_issue(run)
         if issue:
             missing.append(issue)
     missing.extend(f'stage:{item["stage"]}:cab-return:{str(item["state"]).lower()}' for item in reports(run)

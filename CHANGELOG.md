@@ -1,5 +1,10 @@
 # Historique des versions
 
+## 4.20.7 - 2026-12-16-16-55 - Publié
+
+    - 2026-12-16-16-55 - fix-publication-closure-projection-call
+        * Vérifier la projection Git à l’ouverture et au scellement de la clôture via la signature publiée.
+
 ## 4.20.6 - 2026-12-16-16-36 - Publié
 
     - 2026-12-16-16-36 - resume-versioned-delivery-on-verified-projection
