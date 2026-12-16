@@ -129,6 +129,68 @@ def tree_entry(git, project, options, env, commit, name):
     return None
 
 
+def retimed_journal_entry(indexed, baseline, published, change):
+    """Retrouve la seule entrée issue du brouillon, en comparant toutes ses puces."""
+    from .publication_changelog import parse
+    from .publication_history import _journal_contains
+
+    try:
+        draft_history, base_history, published_history = map(parse, (indexed, baseline, published))
+        older = [entry for _, entries in base_history for entry in entries if entry[1] == change]
+        pending = draft_history[0][1]
+        drafted = [entry for entry in pending if entry[1] == change and entry not in older]
+        released = [entry for _, entries in published_history for entry in entries
+                    if entry[1] == change and entry not in older]
+        if len(drafted) != 1 or len(released) != 1:
+            return None
+        pending.remove(drafted[0])
+        if (draft_history == base_history and drafted[0][2] == released[0][2]
+                and drafted[0][0] != released[0][0] and _journal_contains(baseline, published)):
+            return released[0]
+    except (ValueError, UnicodeError):
+        return None
+    return None
+
+
+def verified_retimed_journal(run, head, entry, options, env):
+    """Lie l’horodatage publié au journal vérifié d’une livraison du même change."""
+    from .session_delivery import _git
+
+    deliveries = GitDelivery.objects.filter(
+        project=run.project, run__change_record_id=run.change_record_id,
+        run__state='CLOSED', state='COMPLETED', plan__scope='change',
+    ).exclude(run=run).exclude(commit_oid='').select_related('run').order_by('-pk')[:64]
+    for delivery in deliveries:
+        publication = delivery.run.configuration.get('stage_protocol', {}).get('active', {}).get('11', {})
+        journal = publication.get('changelog', {})
+        if not (publication.get('validated') and journal.get('state') == 'COMPLETED'
+                and journal.get('change') == entry[:2]
+                and publication.get('cab', {}).get('reference') == delivery.plan.get('publication_ref')):
+            continue
+        if _git(run.project, options, env, 'merge-base', '--is-ancestor',
+                delivery.commit_oid, head).returncode != 0:
+            continue
+        blob = git_blob(_git, run.project, options, env, delivery.commit_oid + ':' + PATH)
+        if blob is None or fingerprint_bytes(blob) != journal.get('sha256'):
+            continue
+        receipt = terminal_proof(delivery.run)['receipt']
+        if (receipt.get('delivered') is not True
+                or receipt.get('source_revision') != delivery.plan.get('source_revision')):
+            continue
+        steps = {step.key: step.receipt for step in delivery.steps.filter(state='COMPLETED')}
+        forges = delivery.plan.get('forges', ())
+        if forges and all(
+            (step := steps.get('verify:' + forge['name'], {})).get('verified') is True
+            and step.get('commit') == delivery.commit_oid and step.get('branch') == forge['branch']
+            and step.get('tag') == (delivery.version if delivery.tag_oid else None)
+            for forge in forges
+        ):
+            return {'delivery_id': delivery.pk, 'head': head, 'commit': delivery.commit_oid,
+                    'version': delivery.version, 'closure_receipt': receipt['receipt_id'],
+                    'published_stamp': entry[0]}
+    raise c.Refused('closed-index-journal-publication-unverified', details={'path': PATH})
+
+
 def cumulative_publication(run, head, name, indexed, entry, base_head, options, env, local, mode):
     from .core.session_refresh import changelog_matches
     from .delivery_scope import MERGE_LIMIT
@@ -154,17 +216,21 @@ def cumulative_publication(run, head, name, indexed, entry, base_head, options, 
               'closed-index-local-divergence', details=details)
     if name == PATH:
         before = git_blob(_git, project, options, env, baseline[1], required=True)
-        c.require(changelog_matches(indexed, candidate, run.change, base=before)
-                  and _journal_contains(before, candidate),
-                  'closed-index-journal-divergent', details=details)
-        method = 'journal-change'
+        if changelog_matches(indexed, candidate, run.change, base=before) and _journal_contains(before, candidate):
+            receipt = verified_delivery(run, head)
+            method = 'journal-change'
+        else:
+            retimed = retimed_journal_entry(indexed, before, candidate, run.change)
+            c.require(retimed is not None, 'closed-index-journal-divergent', details=details)
+            receipt = verified_retimed_journal(run, head, retimed, options, env)
+            method = 'journal-retimed'
     else:
         merged = _git(project, options, env, 'merge-file', '-p', '--object-id',
                       entry[1], baseline[1], published[1])
         c.require(merged.returncode == 0 and merged.stdout == candidate,
                   'closed-index-publication-content-divergent', details=details)
         method = 'three-way-merge'
-    receipt = verified_delivery(run, head)
+        receipt = verified_delivery(run, head)
     return {**receipt, 'disposition': 'published-preserved', 'method': method,
             'base_commit': base_head, 'base_oid': baseline[1], 'index_oid': entry[1],
             'published_oid': published[1], 'sha256': local, 'local_mode': mode}

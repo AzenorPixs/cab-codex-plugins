@@ -2,7 +2,8 @@
 
 ## Purpose
 
-TBD - created by archiving change allow-web-admin-git-with-agent-reservations. Update Purpose after archive.
+Définir l’autorité Git de l’administrateur Web et les garanties de
+convergence des branches et worktrees d’un projet.
 
 ## Requirements
 
@@ -34,6 +35,24 @@ autorisés à exécuter cette action sur le projet.
 
 - **WHEN** une branche reste occupée, protégée, hors mandat ou insuffisamment qualifiée
 - **THEN** CAB MUST la préserver et afficher le motif dans l’aperçu.
+
+#### Scenario: Inventaire exhaustif et convergence
+
+- **WHEN** un utilisateur autorisé déclenche l’alignement
+- **THEN** CAB MUST inventorier les branches locales, les worktrees enregistrés par Git et les rattachements CAB
+- **AND** CAB MUST avancer sur chaque candidat éligible indépendamment des décisions attendues pour les autres candidats
+- **AND** CAB MUST établir la convergence par relecture des références, rattachements et chemins, hors copie principale et travaux encore protégés.
+
+#### Scenario: Worktree encore nécessaire
+
+- **WHEN** un change est ouvert ou une session de codage est active ou en pause et requiert le worktree
+- **THEN** CAB MUST conserver le worktree et sa branche et afficher la protection dans l’aperçu.
+
+#### Scenario: Décision nécessaire
+
+- **WHEN** une divergence, un contenu local à préserver ou une identité non établie empêche le retrait
+- **THEN** CAB MUST montrer l’élément concerné, le motif et l’action requise, y compris les choix utiles à la décision
+- **AND** CAB MUST reprendre le même reçu après résolution en vérifiant les preuves courantes.
 
 #### Scenario: Recalcul du compteur
 

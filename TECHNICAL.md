@@ -2711,6 +2711,12 @@ protègent les objets et le commit de base jusqu'au retrait contrôlé de l'inde
 Une archive conserve les index encore nécessaires ; une suppression de session
 ne peut pas détruire un index actif. Les états UNKNOWN conservent leur protection.
 
+L’alignement manuel croise les références locales, les rattachements retournés
+par Git et les copies enregistrées par CAB. Le reçu d’un RUN clos est réutilisé
+pour le retrait lorsque son commit est intégré. Une décision de retrait de
+référence sans worktree exige la révision exacte affichée, une intégration
+vérifiée et l’autorité administrateur. Toute reprise relit l’état sous verrou.
+
 La connexion MCP fournit le RUN réel ; la livraison reçoit seulement la version.
 Les autorisations interprojets sont des événements administratifs persistés,
 bornés aux chemins du RUN et révocables, sans identité native modifiée. Les

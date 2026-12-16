@@ -1,0 +1,43 @@
+## MODIFIED Requirements
+
+### Requirement: Alignement manuel des branches depuis l’aperçu Git
+
+Le bloc Git MUST afficher le nombre de branches locales, branche principale
+comprise, à côté du nom de la branche principale configurée. L’aperçu des
+branches MUST offrir l’action « Alignement des branches » aux utilisateurs
+autorisés à exécuter cette action sur le projet.
+
+#### Scenario: Parcours manuel
+
+- **WHEN** un utilisateur autorisé déclenche l’alignement
+- **THEN** CAB MUST inventorier, qualifier, intégrer si autorisé, retirer les espaces éligibles et vérifier le résultat
+- **AND** l’aperçu MUST afficher pour chaque étape un succès, un avertissement ou un échec avec les motifs et effets constatés.
+
+#### Scenario: Branche conservée
+
+- **WHEN** une branche reste occupée, protégée, hors mandat ou insuffisamment qualifiée
+- **THEN** CAB MUST la préserver et afficher le motif dans l’aperçu.
+
+#### Scenario: Inventaire exhaustif et convergence
+
+- **WHEN** un utilisateur autorisé déclenche l’alignement
+- **THEN** CAB MUST inventorier les branches locales, les worktrees enregistrés par Git et les rattachements CAB
+- **AND** CAB MUST avancer sur chaque candidat éligible indépendamment des décisions attendues pour les autres candidats
+- **AND** CAB MUST établir la convergence par relecture des références, rattachements et chemins, hors copie principale et travaux encore protégés.
+
+#### Scenario: Worktree encore nécessaire
+
+- **WHEN** un change est ouvert ou une session de codage est active ou en pause et requiert le worktree
+- **THEN** CAB MUST conserver le worktree et sa branche et afficher la protection dans l’aperçu.
+
+#### Scenario: Décision nécessaire
+
+- **WHEN** une divergence, un contenu local à préserver ou une identité non établie empêche le retrait
+- **THEN** CAB MUST montrer l’élément concerné, le motif et l’action requise, y compris les choix utiles à la décision
+- **AND** CAB MUST reprendre le même reçu après résolution en vérifiant les preuves courantes.
+
+#### Scenario: Recalcul du compteur
+
+- **WHEN** Git est sollicité pour le projet ou que survient le recalcul quotidien à une heure tirée au sort
+- **THEN** CAB MUST recalculer le nombre de branches locales à partir du dépôt en lecture seule
+- **AND** cette lecture MUST préserver les références, les branches et les worktrees.

@@ -47,6 +47,11 @@ Publication après fusion d’un worktree et archivage du change, l’alignement
 manuel depuis l’aperçu Git et le compteur des branches locales. Les preuves
 de recette, de livraison et d’activation suivent les reçus CAB.
 
+converge-cab-session-worktrees, code non attribué, étend ce parcours aux
+worktrees et rattachements résiduels. L’alignement réutilise les preuves de
+restitution, protège les travaux en cours et expose les décisions sur le
+même reçu. La recette couvre la convergence sur un dépôt isolé.
+
 ## Inventaire CICDF et GITF
 
 [enforce-no-required-worktree-for-full-delivery](openspec/changes/archive/2026-12-14-enforce-no-required-worktree-for-full-delivery/), code non attribué. GITF et CICDF dispensent le RUN de worktree privé obligatoire. Les candidats et les artefacts CICDF restent isolés. Recette CAB `STAGE-1154-8-recette-worktree` et validation OpenSpec stricte.

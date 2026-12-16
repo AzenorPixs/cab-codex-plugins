@@ -5,6 +5,7 @@ import subprocess
 from pathlib import Path
 
 from django.db import transaction
+from django.db.models import Q
 
 from .core import commands as c
 from .core.models import Event, GitDelivery, Project, Run
@@ -13,11 +14,13 @@ from .preexisting_git import git_guard
 
 EVENT = 'git-branch-alignment'
 SESSION_REF = re.compile(r'refs/heads/cab/change/[a-f0-9]{32}')
+INACTIVE = ('CLOSED', 'BLOCKED', 'CANCELLED_BEFORE_START', 'CLOSURE_INVALID')
+PROTECTED = {'git-alignment-session-active', 'git-alignment-change-open', 'git-alignment-external-branch'}
 
 
-def local_heads(project, options, env):
+def local_heads(project, options, env, trees=None):
     command = ['/usr/bin/git', '-C', project.root, 'for-each-ref',
-               '--format=%(refname)%00%(objectname)%00%(worktreepath)', 'refs/heads']
+               '--format=%(refname)%00%(objectname)', 'refs/heads']
     try:
         result = subprocess.run(command, cwd='/', env=env, stdout=subprocess.PIPE,
                                 stderr=subprocess.PIPE, timeout=15, **options)
@@ -25,9 +28,11 @@ def local_heads(project, options, env):
         raise c.Refused('git-alignment-references-unavailable') from error
     c.require(result.returncode == 0 and not result.stderr,
               'git-alignment-references-unavailable')
+    trees = _worktrees(project, options, env) if trees is None else trees
+    checkouts = {fields['branch']: root for root, fields in trees.items() if 'branch' in fields}
     return {
-        name: (revision, checkout)
-        for name, revision, checkout in
+        name: (revision, checkouts.get(name, ''))
+        for name, revision in
         (line.decode('utf-8', 'strict').split('\0') for line in result.stdout.splitlines())
     }
 
@@ -49,7 +54,7 @@ def _workspace(run):
 def _shared_workspace(run, branch):
     return Run.objects.filter(project=run.project,
                               configuration__git_worktree__branch=branch).exclude(
-        pk=run.pk).exclude(state__in=('CLOSED', 'BLOCKED', 'CANCELLED_BEFORE_START')).exists()
+        pk=run.pk).filter(Q(suspension='PAUSE') | ~Q(state__in=INACTIVE)).exists()
 
 
 def integrated_report_paths(delivery, revision, options, env):
@@ -218,11 +223,16 @@ def retire_workspace(run, target, *, integrated=None, intent=None, delivery=None
         c.require(_integrated(project, options, env, revision, heads[target][0]),
                   'git-alignment-branch-not-integrated')
         if checkout:
-            c.require(checkout == root, 'git-alignment-worktree-identity-changed')
+            observed = _worktrees(project, options, env)
+            c.require(checkout == root and [path for path, fields in observed.items()
+                                           if fields.get('branch') == ref] == [root],
+                      'git-alignment-worktree-identity-changed')
             _clean_checkout(run, checkout, options, env, revision, integrated, delivery=delivery)
             revision = local_heads(project, options, env)[ref][0]
             removed = _git(project, options, env, 'worktree', 'remove', '--', root)
             c.require(removed.returncode == 0, 'git-worktree-remove-refused')
+        c.require(root not in _worktrees(project, options, env),
+                  'git-alignment-worktree-registration-remains')
         c.require(not os.path.lexists(root), 'git-alignment-worktree-path-remains')
         current = local_heads(project, options, env)
         c.require(current.get(ref) == (revision, '') and target in current and
@@ -232,9 +242,7 @@ def retire_workspace(run, target, *, integrated=None, intent=None, delivery=None
         c.require(deleted.returncode == 0, 'git-alignment-branch-removal-unconfirmed')
     c.require(ref not in local_heads(project, options, env) and not os.path.lexists(root),
               'git-alignment-retirement-unconfirmed')
-    registered = _git(project, options, env, 'worktree', 'list', '--porcelain', '-z')
-    c.require(registered.returncode == 0 and
-              os.fsencode('worktree ' + root) not in registered.stdout.split(b'\0'),
+    c.require(root not in _worktrees(project, options, env),
               'git-alignment-worktree-registration-remains')
     run.refresh_from_db(fields=['configuration'])
     run.configuration = {**run.configuration, KEY: {
@@ -254,9 +262,167 @@ def _archived(run):
     return True
 
 
-def _event(project, request_id, state, steps, result=None):
+def _open_change(run):
+    c.identifier(run.change)
+    root = Path(run.project.root)
+    if os.path.lexists(root / 'openspec' / 'changes' / run.change):
+        return True
+    checkout = _workspace(run).get('root')
+    return bool(checkout and os.path.lexists(Path(checkout) / 'openspec' / 'changes' / run.change))
+
+
+def _worktrees(project, options, env):
+    from .session_delivery import _git
+
+    result = _git(project, options, env, 'worktree', 'list', '--porcelain', '-z')
+    c.require(result.returncode == 0, 'git-alignment-worktrees-unavailable')
+    trees = {}
+    for entry in result.stdout.split(b'\0\0'):
+        fields = dict(os.fsdecode(value).partition(' ')[::2] for value in entry.split(b'\0') if value)
+        if 'worktree' in fields:
+            root = fields.pop('worktree')
+            trees[root] = fields
+    return trees
+
+
+def _owners(project):
+    records = Run.objects.filter(project=project, configuration__has_key='git_worktree').select_related(
+        'change_record', 'project', 'actor').order_by('-pk')
+    by_ref, by_root = {}, {}
+    for run in records:
+        workspace = _workspace(run)
+        if workspace.get('state') in ('TRANSFERRED', 'RETIRED'):
+            continue
+        if workspace.get('branch'):
+            by_ref.setdefault('refs/heads/' + workspace['branch'], []).append(run)
+        if workspace.get('root'):
+            by_root.setdefault(workspace['root'], []).append(run)
+    return by_ref, by_root
+
+
+def _restriction(owners):
+    if any(run.state not in INACTIVE or run.suspension for run in owners):
+        return 'git-alignment-session-active'
+    if any(run.change and _open_change(run) for run in owners):
+        return 'git-alignment-change-open'
+    if len(owners) > 1:
+        return 'git-alignment-worktree-authority-unproven'
+    return None
+
+
+def _entry(ref, revision, root, relation, reason=None):
+    item = {'relation': relation}
+    if ref:
+        item['branch'] = ref.removeprefix('refs/heads/')
+    if revision:
+        item['commit'] = revision
+    if root:
+        item['worktree'] = root
+    if reason:
+        item['reason'] = reason
+    return item
+
+
+def _inventory(project, options, env, target):
+    trees = _worktrees(project, options, env)
+    heads = local_heads(project, options, env, trees=trees)
+    c.require(target in heads, 'git-alignment-primary-unavailable')
+    primary = heads[target][0]
+    by_ref, by_root = _owners(project)
+    candidates, entries, seen = {}, [], set()
+    for ref, (revision, checkout) in sorted(heads.items()):
+        if ref == target:
+            continue
+        owners = by_ref.get(ref, [])
+        registered = _workspace(owners[0]).get('root') if len(owners) == 1 else None
+        root = checkout or registered
+        if root in trees and trees[root].get('branch') == ref:
+            seen.add(root)
+        reason = _restriction(owners) or _restriction(by_root.get(root, []))
+        if not SESSION_REF.fullmatch(ref):
+            reason = reason or ('git-alignment-external-worktree' if checkout else
+                                'git-alignment-external-branch')
+            relation = 'OUTSIDE_SCOPE'
+        else:
+            relation = 'INTEGRATED' if _integrated(project, options, env, revision, primary) else (
+                'FAST_FORWARD' if _integrated(project, options, env, primary, revision) else 'DIVERGENT')
+            if not reason:
+                if not owners or owners[0].state != 'CLOSED':
+                    reason = 'git-alignment-session-not-eligible'
+                elif checkout and ('locked' in trees.get(checkout, {}) or 'prunable' in trees.get(checkout, {})):
+                    reason = 'git-alignment-worktree-registration-protected'
+                elif checkout and checkout != registered:
+                    reason = 'git-alignment-worktree-identity-changed'
+                elif not _archived(owners[0]):
+                    reason = 'git-alignment-archive-unverified'
+                elif not c.no_pending(owners[0]):
+                    reason = 'git-alignment-session-pending'
+                elif relation == 'DIVERGENT':
+                    reason = 'git-alignment-fast-forward-unavailable'
+                else:
+                    candidates[ref] = owners[0]
+        item = _entry(ref, revision, root, relation, reason)
+        if (reason == 'git-alignment-session-not-eligible' and relation == 'INTEGRATED'
+                and not root and not owners and not any(fields.get('branch') == ref for fields in trees.values())):
+            item['action'] = 'RETIRE_MERGED_REF'
+        entries.append(item)
+    project_root = str(Path(project.root).resolve())
+    for root, fields in sorted(trees.items()):
+        if root == project_root or root in seen:
+            continue
+        owners = by_root.get(root, [])
+        reason = _restriction(owners)
+        if not reason:
+            reason = ('git-alignment-worktree-registration-protected'
+                      if 'locked' in fields or 'prunable' in fields else
+                      'git-alignment-worktree-authority-unproven' if owners else
+                      'git-alignment-external-worktree')
+        entries.append(_entry(fields.get('branch'), fields.get('HEAD'), root, 'WORKTREE', reason))
+    for root, owners in sorted(by_root.items()):
+        if root in trees or root == project_root or any(
+                ref in heads for ref in ('refs/heads/' + _workspace(run).get('branch', '') for run in owners)):
+            continue
+        reason = _restriction(owners) or 'git-alignment-worktree-registration-protected'
+        entries.append(_entry(None, None, root, 'REGISTRY_ONLY', reason))
+    return {'branch_count': len(heads), 'worktree_count': len(trees) - (project_root in trees),
+            'inventory': entries}, candidates
+
+
+def _target(project):
+    return 'refs/heads/' + project.public_metadata.get('values', {}).get('LOCAL_DEFAULT_BRANCH', '')
+
+
+def preview(project):
+    options, env = context(project)
+    result, _ = _inventory(project, options, env, _target(project))
+    return result
+
+
+def _retire_merged_ref(project, options, env, target, branch, revision):
+    from .session_delivery import _git
+
+    ref = 'refs/heads/' + branch
+    observed, _ = _inventory(project, options, env, target)
+    c.require(any(item.get('branch') == branch and item.get('commit') == revision
+                  and item.get('action') == 'RETIRE_MERGED_REF' for item in observed['inventory']),
+              'git-alignment-decision-stale')
+    result = _git(project, options, env, 'update-ref', '-d', ref, revision)
+    c.require(result.returncode == 0 and ref not in local_heads(project, options, env),
+              'git-alignment-branch-removal-unconfirmed')
+
+
+def _delivery_proof(run, target_revision, options, env):
+    completed = GitDelivery.objects.filter(run=run, project=run.project, state='COMPLETED',
+                                            commit_oid__gt='').order_by('-pk')
+    for delivery in completed:
+        if _integrated(run.project, options, env, delivery.commit_oid, target_revision):
+            return delivery
+    return None
+
+
+def _event(project, request_id, state, steps, result=None, *, revision=1):
     return Event.objects.create(project=project, kind=EVENT, data={
-        'request_id': request_id, 'state': state, 'steps': steps, 'branch_count': result,
+        'request_id': request_id, 'state': state, 'steps': steps, 'revision': revision, **(result or {}),
     }).data
 
 
@@ -291,86 +457,103 @@ def status(project, request_id):
     return row.data if row else {'request_id': request_id, 'state': 'PENDING', 'steps': []}
 
 
-def align(project, request_id):
-    """Aligne uniquement les RUN attestés et consigne chaque étape."""
+def align(project, request_id, *, resume=None, retire_branch=None, expected_commit=None):
+    """Continue un alignement manuel sous le même reçu après relecture."""
     c.identifier(request_id)
     with git_guard():
         prior = status(project, request_id)
-        if prior['state'] != 'PENDING':
+        if resume is not None:
+            if prior.get('revision', 1) != resume or prior['state'] != 'WARNING':
+                return prior
+        elif prior['state'] != 'PENDING':
             return prior
+        c.require(bool(retire_branch) == bool(expected_commit) and (resume is not None or not retire_branch),
+                  'git-alignment-decision-invalid')
+        revision = resume + 1 if resume is not None else 1
         steps = []
         label = 'Inventorier'
-        _event(project, request_id, 'RUNNING', steps)
+        result = None
         try:
-            values = project.public_metadata.get('values', {})
-            target = 'refs/heads/' + values.get('LOCAL_DEFAULT_BRANCH', '')
+            target = _target(project)
             options, env = context(project)
-            env = {**env, 'GIT_OPTIONAL_LOCKS': '0'}
-            heads = local_heads(project, options, env)
-            c.require(target in heads, 'git-alignment-primary-unavailable')
-            candidates = Run.objects.filter(project=project, state='CLOSED',
-                                            configuration__has_key='git_worktree').select_related(
-                                                'change_record', 'project', 'actor').order_by('-pk')
-            owners = {}
-            for run in candidates:
-                workspace = _workspace(run)
-                if workspace.get('state') != 'TRANSFERRED':
-                    owners.setdefault('refs/heads/' + workspace['branch'], run)
-            steps.append(_row(label, 'COMPLETED', branch_count=len(heads)))
-            _event(project, request_id, 'RUNNING', steps)
-            for ref in sorted(heads.keys() - {target}):
-                branch = ref.removeprefix('refs/heads/')
-                label = 'Qualifier'
-                with transaction.atomic():
-                    run = owners.get(ref)
-                    if run is None:
-                        reason = 'git-alignment-session-not-eligible'
-                    elif _shared_workspace(run, branch):
-                        reason = 'git-alignment-worktree-in-use'
-                    elif not _archived(run):
-                        reason = 'git-alignment-archive-unverified'
-                    elif not c.no_pending(run):
-                        reason = 'git-alignment-session-pending'
-                    else:
-                        reason = None
-                    if reason is not None:
-                        steps.append(_row(label, 'WARNING', branch=branch, reason=reason))
-                        _event(project, request_id, 'RUNNING', steps)
-                        continue
-                    steps.append(_row(label, 'COMPLETED', branch=branch))
-                    try:
-                        label = 'Intégrer'
-                        current = local_heads(project, options, env)
-                        revision = current[ref][0]
-                        if not _integrated(project, options, env, revision, current[target][0]):
-                            _fast_forward(run, project, options, env, target, current[target][0], revision)
-                        steps.append(_row(label, 'COMPLETED', branch=branch, commit=revision))
-                        label = 'Nettoyer'
-                        verified = GitDelivery.objects.filter(run=run, state='COMPLETED',
-                                                              commit_oid__gt='').order_by('-pk').first()
-                        proof = verified.commit_oid if verified and _integrated(
-                            project, options, env, verified.commit_oid, local_heads(project, options, env)[target][0]
-                        ) else None
-                        receipt = retire_workspace(run, target, integrated=proof, intent=request_id)
-                        steps.append(_row(label, 'COMPLETED', branch=branch, worktree=receipt['worktree']))
-                    except c.Refused as error:
-                        protected = ('protected', 'local-content', 'in-use', 'unproven', 'fast-forward')
-                        steps.append(_row(label, 'WARNING' if any(word in error.code for word in protected)
-                                          else 'FAILED', branch=branch, reason=error.code))
-                        if error.code.endswith('unconfirmed'):
-                            break
-                _event(project, request_id, 'RUNNING', steps)
+            result, candidates = _inventory(project, options, env, target)
+            initial = {item.get('branch'): item for item in result['inventory'] if item['relation'] != 'WORKTREE'}
+            if retire_branch:
+                previous = next((item for item in prior.get('inventory', []) if item.get('branch') == retire_branch
+                                 and item.get('action') == 'RETIRE_MERGED_REF'), None)
+                item = initial.get(retire_branch)
+                c.require(previous and item and item.get('action') == previous['action']
+                          and item.get('commit') == previous.get('commit') == expected_commit,
+                          'git-alignment-decision-stale')
+            steps.append(_row(label, 'COMPLETED', branch_count=result['branch_count'],
+                              worktree_count=result['worktree_count']))
+            _event(project, request_id, 'RUNNING', steps, result, revision=revision)
+            if retire_branch:
+                _retire_merged_ref(project, options, env, target, retire_branch, expected_commit)
+                steps.append(_row('Nettoyer', 'COMPLETED', branch=retire_branch))
+            blocked = {}
+            uncertain = False
+            attempted = set()
+            while pending := [(ref, run) for ref, run in candidates.items() if ref not in attempted]:
+                for ref, run in pending:
+                    attempted.add(ref)
+                    branch = ref.removeprefix('refs/heads/')
+                    label = 'Qualifier'
+                    with transaction.atomic():
+                        run = Run.objects.select_for_update().get(pk=run.pk)
+                        reason = _restriction([run])
+                        if reason or not c.no_pending(run) or _shared_workspace(run, branch):
+                            blocked[branch] = reason or 'git-alignment-session-pending'
+                            continue
+                        steps.append(_row(label, 'COMPLETED', branch=branch))
+                        try:
+                            label = 'Intégrer'
+                            current = local_heads(project, options, env)
+                            c.require(ref in current and target in current, 'git-alignment-branch-changed')
+                            tip = current[ref][0]
+                            if not _integrated(project, options, env, tip, current[target][0]):
+                                _fast_forward(run, project, options, env, target, current[target][0], tip)
+                            steps.append(_row(label, 'COMPLETED', branch=branch, commit=tip))
+                            label = 'Nettoyer'
+                            current = local_heads(project, options, env)
+                            c.require(target in current, 'git-alignment-primary-unavailable')
+                            delivery = _delivery_proof(run, current[target][0], options, env)
+                            proof = delivery.commit_oid if delivery else None
+                            receipt = retire_workspace(run, target, integrated=proof, intent=request_id, delivery=delivery)
+                            steps.append(_row(label, 'COMPLETED', branch=branch, worktree=receipt['worktree']))
+                        except c.Refused as error:
+                            blocked[branch] = error.code
+                            uncertain = (error.code.endswith(('unconfirmed', 'uncertain', 'unknown'))
+                                         or error.code in ('git-worktree-remove-refused',
+                                                           'git-alignment-worktree-registration-remains'))
+                            steps.append(_row(label, 'FAILED' if uncertain else 'WARNING', branch=branch,
+                                              reason=error.code))
+                    _event(project, request_id, 'RUNNING', steps, result, revision=revision)
+                    if uncertain:
+                        break
+                if uncertain:
+                    break
+                _, candidates = _inventory(project, options, env, target)
             label = 'Vérifier'
-            count = len(local_heads(project, options, env))
-            steps.append(_row(label, 'COMPLETED' if count == 1 else 'WARNING',
-                              branch_count=count,
-                              **({'reason': 'git-alignment-branches-remain'} if count != 1 else {})))
+            result, _ = _inventory(project, options, env, target)
+            for item in result['inventory']:
+                if item.get('branch') in blocked:
+                    item['reason'] = blocked[item['branch']]
+                if 'reason' not in item:
+                    item['reason'] = 'git-alignment-recheck-required'
+            remaining = sum(item.get('reason') not in PROTECTED for item in result['inventory'])
+            result.update(remaining=remaining, converged=not remaining and not uncertain)
+            steps.append(_row(label, 'COMPLETED' if result['converged'] else 'WARNING',
+                              branch_count=result['branch_count'], worktree_count=result['worktree_count'],
+                              **({'reason': 'git-alignment-branches-remain'} if not result['converged'] else {})))
         except (c.Refused, OSError, UnicodeError) as error:
-            steps.append(_row(label, 'FAILED', reason=getattr(error, 'code', type(error).__name__)))
-            return _event(project, request_id, 'FAILED', steps)
-        result = next((state for state in ('FAILED', 'WARNING')
-                       if any(step['state'] == state for step in steps)), 'COMPLETED')
-        return _event(project, request_id, result, steps, count)
+            code = getattr(error, 'code', type(error).__name__)
+            if code == 'git-alignment-decision-stale':
+                raise
+            steps.append(_row(label, 'FAILED', reason=code))
+            return _event(project, request_id, 'FAILED', steps, result, revision=revision)
+        return _event(project, request_id, 'FAILED' if uncertain else 'WARNING' if remaining else 'COMPLETED',
+                      steps, result, revision=revision)
 
 
 def _record_cleanup(delivery, state, receipt):

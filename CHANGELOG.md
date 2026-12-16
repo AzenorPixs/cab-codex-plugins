@@ -1,5 +1,12 @@
 # Historique des versions
 
+## 4.21.0 - 2026-12-16-21-20 - Publié
+
+    - 2026-12-16-21-20 - converge-cab-session-worktrees
+        * Inventorier les branches et worktrees avant tout effet et vérifier la convergence après retrait.
+        * Réutiliser les reçus de livraison pour restituer les copies éligibles et protéger les changes ouverts et les sessions en cours ou en pause.
+        * Reprendre les décisions sur le même reçu et lier le retrait d’une branche intégrée sans worktree à la révision confirmée.
+
     - 2026-12-16-19-08 - configure-project-licence
         * Afficher les licences après l’État du projet et ouvrir leur texte dans l’overview pleine page du catalogue.
         * Permettre de sélectionner plusieurs licences auprès du chemin du projet et d’hériter de la licence par défaut de CAB.

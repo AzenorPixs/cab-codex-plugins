@@ -217,7 +217,22 @@ def reconcile(actor, data):
                   'session-refresh-index-snapshot-divergent')
         digest = _index_digest(index.index_path, project.owner_uid)
         _, head = _head(project, options, env)
-        proof = publication_proof(run, index, git, indexed, head)
+        try:
+            proof = publication_proof(run, index, git, indexed, head)
+        except c.Refused as error:
+            if error.code != 'session-refresh-publication-proof-missing':
+                raise
+            from cab_platform.closed_index_recovery import checked_snapshot, release
+
+            snapshot = checked_snapshot(run)
+            c.require(snapshot['index_id'] == index.pk and snapshot['index_sha256'] == digest
+                      and snapshot['head'] == head and snapshot == checked_snapshot(run),
+                      'session-refresh-index-snapshot-divergent')
+            request = f'SESSION-REFRESH-RELEASE-{run.pk}-{digest[:16]}'
+            release(run, snapshot, request)
+            return result('success', 'Index réconcilié',
+                          f'Index {index.pk} libéré sur {len(snapshot["files"])} preuves vérifiées. '
+                          'Instantané conservé.')
         c.require(_head(project, options, env)[1] == head
                   and _index_digest(index.index_path, project.owner_uid) == digest,
                   'session-refresh-index-snapshot-divergent')

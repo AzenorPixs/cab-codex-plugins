@@ -437,19 +437,21 @@ def published_journal_proof(run, entry):
 
 
 def _published_changelog_matches(run, entry, index, fingerprint):
-    """Le commit attesté reste vérifiable après le retrait de l’index."""
+    """Reconnaît le journal livré, y compris après une publication qui le préserve."""
     import hashlib
 
     from .core.models import GitDelivery
+    from .git_workspaces import verified_publication_successor
     from .publication_changelog import PATH, enabled as managed_changelog
-    from .session_delivery import _git
+    from .publication_history import _journal_contains
+    from .session_delivery import _git, _head
     from .git_commit_remove import context
 
     proof = entry.get('changelog', {})
     expected = proof.get('sha256')
     if not (managed_changelog(run) and entry['stage'] == 11
             and index.state == 'RETIRED' and proof.get('state') == 'COMPLETED'
-            and expected and fingerprint and fingerprint['sha256'] == expected):
+            and expected and fingerprint):
         return False
     cab = entry['cab']
     delivery = GitDelivery.objects.filter(
@@ -461,7 +463,21 @@ def _published_changelog_matches(run, entry, index, fingerprint):
         return False
     options, env = context(run.project)
     blob = _git(run.project, options, env, 'show', delivery.commit_oid + ':' + PATH)
-    return blob.returncode == 0 and hashlib.sha256(blob.stdout).hexdigest() == expected
+    if blob.returncode or hashlib.sha256(blob.stdout).hexdigest() != expected:
+        return False
+    if fingerprint['sha256'] == expected:
+        return True
+
+    branch, head = _head(run.project, options, env)
+    if verified_publication_successor(delivery, branch, head, options, env) is None:
+        return False
+    latest = _git(run.project, options, env, 'show', head + ':' + PATH)
+    if latest.returncode or hashlib.sha256(latest.stdout).hexdigest() != fingerprint['sha256']:
+        return False
+    try:
+        return _journal_contains(blob.stdout, latest.stdout)
+    except (ValueError, UnicodeError):
+        return False
 
 
 def _reconciled_changelog_matches(run, entry, fingerprint):

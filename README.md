@@ -78,10 +78,12 @@ reporte les octets attestés si la copie locale peut être identifiée.
 ## Alignement des branches Git
 
 Dans le bloc Git, `main (n)` affiche le nombre de branches locales du projet.
-L’aperçu des branches ouvre « Alignement des branches » et détaille
-l’inventaire, les intégrations, les retraits et leurs exceptions. Le compteur
-se rafraîchit lors des opérations Git et quotidiennement. L’alignement est
-déclenché par le bouton.
+L’aperçu « Alignement des branches » inventorie les branches et les worktrees
+secondaires. Le bouton « Aligner » retire les copies éligibles sur preuve.
+Un change ouvert ou une session en cours ou en pause protège sa copie.
+Après résolution d’un contenu local, d’une divergence ou d’un rattachement,
+« Reprendre après résolution » relit le dépôt et poursuit sur le même reçu.
+Le compteur se rafraîchit lors des opérations Git et quotidiennement.
 
 ## Étape Nettoyage
 

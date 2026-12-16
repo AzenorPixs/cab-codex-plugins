@@ -1510,6 +1510,11 @@ qualifiée et conserve les reçus de reprise. Une reprise appuyée par les
 preuves du RUN passe par les commandes CAB d’inspection, d’aperçu,
 d’application et de suivi.
 
+L’alignement manuel vise la restitution des worktrees secondaires devenus
+inutiles. CAB protège les copies nécessaires aux changes ouverts et aux
+sessions actives ou en pause. Le reçu présente les décisions dont dépend
+le retrait des autres copies et permet la reprise après leur résolution.
+
 CAB conserve l'instantané Git initial des nouveaux changes, les réservations
 coopératives des fichiers et les index isolés des sessions. Les agents demandent
 les opérations au service ; Git et la mise à jour PROJECT_VERSION appartiennent

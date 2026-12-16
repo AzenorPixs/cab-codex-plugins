@@ -467,18 +467,63 @@ def source_projection_delivery(run):
                                       plan__publication_ref=publication.get('reference')).first()
 
 
-def source_projection_issue(run):
+def verified_publication_successor(delivery, branch, head, options, env):
+    """Retrouve une publication terminale qui couvre la tête ayant succédé au reçu."""
+    from .core.models import GitDelivery
+    from .core.run_lifecycle import terminal_proof
+    from .session_delivery import _git
+
+    if branch != delivery.plan.get('git', {}).get('branch'):
+        return None
+    if _git(delivery.project, options, env, 'merge-base', '--is-ancestor',
+            delivery.commit_oid, head).returncode:
+        return None
+    successors = GitDelivery.objects.filter(
+        project=delivery.project, commit_oid=head, state='COMPLETED', run__state='CLOSED',
+    ).exclude(pk=delivery.pk).select_related('run')
+    for successor in successors:
+        if successor.plan.get('git', {}).get('branch') != branch:
+            continue
+        sealed = terminal_proof(successor.run)['receipt']
+        if (sealed.get('delivered') is not True
+                or sealed.get('source_revision') != successor.plan.get('source_revision')):
+            continue
+        forges = successor.plan.get('forges', ())
+        steps = {step.key: step.receipt for step in successor.steps.filter(state='COMPLETED')}
+        if forges and all(
+            (receipt := steps.get('verify:' + forge['name'], {})).get('verified') is True
+            and receipt.get('commit') == successor.commit_oid and receipt.get('branch') == forge['branch']
+            for forge in forges
+        ):
+            return successor
+    return None
+
+
+def source_projection_issue(run, *, closing=False):
     delivery = source_projection_delivery(run)
     if delivery is None:
         return None
     recorded = delivery.plan.get('workspace_projection') or {}
     if recorded.get('state') != 'SYNCHRONIZED':
         return 'publication-source-projection-pending'
+    from .git_commit_remove import context
+    from .session_delivery import _head
+
     try:
         observed = projection_for_delivery(delivery)
+        if observed['state'] == 'SYNCHRONIZED':
+            return None
+        if (closing and recorded.get('commit') == delivery.commit_oid and not observed.get('pending')
+                and observed.get('conflicts')
+                and all(item['reason'] == 'published-entry-superseded' and item.get('target')
+                        for item in observed['conflicts'])):
+            options, env = context(delivery.project)
+            branch, head = _head(delivery.project, options, env)
+            if head == observed['head'] and verified_publication_successor(delivery, branch, head, options, env):
+                return None
     except (c.Refused, OSError):
         return 'publication-source-projection-unavailable'
-    return None if observed['state'] == 'SYNCHRONIZED' else 'publication-source-projection-pending'
+    return 'publication-source-projection-pending'
 
 
 def published_projection_proof(run):
