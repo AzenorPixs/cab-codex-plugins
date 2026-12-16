@@ -1902,8 +1902,11 @@ La migration `0093_project_default_license` initialise la préférence
 globale à WTFPL dans la ligne `project-default-license` de la table
 `administration`. Sa réversion retire cette seule ligne.
 Elle contient une projection reconstruisible du catalogue, avec la catégorie
-et les champs du tableau. L’API l’initialise et la resynchronise à partir
-des fichiers distribués et des métadonnées versionnées. Le plan de
+et les champs du tableau. La migration additive et réversible
+`0093_license_fingerprint_and_year_label` ajoute le SHA-256 des octets de chaque
+Markdown et le libellé des dates partielles. L’API reconstruit les lignes
+à la première synchronisation après migration et détecte les changements
+de contenu même lorsque la taille et la date du fichier sont identiques. Le plan de
 restauration TED couvre cette seule projection après alimentation.
 
 Les cinq documents BUILD.md, DEVELOPMENT_MAP.md, PROJECT.md, README.md et

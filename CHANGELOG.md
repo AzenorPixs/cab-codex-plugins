@@ -1,5 +1,11 @@
 # Historique des versions
 
+    - 2026-12-16-13-57 - refine-forgejo-license-catalog
+        * Stocker le SHA-256 des fichiers de licences en PostgreSQL et détecter les modifications à taille et date identiques.
+        * Documenter les origines, périodes et dates d’attestation des fiches de licences incomplètes.
+        * Étendre la zone de lecture de la licence à la hauteur disponible de l’écran.
+        * Chaîner les migrations Django de licence par défaut et d’empreinte de fichier.
+
 ## 4.20.2 - 2026-12-16-13-12 - Publié
 
     - 2026-12-16-13-12 - recover-postcommit-worktree-projection

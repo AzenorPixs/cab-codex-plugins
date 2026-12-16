@@ -2331,6 +2331,13 @@ code non attribué. Administration regroupe trois familles d’export. La liste
 Modèles permet l’export d’un fichier ou des sept modèles exportables. Les
 licences restent gérées dans CAB.
 
+[`refine-forgejo-license-catalog`](openspec/changes/archive/2026-12-16-refine-forgejo-license-catalog/),
+code non attribué. Le catalogue stocke les 776 empreintes SHA-256 en
+PostgreSQL et présente les dates historiques sourcées. Le texte des licences
+occupe la hauteur disponible de l’overview. La recette archivée couvre le
+graphe Django, PostgreSQL, Chromium et Firefox. La publication et l’activation
+suivent les reçus CAB.
+
 [`consolidate-actions-appearance`](openspec/changes/archive/2026-12-11-consolidate-actions-appearance/), code non attribué.
 L’exigence d’apparence du catalogue rassemble les sept archives de
 présentation. Le titre principal de l’accueil a été retiré sur le portail

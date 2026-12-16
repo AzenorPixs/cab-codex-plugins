@@ -194,7 +194,8 @@ function LicenseOverview({name, onClose}: {name: string; onClose: () => void}) {
   return <ActionOverview title={name} busy={false} error={document.error?.message ?? ''}
     fullScreen submitLabel={null} onCancel={onClose} onConfirm={event => event.preventDefault()}>
     {document.isPending && <p role="status">Chargement de la licence…</p>}
-    {document.data && <pre className="template-license-text">{document.data.content}</pre>}
+    {document.data && <pre className="template-license-text" aria-label="Texte de la licence"
+      tabIndex={0}>{document.data.content}</pre>}
   </ActionOverview>
 }
 
@@ -229,6 +230,7 @@ type LicenseRow = {
   name: string
   version: string | null
   year: number | null
+  year_label?: string | null
   word_count: number
   token_count: number
   site_url: string | null
@@ -274,7 +276,7 @@ export function TemplateLicenses({category}: {category?: LicenseCategory}) {
               <td data-label="Nom"><button className="text-button" type="button"
                 onClick={event => setSelected({name: row.name, button: event.currentTarget})}>{row.name}</button></td>
               <td data-label="Version">{row.version ?? '—'}</td>
-              <td data-label="Année">{row.year ?? '—'}</td>
+              <td data-label="Année">{row.year ?? row.year_label ?? '—'}</td>
               <td data-label="Mot">{row.word_count.toLocaleString('fr-FR')}</td>
               <td data-label="Token">{formatTokens(row.token_count)}</td>
               <td data-label="Site">{row.site_url

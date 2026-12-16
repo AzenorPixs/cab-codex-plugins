@@ -718,7 +718,9 @@ header .brand {
 
 .template-license-text {
   min-block-size: 0;
-  flex: 1;
+  max-height: none;
+  flex: 1 1 0;
+  margin: 0;
   overflow: auto;
   white-space: pre-wrap;
   overflow-wrap: anywhere;

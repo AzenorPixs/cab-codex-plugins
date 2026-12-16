@@ -93,23 +93,28 @@ def public_template_root():
     return active if active.is_dir() else TEMPLATE_ROOT
 
 
-def license_names():
-    directory = public_template_root() / 'licences'
+def license_names(root=None):
+    directory = (root if root is not None else public_template_root()) / 'licences'
     return sorted(item.stem for item in directory.glob('*.md')
                   if LICENSE_NAME.fullmatch(item.stem) and item.is_file() and not item.is_symlink())
 
 
 def read_license(name):
+    return read_license_bytes(name).decode('utf-8')
+
+
+def read_license_bytes(name, root=None):
     if not LICENSE_NAME.fullmatch(name):
         raise KeyError(name)
-    path = public_template_root() / 'licences' / (name + '.md')
+    directory = root if root is not None else public_template_root()
+    path = directory / 'licences' / (name + '.md')
     if not path.is_file() or path.is_symlink():
         raise KeyError(name)
     with path.open('rb') as stream:
         raw = stream.read(MAX_TEMPLATE_BYTES + 1)
     if len(raw) > MAX_TEMPLATE_BYTES:
         raise ValueError('license-too-large')
-    return raw.decode('utf-8')
+    return raw
 
 
 def export_template_documents(selection):

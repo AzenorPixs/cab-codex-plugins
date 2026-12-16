@@ -349,9 +349,11 @@ WTFPL en base, puis conserve le choix enregistré par l’administrateur.
 La fiche **Licences** de l’espace Modèles ouvre le catalogue standard Forgejo.
 Le menu affiche une sous-page par catégorie. L’icône d’accueil ramène au
 tableau de toutes les licences. Le champ **Rechercher** filtre les noms du
-tableau courant. Sélectionner un nom ouvre le texte intégral en lecture seule.
-La colonne **Site** donne accès au site officiel ou à une référence vérifiée
-dans Wikipédia, SPDX ou ScanCode.
+tableau courant. Sélectionner un nom ouvre le texte intégral en lecture seule
+sur presque tout l’écran. La colonne **Année** indique une origine documentée
+ou la date à laquelle le texte est déjà attesté. La colonne **Site** donne
+accès au site officiel ou à une référence vérifiée dans Wikipédia, SPDX ou
+ScanCode.
 L’ancienne adresse `/templates/license` redirige vers `/templates/licenses`.
 
 L’accueil présente les huit fiches avec les colonnes Nom, Révision, Version,

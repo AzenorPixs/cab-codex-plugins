@@ -1179,6 +1179,8 @@ class License(models.Model):
     category = models.TextField(null=True)
     version = models.TextField(null=True)
     year = models.IntegerField(null=True)
+    year_label = models.TextField(null=True)
+    content_sha256 = models.CharField(max_length=64, null=True)
     word_count = models.IntegerField(null=True)
     token_count = models.IntegerField(null=True)
     site_url = models.TextField(null=True)
