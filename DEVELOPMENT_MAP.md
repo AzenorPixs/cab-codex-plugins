@@ -602,6 +602,13 @@ La qualification du 7 décembre 2026 vérifie sur dépôt et forge de test
 la publication intégrale des fichiers retouchés sous GIT, la préservation des
 autres entrées de l’index commun et le maintien des tags sous NV.
 
+## Exigences applicables aux correctifs CCAB
+
+`define-ccab-corrective-requirements`, code non attribué. Contrat et consignes
+de qualification pour les correctifs agnostiques, résilients, idempotents,
+autonomes pour CAB et le LLM et permissifs pour les variantes conformes.
+Source de référence : `corrective-incident-queue`.
+
 ## CCAB — fichiers préexistants autorisés, 19 novembre2026
 
 `authorize-preexisting-session-files`, code non attribué : mandat d’invocation

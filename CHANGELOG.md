@@ -1,5 +1,9 @@
 # Historique des versions
 
+    - 2026-12-16-10-04 - define-ccab-corrective-requirements
+        * Inscrire les cinq exigences des correctifs CCAB dans OpenSpec et les consignes distribuées.
+        * Qualifier l’idempotence après réponse perdue ou appels concurrents, la reprise sur preuves et l’admission des variantes conformes.
+
 ## 4.19.5 - 2026-12-16-09-44 - Publié
 
     - 2026-12-16-09-44 - reconcile-cicdf-private-index-stat-cache

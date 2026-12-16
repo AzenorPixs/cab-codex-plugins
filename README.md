@@ -133,6 +133,10 @@ et activation CABU requise. Aucune confirmation générique supplémentaire
 n’est demandée par correctif, fichier ou étape dans ce périmètre ; les
 restrictions explicites et protections techniques restent applicables.
 
+Chaque correctif CCAB doit être agnostique, résilient, idempotent, autonome
+pour CAB et le LLM et permissif pour les variantes conformes. Le skill CCAB
+décrit les règles et les preuves de qualification attendues.
+
 CCAB propose une file FIFO par défaut, avec regroupement justifié des
 incidents de cause commune. Le correcteur se coordonne avec les déclarants,
 livre les correctifs nécessaires ou répond sans correctif avec les limites

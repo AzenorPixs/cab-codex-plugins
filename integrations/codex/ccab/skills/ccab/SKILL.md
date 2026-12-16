@@ -24,6 +24,33 @@ Les actes hors de ce périmètre nécessitent leur autorisation propre,
 avec leur motif précis. Le retour vérifié du déclarant reste obligatoire ;
 la purge globale conserve sa demande explicite distincte.
 
+## Exigences de qualification des correctifs
+
+- **Agnostique.** Corriger le mécanisme commun. Qualifier le scénario signalé
+  et au moins un autre contexte pertinent. Les identifiants, chemins et versions
+  du RUN déclarant servent à reproduire et à vérifier.
+- **Résilient.** Préserver l'état attesté, les reçus et leur provenance lors
+  d'une interruption ou d'un échec partiel. Reprendre depuis le dernier état
+  prouvé. Réconcilier un effet `UNKNOWN` sur preuves en conservant ses protections.
+- **Idempotent.** Pour chaque opération à effet concernée, la même demande
+  avec le même identifiant stable retrouve la même opération et son reçu,
+  même après une réponse perdue ou en concurrence. Un identifiant réutilisé
+  avec une intention différente est refusé avec un motif explicite.
+- **Autonome pour CAB et le LLM.** CAB effectue les vérifications, transitions
+  et reprises déterministes autorisées et expose l'état, le motif, les preuves
+  et les actions admissibles. Le LLM poursuit dans le mandat acquis jusqu'au
+  résultat vérifié ou à un blocage précis. Solliciter le développeur pour une
+  décision nécessaire ou un acte hors mandat.
+- **Permissif.** Accepter les variantes conformes et les états historiques
+  compatibles. Poursuivre les actions indépendantes admissibles. Indiquer la
+  condition qui suspend une action et appliquer à celle-ci les contrôles
+  d'identité, de droits, de concurrence et d'effets incertains.
+
+Pour chaque exigence, consigner le périmètre, le contrôle applicable et sa
+preuve. Pour les opérations à effet, contrôler l'interruption après effet
+partiel, la réponse perdue, les demandes simultanées et le maintien des
+protections d'un effet `UNKNOWN`, selon les chemins concernés.
+
 Utiliser le serveur MCP `cab` ou `/usr/bin/cab call` ; le service porte le registre.
 Déclarer par `incident_report` avec projet, résumé et empreintes de preuves.
 Consulter `/api/v1/incidents` dans le périmètre autorisé. Le responsable réclame

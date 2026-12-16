@@ -19,3 +19,7 @@ atomique explicitement demandée. Aucun incident non résolu ne doit disparaîtr
 
 Réserver uniquement les sources à écrire, puis les libérer par
 `session_git_finish_write`. Qualifier en lecture seule avec des fichiers de test sous /tmp.
+
+Appliquer les exigences de qualification du skill à chaque correctif CCAB.
+Il doit être agnostique, résilient, idempotent, autonome pour CAB et le LLM,
+et permissif dans les limites des contrôles applicables.

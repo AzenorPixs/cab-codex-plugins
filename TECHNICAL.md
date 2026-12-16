@@ -2471,6 +2471,13 @@ la présence locale d’une décision, pas son application native. Procédure :
 
 ## Coordination des incidents CAB
 
+Pour les opérations à effet corrigées sous CCAB, l'idempotence conserve
+l'identité de la demande, de l'opération et de son reçu. La reprise utilise
+les preuves disponibles, y compris après interruption ou réponse perdue.
+CAB expose les actions admissibles au LLM et permet aux actions indépendantes
+de progresser. Les cinq exigences et leurs scénarios sont définis dans
+`corrective-incident-queue`.
+
 Le plugin, le skill et la commande CCAB distribués depuis integrations/codex/ccab et integrations/commands portent le mandat des correctifs CAB nécessaires sous SCM avec CICD, y compris les écritures OpenSpec et l’activation requise. Le correcteur coordonne les déclarants sans imposer de nouveau chat ni redemander le mandat pour chaque correctif ou fichier. Les propriétaires des projets déclarants conservent leurs mandats et permissions ; leurs fichiers préexistants ne sont pas attribués implicitement. Livraison, activation et retour vérifié restent des preuves distinctes ; une purge globale exige sa demande explicite.
 
 

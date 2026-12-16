@@ -1305,6 +1305,11 @@ la présence locale d’une décision, pas son application native. Procédure :
 
 ## Coordination des incidents CAB
 
+Chaque correctif CCAB est qualifié selon cinq exigences communes :
+caractère agnostique, résilience, idempotence, autonomie de CAB et du LLM
+et admission des variantes conformes. La spécification
+`corrective-incident-queue` définit les critères et les scénarios.
+
 Le plugin, le skill et la commande CCAB distribués depuis integrations/codex/ccab et integrations/commands portent le mandat des correctifs CAB nécessaires sous SCM avec CICD, y compris les écritures OpenSpec et l’activation requise. Le correcteur coordonne les déclarants sans imposer de nouveau chat ni redemander le mandat pour chaque correctif ou fichier. Les propriétaires des projets déclarants conservent leurs mandats et permissions ; leurs fichiers préexistants ne sont pas attribués implicitement. Livraison, activation et retour vérifié restent des preuves distinctes ; une purge globale exige sa demande explicite.
 
 
