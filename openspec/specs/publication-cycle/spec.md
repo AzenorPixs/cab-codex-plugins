@@ -1581,3 +1581,10 @@ CAB MUST vérifier au prévol la préparation exigée par le plan de livraison e
 - **WHEN** la préparation modifie la révision qualifiée ou les chemins de version
 - **THEN** CAB MUST demander la requalification avant d’admettre la reprise de la publication
 - **AND** CAB MUST refuser la reprise en présence d’une divergence non attestée ou d’un effet aval.
+
+#### Scenario: Comparer le plan Git historique après préparation tardive
+
+- **WHEN** la préparation tardive ne change ni les fichiers ni la révision qualifiée et que les deux plans utilisent des options historiques distinctes
+- **THEN** CAB MUST reproduire séparément l’empreinte à l’admission et celle du plan du reçu avec les règles du profil enregistré
+- **AND** CAB MUST conserver ses contrôles de références, d’index, de qualification et d’absence d’effet avant de réadmettre le même reçu
+- **AND** l’admission et le worker MUST appliquer les mêmes options pour les nouvelles livraisons.

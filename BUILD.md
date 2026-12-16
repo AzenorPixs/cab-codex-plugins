@@ -127,6 +127,14 @@ recouvrés. Une restauration stateful interrompue entre le reçu du contrôleur
 et l’enregistrement du parcours peut être rapprochée par son journal exact.
 La nouvelle révision doit repasser la qualification avant tout report.
 
+### Reprise CICDF avant effet après préparation tardive
+
+L’admission et le worker construisent le plan Git avec les mêmes options
+de rapports. Pour une ancienne admission dont les options diffèrent, CAB
+recalcule le plan effectif et l’instantané d’admission historique. La reprise
+avant effet exige la concordance des deux preuves, une révision inchangée
+dans ce cas historique et les autres gardes du reçu original.
+
 ### Modèles publics dans un prévol TED Web
 
 Le renouvellement du prévol après une mise à jour vérifiée peut inclure des

@@ -775,9 +775,10 @@ def _set_publication(run, attempt, state, **details):
     c.event(run,'stage-cab-publication-'+state.lower(),{'attempt':attempt,'reference':step['cab']['reference'],**details})
 
 
-def _publication_snapshot(run, cab):
+def _publication_snapshot(run, cab, *, legacy_reports=False):
     from .core.models import GitSessionIndex
-    from .session_delivery import delivery_preflight, delivery_release_policy, preflight_commit, publishes_artifacts
+    from .session_delivery import (delivery_preflight, delivery_release_policy, preflight_commit,
+                                   publication_report_options, publishes_artifacts)
 
     revision=c.revision(run)
     c.require(revision==cab['source_revision'],'stage-publication-source-changed')
@@ -786,8 +787,10 @@ def _publication_snapshot(run, cab):
     from .session_git import delivery_files
     reservations=delivery_files(index)
     c.require(reservations,'session-git-reservation-required')
+    report_options = {'include_reports': True} if legacy_reports else publication_report_options(run)
     git=preflight_commit(run.project,index,cab['version'],reservations,
-                         complete=cab['scope']=='project',include_reports=True,without_tag=cab.get('preserve_version',False))
+                         complete=cab['scope']=='project',without_tag=cab.get('preserve_version',False),
+                         **report_options)
     from .publication_changelog import require_artifact_publication, require_publication
     entry = run.configuration[KEY]['active'].get('11')
     require_publication(run, entry, git['paths'])

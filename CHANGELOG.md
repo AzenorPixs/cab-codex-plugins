@@ -1,5 +1,12 @@
 # Historique des versions
 
+## 4.19.4 - 2026-12-16-09-21 - Publié
+
+    - 2026-12-16-09-21 - align-cicdf-before-effect-git-plans
+        * Calculer le plan Git de la même façon à l’admission et dans le worker de livraison.
+        * Rapprocher un ancien reçu sans effet quand les deux empreintes du plan sont reproductibles et que ses références concordent.
+        * Préserver les refus de divergence réelle et rattacher la reprise au reçu initial.
+
     - 2026-12-16-09-13 - categorize-forgejo-license-catalog
         * Présenter les 776 licences dans un tableau paginé et des sous-pages accessibles depuis le menu horizontal.
         * Revenir au catalogue complet par l’icône d’accueil et ouvrir le Markdown depuis le nom.

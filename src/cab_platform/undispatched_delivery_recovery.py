@@ -60,6 +60,26 @@ def publication_interruption_receipt(current, reference):
     return row['id'] if receipt == {'delivery_id':current.pk, 'state':'UNKNOWN'} else None
 
 
+def verify_late_admission(run, cab, stored_git, admitted, candidate, *, requalify):
+    from .stage_protocol import _publication_snapshot
+
+    stored_digest = c.digest(stored_git)
+    same_admission = not admitted or admitted.get('git_sha256') == stored_digest
+    if requalify:
+        c.require(same_admission, 'unstarted-delivery-admission-divergent')
+        return False
+
+    c.require(candidate is not None and candidate['git_sha256'] == stored_digest,
+              'unstarted-delivery-admission-divergent')
+    if same_admission:
+        return False
+
+    # L’ancien calcul est admis uniquement si l’instantané entier est reproductible.
+    legacy = _publication_snapshot(run, cab, legacy_reports=True)
+    c.require(legacy == admitted, 'unstarted-delivery-admission-divergent')
+    return True
+
+
 def before_effect_snapshot(current):
     """Inspecter une livraison durable avant son premier effet, sans modifier son reçu."""
     from .git_commit_remove import context
@@ -87,7 +107,7 @@ def before_effect_snapshot(current):
               and ((late and not admitted) or (
                   admitted.get('index') == current.git_index_id
                   and admitted.get('revision') == plan.get('source_revision')
-                  and admitted.get('git_sha256') == c.digest(plan.get('git')))),
+                  and (late or admitted.get('git_sha256') == c.digest(plan.get('git'))))),
               'unstarted-delivery-admission-divergent')
     c.require((late or unstarted_steps(steps)) and any(item['key'] == 'commit' for item in steps),
               'unstarted-delivery-step-dispatched')
@@ -154,9 +174,9 @@ def before_effect_snapshot(current):
     revision = c.revision(run)
     requalify = late and (revision != plan['source_revision'] or bool(preparation['receipt']['updated_paths']))
     candidate = _publication_snapshot(run, cab) if not requalify and revision == plan['source_revision'] else None
-    if late and not requalify:
-        c.require(candidate is not None and candidate['git_sha256'] == c.digest(plan['git']),
-                  'unstarted-delivery-admission-divergent')
+    legacy_admission = late and verify_late_admission(
+        run, cab, plan['git'], admitted, candidate, requalify=requalify,
+    )
     cleanup = run.configuration[KEY].get('active', {}).get('10', {}).get('cab', {}).get('inventory')
     inventory_unchanged = cleanup is not None and inventory(run).get('digest') == cleanup.get('digest')
     worker = Event.objects.filter(run=run, kind=WORKER_INTERRUPTED, data__delivery_id=current.pk,
@@ -182,6 +202,7 @@ def before_effect_snapshot(current):
             'head':head, 'remote_heads':remote_heads, 'index_sha256':index_digest,
             'source_revision':revision, 'candidate':candidate, 'admission':admitted,
             'resume_stage':next_stage,
+            **({'legacy_admission_verified': True} if legacy_admission else {}),
             **({'reason':'missing-version-preparation', 'preparation':preparation} if late else {})}
 
 

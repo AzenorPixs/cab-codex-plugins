@@ -433,6 +433,16 @@ def check_worktree_publication(project, index, options, env, branch, head, names
     return isolated, True
 
 
+def publication_report_options(run):
+    from .change_stage_metrics import statistics_at_closure
+
+    deferred = statistics_at_closure(run)
+    return {
+        'separate_reports': run.configuration.get('cycle_profile') == 'publication-12-v1' and not deferred,
+        'include_reports': deferred,
+    }
+
+
 def preflight_commit(project,index,version,reservations,*,complete=False,existing_tag=None,separate_reports=False,include_reports=False,without_tag=False):
     """Vérifications Git en lecture seule avant toute mutation de version."""
     require_delivery_runtime()
@@ -1748,7 +1758,7 @@ def start_delivery(actor, run, version, connector_id, *, complete=False, stage_a
 
             require_publication_guard(run, index, version)
         git_plan=preflight_commit(run.project,index,version,reservations,complete=complete,
-                                  separate_reports=modern and not deferred,include_reports=deferred,without_tag=preserve)
+                                  without_tag=preserve,**publication_report_options(run))
         from .publication_changelog import require_publication
         require_publication(run, run.configuration.get('stage_protocol', {}).get('active', {}).get('11'),
                             git_plan['paths'])
