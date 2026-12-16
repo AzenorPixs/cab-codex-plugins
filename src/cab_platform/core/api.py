@@ -2003,6 +2003,9 @@ def command(request,body:Command):
                                    project_id=target.project_id, run_id=target.run_id,
                                    allow_closed=data.get('recovery') == RELEASE_CLOSED_INDEX)
         return run_recovery(actor, action, data)
+    if name in ('run.worktree.reconcile_interrupted_preview', 'run.worktree.reconcile_interrupted_apply'):
+        from cab_platform.git_workspaces import reconcile_interrupted_open_index
+        return reconcile_interrupted_open_index(actor, data, preview=name.endswith('_preview'))
     if name in ('run.worktree.reconcile_preview', 'run.worktree.reconcile_apply'):
         from cab_platform.git_workspaces import reconcile
         return reconcile(actor, data, preview=name.endswith('_preview'))

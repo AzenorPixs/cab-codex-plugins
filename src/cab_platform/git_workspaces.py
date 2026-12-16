@@ -648,7 +648,7 @@ def refresh_baseline(run, *, preview=False, resolutions=None, expected_digest=No
 def reconcile_open_index(actor, data, resolutions, *, preview):
     """Réconcilie le même index qualifié sans l'effacer ni émettre un commit."""
     from django.db import transaction
-    from .core.models import Event, GitDelivery, GitFileReservation, GitSessionEffect, GitSessionIndex, Lease
+    from .core.models import Event, GitDelivery, GitFileReservation, GitSessionEffect, GitSessionIndex, Lease, Run
     from .delivery_scope import index_entries, write_entries
     from .git_commit_remove import context
     from .preexisting_git import git_guard
@@ -753,7 +753,8 @@ def reconcile_open_index(actor, data, resolutions, *, preview):
                 c.require(_index_digest(backup, project.owner_uid) == before,
                           'git-worktree-reconciliation-backup-divergent')
                 GitSessionEffect.objects.filter(pk=effect.pk).update(
-                    receipt={**effect.receipt, 'backup': backup, 'backup_ref': backup_ref})
+                    receipt={**effect.receipt, 'backup': backup, 'backup_ref': backup_ref,
+                             'index_sha256_candidate': _index_digest(candidate, project.owner_uid)})
                 with checkout(*args, resolutions=resolutions, expected_digest=checked['digest']):
                     c.require(own_index_clean(source, options, target), 'git-worktree-reconciliation-index-divergent')
                     _reference_hook_safe(project, options, env)
@@ -802,6 +803,161 @@ def own_index_clean(project, options, env):
 
 def _reconciliation_conflict(preview):
     raise c.Refused('git-worktree-content-conflict', details={'paths': sorted(preview['conflicts'])})
+
+
+
+def interrupted_open_index_proof(run, index, effect):
+    """Observe une réconciliation interrompue sans écrire dans Git."""
+    from .git_commit_remove import OID, context
+    from .session_delivery import _changed_paths, _git, _head, _index_digest, _copy_session_index, _temp_index
+    from .session_git import _index_path, _written_fingerprint
+
+    proof = effect.receipt
+    workspace = view(run)
+    c.require(effect.state == 'UNKNOWN' and effect.origin.get('run_id') == run.run_id
+              and effect.origin.get('session_id') == run.session_id and proof.get('phase') == 'prepared'
+              and proof.get('index') == index.pk and index.state == 'OPEN'
+              and workspace.get('state') == 'PREPARED'
+              and proof.get('previous') == index.base_head == workspace.get('base')
+              and proof.get('keep_oid') == index.keep_oid, 'git-open-index-recovery-receipt-divergent')
+    previous, target, tree, keep_oid = (proof.get(name, '') for name in ('previous', 'target', 'tree', 'keep_oid'))
+    c.require(all(isinstance(oid, str) and OID.fullmatch(oid) for oid in (previous, target, tree, keep_oid))
+              and previous != target, 'git-open-index-recovery-receipt-divergent')
+    project = run.project
+    source = source_project(run)
+    options, env = context(project)
+    env = {**env, 'GIT_OPTIONAL_LOCKS': '0'}
+    name = Path(index.index_path).stem
+    backup = Path(index.index_path + '.reconciliation-' + str(effect.pk))
+    backup_ref = 'refs/cab/session-reconciliation/' + name + '/' + str(effect.pk)
+    c.require(index.index_path == _index_path(project, index, options, env, existing_only=True)
+              and index.keep_ref == 'refs/cab/session-index/' + name
+              and proof.get('backup') == str(backup) and proof.get('backup_ref') == backup_ref,
+              'git-open-index-recovery-index-divergent')
+    for path in (Path(index.index_path), backup):
+        info = path.lstat()
+        c.require(stat.S_ISREG(info.st_mode) and info.st_nlink == 1 and info.st_uid == project.owner_uid,
+                  'git-open-index-recovery-index-divergent')
+
+    def read_oid(ref):
+        result = _git(project, options, env, 'rev-parse', '--verify', ref)
+        c.require(result.returncode == 0, 'git-open-index-recovery-reference-divergent')
+        return result.stdout.decode('ascii').strip()
+
+    c.require(_head(project, options, env) == (workspace['target'], target)
+              and _head(source, options, env) == ('refs/heads/' + workspace['branch'], target)
+              and read_oid('refs/cab/session-base/' + name) == target
+              and read_oid(index.keep_ref) == tree and read_oid(backup_ref) == keep_oid
+              and _git(project, options, env, 'merge-base', '--is-ancestor', previous, target).returncode == 0,
+              'git-open-index-recovery-reference-divergent')
+    current = {**env, 'GIT_INDEX_FILE': index.index_path}
+    saved = {**env, 'GIT_INDEX_FILE': str(backup)}
+    current_hash = _index_digest(index.index_path, project.owner_uid)
+    backup_hash = _index_digest(str(backup), project.owner_uid)
+    c.require(backup_hash == proof.get('index_sha256_before')
+              and (not proof.get('index_sha256_candidate') or current_hash == proof['index_sha256_candidate'])
+              and _git(project, options, saved, 'diff', '--cached', '--quiet', keep_oid, '--').returncode == 0
+              and _git(project, options, current, 'diff', '--cached', '--quiet', tree, '--').returncode == 0,
+              'git-open-index-recovery-index-divergent')
+    extra = _git(source, options, current, 'ls-files', '--others', '--exclude-standard', '-z')
+    temporary = Path(_temp_index(str(Path(index.index_path).parent), project))
+    try:
+        _copy_session_index(index.index_path, temporary, project.owner_uid)
+        compared = own_index_clean(source, options, {**env, 'GIT_INDEX_FILE': str(temporary)})
+    finally:
+        temporary.unlink(missing_ok=True)
+        Path(str(temporary) + '.lock').unlink(missing_ok=True)
+    c.require(compared and extra.returncode == 0 and not extra.stdout
+              and _git(source, options, env, 'diff', '--cached', '--quiet', target, '--').returncode == 0,
+              'git-open-index-recovery-worktree-divergent')
+    c.require(_index_digest(index.index_path, project.owner_uid) == current_hash
+              and _index_digest(str(backup), project.owner_uid) == backup_hash,
+              'git-open-index-recovery-index-divergent')
+    names = _changed_paths(project, options, saved, previous)
+    c.require(names and set(_changed_paths(project, options, current, target)) <= set(names),
+              'git-open-index-recovery-paths-divergent')
+    written = {path: _written_fingerprint(source, path) for path in names}
+    return {'effect_id': effect.pk, 'index_id': index.pk, 'target': target, 'tree': tree,
+            'previous': previous, 'backup_ref': backup_ref, 'index_sha256': current_hash,
+            'backup_sha256': backup_hash, 'original_receipt_digest': c.digest(proof),
+            'written': written}
+
+
+def reconcile_interrupted_open_index(actor, data, *, preview):
+    """Réconcilie le reçu existant sans rejouer les écritures Git."""
+    from .core.models import Event, GitDelivery, GitFileReservation, GitSessionEffect, GitSessionIndex
+    from .core.models import Lease, Maintenance, Operation, Project, TerminalGitCommit
+    from .delivery_recovery import admin
+    from .preexisting_git import git_guard
+    from .requested_effects import pending
+
+    admin(actor)
+    fields = {'project_id', 'run_id', 'effect_id'}
+    if not preview:
+        fields |= {'request_id', 'expected_digest', 'authorization'}
+    c.require(set(data) == fields and type(data['effect_id']) is int and data['effect_id'] > 0,
+              'git-open-index-recovery-fields-invalid', 400)
+    with git_guard(), transaction.atomic():
+        Project.objects.select_for_update(no_key=True).get(pk=data['project_id'])
+        run = c.run_scope(actor, data['run_id'], data['project_id'], owner=False, lock=True)
+        if not preview:
+            key = c.identifier(data['request_id'])
+            authorization = data['authorization']
+            c.require(isinstance(authorization, str) and 20 <= len(authorization.strip()) <= 2000,
+                      'git-open-index-recovery-authorization-required', 400)
+            request_digest = c.digest(data)
+            prior = Event.objects.filter(run=run, kind='git-worktree-open-index-recovered',
+                                         data__request_id=key).first()
+            if prior:
+                c.require(prior.data['request_digest'] == request_digest,
+                          'git-worktree-reconciliation-request-conflict')
+                return prior.data['receipt']
+        c.working(run)
+        index = GitSessionIndex.objects.select_for_update().filter(
+            change_id=run.change_record_id, session_id=run.coding_session_id, state='OPEN').first()
+        effect = GitSessionEffect.objects.select_for_update().filter(
+            run=run, git_index=index, pk=data['effect_id'], state='UNKNOWN').first() if index else None
+        c.require(effect is not None, 'git-open-index-recovery-receipt-unavailable')
+        c.require(run.mode == 'direct' and run.stage is not None and run.stage <= 6 and not run.suspension
+                  and not run.review and not run.mandate.get('native_frozen_at')
+                  and not run.mandate.get('legacy_snapshot_id')
+                  and not Maintenance.objects.filter(state__in=('PREPARED', 'INSTALLING')).exists()
+                  and not pending(run) and not GitDelivery.objects.filter(run=run).exists()
+                  and not TerminalGitCommit.objects.filter(run=run).exists()
+                  and not Operation.objects.filter(run=run).exclude(state__in=c.TERMINAL).exists()
+                  and not GitSessionEffect.objects.filter(git_index=index,
+                      state__in=('INTENT', 'RUNNING', 'UNKNOWN')).exclude(pk=effect.pk).exists()
+                  and not GitFileReservation.objects.filter(git_index=index, active=True).exists()
+                  and not Lease.objects.filter(run=run, state='HELD').exists(),
+                  'git-open-index-recovery-effects-protected')
+        try:
+            proof = interrupted_open_index_proof(run, index, effect)
+        except (OSError, UnicodeError) as error:
+            raise c.Refused('git-open-index-recovery-file-unavailable') from error
+        fingerprint = c.digest(proof)
+        if preview:
+            return {'state': 'READY', 'proof': proof, 'expected_digest': fingerprint, 'effects_issued': False}
+        c.require(data['expected_digest'] == fingerprint, 'git-open-index-recovery-preview-stale')
+        original = effect.receipt
+        index.base_head, index.keep_oid = proof['target'], proof['tree']
+        index.origin = {**index.origin, 'finished_writes': {
+            **index.origin.get('finished_writes', {}), **proof['written']},
+            'open_index_reconciliation': {'request_id': key, 'backup_ref': proof['backup_ref']}}
+        index.save(update_fields=['base_head', 'keep_oid', 'origin', 'updated'])
+        run.configuration = {**run.configuration, KEY: {
+            **run.configuration[KEY], 'base': proof['target']}}
+        run.save(update_fields=['configuration', 'updated'])
+        receipt = {'state': 'RECONCILED', 'request_id': key, 'run_id': run.run_id,
+                   'effect_id': effect.pk, 'original_state': 'UNKNOWN', 'proof_digest': fingerprint,
+                   'previous': proof['previous'], 'target': proof['target'], 'tree': proof['tree'],
+                   'backup_ref': proof['backup_ref'], 'git_replayed': False, 'requalification_required': True}
+        effect.state = 'COMPLETED'
+        effect.receipt = {**original, **receipt}
+        effect.save(update_fields=['state', 'receipt', 'updated'])
+        c.event(run, 'git-worktree-open-index-recovered', {
+            'request_id': key, 'request_digest': request_digest, 'authority': actor.pk,
+            'authorization': authorization, 'original_receipt': original, 'proof': proof, 'receipt': receipt})
+        return receipt
 
 
 def reconcile(actor, data, *, preview):

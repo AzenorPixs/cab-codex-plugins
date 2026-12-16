@@ -1,5 +1,11 @@
 # Historique des versions
 
+## 4.20.4 - 2026-12-16-14-51 - Publié
+
+    - 2026-12-16-14-51 - recover-interrupted-open-index-reconciliation
+        * Réconcilier un index de worktree interrompu sur preuve des références, des fichiers et de la sauvegarde.
+        * Conserver le reçu incertain et reconnaître les écritures Git déjà réalisées sans les rejouer.
+
 ## 4.20.3 - 2026-12-16-14-30 - Publié
 
     - 2026-12-16-14-30 - recover-versioned-worktree-retirement
