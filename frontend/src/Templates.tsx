@@ -186,7 +186,7 @@ const codingRuleSections = [
   {heading: 'HTML, CSS et autres langages', key: 'html_css'},
 ]
 
-function LicenseOverview({name, onClose}: {name: string; onClose: () => void}) {
+export function LicenseOverview({name, onClose}: {name: string; onClose: () => void}) {
   const document = useQuery({
     queryKey: ['project-license', name],
     queryFn: () => api<{content: string}>(`templates/licenses/${encodeURIComponent(name)}`),

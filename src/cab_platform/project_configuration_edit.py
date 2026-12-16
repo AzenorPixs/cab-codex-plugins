@@ -13,9 +13,9 @@ from .core.models import Project,Run,Operation,Lease,StatisticsJob,VersionPolicy
 from .core.commands import TERMINAL
 from .paths import config
 from .forge_settings import file_operation
-from .project_metadata import ASSIGNMENT,DATABASES,DEBIAN_RETENTION,DEFAULT_SPECIFICATIONS,DOCKER_RETENTION,FRAMEWORKS,LANGUAGES,SPECIFICATIONS,initialize_version_policy,public_value,synchronize
+from .project_metadata import ASSIGNMENT,DATABASES,DEBIAN_RETENTION,DEFAULT_SPECIFICATIONS,DOCKER_RETENTION,FRAMEWORKS,LANGUAGES,PROJECT_LICENCE,SPECIFICATIONS,initialize_version_policy,public_value,synchronize
 
-FIELDS=('PROJECT_ID','PROJECT_NAME',LANGUAGES,FRAMEWORKS,DATABASES,SPECIFICATIONS,'PROJECT_DOCKERED','PROJECT_DEBIAN_PACKAGE',DEBIAN_RETENTION,DOCKER_RETENTION,'PROJECT_VERSION','GIT_USER_NAME','GIT_USER_EMAIL','LOCAL_DEFAULT_BRANCH')
+FIELDS=('PROJECT_ID','PROJECT_NAME',LANGUAGES,FRAMEWORKS,DATABASES,SPECIFICATIONS,PROJECT_LICENCE,'PROJECT_DOCKERED','PROJECT_DEBIAN_PACKAGE',DEBIAN_RETENTION,DOCKER_RETENTION,'PROJECT_VERSION','GIT_USER_NAME','GIT_USER_EMAIL','LOCAL_DEFAULT_BRANCH')
 
 
 def configuration_fields(snapshot):
@@ -24,6 +24,27 @@ def configuration_fields(snapshot):
     fields[LANGUAGES] = values.get(LANGUAGES,values.get('PROJECT_TYPE',''))
     fields[SPECIFICATIONS] = values.get(SPECIFICATIONS) or DEFAULT_SPECIFICATIONS
     return fields
+
+
+def effective_project_licences(values):
+    configured = values.get(PROJECT_LICENCE)
+    if configured:
+        return configured.split(',')
+
+    from .administration import project_default_license_row
+
+    return [project_default_license_row().settings['license']]
+
+
+def require_catalogue_licences(value):
+    if not value:
+        return
+
+    from .administration import project_license_names
+
+    names = value.split(',')
+    require(len(names) == len(set(names)) and set(names) <= set(project_license_names()),
+            'project-licence-invalid', 400)
 
 
 def configuration_revision(project, digest):
@@ -76,6 +97,8 @@ def edit(project_id,fields,revision,project_path=None):
             current=file_operation(project,{'op':'env-read','allow_missing':True})
             digest=current['digest']
             require_configuration_revision(project,digest,revision)
+            if PROJECT_LICENCE in fields:
+                require_catalogue_licences(fields[PROJECT_LICENCE])
             target=project.root
             if project_path is not None:
                 require(isinstance(project_path,str) and len(project_path)<=1500 and not any(c in project_path for c in '\r\n\0'),'project-path-invalid',400)

@@ -344,6 +344,12 @@ figurent à gauche, le compte et le groupe POSIX à droite. Sur un écran
 toutes les licences du catalogue. CAB initialise la préférence globale à
 WTFPL en base, puis conserve le choix enregistré par l’administrateur.
 
+Dans le bloc **Configuration** d’un projet, **Licence** figure après **État**.
+Chaque licence ouvre son texte dans l’overview pleine page du catalogue.
+Dans l’éditeur, `PROJECT_LICENCE` permet de choisir plusieurs licences à
+côté du chemin du projet. Une sélection vide applique la licence par défaut
+administrée dans CAB.
+
 ## Modèles
 
 La fiche **Licences** de l’espace Modèles ouvre le catalogue standard Forgejo.

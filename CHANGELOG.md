@@ -1,5 +1,9 @@
 # Historique des versions
 
+    - 2026-12-16-19-08 - configure-project-licence
+        * Afficher les licences après l’État du projet et ouvrir leur texte dans l’overview pleine page du catalogue.
+        * Permettre de sélectionner plusieurs licences auprès du chemin du projet et d’hériter de la licence par défaut de CAB.
+
 ## 4.20.8 - 2026-12-16-18-35 - Publié
 
     - 2026-12-16-18-35 - recover-cicdf-before-first-forge-push

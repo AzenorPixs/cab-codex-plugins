@@ -1,5 +1,8 @@
-import {useState} from 'react'
+import {useLayoutEffect,useRef,useState} from 'react'
 import {Link} from '@tanstack/react-router'
+import {useQuery} from '@tanstack/react-query'
+import {api} from './api'
+import {LicenseOverview} from './Templates'
 import {ForgeActionOverview} from './ForgeActionOverview'
 import type {ProjectCounters} from './Projects'
 import javaLogo from './java-logo.svg'
@@ -91,6 +94,21 @@ function formatProjectCount(value:number|null|undefined){
 
 export function ProjectConfiguration({values,projectPath,routeId,counters}:{values:Record<string,string>;projectPath:string;routeId:string;counters?:ProjectCounters}){
   const [showStateOverview,setShowStateOverview]=useState(false)
+  const [selectedLicence,setSelectedLicence]=useState<string|null>(null)
+  const licenceTrigger=useRef<HTMLButtonElement>(null)
+  const explicitLicences=values.PROJECT_LICENCE
+  const inheritedLicences=useQuery({
+    queryKey:['effective-project-licences',routeId],
+    queryFn:()=>api<{licences:string[]}>(`projects/${encodeURIComponent(routeId)}/effective-licences`),
+    enabled:!explicitLicences,
+  })
+  const licences=explicitLicences?explicitLicences.split(','):inheritedLicences.data?.licences??[]
+  useLayoutEffect(()=>{
+    if(selectedLicence===null){
+      licenceTrigger.current?.focus()
+      licenceTrigger.current=null
+    }
+  },[selectedLicence])
   const currentState=projectStates.find(state=>state.code===values.PROJECT_STATE)
   const languagesInOrder=(values.PROJECT_LANGUAGES??values.PROJECT_TYPE??'').split(',').map(value=>value.trim()).filter(Boolean)
   const frameworks=(values.PROJECT_FRAMEWORKS||'').split(',').map(value=>value.trim()).filter(Boolean)
@@ -143,6 +161,16 @@ export function ProjectConfiguration({values,projectPath,routeId,counters}:{valu
           </tr>)}</tbody>
         </table>
       </ForgeActionOverview>}
+    </dd></div>
+    <div><dt>Licence</dt><dd>
+      {licences.length>0?<span className="project-licence-links">
+        {licences.map(name=><button type="button" className="project-variable-label" key={name}
+          aria-haspopup="dialog" onClick={event=>{
+            licenceTrigger.current=event.currentTarget
+            setSelectedLicence(name)
+          }}>{name}</button>)}
+      </span>:inheritedLicences.isError?'Indisponible':'—'}
+      {selectedLicence&&<LicenseOverview name={selectedLicence} onClose={()=>setSelectedLicence(null)}/>}
     </dd></div>
   </dl>
 }

@@ -17,6 +17,8 @@ FRAMEWORKS = 'PROJECT_FRAMEWORKS'
 DATABASES = 'PROJECT_DB'
 SPECIFICATIONS = 'PROJECT_SPECIFICATIONS'
 PROJECT_STATE = 'PROJECT_STATE'
+PROJECT_LICENCE = 'PROJECT_LICENCE'
+PROJECT_LICENCE_MAX_LENGTH = 32_768
 PROJECT_STATES = (
     'intention', 'framing', 'framing_complete', 'specifying',
     'specification_complete', 'changes_declared', 'in_development',
@@ -26,7 +28,7 @@ DEFAULT_SPECIFICATIONS = 'OpenSpec'
 LEGACY_LANGUAGES = 'PROJECT_TYPE'
 FORGE_IDENTITY_SUFFIXES = ('BASE_URL', 'OWNER', 'REPOSITORY', 'BRANCH')
 SUFFIXES = (*FORGE_IDENTITY_SUFFIXES, 'NAME')
-KEYS={DEBIAN_RETENTION,DOCKER_RETENTION,LANGUAGES,FRAMEWORKS,DATABASES,SPECIFICATIONS,PROJECT_STATE,'PROJECT_ID','PROJECT_NAME','PROJECT_VERSION','PROJECT_VERSION_POLICY','PROJECT_DOCKERED','PROJECT_DEBIAN_PACKAGE','REMOTE_GITLAB_REGISTRY','GIT_USER_NAME','GIT_USER_EMAIL','LOCAL_DEFAULT_BRANCH'}|{f'REMOTE_{forge}_{suffix}' for forge in FORGES for suffix in SUFFIXES}
+KEYS={DEBIAN_RETENTION,DOCKER_RETENTION,LANGUAGES,FRAMEWORKS,DATABASES,SPECIFICATIONS,PROJECT_STATE,PROJECT_LICENCE,'PROJECT_ID','PROJECT_NAME','PROJECT_VERSION','PROJECT_VERSION_POLICY','PROJECT_DOCKERED','PROJECT_DEBIAN_PACKAGE','REMOTE_GITLAB_REGISTRY','GIT_USER_NAME','GIT_USER_EMAIL','LOCAL_DEFAULT_BRANCH'}|{f'REMOTE_{forge}_{suffix}' for forge in FORGES for suffix in SUFFIXES}
 ASSIGNMENT=re.compile(r'''\s*([A-Z][A-Z0-9_]*)\s*=\s*(?:'([^'\r\n]*)'|"([^"\r\n]*)"|([^'"\r\n]*?))\s*(?:\s+\#.*)?''')
 PROJECT_STATE_KEY = re.compile(r'\s*(?:export\s+)?PROJECT_STATE(?=[\s:=#]|$)')
 SCALAR_KEY = re.compile(r'\s*(?:export\s+)?([A-Z][A-Z0-9_]*)\s*=')
@@ -43,6 +45,12 @@ def artifact_retention(value: str) -> tuple[int, int | None]:
 
 
 def public_value(key,value):
+    if key == PROJECT_LICENCE:
+        from .project_templates import LICENSE_NAME
+
+        return len(value) <= PROJECT_LICENCE_MAX_LENGTH and all(
+            LICENSE_NAME.fullmatch(name) for name in value.split(',')
+        )
     if not value or len(value)>500 or any(ord(c)<32 for c in value) or any(c in value for c in '$`\\'):return False
     if key.endswith('_BASE_URL'):
         try:
@@ -207,7 +215,9 @@ def read_metadata(root, *, keys=KEYS, diagnostic=False, project=None, with_diges
                     values.pop(PROJECT_STATE,None);seen.add(PROJECT_STATE)
                 continue
             if key_match[1] not in keys:continue
-            key=key_match[1];match=ASSIGNMENT.fullmatch(line) if len(line)<=4096 else None
+            key=key_match[1]
+            line_limit = PROJECT_LICENCE_MAX_LENGTH + 4096 if key == PROJECT_LICENCE else 4096
+            match=ASSIGNMENT.fullmatch(line) if len(line)<=line_limit else None
             if key in seen or not match:
                 issues.append({'key':key,'line':number,'reason':'duplicate' if key in seen else 'invalid-syntax'})
                 values.pop(key,None);seen.add(key);continue

@@ -1,6 +1,6 @@
 import {DirectoryPicker} from './DirectoryPicker'
 import {useEffect,useId,useRef,useState,type FormEvent} from 'react'
-import {useQueryClient} from '@tanstack/react-query'
+import {useQuery,useQueryClient} from '@tanstack/react-query'
 import {useNavigate} from '@tanstack/react-router'
 import {api} from './api'
 import {type Project} from './Projects'
@@ -8,6 +8,7 @@ import {type Project} from './Projects'
 type Snapshot={fields:Record<string,string>;project_path:string;revision:string}
 type PolicyPreview={preview_id:string;state:string;old_version:string|null;new_version:string|null;local_repository:boolean;moves:Record<string,string>;unchanged_tags:number}
 type PolicyConflict={state:'CONFLICT';tags:string[]}
+const licenceCataloguePath='administration/project-default-license'
 const help = {
   PROJECT_ID:'Identifiant unique du projet utilisé dans la navigation et les opérations CAB.',
   PROJECT_NAME:'Nom affiché du projet.',
@@ -22,6 +23,7 @@ const help = {
   PROJECT_VERSION:'Version numérique du projet, selon le nombre de composantes imposé par PROJECT_VERSION_POLICY.',
   PROJECT_VERSION_POLICY:'Nombre de composantes de la version. Une modification peut adapter la version et les tags Git locaux après validation de l’aperçu.',
   PROJECT_PATH:'Chemin absolu du projet enregistré dans PostgreSQL. Choisissez un dossier existant avec le même project.env.',
+  PROJECT_LICENCE:'Licences du projet. Une sélection vide applique la licence par défaut de CAB.',
 }
 type ProjectField = keyof typeof help
 type Draft = Record<string,{base:string;value:string}>
@@ -101,6 +103,11 @@ export function ProjectConfigurationEditor({project,git=false}:{project:Project;
   const fieldPrefix=useId()
   const client=useQueryClient()
   const navigate=useNavigate()
+  const licences=useQuery({
+    queryKey:[licenceCataloguePath],
+    queryFn:()=>api<{license:string;licenses:string[]}>(licenceCataloguePath),
+    enabled:open&&!git,
+  })
   const path=`projects/${project.id}/configuration`
   const projected=project.public_metadata?.values||{}
   const projectedFields={
@@ -125,6 +132,8 @@ export function ProjectConfigurationEditor({project,git=false}:{project:Project;
     else updated[key]={value,base:previous[key]?.base??observed}
     return updated
   })
+  const selectedLicences=value('PROJECT_LICENCE').split(',').filter(Boolean)
+  const unavailableLicences=selectedLicences.filter(name=>!licences.data?.licenses.includes(name))
   const close=()=>{
     setOpen(false);setHelpField(null);setChecked(null);setDrafts({});setError('')
   }
@@ -153,6 +162,7 @@ export function ProjectConfigurationEditor({project,git=false}:{project:Project;
       const result=await api<{saved:boolean;identifier:string}>(path,{fields,...(!git&&projectPath!==undefined&&{project_path:projectPath}),revision:validRevision})
       client.setQueryData<{projects:Project[]}>(['projects'],old=>old&&({...old,projects:old.projects.map(item=>item.id===project.id?{...item,identifier:result.identifier}:item)}))
       if(result.identifier!==(project.identifier||project.id))await navigate({to:'/projects/$projectId',params:{projectId:result.identifier},replace:true})
+      if('PROJECT_LICENCE' in fields)void client.invalidateQueries({queryKey:['effective-project-licences']})
       await client.invalidateQueries({queryKey:['projects']});close()
     }catch(reason){
       setChecked(null)
@@ -184,6 +194,21 @@ export function ProjectConfigurationEditor({project,git=false}:{project:Project;
                 <input aria-labelledby={labelId} value={value(key)} onChange={event=>change(key,event.target.value)} autoComplete="off"/>
                 <DirectoryPicker initialPath={value(key)} onSelect={path=>change(key,path)}/>
               </div>
+            </div>
+            if(key==='PROJECT_LICENCE')return <div className="project-licence-field" key={key}>
+              {fieldLabel(key)}
+              <select aria-labelledby={labelId} aria-describedby={`${labelId}-hint`} multiple size={5}
+                disabled={busy||!licences.data} value={selectedLicences}
+                onChange={event=>change(key,Array.from(event.currentTarget.selectedOptions,option=>option.value).join(','))}>
+                {licences.data?.licenses.map(name=><option key={name}>{name}</option>)}
+                {unavailableLicences.map(name=><option key={name} value={name}>{name} (indisponible)</option>)}
+              </select>
+              <small id={`${labelId}-hint`} role={licences.isError?'alert':undefined}>
+                {licences.isError?'Catalogue des licences indisponible.':licences.data
+                  ?`Sélection vide · licence par défaut ${licences.data.license}`:'Chargement des licences…'}
+              </small>
+              {selectedLicences.length>0&&<button type="button" className="project-variable-label"
+                disabled={busy} onClick={()=>change(key,'')}>Utiliser la licence par défaut</button>}
             </div>
             if(key==='PROJECT_VERSION_POLICY')return <div key={key}>
               {fieldLabel(key)}

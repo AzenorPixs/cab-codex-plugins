@@ -2320,6 +2320,11 @@ Livraison et activation sont vérifiées séparément, sans preuve déduite du c
 
 ## Apparence d’Administration
 
+[`configure-project-licence`](openspec/changes/archive/2026-12-16-configure-project-licence/proposal.md) — archivé, code non attribué.
+Le bloc Configuration présente les licences du projet après l’État et reprend
+l’overview pleine page du catalogue. L’éditeur utilise la projection PostgreSQL
+du catalogue et hérite de la préférence de CAB en l’absence de choix explicite.
+
 `configure-project-default-license` — code non attribué.
 Administration → Projets regroupe les chemins et la licence à gauche et
 les identités POSIX à droite. La préférence PostgreSQL reprend les

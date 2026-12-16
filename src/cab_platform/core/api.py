@@ -1491,6 +1491,21 @@ def refresh_project(request,project_id:str,include_forges:bool=True,include_git:
     from cab_platform.project_metadata import synchronize
     return {'public_metadata':synchronize(project.pk,include_forges=include_forges,include_git=include_git)}
 
+@api.get('/projects/{project_id}/effective-licences')
+def project_effective_licences(request, project_id: str):
+    from django.db.models import Q
+    from cab_platform.project_configuration_edit import effective_project_licences
+
+    actor = principal(request)
+    project = Project.objects.filter(Q(pk=project_id) | Q(identifier=project_id)).first()
+    commands.require(project is not None, 'project-not-authorized', 403)
+    if actor.role != 'admin':
+        commands.scope(actor, project)
+    response = JsonResponse({'licences': effective_project_licences((project.public_metadata or {}).get('values', {}))})
+    response['Cache-Control'] = 'no-store'
+    return response
+
+
 @api.get('/projects/{project_id}/configuration')
 def project_configuration_read(request,project_id:str):
     principal(request,admin=True)
