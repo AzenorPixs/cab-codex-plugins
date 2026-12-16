@@ -1149,7 +1149,31 @@ def project_git_branches(request,project_id:str):
     except Project.DoesNotExist:return api.create_response(request,{'error':'project-not-authorized'},status=403)
     if actor.role!='admin':commands.scope(actor,project)
     from cab_platform.project_git import branches_overview
-    return branches_overview(project)
+    return {**branches_overview(project), 'can_align': actor.role == 'admin'}
+
+@api.post('/projects/{project_id}/git/alignment/{request_id}')
+def align_project_git_branches(request, project_id: str, request_id: str):
+    principal(request, admin=True)
+    from cab_platform.branch_alignment import align
+    from cab_platform.project_git import refresh_status
+    project = Project.objects.filter(pk=project_id, creation_state='READY').first()
+    if project is None:
+        return api.create_response(request, {'error': 'project-not-authorized'}, status=403)
+    result = align(project, request_id)
+    if result['state'] in ('COMPLETED', 'WARNING', 'FAILED'):
+        refresh_status(project_id, manual=True)
+    return result
+
+
+@api.get('/projects/{project_id}/git/alignment/{request_id}')
+def project_git_alignment_status(request, project_id: str, request_id: str):
+    principal(request, admin=True)
+    from cab_platform.branch_alignment import status
+    project = Project.objects.filter(pk=project_id, creation_state='READY').first()
+    if project is None:
+        return api.create_response(request, {'error': 'project-not-authorized'}, status=403)
+    return status(project, request_id)
+
 
 @api.get('/projects/{project_id}/forges/{forge}/commit/{commit}')
 def project_forge_commit(request,project_id:str,forge:str,commit:str):

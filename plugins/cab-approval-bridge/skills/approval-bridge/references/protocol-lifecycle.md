@@ -110,6 +110,17 @@ sessions encore nécessaires à sa correction. Ne déclarer ni rapport conforme,
 ni clôture réussie, ni nettoyage achevé sans preuve ; restituer l'échec et les
 conditions de reprise. Un `N/A` motivé n'est pas un échec de génération.
 
+## Fusion, retrait du worktree et reprise de Publication
+
+Pour un RUN avec worktree et change archivé, CAB fige et intègre le commit à
+l’étape 11. Le retour à l’étape 10 vérifie la copie et retire le worktree et
+sa branche locale si les preuves le permettent. Le reçu indique les éléments
+conservés et la cause. Après un retrait réussi, CAB reprend l’étape 11 sur le
+même reçu et le commit figé.
+
+L’alignement des branches de sessions terminées est une action manuelle de
+l’aperçu Git. Le compteur quotidien ne déclenche aucune modification Git.
+
 ## Nettoyage final des sessions de l'agent de codage
 
 Après validation de tous les rapports attendus pour la phase concernée,

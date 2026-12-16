@@ -2385,7 +2385,7 @@ def _continue_after_commit(delivery_id,receipt):
     publication_plan = {**plan, 'env_sha256': version_digest} if plan.get('project_version_after_commit') else plan
     from .core.archive_retirement import scoped_worktree
 
-    deferred_projection = scoped_worktree(run)
+    deferred_projection = None if plan.get('worktree_cleanup', {}).get('state') == 'COMPLETED' else scoped_worktree(run)
     if 'workspace_projection' not in plan and not deferred_projection:
         from .git_workspaces import project_published_tree, projection_for_delivery, projection_scope_required
         if projection_scope_required(run, plan.get('scope')):
@@ -2406,6 +2406,12 @@ def _continue_after_commit(delivery_id,receipt):
                 completed.save(update_fields=['plan', 'updated'])
                 from .core.commands import event
                 event(run, 'git-worktree-projection-observed', projection)
+    from .branch_alignment import complete_publication_cleanup
+
+    if not complete_publication_cleanup(
+            delivery_id, receipt['commit'],
+            retention='archive-retirement-forge-proof-required' if deferred_projection else None):
+        return
     if delivery.concurrent:
         from .stage_reservations import release_project_version
         release_project_version(run)

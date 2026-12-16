@@ -1,5 +1,11 @@
 # Historique des versions
 
+## 4.20.0 - 2026-12-16-10-22 - Publié
+
+    - 2026-12-16-10-22 - align-cab-session-branches
+        * Revenir au Nettoyage après fusion locale d’un worktree archivé, puis reprendre la livraison sur le même commit avec les reçus de retrait ou d’exception.
+        * Ajouter l’aperçu « Alignement des branches », les résultats détaillés et le compteur des branches locales dans le bloc Git.
+
     - 2026-12-16-10-04 - define-ccab-corrective-requirements
         * Inscrire les cinq exigences des correctifs CCAB dans OpenSpec et les consignes distribuées.
         * Qualifier l’idempotence après réponse perdue ou appels concurrents, la reprise sur preuves et l’admission des variantes conformes.

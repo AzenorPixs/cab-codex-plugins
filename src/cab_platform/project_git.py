@@ -151,6 +151,11 @@ def measure(project):
                 state['modified'] += item[3:4] != b'.'
                 if item.startswith(b'2 '):
                     next(entries, None)
+        branches = subprocess.run(
+            ['/usr/bin/git', '-C', project.root, 'for-each-ref', '--format=%(refname)', 'refs/heads'],
+            cwd='/', env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=15, **options)
+        if branches.returncode == 0 and not branches.stderr:
+            state['branch_count'] = len(branches.stdout.splitlines())
         state['commit_count'] = 0
         if state['commit']:
             count = subprocess.run(['/usr/bin/git', '-C', project.root, 'rev-list', '--count', state['commit']], cwd='/', env=env, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=20, **options)
@@ -607,6 +612,8 @@ def branches_overview(project):
             except ValueError:
                 return '[adresse masquée]'
 
+        refs = git('for-each-ref', '--format=%(refname)', 'refs/heads')
+        branch_count = len(refs.splitlines())
         local = git('branch', '--list', '-vv', '--no-abbrev') or 'Aucune branche locale.'
         remote = git('branch', '--remotes', '-v', '--no-abbrev') or 'Aucune branche distante connue localement.'
         upstream = git('rev-parse', '--abbrev-ref', '--symbolic-full-name', '@{upstream}', required=False)
@@ -633,6 +640,6 @@ def branches_overview(project):
             details.append('--- ' + name + ' ---\n' + ('\n'.join(cleaned) or 'Détails indisponibles.'))
         sections.append('### Dépôts distants ###\n\n' + ('\n'.join(remote_lines) or 'Aucun dépôt distant.'))
         if details:sections.append('Détails locaux des dépôts distants :\n\n' + '\n\n'.join(details))
-        return {'content': '\n\n'.join(sections)}
+        return {'content': '\n\n'.join(sections), 'branch_count': branch_count}
     except (OSError, KeyError, subprocess.TimeoutExpired):
         raise Refused('project-git-branches-unavailable', 409) from None

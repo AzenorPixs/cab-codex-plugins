@@ -1,4 +1,4 @@
-# AGENTS.md — Template
+# AGENTS.md
 
 Version : 1.5
 
@@ -8,7 +8,7 @@ Projet : `Template`. Racine : `/home/devops/datas/template`.
 
 Références :
 * `AGENTS.md` : sécurité et règles de travail des LLM ;
-* [CODING_RULES.md](CODING_RULES.md) : règles générales par langage ;
+* `CODING_RULES.md` : règles générales par langage ;
 * `PROJECT.md` : objectifs et architecture ;
 * `TECHNICAL.md` : cadrage technique ;
 * `BUILD.md` : déploiement ;

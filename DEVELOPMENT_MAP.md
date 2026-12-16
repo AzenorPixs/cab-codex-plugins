@@ -40,6 +40,13 @@
 
 [project-worktree-run-progress-live](openspec/changes/archive/2026-12-09-project-worktree-run-progress-live/), code non attribué. Observation en direct du fichier de tâches du RUN et relais par son archive vérifiée après publication.
 
+## Alignement des branches de session
+
+[align-cab-session-branches](openspec/changes/archive/2026-12-16-align-cab-session-branches/), code non attribué. Ce change couvre le retour Publication → Nettoyage →
+Publication après fusion d’un worktree et archivage du change, l’alignement
+manuel depuis l’aperçu Git et le compteur des branches locales. Les preuves
+de recette, de livraison et d’activation suivent les reçus CAB.
+
 ## Inventaire CICDF et GITF
 
 [enforce-no-required-worktree-for-full-delivery](openspec/changes/archive/2026-12-14-enforce-no-required-worktree-for-full-delivery/), code non attribué. GITF et CICDF dispensent le RUN de worktree privé obligatoire. Les candidats et les artefacts CICDF restent isolés. Recette CAB `STAGE-1154-8-recette-worktree` et validation OpenSpec stricte.

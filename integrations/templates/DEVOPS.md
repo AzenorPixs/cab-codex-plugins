@@ -1,4 +1,4 @@
-# DEVOPS.md — Template
+# DEVOPS.md
 
 Version : 0.8
 

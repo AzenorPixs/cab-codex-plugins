@@ -75,6 +75,14 @@ du change, son horodatage et les modifications réalisées. Après publication
 depuis un worktree, CAB compare le journal local au commit qualifié et
 reporte les octets attestés si la copie locale peut être identifiée.
 
+## Alignement des branches Git
+
+Dans le bloc Git, `main (n)` affiche le nombre de branches locales du projet.
+L’aperçu des branches ouvre « Alignement des branches » et détaille
+l’inventaire, les intégrations, les retraits et leurs exceptions. Le compteur
+se rafraîchit lors des opérations Git et quotidiennement. L’alignement est
+déclenché par le bouton.
+
 ## Étape Nettoyage
 
 RCAM et RCAMP qualifient les archives avec le même atelier de test sous

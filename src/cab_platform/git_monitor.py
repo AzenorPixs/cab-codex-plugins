@@ -74,6 +74,7 @@ class GitMonitor:
 
     def inventory(self):
         wanted = {}
+        daily_due = daily_branch_count_due()
         for project in Project.objects.filter(creation_state='READY').only('id', 'root'):
             root = Path(project.root)
             try:
@@ -85,6 +86,8 @@ class GitMonitor:
             if wanted.get(project_id) != entry['root'] or (entry.get('retry') and time.monotonic() >= entry.get('retry_at', 0)):
                 self.close_project(project_id)
         for project_id, root in wanted.items():
+            if project_id in daily_due and project_id not in self.pending:
+                self.mark(project_id)
             if project_id in self.projects:
                 continue
             fd = self.lib.inotify_init1(os.O_NONBLOCK | os.O_CLOEXEC)
@@ -167,6 +170,36 @@ class GitMonitor:
         for project_id in list(self.projects):
             self.close_project(project_id)
         self.pool.shutdown(wait=True, cancel_futures=True)
+
+
+def daily_branch_count_due():
+    """Un tirage persistant par jour. Une observation Git fraîche suffit."""
+    from datetime import datetime, time as wall_time, timedelta
+    from random import randrange
+
+    from django.utils import timezone
+    from .core.models import Configuration, GitProject
+
+    today = timezone.localdate()
+    midnight = timezone.make_aware(datetime.combine(today, wall_time.min))
+    tomorrow = timezone.make_aware(datetime.combine(today + timedelta(days=1), wall_time.min))
+    from datetime import timezone as utc_zone
+
+    start = midnight.astimezone(utc_zone.utc)
+    duration = int((tomorrow.astimezone(utc_zone.utc) - start).total_seconds())
+    key = 'git-branch-count-schedule'
+    from django.db import transaction
+    with transaction.atomic():
+        row, _ = Configuration.objects.select_for_update().get_or_create(key=key)
+        if row.value.get('date') != today.isoformat():
+            row.value = {'date': today.isoformat(), 'second': randrange(duration)}
+            row.save(update_fields=['value', 'updated'])
+        due = start + timedelta(seconds=row.value['second'])
+    if timezone.now() < due:
+        return set()
+    fresh = GitProject.objects.filter(checked_at__gte=due).values('project_id')
+    return set(Project.objects.filter(creation_state='READY').exclude(pk__in=fresh)
+               .values_list('pk', flat=True))
 
 
 def run(stop):
