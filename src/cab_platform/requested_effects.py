@@ -237,6 +237,48 @@ def validate_mode(run,data,row):
         c.require(kind!='resume' and row.steps.filter(key=key,state='FAILED').exists(),'session-effect-failed-step-required')
 
 
+def remediation_publication_reference(run, row):
+    from .change_stage_metrics import PROFILE, statistics_at_closure
+
+    if (run.configuration.get('cycle_profile') != PROFILE or not statistics_at_closure(run)
+            or not row.plan.get('publication_ref')):
+        return None
+    entry = run.configuration.get('stage_protocol', {}).get('current') or {}
+    cab = entry.get('cab', {})
+    c.require(entry.get('stage') == 11 and not entry.get('validated')
+              and cab.get('state') == 'ADMITTED' and cab.get('delivery_id') == row.pk
+              and cab.get('version') == row.version and cab.get('reference'),
+              'session-effect-publication-passage-divergent')
+    return cab['reference']
+
+
+def remediation_remote_plan(row, head, *, preserve):
+    from .closure_git import remote_plan
+
+    git_only = row.plan.get('git_only')
+    steps = {step.key: step for step in row.steps.filter(key__startswith='forge:')}
+    frozen = {}
+    for target in row.plan['forges']:
+        name = target['name']
+        step = steps.get('forge:' + name)
+        sent = step is not None and step.state == 'COMPLETED'
+        if not git_only:
+            c.require(step is not None, 'session-effect-forge-receipt-missing')
+            if sent:
+                c.require(step.receipt.get('verified') is True
+                          and step.receipt.get('commit') == row.commit_oid
+                          and step.receipt.get('tag_oid', row.tag_oid) == row.tag_oid,
+                          'session-effect-forge-receipt-divergent')
+            else:
+                c.require(step.state == 'PENDING'
+                          and not set(step.receipt) - {'blocked_by', 'intent_id', 'original_receipt_preserved'},
+                          'session-effect-forge-outcome-unconfirmed')
+        frozen[name] = {**target, 'remote': row.commit_oid if sent else target['remote']}
+        if not preserve:
+            frozen[name]['previous_tag'] = row.tag_oid if sent else target.get('previous_tag', '')
+    return remote_plan(row.project, head, None if preserve else row.version, expected=frozen)
+
+
 def observe(run,data):
     from .change_stage_metrics import statistics_at_closure
     from .stage_protocol import require_git_publication_stage
@@ -288,19 +330,10 @@ def observe(run,data):
                 committed = row.steps.get(key='commit').receipt
                 if committed.get('session_index_digest') == result['git']['index_digest']:
                     result['git']['reuse_commit'] = True
-            from .closure_git import remote_plan
-            if row.plan.get('git_only'):
-                frozen = {}
-                for target in row.plan['forges']:
-                    name = target['name']
-                    sent = row.steps.filter(key='forge:'+name, state='COMPLETED').exists()
-                    frozen[name] = {**target, 'remote': row.commit_oid if sent else target['remote']}
-                    if not preserve:
-                        frozen[name]['previous_tag'] = row.tag_oid if sent else target.get('previous_tag','')
-                result['remotes'] = remote_plan(run.project, head, None if preserve else version, expected=frozen)
-            else:
-                result['remotes']=remote_plan(run.project,head,version)
-                c.require(all(t['previous_tag']==row.tag_oid for t in result['remotes']),'session-delivery-remote-changed')
+            result['remotes'] = remediation_remote_plan(row, head, preserve=preserve)
+            reference = remediation_publication_reference(run, row)
+            if reference is not None:
+                result['publication_ref'] = reference
         else:
             c.require(row is None or not row.commit_oid,'session-effect-use-resume-after-commit')
             active=GitDelivery.objects.filter(project=run.project,state__in=['PENDING','RUNNING','UNKNOWN','PARTIAL'])
@@ -424,6 +457,11 @@ def execute(intent_id):
             if kind=='resume':
                 row=GitDelivery.objects.select_related('git_index','run').get(pk=request['delivery_id'],run=run)
                 c.require(snapshot(row)==observed['delivery'] and inactive_partial(row),'session-effect-cas-changed')
+                current_remotes = remediation_remote_plan(row, observed['head'],
+                                                          preserve=row.plan.get('preserve_version', False))
+                reference = remediation_publication_reference(run, row)
+                c.require(current_remotes == observed['remotes'] and reference == observed.get('publication_ref'),
+                          'session-effect-cas-changed')
                 c.require(delivery._index_digest(row.git_index.index_path,run.project.owner_uid)==observed['git']['index_digest'],'session-delivery-index-changed')
                 separate=row.plan.get('separate_reports',False)
                 execution_git=observed['git'] if separate or deferred else refresh_full_statistics(run,row,observed['git'],intent.pk)
@@ -453,6 +491,8 @@ def execute(intent_id):
                     plan=copy.deepcopy(row.plan)
                     if boundary:
                         plan.update(publication_ref=boundary['publication_ref'],statistics_job=boundary['statistics_job'],recovery_intent=intent.pk)
+                    elif reference is not None:
+                        plan.update(publication_ref=reference, recovery_intent=intent.pk)
                     if not reuse:plan['git']=execution_git;plan['scope']='project' if 'full' in execution_git else 'change'
                     plan['source_revision']=observed['source_revision']
                     for target in ([] if reuse else plan['forges']):

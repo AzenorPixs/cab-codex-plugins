@@ -1,5 +1,11 @@
 # Historique des versions
 
+## 4.20.8 - 2026-12-16-18-35 - Publié
+
+    - 2026-12-16-18-35 - recover-cicdf-before-first-forge-push
+        * Utiliser les références attestées de chaque forge lors de la reprise du même reçu CICDF.
+        * Revalider ces références avant l’effet et rattacher la continuation au passage actif.
+
 ## 4.20.7 - 2026-12-16-16-55 - Publié
 
     - 2026-12-16-16-55 - fix-publication-closure-projection-call

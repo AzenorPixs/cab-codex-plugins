@@ -1093,6 +1093,14 @@ CAB MUST permettre de reprendre une publication interrompue en préservant les �
 - **WHEN** une reprise quitte un passage dont le journal a déjà été réconcilié
 - **THEN** CAB MUST restituer ce passage sur la preuve concordante du journal courant.
 
+#### Scenario: Remédiation d’une livraison avec artefacts avant le premier envoi
+
+- **WHEN** un reçu de livraison avec artefacts est ouvert en remédiation et que le candidat corrigé est qualifié
+- **THEN** CAB MUST vérifier pour chaque forge vierge l’état de branche et de tag attesté à l’admission, y compris les références absentes
+- **AND** CAB MUST vérifier les références du reçu pour chaque forge déjà livrée
+- **AND** CAB MUST revalider ces preuves avant l’effet et refuser tout état divergent ou incertain
+- **AND** la remédiation MUST conserver le reçu et ne publier que le candidat qualifié sur une forge encore vierge.
+
 ### Requirement: Concordance Git à la reprise de Publication
 
 CAB MUST vérifier les différences d’index au regard du résultat à publier. Toute divergence qui pourrait écraser un changement concurrent MUST rester protégée.

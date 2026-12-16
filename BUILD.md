@@ -127,6 +127,14 @@ recouvrés. Une restauration stateful interrompue entre le reçu du contrôleur
 et l’enregistrement du parcours peut être rapprochée par son journal exact.
 La nouvelle révision doit repasser la qualification avant tout report.
 
+### Remédiation d’une livraison CICDF avec artefacts
+
+Une construction peut échouer après le commit local et avant tout envoi.
+Lors de la reprise du même reçu, CAB compare chaque forge à ses références
+d’admission pour un envoi vierge, ou à celles de son reçu pour un envoi
+terminé. CAB répète ce contrôle avant la remédiation. Les protections du
+candidat qualifié et de l’envoi atomique restent applicables.
+
 ### Reprise CICDF avant effet après préparation tardive
 
 Lorsque le reçu réconcilié prescrit la réouverture de la publication, CAB
