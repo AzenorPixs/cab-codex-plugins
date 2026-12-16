@@ -1,6 +1,11 @@
 '''Continuation administrative après commit et avant tout effet aval.'''
 
+import hashlib
 import os
+from pathlib import Path
+import stat
+import subprocess
+from tempfile import NamedTemporaryFile, TemporaryDirectory
 
 from django.db import transaction
 
@@ -8,7 +13,7 @@ from . import session_delivery as delivery
 from .connector_process import identity
 from .core import commands as c
 from .core.models import ChangeStageIteration, Event, GitDelivery, GitDeliveryReservation, GitSessionEffect, Maintenance
-from .core.models import Project, ProjectArtifactBuild, ProjectForgeArtifactPublication
+from .core.models import Actor, GitFileReservation, Project, ProjectArtifactBuild, ProjectForgeArtifactPublication
 from .delivery_recovery import admin
 from .git_commit_remove import context
 from .preexisting_git import git_guard
@@ -18,6 +23,7 @@ from .undispatched_delivery_recovery import WORKER_INTERRUPTED
 ACTIONS = ('inspect_interrupted_postcommit', 'resume_interrupted_postcommit')
 RESUMED = 'postcommit-deadlock-resume-admitted'
 PRESERVED_RESUMED = 'postcommit-preserved-resume-admitted'
+VERSIONED_PROJECTION_RESUMED = 'postcommit-versioned-projection-resume-admitted'
 LOCAL_STEPS = frozenset({'version', 'version-projection', 'commit', 'project-version'})
 
 
@@ -221,6 +227,194 @@ def projection_boundary(current):
             'commit': current.commit_oid}
 
 
+def versioned_projection_candidate(current):
+    plan = current.plan
+    cleanup = plan.get('worktree_cleanup', {})
+    projection = plan.get('workspace_projection', {})
+    conflicts = projection.get('conflicts', [])
+    return (
+        current.state == 'UNKNOWN' and not current.plan.get('preserve_version')
+        and plan.get('project_version_after_commit') is True and bool(current.tag_oid)
+        and cleanup.get('state') == 'RETAINED'
+        and cleanup.get('reason') == 'git-alignment-projection-unconfirmed'
+        and projection.get('state') == 'PENDING' and not projection.get('pending')
+        and not projection.get('reason') and bool(conflicts)
+        and all(item.get('reason') == 'local-edits-protected' for item in conflicts)
+    )
+
+
+def projection_git(current, *argv, data=None):
+    options, env = context(current.project)
+    result = delivery._git(current.project, options, env, *argv, data=data)
+    c.require(result.returncode == 0, 'postcommit-local-projection-git-refused',
+              details={'operation': argv[0]})
+    return result.stdout
+
+
+def projection_backup(current, path, captured, local):
+    """Conserve les octets bruts dans une ref Git interne, hors des refs publiées."""
+    from .git_commit_remove import OID
+
+    key = hashlib.sha256(path.encode()).hexdigest()
+    ref = f'refs/cab/projection-preimages/{current.pk}/{key}'
+    project = current.project
+    options, env = context(project)
+    existing = delivery._git(project, options, env, 'rev-parse', '--verify', '--quiet', ref)
+    c.require(existing.returncode in (0, 1), 'postcommit-local-projection-backup-unavailable')
+    if existing.returncode == 0:
+        oid = existing.stdout.decode('ascii').strip()
+        c.require(OID.fullmatch(oid), 'postcommit-local-projection-backup-divergent')
+        raw = projection_git(current, 'cat-file', 'blob', oid)
+        c.require(hashlib.sha256(raw).hexdigest() == captured['sha256'],
+                  'postcommit-local-projection-backup-divergent', details={'path': path})
+        return raw, ref, oid
+    c.require(local is not None, 'postcommit-local-projection-backup-missing', details={'path': path})
+    return local, ref, None
+
+
+def projection_file(current, conflict, captured, *, apply=False):
+    from .preexisting_git import fingerprint
+
+    path = conflict['path']
+    project = current.project
+    expected = conflict['published']
+    base = conflict['before']
+    c.require(base and expected and base[0] == expected[0] in ('100644', '100755')
+              and conflict['target'] == expected and captured
+              and bool(captured['mode'] & stat.S_IXUSR) == (expected[0] == '100755'),
+              'postcommit-local-projection-entry-unproven', details={'path': path})
+    target = c.safe_path(Path(project.root), path)
+    before = fingerprint(project.root, path)
+    published = projection_git(current, 'cat-file', 'blob', expected[1])
+    target_sha = hashlib.sha256(published).hexdigest()
+    original = before == captured
+    already_projected = (before['sha256'] == target_sha
+                         and all(before[key] == captured[key] for key in ('mode', 'uid', 'gid')))
+    c.require(original or already_projected, 'postcommit-local-projection-file-divergent',
+              details={'path': path})
+    local, ref, oid = projection_backup(current, path, captured, target.read_bytes() if original else None)
+    c.require(hashlib.sha256(local).hexdigest() == captured['sha256']
+              and fingerprint(project.root, path) == before,
+              'postcommit-local-projection-file-divergent', details={'path': path})
+    parent = projection_git(current, 'cat-file', 'blob', base[1])
+    with TemporaryDirectory(prefix='cab-postcommit-merge-') as tmp:
+        names = [str(Path(tmp, name)) for name in ('published', 'parent', 'local')]
+        for name, content in zip(names, (published, parent, local), strict=True):
+            Path(name).write_bytes(content)
+        try:
+            merged = subprocess.run(['/usr/bin/git', 'merge-file', '-p', '--', *names],
+                                    cwd=tmp, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=30)
+        except subprocess.TimeoutExpired as error:
+            raise c.Refused('postcommit-local-projection-merge-unavailable') from error
+    c.require(merged.returncode == 0 and merged.stdout == published, 'postcommit-local-projection-merge-divergent', details={'path': path})
+    if apply and oid is None:
+        oid = projection_git(current, '-c', 'core.fsync=all', 'hash-object', '-w', '--stdin',
+                             data=local).decode('ascii').strip()
+        projection_git(current, '-c', 'core.fsync=all', 'update-ref', ref, oid, '0' * len(oid))
+        _, _, stored = projection_backup(current, path, captured, None)
+        c.require(stored == oid, 'postcommit-local-projection-backup-divergent', details={'path': path})
+    return {'path': path, 'preimage': captured, 'backup_ref': ref, 'backup_oid': oid,
+            'target_sha256': target_sha, 'pending': original}, published
+
+
+def versioned_projection_boundary(current):
+    from .git_workspaces import projection_for_delivery, view
+
+    from .core.models import Lease, Operation
+    from .requested_effects import pending
+
+    run = current.run
+    c.require(run.mode == 'direct' and run.actor.active and not run.suspension
+              and not run.mandate.get('legacy_snapshot_id')
+              and not pending(run)
+              and not Operation.objects.filter(run=run).exclude(state__in=c.TERMINAL).exists()
+              and not Lease.objects.filter(run=run, state='HELD', operation__isnull=False).exists(),
+              'postcommit-local-projection-effects-protected')
+    plan = current.plan
+    cleanup = plan['worktree_cleanup']
+    projection = plan['workspace_projection']
+    workspace = view(run)
+    c.require(workspace.get('state') == 'PREPARED'
+              and cleanup.get('worktree') == workspace.get('root')
+              and cleanup.get('branch') == workspace.get('branch')
+              and cleanup.get('commit') == projection.get('head') == projection.get('commit') == current.commit_oid,
+              'postcommit-local-projection-history-divergent')
+    conflicts = {item['path']: item for item in projection['conflicts']}
+    names = sorted(conflicts)
+    c.require(set(names) <= set(projection['paths']) and len(names) == len(projection['conflicts']),
+              'postcommit-local-projection-history-divergent')
+    phase = ChangeStageIteration.objects.filter(
+        run=run, reference=c.digest([run.pk, 'phase', f'worktree-cleanup-{current.pk}']),
+        state='FAILED', ended_at__isnull=False, receipt__contains=cleanup,
+    ).first()
+    evidence = Event.objects.filter(
+        run=run, kind='git-worktree-projection-observed', data=projection, created__gte=current.created,
+    ).order_by('-pk').first()
+    c.require(phase and evidence and evidence.created <= phase.ended_at,
+              'postcommit-local-projection-history-divergent')
+    c.require(not GitFileReservation.objects.filter(
+        project=current.project, path__in=names, active=True,
+    ).exclude(git_index_id=current.git_index_id).exists(),
+              'postcommit-local-projection-reserved')
+    observed = projection_for_delivery(current)
+    c.require(not observed.get('pending') and not observed.get('reason')
+              and all(observed.get(key) == projection.get(key) for key in ('head', 'commit', 'parent', 'paths'))
+              and all(conflicts.get(item['path']) == item for item in observed['conflicts']),
+              'postcommit-local-projection-still-protected', details={'conflicts': observed.get('conflicts', [])})
+    initial = workspace.get('initial_files', {})
+    files = [projection_file(current, conflicts[path], initial.get(path))[0] for path in names]
+    c.require({item['path'] for item in files if item['pending']}
+              == {item['path'] for item in observed['conflicts']},
+              'postcommit-local-projection-proof-changed')
+    return {'event_id': evidence.pk, 'cleanup_id': phase.pk, 'files': files}
+
+
+def apply_versioned_projection(current, boundary):
+    from .git_workspaces import projection_for_delivery
+    from .preexisting_git import fingerprint
+
+    project = current.project
+    conflicts = {item['path']: item for item in current.plan['workspace_projection']['conflicts']}
+    prepared = [
+        projection_file(current, conflicts[item['path']], item['preimage'], apply=True)
+        for item in boundary['files']
+    ]
+    # Toutes les sauvegardes précèdent le premier remplacement. Un arrêt laisse
+    # les refs disponibles pour vérifier aussi les fichiers déjà projetés.
+    fresh = versioned_projection_boundary(current)
+    c.require(fresh == {**boundary, 'files': [item for item, _ in prepared]},
+              'postcommit-local-projection-proof-changed')
+    for item, published in prepared:
+        if not item['pending']:
+            continue
+        path, before = item['path'], item['preimage']
+        target = c.safe_path(Path(project.root), path)
+        candidate = NamedTemporaryFile(dir=target.parent, prefix='.cab-projection-', delete=False)
+        try:
+            with candidate:
+                candidate.write(published)
+                candidate.flush()
+                if os.geteuid() == 0:
+                    os.fchown(candidate.fileno(), before['uid'], before['gid'])
+                os.fchmod(candidate.fileno(), before['mode'])
+                os.fsync(candidate.fileno())
+            c.require(fingerprint(project.root, path) == before,
+                      'postcommit-local-projection-file-divergent', details={'path': path})
+            os.replace(candidate.name, target)
+        finally:
+            Path(candidate.name).unlink(missing_ok=True)
+        directory = os.open(target.parent, os.O_RDONLY | os.O_DIRECTORY)
+        try:
+            os.fsync(directory)
+        finally:
+            os.close(directory)
+    observed = projection_for_delivery(current)
+    c.require(observed['state'] == 'SYNCHRONIZED' and observed['head'] == current.commit_oid,
+              'postcommit-local-projection-still-protected')
+    c.event(current.run, 'git-worktree-projection-observed', observed)
+    return observed, fresh
+
+
 def finish_projection(current, boundary):
     from .git_workspaces import projection_for_delivery
 
@@ -340,11 +534,12 @@ def snapshot(current):
     c.working(run)
     plan = current.plan
     preserved = plan.get('preserve_version') is True
+    versioned_projection = versioned_projection_candidate(current)
     versioned_cleanup = (not preserved and current.state == 'PARTIAL'
                          and plan.get('project_version_after_commit') is True and bool(current.tag_oid))
     supported = ((plan.get('git_only') is True and not plan.get('project_version_after_commit')
                   and not current.tag_oid) if preserved else
-                 (versioned_cleanup or current.concurrent and plan.get('project_version_after_commit') is True
+                 (versioned_projection or versioned_cleanup or current.concurrent and plan.get('project_version_after_commit') is True
                   and current.tag_oid))
     c.require(not run.review and not run.mandate.get('native_frozen_at')
               and (current.state == 'UNKNOWN' or current.state == 'PARTIAL' and (preserved or versioned_cleanup))
@@ -366,7 +561,9 @@ def snapshot(current):
                   and not Lease.objects.filter(run=run, state='HELD', operation__isnull=False).exists()
                   and not pending(run), 'postcommit-effects-protected')
 
-    if versioned_cleanup:
+    if versioned_projection:
+        boundary = {'versioned_projection_boundary': versioned_projection_boundary(current)}
+    elif versioned_cleanup:
         boundary = {'versioned_cleanup_boundary': versioned_cleanup_boundary(current)}
     elif current.state == 'PARTIAL':
         boundary = {'cleanup_boundary': retained_cleanup_boundary(current)}
@@ -446,7 +643,7 @@ def observe_forges(current):
 
 def _prior(current, request_id, fingerprint):
     event = Event.objects.filter(
-        run=current.run, kind__in=(RESUMED, PRESERVED_RESUMED), data__request_id=request_id,
+        run=current.run, kind__in=(RESUMED, PRESERVED_RESUMED, VERSIONED_PROJECTION_RESUMED), data__request_id=request_id,
     ).first()
     if event is None:
         return None
@@ -506,6 +703,12 @@ def dispatch(actor, data):
                   'postcommit-recovery-snapshot-divergent')
         executor = identity(os.getpid())
         c.require(executor is not None, 'postcommit-worker-unavailable')
+        if 'versioned_projection_boundary' in before:
+            projected, verified = apply_versioned_projection(current, before['versioned_projection_boundary'])
+            current.plan = {**current.plan, 'workspace_projection': projected,
+                            'verified_local_projection_resume': request_id}
+            c.require(c.revision(current.run) == current.plan.get('source_revision'),
+                      'postcommit-local-projection-source-divergent')
         receipt = {
             'delivery_id': current.pk, 'request_id': request_id, 'original_state': current.state,
             'commit': current.commit_oid, 'tag_oid': current.tag_oid, 'expected_digest': expected,
@@ -513,6 +716,9 @@ def dispatch(actor, data):
             **{name: before[name] for name in ('interruption_id', 'projection_boundary', 'cleanup_boundary', 'versioned_cleanup_boundary') if name in before},
         }
         resumed = PRESERVED_RESUMED if current.plan.get('preserve_version') else RESUMED
+        if 'versioned_projection_boundary' in before:
+            receipt['versioned_projection_boundary'] = verified
+            resumed = VERSIONED_PROJECTION_RESUMED
         c.event(current.run, resumed, {
             'request_id': request_id, 'fingerprint': fingerprint, 'authorization': authorization,
             'authority': actor.pk, 'original_proof': before, 'receipt': receipt,
@@ -527,3 +733,55 @@ def dispatch(actor, data):
         current.save(update_fields=['state', 'executor', 'plan', 'updated'])
         transaction.on_commit(lambda: delivery._launch_delivery(current.pk))
         return {'receipt': receipt, 'delivery': delivery._delivery_view(current), 'replay': False}
+
+
+def recover_versioned_projections():
+    """Examine seulement les blocages de projection versionnée avant effet aval."""
+    actor = Actor.objects.filter(pk='system-admin', active=True, uid=0, role='admin').first()
+    if actor is None:
+        return
+    candidates = GitDelivery.objects.filter(
+        state='UNKNOWN', run__state__in=('WORKING', 'FINALIZATION_PENDING'), run__suspension='',
+        plan__workspace_projection__state='PENDING',
+        plan__worktree_cleanup__reason='git-alignment-projection-unconfirmed',
+        plan__project_version_after_commit=True,
+    ).select_related('run', 'project', 'git_index').order_by('updated', 'pk')
+    for current in candidates.iterator():
+        if not versioned_projection_candidate(current):
+            continue
+        request = {'project_id': current.project_id, 'run_id': current.run.run_id, 'delivery_id': current.pk}
+        try:
+            preview = dispatch(actor, {**request, 'action': ACTIONS[0]})
+            dispatch(actor, {
+                **request, 'action': ACTIONS[1], 'request_id': f'auto-versioned-projection-{current.pk}',
+                'expected_digest': preview['expected_digest'],
+                'authorization': 'Politique CAB de reprise automatique sur projection Git attestée.',
+            })
+        except (c.Refused, OSError) as error:
+            diagnostic = {'delivery_id': current.pk, 'reason': getattr(error, 'code', type(error).__name__)}
+            if isinstance(error, c.Refused) and error.details and 'path' in error.details:
+                diagnostic['path'] = error.details['path']
+            last = Event.objects.filter(run=current.run, kind='versioned-projection-recovery-protected',
+                                        data__delivery_id=current.pk).order_by('-pk').first()
+            if last is None or last.data != diagnostic:
+                c.event(current.run, 'versioned-projection-recovery-protected', diagnostic)
+
+    # Une admission durable peut survivre à la chute du superviseur avant son
+    # callback. Le worker réclame PENDING sous verrou avant toute exécution.
+    admitted = GitDelivery.objects.filter(
+        state='PENDING', run__state__in=('WORKING', 'FINALIZATION_PENDING'), run__suspension='',
+        plan__has_key='verified_local_projection_resume', plan__resume_committed=True,
+    )
+    from .connector_process import alive
+
+    for current in admitted.iterator():
+        if not alive(current.executor):
+            with transaction.atomic():
+                row = GitDelivery.objects.select_for_update().filter(pk=current.pk, state='PENDING').first()
+                if row is None or row.executor != current.executor or alive(row.executor):
+                    continue
+                executor = identity(os.getpid())
+                if executor is not None:
+                    row.executor = executor
+                    row.save(update_fields=['executor', 'updated'])
+                    transaction.on_commit(lambda key=row.pk: delivery._launch_delivery(key))

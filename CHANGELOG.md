@@ -1,5 +1,11 @@
 # Historique des versions
 
+## 4.20.6 - 2026-12-16-16-36 - Publié
+
+    - 2026-12-16-16-36 - resume-versioned-delivery-on-verified-projection
+        * Reprendre automatiquement une projection versionnée attestée sur le reçu d’origine.
+        * Sauvegarder les préimages locales, vérifier leur intégration au commit et protéger les effets aval incertains.
+
 ## 4.20.5 - 2026-12-16-15-55 - Publié
 
     - 2026-12-16-15-55 - resume-cab-cycle-on-verified-effects

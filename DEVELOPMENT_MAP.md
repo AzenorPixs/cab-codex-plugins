@@ -55,6 +55,10 @@ de recette, de livraison et d’activation suivent les reçus CAB.
 
 ## Réconciliation des worktrees avant Vérifications
 
+[`resume-versioned-delivery-on-verified-projection`](openspec/changes/archive/2026-12-16-resume-versioned-delivery-on-verified-projection/),
+code non attribué. Reprise d’une projection post-commit versionnée sur le même reçu
+et conservation des préimages locales attestées. Le reçu historique 519 sert de référence.
+
 [`resume-cab-cycle-on-verified-effects`](openspec/changes/archive/2026-12-16-resume-cab-cycle-on-verified-effects/),
 code non attribué. Reprise des effets attestés des RUN Licences et Licence par
 défaut, attente limitée aux ressources dépendantes et conservation des preuves

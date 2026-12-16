@@ -173,7 +173,9 @@ def background_projections(collect_metrics, project_ids):
             refresh_changes(project_ids)
             refresh_projects(project_ids)
         if collect_metrics:
+            from .postcommit_delivery_recovery import recover_versioned_projections
             recover_completed_index_reconciliations()
+            recover_versioned_projections()
             if project_ids is not None:
                 refresh_worktree_tasks(None, active_only=True)
             collect()
