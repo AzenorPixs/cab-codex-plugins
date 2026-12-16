@@ -1588,3 +1588,10 @@ CAB MUST vérifier au prévol la préparation exigée par le plan de livraison e
 - **THEN** CAB MUST reproduire séparément l’empreinte à l’admission et celle du plan du reçu avec les règles du profil enregistré
 - **AND** CAB MUST conserver ses contrôles de références, d’index, de qualification et d’absence d’effet avant de réadmettre le même reçu
 - **AND** l’admission et le worker MUST appliquer les mêmes options pour les nouvelles livraisons.
+
+#### Scenario: Rafraîchissement du cache de stat de l’index privé
+
+- **WHEN** la reprise après préparation tardive intacte observe l’empreinte privée exacte du plan du reçu, mais une empreinte brute historique différente à l’admission
+- **THEN** CAB MUST vérifier que l’index courant correspond à la référence de conservation et reproduire intégralement les plans du reçu et de l’admission en réutilisant l’empreinte brute historique pour ce seul calcul
+- **AND** CAB MUST conserver l’empreinte brute observée dans la preuve et refuser un écart de l’index partagé, des entrées, de la référence de conservation, de la qualification, des paramètres ou des références de publication
+- **AND** les vérifications de lecture du changelog MUST éviter un rafraîchissement implicite de l’index privé.

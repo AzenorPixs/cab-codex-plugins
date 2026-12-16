@@ -775,7 +775,7 @@ def _set_publication(run, attempt, state, **details):
     c.event(run,'stage-cab-publication-'+state.lower(),{'attempt':attempt,'reference':step['cab']['reference'],**details})
 
 
-def _publication_snapshot(run, cab, *, legacy_reports=False):
+def _publication_snapshot(run, cab, *, legacy_reports=False, historical_index_digest=None):
     from .core.models import GitSessionIndex
     from .session_delivery import (delivery_preflight, delivery_release_policy, preflight_commit,
                                    publication_report_options, publishes_artifacts)
@@ -800,6 +800,9 @@ def _publication_snapshot(run, cab, *, legacy_reports=False):
                             preserve_version=cab.get('preserve_version',False),
                             allow_current_version=cab.get('project_version_after_commit',False))
     require_artifact_publication(entry, publishes_artifacts(plan))
+    if historical_index_digest is not None:
+        # Reconstituer la projection attestée sans modifier le fichier d’index.
+        git = {**git, 'index_digest': historical_index_digest}
     return {'revision':revision,'head':git['head'],'index':index.pk,'index_sha256':git['index_digest'],
             'git_sha256':c.digest(git),'reservations_sha256':c.digest(reservations),
             'delivery_sha256':c.digest(plan),'remote_heads':{forge['name']:forge['remote'] for forge in plan['forges']}}

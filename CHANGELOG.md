@@ -1,5 +1,11 @@
 # Historique des versions
 
+## 4.19.5 - 2026-12-16-09-44 - Publié
+
+    - 2026-12-16-09-44 - reconcile-cicdf-private-index-stat-cache
+        * Rapprocher un écart de cache de stat entre une admission CICDF historique et le plan du reçu, après vérification de l’index de conservation.
+        * Vérifier les fichiers via une copie d’index jetable et conserver les preuves de références, de qualification et d’absence d’effet.
+
 ## 4.19.4 - 2026-12-16-09-21 - Publié
 
     - 2026-12-16-09-21 - align-cicdf-before-effect-git-plans

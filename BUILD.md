@@ -129,6 +129,12 @@ La nouvelle révision doit repasser la qualification avant tout report.
 
 ### Reprise CICDF avant effet après préparation tardive
 
+Le contrôle du changelog lit l’index privé sans rafraîchir son cache de stat.
+Pour une ancienne admission, un écart d’empreinte brute peut être rapproché
+si le plan du reçu correspond à l’index courant, si la référence de
+conservation concorde et si CAB reproduit les plans complets. La preuve
+conserve les deux empreintes et les contrôles d’absence d’effet.
+
 L’admission et le worker construisent le plan Git avec les mêmes options
 de rapports. Pour une ancienne admission dont les options diffèrent, CAB
 recalcule le plan effectif et l’instantané d’admission historique. La reprise

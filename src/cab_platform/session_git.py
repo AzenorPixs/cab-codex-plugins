@@ -193,7 +193,7 @@ def git_snapshot(project, index_path=None):
         return {'available': False, 'reason': 'not-initialized', 'head': None, 'branch': None, 'entries': []}
     options, env = context(project)
     if index_path is not None:
-        env = {**env, 'GIT_INDEX_FILE': index_path}
+        env = {**env, 'GIT_INDEX_FILE': index_path, 'GIT_OPTIONAL_LOCKS': '0'}
     result = run(project, options, env, 'status', '--porcelain=v2', '--branch', '--no-ahead-behind', '-z', '--untracked-files=all', '--ignore-submodules=none')
     require(result.returncode == 0 and len(result.stdout) <= 4194304, 'session-git-unavailable', 409)
     head, branch, entries, protected = None, None, [], 0
@@ -834,16 +834,29 @@ def verify_releasable_index(project,index_path,paths):
     """Chaque fichier libéré doit déjà correspondre à son index de session."""
     from pathlib import Path
     from .core.commands import safe_path
-    from .session_delivery import _index_digest
-    options,env=context(project);own={**env,'GIT_INDEX_FILE':index_path,'GIT_LITERAL_PATHSPECS':'1'}
-    for name in paths:
-        target=safe_path(Path(project.root),name,exists=False)
-        tracked=run(project,options,own,'ls-files','--error-unmatch','--',name)
-        require(tracked.returncode in (0,1),'session-git-unavailable',409)
-        require(not target.exists() or tracked.returncode==0,'session-git-release-unstaged',409)
-    same=run(project,options,own,'diff','--quiet','--no-ext-diff','--ignore-submodules=none','--',*paths)
-    require(same.returncode==0,'session-git-release-unstaged',409)
-    return _index_digest(index_path,project.owner_uid)
+    from .session_delivery import _copy_session_index, _index_digest, _temp_index
+
+    options,env=context(project)
+    digest=_index_digest(index_path,project.owner_uid)
+    candidate=Path(_temp_index(str(Path(index_path).parent),project))
+    try:
+        # Git peut rafraîchir les stat pour distinguer une édition d’un simple touch.
+        # Ce rafraîchissement doit rester isolé de l’index attesté.
+        _copy_session_index(index_path,candidate,project.owner_uid)
+        require(_index_digest(candidate,project.owner_uid)==digest,'session-git-effect-unresolved',409)
+        own={**env,'GIT_INDEX_FILE':str(candidate),'GIT_LITERAL_PATHSPECS':'1'}
+        for name in paths:
+            target=safe_path(Path(project.root),name,exists=False)
+            tracked=run(project,options,own,'ls-files','--error-unmatch','--',name)
+            require(tracked.returncode in (0,1),'session-git-unavailable',409)
+            require(not target.exists() or tracked.returncode==0,'session-git-release-unstaged',409)
+        same=run(project,options,own,'-c','diff.autoRefreshIndex=true',
+                 'diff','--quiet','--no-ext-diff','--ignore-submodules=none','--',*paths)
+        require(same.returncode==0,'session-git-release-unstaged',409)
+        require(_index_digest(index_path,project.owner_uid)==digest,'session-git-effect-unresolved',409)
+        return digest
+    finally:
+        candidate.unlink(missing_ok=True)
 
 
 def release_files(actor,data,connector_id=None):

@@ -1,5 +1,7 @@
 """Reprendre un commit dont le dispatch n’a produit aucun effet."""
 import os
+from pathlib import Path
+import re
 import threading
 
 from django.db import close_old_connections, transaction
@@ -60,7 +62,27 @@ def publication_interruption_receipt(current, reference):
     return row['id'] if receipt == {'delivery_id':current.pk, 'state':'UNKNOWN'} else None
 
 
-def verify_late_admission(run, cab, stored_git, admitted, candidate, *, requalify):
+def private_index_evidence(project, index, options, env, observed, stored, admitted, *, allow_cache):
+    historical = admitted.get('index_sha256') if admitted else observed
+    c.require(observed == stored, 'unstarted-delivery-index-divergent')
+    if observed == historical:
+        return None
+    c.require(allow_cache and isinstance(historical, str)
+              and re.fullmatch(r'[0-9a-f]{64}', historical) is not None,
+              'unstarted-delivery-index-divergent')
+    c.require(index.keep_ref == 'refs/cab/session-index/' + Path(index.index_path).stem,
+              'unstarted-delivery-index-divergent')
+    kept = delivery._git(project, options, env, 'rev-parse', '--verify', index.keep_ref)
+    c.require(kept.returncode == 0 and kept.stdout.decode('ascii').strip() == index.keep_oid,
+              'unstarted-delivery-index-divergent')
+    private = {**env, 'GIT_INDEX_FILE': index.index_path, 'GIT_OPTIONAL_LOCKS': '0'}
+    equivalent = delivery._git(project, options, private, 'diff', '--cached', '--quiet',
+                               '--no-ext-diff', '--ignore-submodules=none', index.keep_oid, '--')
+    c.require(equivalent.returncode == 0, 'unstarted-delivery-index-divergent')
+    return {'admission_sha256': historical, 'receipt_sha256': stored, 'keep_oid': index.keep_oid}
+
+
+def verify_late_admission(run, cab, stored_git, admitted, candidate, *, requalify, private_cache=None):
     from .stage_protocol import _publication_snapshot
 
     stored_digest = c.digest(stored_git)
@@ -71,11 +93,16 @@ def verify_late_admission(run, cab, stored_git, admitted, candidate, *, requalif
 
     c.require(candidate is not None and candidate['git_sha256'] == stored_digest,
               'unstarted-delivery-admission-divergent')
-    if same_admission:
+    if same_admission and private_cache is None:
         return False
 
     # L’ancien calcul est admis uniquement si l’instantané entier est reproductible.
-    legacy = _publication_snapshot(run, cab, legacy_reports=True)
+    snapshot_options = {}
+    if private_cache is not None:
+        snapshot_options['historical_index_digest'] = private_cache['admission_sha256']
+        if _publication_snapshot(run, cab, **snapshot_options) == admitted:
+            return False
+    legacy = _publication_snapshot(run, cab, legacy_reports=True, **snapshot_options)
     c.require(legacy == admitted, 'unstarted-delivery-admission-divergent')
     return True
 
@@ -161,22 +188,28 @@ def before_effect_snapshot(current):
     c.require(same_delivery and observed['env_sha256'] == plan['env_sha256'],
               'unstarted-delivery-forges-or-configuration-divergent')
 
+    revision = c.revision(run)
+    requalify = late and (revision != plan['source_revision'] or bool(preparation['receipt']['updated_paths']))
     index_digest = delivery._index_digest(current.git_index.index_path, project.owner_uid)
-    c.require(index_digest == plan['git']['index_digest']
-              and (not admitted or index_digest == admitted.get('index_sha256')),
-              'unstarted-delivery-index-divergent')
+    private_cache = private_index_evidence(project, current.git_index, options, env, index_digest,
+                                           plan['git']['index_digest'], admitted,
+                                           allow_cache=late and not requalify)
     if late:
         from .session_git import shared_scope_digest
 
         adoption = plan['git']['full']['adoption']
         c.require(shared_scope_digest(project, options, env, adoption['paths']) == adoption['shared_digest'],
                   'unstarted-delivery-index-divergent')
-    revision = c.revision(run)
-    requalify = late and (revision != plan['source_revision'] or bool(preparation['receipt']['updated_paths']))
     candidate = _publication_snapshot(run, cab) if not requalify and revision == plan['source_revision'] else None
+    if private_cache is not None:
+        c.require(candidate is not None and candidate['index_sha256'] == index_digest,
+                  'unstarted-delivery-index-divergent')
     legacy_admission = late and verify_late_admission(
-        run, cab, plan['git'], admitted, candidate, requalify=requalify,
+        run, cab, plan['git'], admitted, candidate, requalify=requalify, private_cache=private_cache,
     )
+    if private_cache is not None:
+        c.require(delivery._index_digest(current.git_index.index_path, project.owner_uid) == index_digest,
+                  'unstarted-delivery-index-divergent')
     cleanup = run.configuration[KEY].get('active', {}).get('10', {}).get('cab', {}).get('inventory')
     inventory_unchanged = cleanup is not None and inventory(run).get('digest') == cleanup.get('digest')
     worker = Event.objects.filter(run=run, kind=WORKER_INTERRUPTED, data__delivery_id=current.pk,
@@ -203,6 +236,7 @@ def before_effect_snapshot(current):
             'source_revision':revision, 'candidate':candidate, 'admission':admitted,
             'resume_stage':next_stage,
             **({'legacy_admission_verified': True} if legacy_admission else {}),
+            **({'private_index_cache': private_cache} if private_cache is not None else {}),
             **({'reason':'missing-version-preparation', 'preparation':preparation} if late else {})}
 
 
