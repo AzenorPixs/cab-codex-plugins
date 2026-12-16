@@ -683,22 +683,36 @@ header .brand {
 .session-refresh-footer{display:flex;justify-content:flex-end;margin-top:1rem}
 .session-refresh-overview strong,.session-refresh-detail p{overflow-wrap:anywhere}
 
-.template-license-list {
+.license-category-navigation {
   display: flex;
   flex-wrap: wrap;
-  gap: .375rem;
+  gap: .5rem 1rem;
+  align-items: center;
+  padding-block: .5rem;
+  margin-block-end: .75rem;
+  border-block-end: 1px solid var(--border);
+}
+
+.license-category-navigation a[aria-current="page"] {
+  color: var(--text);
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: .2em;
+}
+
+.template-license-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .5rem 1rem;
+  margin-block-end: .75rem;
+}
+
+.template-license-heading h2 {
   margin: 0;
-  padding: 0;
-  list-style: none;
 }
 
-.template-license-list li,
-.template-license-list button {
-  max-inline-size: 100%;
-}
-
-.template-license-list button {
-  padding: .25rem .5rem;
+.template-license-table td:first-child {
   overflow-wrap: anywhere;
 }
 

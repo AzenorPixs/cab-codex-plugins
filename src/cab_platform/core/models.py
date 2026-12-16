@@ -1172,3 +1172,18 @@ class ProjectTemplateCatalog(models.Model):
 
     class Meta:
         db_table = 'project_template_catalog'
+
+
+class License(models.Model):
+    name = models.TextField(primary_key=True)
+    category = models.TextField(null=True)
+    version = models.TextField(null=True)
+    year = models.IntegerField(null=True)
+    word_count = models.IntegerField(null=True)
+    token_count = models.IntegerField(null=True)
+    site_url = models.TextField(null=True)
+    site_kind = models.TextField(null=True)
+    source_revision = models.TextField(null=True)
+
+    class Meta:
+        db_table = 'licence'

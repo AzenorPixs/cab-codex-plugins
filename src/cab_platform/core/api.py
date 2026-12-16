@@ -413,6 +413,19 @@ def project_license_document(request, name: str):
         raise commands.Refused('license-unavailable', 503) from error
 
 
+@api.get('/templates/license-catalogue')
+def project_license_table(request, category: str | None = None):
+    from cab_platform.license_catalogue import catalogue_rows
+
+    principal(request)
+    try:
+        return {'licenses': catalogue_rows(category)}
+    except KeyError:
+        raise commands.Refused('license-category-not-found', 404) from None
+    except (OSError, ValueError, DatabaseError) as error:
+        raise commands.Refused('license-catalogue-unavailable', 503) from error
+
+
 @api.get('/templates/{name}')
 def project_template(request, name: str, revision: bool = False):
     from cab_platform.project_templates import read_template, template_revision

@@ -1,5 +1,10 @@
 # Historique des versions
 
+    - 2026-12-16-09-13 - categorize-forgejo-license-catalog
+        * Présenter les 776 licences dans un tableau paginé et des sous-pages accessibles depuis le menu horizontal.
+        * Revenir au catalogue complet par l’icône d’accueil et ouvrir le Markdown depuis le nom.
+        * Stocker la catégorie et les métadonnées documentées dans PostgreSQL, avec un lien de référence pour chaque licence.
+
 ## 4.19.3 - 2026-12-16-08-12 - Publié
 
     - 2026-12-16-08-12 - reopen-restored-ted-web-preflight

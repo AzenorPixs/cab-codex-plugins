@@ -1877,6 +1877,12 @@ Pour 3.2.17, les releases DIU restent différées sur choix explicite du dévelo
 Le manifeste installe aussi `integrations/templates/` dans
 `/usr/share/cab/templates/`. Le catalogue standard de Forgejo 16.0.2 est conservé
 sous `integrations/templates/licences/`, un fichier Markdown par licence.
+La migration `0092_license_catalogue` crée la table PostgreSQL `licence`.
+Elle contient une projection reconstruisible du catalogue, avec la catégorie
+et les champs du tableau. L’API l’initialise et la resynchronise à partir
+des fichiers distribués et des métadonnées versionnées. Le plan de
+restauration TED couvre cette seule projection après alimentation.
+
 Les cinq documents BUILD.md, DEVELOPMENT_MAP.md, PROJECT.md, README.md et
 TECHNICAL.md sont distribués avec les licences. Quand TED qualifie ce lot,
 l’API lit les documents de la révision Web vérifiée. Après installation d’un

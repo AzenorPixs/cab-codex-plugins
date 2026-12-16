@@ -1,4 +1,4 @@
-import {TemplatesLayout, TemplatesHome, TemplatePage, TemplateLicenses, templatePages} from './Templates'
+import {TemplatesLayout, TemplatesHome, TemplatePage, TemplateLicenses, LicenseCatalogueLayout, licenseCategories, templatePages} from './Templates'
 import {ActionsPage, ExportActions} from './Actions'
 import {DevOpsLayout,DevOpsLanguages,DevOpsSection,devOpsSections,devOpsLanguages} from './DevOps'
 import {filterTableRows,TableFiller,TableNavigation,tablePage,useTableSearch} from './TableNavigation'
@@ -251,15 +251,35 @@ const devOpsTree=devOpsRoute.addChildren([
 ])
 const templatesRoute=createRoute({getParentRoute:()=>rootRoute,path:'/templates',component:()=> <Gate><TemplatesLayout/></Gate>})
 const templatesHomeRoute=createRoute({getParentRoute:()=>templatesRoute,path:'/',component:TemplatesHome})
-const templateRoutes=templatePages.map(page=>createRoute({
-  getParentRoute:()=>templatesRoute,path:page.path,component:page.path==='licenses'?TemplateLicenses:()=> <TemplatePage key={page.path} page={page}/>,
+const templateRoutes=templatePages.filter(page=>page.path!=='licenses').map(page=>createRoute({
+  getParentRoute:()=>templatesRoute,path:page.path,component:()=> <TemplatePage key={page.path} page={page}/>,
 }))
+const licenseCatalogueRoute=createRoute({
+  getParentRoute:()=>templatesRoute,
+  path:'licenses',
+  component:LicenseCatalogueLayout,
+})
+const allLicensesRoute=createRoute({
+  getParentRoute:()=>licenseCatalogueRoute,
+  path:'/',
+  component:()=> <TemplateLicenses />,
+})
 const legacyLicenseRoute=createRoute({
   getParentRoute:()=>templatesRoute,
   path:'license',
   beforeLoad:()=>{throw redirect({to:'/templates/licenses',replace:true})},
 })
-const templatesTree=templatesRoute.addChildren([templatesHomeRoute,...templateRoutes,legacyLicenseRoute])
+const licenseCategoryRoutes=licenseCategories.map(({path})=>createRoute({
+  getParentRoute:()=>licenseCatalogueRoute,
+  path,
+  component:()=> <TemplateLicenses key={path} category={path}/>,
+}))
+const templatesTree=templatesRoute.addChildren([
+  templatesHomeRoute,
+  ...templateRoutes,
+  licenseCatalogueRoute.addChildren([allLicensesRoute,...licenseCategoryRoutes]),
+  legacyLicenseRoute,
+])
 const projectRoute=createRoute({getParentRoute:()=>rootRoute,path:'/projects',validateSearch:projectSearch,component:()=> <Gate><Projects>{projects=><ProjectScreen projects={projects}/>}</Projects></Gate>})
 const projectDetailRoute=createRoute({getParentRoute:()=>rootRoute,path:'/projects/$projectId',component:()=> <Gate><Projects>{projects=><ProjectScreen projects={projects}/>}</Projects></Gate>})
 const projectFactoryRoute=createRoute({getParentRoute:()=>rootRoute,path:'/projects/$projectId/factory',component:()=> <Gate><Projects>{projects=><ProjectScreen projects={projects} factory/>}</Projects></Gate>})

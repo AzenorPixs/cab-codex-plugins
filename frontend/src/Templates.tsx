@@ -5,6 +5,8 @@ import {Shape, ShapeStream} from '@electric-sql/client'
 import {api, ApiError} from './api'
 import {ActionMarkdown, ActionOverview, ActionVersionField, type MarkdownDraft} from './ActionMarkdown'
 import {ActionIcon, actionIcons} from './Actions'
+import {useTablePageSize} from './Appearance'
+import {filterTableRows, tablePage, TableFiller, useTableSearch} from './TableNavigation'
 
 export const templatePages = [
   {path: 'agents.md', label: 'AGENTS.md', format: 'markdown'},
@@ -19,12 +21,16 @@ export const templatePages = [
 
 type Template = typeof templatePages[number]
 
+function TemplateHomeIcon() {
+  return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+      <path d="m3 11 9-8 9 8M5 9v12h5v-7h4v7h5V9" />
+    </svg>
+}
+
 function TemplatesHomeLink() {
   return <Link to="/templates" activeOptions={{exact: true}} className="project-home-link"
     aria-label="Accueil des modèles" title="Accueil des modèles">
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
-      <path d="m3 11 9-8 9 8M5 9v12h5v-7h4v7h5V9" />
-    </svg>
+    <TemplateHomeIcon />
   </Link>
 }
 
@@ -192,13 +198,56 @@ function LicenseOverview({name, onClose}: {name: string; onClose: () => void}) {
   </ActionOverview>
 }
 
-export function TemplateLicenses() {
+export const licenseCategories = [
+  {path: 'conditions', label: 'Conditions'},
+  {path: 'contenus', label: 'Contenus'},
+  {path: 'copyleft', label: 'Copyleft'},
+  {path: 'domaine-public', label: 'Domaine Public'},
+  {path: 'donnees', label: 'Données'},
+  {path: 'materiel', label: 'Matériel'},
+  {path: 'permissives', label: 'Permissives'},
+  {path: 'polices', label: 'Polices'},
+] as const
+
+export function LicenseCatalogueLayout() {
+  return <>
+    <nav className="license-category-navigation" aria-label="Catégories de licences">
+      <Link to="/templates/licenses" className="project-home-link" activeOptions={{exact: true}}
+        aria-label="Afficher toutes les licences" title="Afficher toutes les licences">
+        <TemplateHomeIcon />
+      </Link>
+      {licenseCategories.map(({path, label}) =>
+        <Link key={path} to={`/templates/licenses/${path}`} activeOptions={{exact: true}}>{label}</Link>
+      )}
+    </nav>
+    <Outlet />
+  </>
+}
+
+type LicenseCategory = typeof licenseCategories[number]['path']
+type LicenseRow = {
+  name: string
+  version: string | null
+  year: number | null
+  word_count: number
+  token_count: number
+  site_url: string | null
+  site_kind: 'officiel' | 'wikipedia' | 'reference' | null
+}
+
+export function TemplateLicenses({category}: {category?: LicenseCategory}) {
   const [selected, setSelected] = useState<{name: string; button: HTMLButtonElement}>()
+  const {query, page, setPage, search} = useTableSearch()
+  const pageSize = useTablePageSize('sessions')
   const catalogue = useQuery({
-    queryKey: ['project-licenses'],
-    queryFn: () => api<{licenses: string[]}>('templates/licenses'),
-    select: data => [...data.licenses].sort((first, second) => first.localeCompare(second, 'fr')),
+    queryKey: ['project-license-catalogue', category],
+    queryFn: () => api<{licenses: LicenseRow[]}>(
+      'templates/license-catalogue' + (category ? `?category=${encodeURIComponent(category)}` : ''),
+    ),
+    select: data => [...data.licenses].sort((a, b) => a.name.localeCompare(b.name, 'fr')),
   })
+  const matching = filterTableRows(catalogue.data ?? [], query, row => [row.name])
+  const {rows, current, pages} = tablePage(matching, page, pageSize)
 
   function closeLicense() {
     const button = selected?.button
@@ -207,15 +256,41 @@ export function TemplateLicenses() {
   }
 
   return <>
-    <TemplatesNavigation />
-    <h2>Licences</h2>
+    <div className="template-license-heading">
+      <h2>Licences</h2>
+      <input className="agent-catalog-search" type="search" value={query} placeholder="Rechercher…"
+        aria-label="Rechercher une licence" onChange={event => search(event.target.value)} />
+    </div>
     {catalogue.isPending && <p role="status">Chargement des licences…</p>}
     {catalogue.error && <p role="alert">{catalogue.error.message}</p>}
-    {catalogue.data && <ul className="template-license-list">
-      {catalogue.data.map(name => <li key={name}>
-        <button type="button" onClick={event => setSelected({name, button: event.currentTarget})}>{name}</button>
-      </li>)}
-    </ul>}
+    {catalogue.data && <>
+      <div className="table-wrap">
+        <table className="monitor-table template-license-table" aria-label="Catalogue des licences">
+          <thead><tr>{['Nom', 'Version', 'Année', 'Mot', 'Token', 'Site'].map(label =>
+            <th key={label} scope="col">{label}</th>
+          )}</tr></thead>
+          <tbody>{rows.map(row =>
+            <tr key={row.name}>
+              <td data-label="Nom"><button className="text-button" type="button"
+                onClick={event => setSelected({name: row.name, button: event.currentTarget})}>{row.name}</button></td>
+              <td data-label="Version">{row.version ?? '—'}</td>
+              <td data-label="Année">{row.year ?? '—'}</td>
+              <td data-label="Mot">{row.word_count.toLocaleString('fr-FR')}</td>
+              <td data-label="Token">{formatTokens(row.token_count)}</td>
+              <td data-label="Site">{row.site_url
+                ? <a href={row.site_url} target="_blank" rel="noreferrer"
+                    aria-label={`Ouvrir la référence de ${row.name}`}>{row.site_kind === 'wikipedia' ? 'Wikipédia' : row.site_kind === 'reference' ? 'Référence' : 'Site officiel'}</a>
+                : '—'}</td>
+            </tr>
+          )}<TableFiller count={rows.length} columns={6} empty="Aucune licence trouvée." /></tbody>
+        </table>
+      </div>
+      <nav className="git-overview-controls" aria-label="Pagination des licences">
+        <button type="button" disabled={current === 1} onClick={() => setPage(current - 1)}>Précédent</button>
+        <span aria-live="polite">Page {current} / {pages} · {matching.length} résultat{matching.length === 1 ? '' : 's'}</span>
+        <button type="button" disabled={current === pages} onClick={() => setPage(current + 1)}>Suivant</button>
+      </nav>
+    </>}
     {selected && <LicenseOverview name={selected.name} onClose={closeLicense} />}
   </>
 }
