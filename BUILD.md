@@ -129,6 +129,12 @@ La nouvelle révision doit repasser la qualification avant tout report.
 
 ### Reprise CICDF avant effet après préparation tardive
 
+Lorsque le reçu réconcilié prescrit la réouverture de la publication, CAB
+revalide le changelog attesté de la tentative concernée, son index et la
+preuve avant effet. Une preuve concordante rend le bail d’écriture du
+changelog inutile. Une demande d’attribution d’archive sans provenance
+vérifiable reçoit un refus explicite.
+
 Le contrôle du changelog lit l’index privé sans rafraîchir son cache de stat.
 Pour une ancienne admission, un écart d’empreinte brute peut être rapproché
 si le plan du reçu correspond à l’index courant, si la référence de

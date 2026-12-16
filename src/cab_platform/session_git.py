@@ -919,11 +919,13 @@ def reconciled_archive_owned(current,index,path):
     from pathlib import Path
     from .core.models import Event,GitFileReservation
     root=Path(current.project.root)
-    if index.change_id!=current.change_record_id or index.session_id!=current.coding_session_id or index.initial_run.actor_id!=current.actor_id:return False
+    if index.change_id!=current.change_record_id or index.session_id!=current.coding_session_id:return False
     if (root/'openspec/changes'/current.change).exists():return False
     for record in current.mandate.get('archive_reconciliations',[]):
         archive=record.get('archive_path','')
         if not archive or not path.startswith(archive+'/'):continue
+        require(index.initial_run_id is not None,'session-git-archive-provenance-unverified',409)
+        if index.initial_run.actor_id!=current.actor_id:return False
         if not Event.objects.filter(run=current,kind='mandate-archive-reconciled',data__archive_path=archive,data__source_revision=record.get('source_revision')).exists():continue
         archives=list((root/'openspec/changes/archive').glob('????-??-??-'+current.change))
         if len(archives)!=1 or str(archives[0].relative_to(root))!=archive:continue

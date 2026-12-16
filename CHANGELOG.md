@@ -1,5 +1,11 @@
 # Historique des versions
 
+## 4.20.1 - 2026-12-16-10-47 - Publié
+
+    - 2026-12-16-10-47 - preserve-attested-cicdf-changelog-on-restart
+        * Conserver le changelog attesté lors de la réouverture d’une livraison CICDF réconciliée avant effet.
+        * Refuser explicitement une attribution d’archive quand la provenance du RUN créateur ne peut être vérifiée.
+
 ## 4.20.0 - 2026-12-16-10-22 - Publié
 
     - 2026-12-16-10-22 - align-cab-session-branches

@@ -1596,6 +1596,18 @@ CAB MUST vérifier au prévol la préparation exigée par le plan de livraison e
 - **AND** CAB MUST conserver l’empreinte brute observée dans la preuve et refuser un écart de l’index partagé, des entrées, de la référence de conservation, de la qualification, des paramètres ou des références de publication
 - **AND** les vérifications de lecture du changelog MUST éviter un rafraîchissement implicite de l’index privé.
 
+#### Scenario: Réouverture après réconciliation sans effet et changelog attesté
+
+- **WHEN** la réconciliation sans effet du reçu prescrit la réouverture de la publication et que le changelog de la tentative réconciliée est attesté
+- **THEN** CAB MUST reprendre le même reçu avec son changelog qualifié si la version, le plan, la qualification, l’index, le journal et les références concordent
+- **AND** CAB MUST conserver la preuve du changelog sans demander une réservation d’écriture
+- **AND** une divergence MUST produire un refus explicite avant tout nouvel effet.
+
+#### Scenario: Provenance d’une archive sans RUN créateur de l’index
+
+- **WHEN** CAB envisage d’attribuer un fichier archivé à un index dont le RUN initial a été retiré
+- **THEN** CAB MUST refuser l’attribution lorsque la provenance applicable ne peut plus être vérifiée et produire un diagnostic de provenance.
+
 ### Requirement: Fusion et retrait d’un worktree avant la livraison
 
 Pour un RUN avec worktree et change archivé, CAB MUST fusionner localement le

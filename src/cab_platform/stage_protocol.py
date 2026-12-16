@@ -359,8 +359,11 @@ def _begin(actor, data):
         changelog = _recovered_changelog(run, changelog)
         if restart and previous and previous.get('stage') == 11:
             from .unborn_index_recovery import reuse_changelog
+            from .undispatched_delivery_recovery import reuse_reconciled_changelog
 
-            changelog = reuse_changelog(run, previous, changelog)
+            changelog = reuse_reconciled_changelog(run, previous, changelog)
+            if changelog['state'] == 'PENDING':
+                changelog = reuse_changelog(run, previous, changelog)
         changelog = _reuse_changelog_draft(run, changelog, previous_changelog)
         if changelog['state'] == 'PENDING':
             reservation_plan = {**reservation_plan, 'write_paths': [journal.PATH]}

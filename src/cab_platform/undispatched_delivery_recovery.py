@@ -107,7 +107,7 @@ def verify_late_admission(run, cab, stored_git, admitted, candidate, *, requalif
     return True
 
 
-def before_effect_snapshot(current):
+def before_effect_snapshot(current, *, original_state=None):
     """Inspecter une livraison durable avant son premier effet, sans modifier son reçu."""
     from .git_commit_remove import context
     from .requested_effects import pending
@@ -120,14 +120,19 @@ def before_effect_snapshot(current):
               'unstarted-delivery-run-protected')
     steps = list(current.steps.order_by('pk').values('key', 'state', 'receipt'))
     late = missing_preparation_failure(current, steps)
-    c.require((current.state == 'UNKNOWN' or late) and not current.commit_oid and not current.tag_oid
+    state = current.state if original_state is None else original_state
+    c.require((state == 'UNKNOWN' or late) and not current.commit_oid and not current.tag_oid
               and current.git_index.state == 'OPEN', 'unstarted-delivery-state-protected')
     step = run.configuration.get(KEY, {}).get('current', {})
     cab = step.get('cab', {})
     admitted = cab.get('admission_snapshot', {})
     plan = current.plan
+    entry_state = 'ADMITTED'
+    if original_state is not None:
+        plan = {key: value for key, value in plan.items() if key != 'before_effect_reconciliation'}
+        entry_state = 'FAILED'
     c.require(step.get('stage') == 11 and not step.get('validated')
-              and cab.get('state') == 'ADMITTED' and cab.get('execution_finished') is True
+              and cab.get('state') == entry_state and cab.get('execution_finished') is True
               and cab.get('reference') and cab['reference'] == plan.get('publication_ref')
               and cab.get('version') == current.version and cab.get('scope') == plan.get('scope')
               and all(bool(cab.get(key)) == bool(plan.get(key)) for key in ('git_only', 'preserve_version'))
@@ -227,7 +232,7 @@ def before_effect_snapshot(current):
             'scope':plan['scope'], 'git_only':plan.get('git_only', False),
             'preserve_version':plan.get('preserve_version', False),
             'attempt':step['attempt'], 'publication_ref':cab['reference'],
-            'plan_digest':c.digest(plan), 'state':current.state, 'steps':steps,
+            'plan_digest':c.digest(plan), 'state':state, 'steps':steps,
             'executor':current.executor, 'worker_event_id':worker.pk if worker else None,
             'worker_publication_receipt_id':legacy_receipt,
             'worker_stopped':stopped, 'ready':stopped,
@@ -290,6 +295,34 @@ def dispatch_before_effect(actor, data):
                                    'before_effect_reconciliation':receipt}}
         _save(run, {**protocol, 'current':updated, 'active':{**protocol['active'], '11':updated}})
         return receipt
+
+
+def reuse_reconciled_changelog(run, previous, plan):
+    from .publication_changelog import validate_index
+
+    receipt = previous.get('cab', {}).get('before_effect_reconciliation')
+    old = previous.get('changelog', {})
+    if not receipt or receipt.get('resume_stage') != 11 or old.get('state') != 'COMPLETED':
+        return plan
+
+    c.require(old.get('basis') == plan.get('basis')
+              and old.get('history_commit') == plan.get('history_commit'),
+              'unstarted-delivery-changelog-divergent')
+    row = GitDelivery.objects.select_for_update().filter(pk=receipt.get('delivery_id'), run=run).first()
+    c.require(row is not None and row.state == 'FAILED'
+              and row.plan.get('before_effect_reconciliation') == receipt
+              and receipt.get('state') == 'FAILED_NO_EFFECTS' and receipt.get('effects_issued') is False,
+              'unstarted-delivery-retry-divergent')
+    event = Event.objects.filter(run=run, kind=BEFORE_EFFECT_RECONCILED,
+                                 data__request_id=receipt['request_id']).first()
+    proof = event.data.get('proof', {}) if event and event.data.get('receipt') == receipt else {}
+    c.require(proof.get('attempt') == previous.get('attempt') and proof.get('ready') is True
+              and c.digest(proof) == receipt.get('proof_digest'),
+              'unstarted-delivery-retry-divergent')
+    c.require(validate_index(run, old) == old.get('sha256'), 'unstarted-delivery-changelog-divergent')
+    observed = before_effect_snapshot(row, original_state=receipt['original_state'])
+    c.require(c.digest(observed) == receipt['proof_digest'], 'unstarted-delivery-retry-divergent')
+    return old
 
 
 def stopped_before_commit(current, executor, commit):
