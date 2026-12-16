@@ -1,5 +1,12 @@
 # Historique des versions
 
+## 4.19.3 - 2026-12-16-08-12 - Publié
+
+    - 2026-12-16-08-12 - reopen-restored-ted-web-preflight
+        * Rouvrir le prévol du même RUN après restauration attestée et mise à jour de la cible.
+        * Conserver les fichiers du candidat privé pendant la restauration Web et rapprocher le reçu du contrôleur.
+        * Exiger de nouvelles preuves avant le report de la révision corrigée.
+
 ## 4.19.2 - 2026-12-16-04-55 - Publié
 
     - 2026-12-16-04-55 - avoid-stage-progress-session-deadlock

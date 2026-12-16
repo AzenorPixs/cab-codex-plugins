@@ -117,6 +117,16 @@ une bascule enregistrée protègent le prévol précédent. Le candidat renouvel
 porte un identifiant propre. L’atelier monte en lecture seule ce répertoire
 privé du RUN après les mêmes contrôles de chemin que pour le candidat initial.
 
+### Reprise TED Web après restauration
+
+Le retour arrière Web rétablit le service et conserve les fichiers édités
+dans l’atelier privé. Après activation vérifiée d’un paquet plus récent, la
+commande `rebase` accepte `after_restore=true` pour rouvrir le prévol du
+même RUN au passage d’implémentation, avec le reçu précédent et les baux
+recouvrés. Une restauration stateful interrompue entre le reçu du contrôleur
+et l’enregistrement du parcours peut être rapprochée par son journal exact.
+La nouvelle révision doit repasser la qualification avant tout report.
+
 ### Modèles publics dans un prévol TED Web
 
 Le renouvellement du prévol après une mise à jour vérifiée peut inclure des

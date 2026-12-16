@@ -64,7 +64,8 @@ def manifest(run, data):
                   and len(items) == len(set(items)), 'stage-reservations-invalid', 400)
     allowed = set(run.mandate.get('resources', []))
     record = state(run)
-    if record.get('state') in OPEN:
+    if record.get('state') in OPEN or (record.get('state') == 'RESTORED' and record.get('profile') == 'active-web'
+                                     and data['stage'] == 6):
         allowed.update(deployment_keys(record))
     c.require(all(key in allowed and not key.startswith('file:') for key in value['resources']),
               'resource-outside-mandate', 403)

@@ -1076,6 +1076,9 @@ def restore(run, record):
             ted_web.stateful_transition(record['web_adapter']['stateful'], slot, journal, 'restore',
                                         'RESTORED', record['stateful_baseline'])
             record['stateful_current'] = record['stateful_baseline']
+        # Le retour actif n’efface pas la copie privée du candidat, y compris les ajouts.
+        inspect_deployment(run, record)
+        return {**record, 'state': 'RESTORED'}
     elif not record.get('effective_versioning'):
         check_deployment_version(run, record)
     writes = {}
@@ -1185,7 +1188,8 @@ def _command(actor, run, action, args):
     c.working(run)
     c.require(c.no_pending(run), 'ted-effects-protected')
     resource_guard()
-    if action in ('edit', 'review', 'restore', 'report', 'build', 'preview', 'rebase', 'template_assets', 'live_check') and record.get('state') in OPEN:
+    if (action in ('edit', 'review', 'restore', 'report', 'build', 'preview', 'rebase', 'template_assets', 'live_check')
+            and (record.get('state') in OPEN or action == 'rebase' and args.get('after_restore') is True)):
         require_uses(run, resources=deployment_keys(record))
     worktree = record.get('profile') == PROJECT_WORKTREE
     if worktree:
@@ -1425,18 +1429,70 @@ def template_asset_snapshot(run, record, paths):
     )
 
 
+def restored_web_preflight(run, record):
+    """Rapproche un retour déjà attesté, sans demander un nouvel effet de restauration."""
+    from .core.models import GitDelivery
+
+    c.require(not GitDelivery.objects.filter(run=run).exists(), 'ted-rebase-protected')
+    slot = web_slot(run, record)
+    if record.get('state') == 'RESTORED':
+        c.require(not os.path.lexists(slot) and record['web_active'] == record['web_baseline']
+                  and record.get('stateful_current') == record.get('stateful_baseline')
+                  and Event.objects.filter(run=run, kind='ted-confirm_live_restore',
+                                           data__digest=c.digest(record)).exists(),
+                  'ted-live-restore-unverified')
+        return None
+
+    controller = record['web_adapter'].get('stateful', {})
+    c.require(record.get('state') == 'ACTIVE' and controller.get('managed') is True
+              and 'stateful_baseline' in record and slot.is_dir(),
+              'ted-live-restore-unverified')
+    ted_web.trusted(slot)
+    intent = read_json(slot / 'intent.json', {})
+    c.require(intent.get('root') == record['root']
+              and intent.get('source_revision') == web_build_revision(record)
+              and intent.get('baseline') == record['web_baseline']
+              and intent.get('candidate') == record['web_active']
+              and intent.get('restore_requested') is True
+              and intent.get('stateful_restore_issued') is True,
+              'ted-live-restore-unverified')
+    operation = c.digest({
+        'project': run.project_id, 'run': run.run_id, 'generation': run.generation,
+        'source': intent['source_revision'], 'web': intent['candidate'],
+    })
+    c.require(intent.get('stateful_operation') == operation
+              and ted_web.revision(slot / 'resources') == record['web_active'],
+              'ted-live-restore-unverified')
+    ledger = STATE / 'ted-stateful' / (controller['target'] + '.json')
+    ted_web.trusted(ledger.parent)
+    ted_web.trusted(ledger, directory=False)
+    observed = read_json(ledger, {})
+    receipt = observed.get('receipt', {})
+    c.require(observed.get('operation') == operation and receipt.get('state') == 'RESTORED'
+              and ted_web.stateful_revision(receipt) == record['stateful_baseline'],
+              'ted-live-restore-unverified')
+    return slot, controller, operation
+
+
 def refresh_web_preflight(run, record, args):
     from .session_delivery import delivery_version_order
     from .version_skill import publication_only
     from .workshops import workshop
 
-    c.require(record.get('state') == 'ACTIVE' and live_contract(run) and publication_only(run)
-              and not work_started(run) and not os.path.lexists(web_slot(run, record))
-              and record.get('web_active') == record.get('web_baseline')
-              and record.get('stateful_baseline') == record.get('stateful_current'),
-              'ted-rebase-protected')
+    c.require(live_contract(run) and publication_only(run), 'ted-rebase-protected')
     previous = deployment_digest(record)
-    c.require(set(args) <= {'digest', 'files'} and args.get('digest') == previous, 'ted-rebase-stale')
+    c.require(set(args) <= {'digest', 'files', 'after_restore'} and args.get('digest') == previous
+              and type(args.get('after_restore', False)) is bool, 'ted-rebase-stale')
+    after_restore = args.get('after_restore', False)
+    restored = None
+    if after_restore:
+        restored = restored_web_preflight(run, record)
+    else:
+        c.require(record.get('state') == 'ACTIVE' and not work_started(run)
+                  and not os.path.lexists(web_slot(run, record))
+                  and record.get('web_active') == record.get('web_baseline')
+                  and record.get('stateful_baseline') == record.get('stateful_current'),
+                  'ted-rebase-protected')
     extra = args.get('files', [])
     c.require(isinstance(extra, list) and all(isinstance(item, str) for item in extra),
               'ted-web-preflight-invalid', 400)
@@ -1455,6 +1511,12 @@ def refresh_web_preflight(run, record, args):
               and delivery_version_order(version) > delivery_version_order(record['version']),
               'ted-rebase-version-divergent')
 
+    if restored:
+        _slot, controller, operation = restored
+        receipt = ted_web.stateful_request(controller, 'complete', operation=operation)
+        c.require(receipt.get('state') == 'RESTORED'
+                  and ted_web.stateful_revision(receipt) == record['stateful_baseline'],
+                  'ted-stateful-receipt-divergent')
     deployment = {'profile': ted_web.PROFILE, 'files': sorted(set(record['files']) | set(extra))}
     if 'stateful_baseline' in record:
         deployment['stateful'] = True
@@ -1472,11 +1534,16 @@ def refresh_web_preflight(run, record, args):
                                  expected=target['baseline'], content=contents[path])
         c.require(copied['digest'] == item['current'], 'ted-deployment-drift:' + path)
         target['current'] = copied['digest']
-    if 'template_assets' in record:
+    if not after_restore and 'template_assets' in record:
         updated['template_assets'] = record['template_assets']
+    if restored:
+        slot, _controller, operation = restored
+        root = Path(updated['root'])
+        transaction.on_commit(lambda: prune_web_slot(root, slot, updated['web_baseline']))
     c.event(run, 'ted-web-preflight-superseded', {
         'previous': record, 'previous_digest': previous, 'version': version,
-        'deployment_digest': deployment_digest(updated),
+        'deployment_digest': deployment_digest(updated), 'after_restore': after_restore,
+        **({'restored_operation': operation} if restored else {}),
     })
     return updated
 
