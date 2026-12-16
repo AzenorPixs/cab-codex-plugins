@@ -14,6 +14,9 @@ from .connector_process import identity
 from .client import Client,ClientError
 
 MAX_LINE=8*1024*1024
+READ_TIMEOUT = 45
+READ_TOOLS = frozenset({"session_delivery_status", "run_status", "run_stage_status", "finalization_status"})
+MAX_EXPIRED_READS = 256
 
 def installed_version():
     tree=ast.parse(Path(__file__).with_name('__init__.py').read_text())
@@ -28,6 +31,8 @@ def key(value):return json.dumps(value,sort_keys=True,separators=(',',':'))
 class Bridge:
     def __init__(self,agent):
         self.agent=agent;self.connector_id=secrets.token_hex(16);self.child=None;self.reader_task=None
+        self.read_deadlines = {}
+        self.expired_reads = set()
         self.pending={};self.server_pending=set();self.control={};self.initial=None;self.initialized=False
         self.version='';self.catalog='';self.state='STARTING';self.error='';self.serial=0
         self.lock=asyncio.Lock();self.output_lock=asyncio.Lock();self.bootstrap=None;self.stopped=False
@@ -79,6 +84,25 @@ class Bridge:
         elif self.initial is not None and self.version and 'id' in message and message.get('method') in ('tools/list','tools/call'):
             self.initialized=True
 
+    def record_read(self, marker, message):
+        method = message.get('method')
+        params = message.get('params') or {}
+        name = params.get('name') if isinstance(params, dict) else None
+        if method == 'tools/list' or method == 'tools/call' and isinstance(name, str) and name in READ_TOOLS:
+            self.read_deadlines[marker] = (time.monotonic() + READ_TIMEOUT, name or method)
+
+    async def expire_reads(self, now):
+        for marker, (deadline, name) in list(self.read_deadlines.items()):
+            if deadline > now or len(self.expired_reads) >= MAX_EXPIRED_READS:
+                continue
+            self.read_deadlines.pop(marker, None)
+            original = self.pending.pop(marker, None)
+            if original is None:
+                continue
+            self.expired_reads.add(marker)
+            await self.output({'jsonrpc': '2.0', 'id': original['id'], 'error': {
+                'code': -32002, 'message': 'cab-read-deadline-exceeded: ' + name}})
+
     def quiet(self):
         return not self.pending and not self.server_pending and not ((self.uncertain or self.write_uncertain) and self.child and self.child.returncode is None and identity(self.child.pid))
 
@@ -123,6 +147,11 @@ class Bridge:
                     continue
                 if 'method' in message and 'id' in message:self.server_pending.add(key(message['id']))
                 if 'id' in message and 'method' not in message:
+                    marker = key(message['id'])
+                    self.read_deadlines.pop(marker, None)
+                    if marker in self.expired_reads:
+                        self.expired_reads.discard(marker)
+                        continue
                     if key(message['id']) in self.write_uncertain:
                         self.write_uncertain.discard(key(message['id']));continue
                     original=self.pending.pop(key(message['id']),None)
@@ -152,6 +181,7 @@ class Bridge:
                 for original in list(self.pending.values()):
                     await self.output({'jsonrpc':'2.0','id':original['id'],'error':{'code':-32001,'message':'mcp-worker-stopped-outcome-unconfirmed; read the durable CAB receipt; do not replay'}})
                 self.pending.clear();self.server_pending.clear()
+                self.read_deadlines.clear();self.expired_reads.clear()
 
     async def reload(self):
         async with self.lock:
@@ -193,6 +223,7 @@ class Bridge:
         next_recovery=0
         while not self.stopped:
             try:
+                await self.expire_reads(time.monotonic())
                 target=await asyncio.to_thread(installed_version)
                 if self.initialized and self.quiet() and time.monotonic()>=next_recovery:
                     next_recovery=time.monotonic()+5
@@ -271,7 +302,12 @@ class Bridge:
                     marker=key(message.get('id'))
                     if 'id' in message and 'method' in message:
                         if marker in self.pending or marker in self.control:raise ValueError('mcp-request-id-in-use')
+                        if marker in self.expired_reads:
+                            await self.output({'jsonrpc': '2.0', 'id': message['id'], 'error': {
+                                'code': -32002, 'message': 'cab-read-id-awaiting-discard'}})
+                            continue
                         self.pending[marker]=message
+                        self.record_read(marker, message)
                     elif 'id' in message:self.server_pending.discard(marker)
                     try:
                         if self.state=='FAILED':raise ConnectionError('mcp-worker-unavailable')
@@ -279,6 +315,7 @@ class Bridge:
                     except ConnectionError:
                         if 'id' in message and 'method' in message:
                             self.pending.pop(marker,None)
+                            self.read_deadlines.pop(marker, None)
                             await self.output({'jsonrpc':'2.0','id':message['id'],'error':{'code':-32001,'message':'mcp-worker-unavailable-no-replay'}})
         finally:
             self.stopped=True;self.client_closed=True;watcher.cancel()

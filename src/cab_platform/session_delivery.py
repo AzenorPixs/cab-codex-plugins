@@ -1771,7 +1771,10 @@ def start_delivery(actor, run, version, connector_id, *, complete=False, stage_a
                             git_plan['paths'])
     current_revision=revision(run)
     validations=Operation.objects.filter(run=run,state='COMPLETED',source_revision=current_revision).order_by('-updated')[:50]
-    require(any(op.receipt.get('exit_code')==0 and (op.request.get('phase') in ('test','verify','verification') or isinstance(op.request.get('host_authorization'),dict)) for op in validations),'session-git-validation-required',409)
+    from .core.run_evidence import all_checks_qualified
+    require(any(op.receipt.get('exit_code')==0 and (op.request.get('phase') in ('test','verify','verification')
+                or isinstance(op.request.get('host_authorization'),dict)) for op in validations)
+            or all_checks_qualified(run, current_revision), 'session-git-validation-required', 409)
     from .stage_actions import mandates_for
     preserve_cicdf_config = (
         complete and modern and not behavior['git_only']
@@ -2301,6 +2304,8 @@ def _delivery_worker(delivery_id):
         _continue_after_commit(delivery_id,receipt)
     except Exception as error:
         diagnostic = {'code':type(error).__name__}
+        if isinstance(error, Refused):
+            diagnostic['reason'] = error.code
         sqlstate = getattr(error, 'sqlstate', None) or getattr(error.__cause__, 'sqlstate', None)
         if isinstance(sqlstate, str) and len(sqlstate) == 5 and sqlstate.isascii() and sqlstate.isalnum():
             diagnostic['sqlstate'] = sqlstate

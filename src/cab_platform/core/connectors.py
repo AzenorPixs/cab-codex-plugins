@@ -111,7 +111,7 @@ def bind_worker_run(actor,data,peer,*,native_thread=None):
     if native_thread is not None:
         c.require(actor.agent in ('codex','codex-cli') and native_thread==run.session_id,
                   'session-native-thread-divergent',403)
-        previous=McpThreadBinding.objects.select_for_update().select_related('run').filter(connector=connector,thread=native_thread).first()
+        previous=McpThreadBinding.objects.select_for_update(of=('self',),no_key=True).select_related('run').filter(connector=connector,thread=native_thread).first()
         if previous and previous.run_id!=run.pk:
             if register_parallel(previous.run,run):return True
             c.require(c.no_pending(previous.run),'session-connector-busy',409)
@@ -119,7 +119,7 @@ def bind_worker_run(actor,data,peer,*,native_thread=None):
         remember_direct_run(run)
         return True
     c.require(not McpThreadBinding.objects.filter(connector=connector).exists(),'session-native-thread-required',403)
-    previous=McpRunBinding.objects.select_for_update().select_related('run').filter(connector=connector).first()
+    previous=McpRunBinding.objects.select_for_update(of=('self',),no_key=True).select_related('run').filter(connector=connector).first()
     if previous is not None and previous.run_id!=run.pk:
         if register_parallel(previous.run,run):return True
         c.require(c.no_pending(previous.run),'session-connector-busy',409)

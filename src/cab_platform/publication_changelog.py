@@ -334,6 +334,38 @@ def project_changelog(run, commit):
         return result('SYNCHRONIZED')
 
 
+def attested_draft_history(run, raw, previous):
+    """Retire le seul brouillon du RUN d’un historique dont la base est attestée."""
+    if raw is None or not previous or previous.get('state') != 'PENDING':
+        return None
+    change = previous.get('change')
+    if not change or previous.get('heading') or change[1] != run.change:
+        return None
+    try:
+        history = parse(raw)
+    except ValueError:
+        return None
+    pending = history[0][1]
+    if not pending or pending[0][:2] != change:
+        return None
+    pending.pop(0)
+    if c.digest(history) == previous.get('history'):
+        return history
+
+    from .git_commit_remove import context
+    from .session_delivery import _git, _head
+
+    options, env = context(run.project)
+    _, head = _head(run.project, options, env)
+    committed = git_blob(_git, run.project, options, env, head + ':' + PATH)
+    try:
+        if committed is not None and parse(committed) == history:
+            return history
+    except ValueError:
+        pass
+    return None
+
+
 def plan(run, scope, version, current_version, *, previous=None, artifact_publication=False):
     from django.utils import timezone
     from .session_delivery import delivery_version_order
@@ -352,8 +384,10 @@ def plan(run, scope, version, current_version, *, previous=None, artifact_public
         history, history_commit, recovered_heading = recovered
     else:
         history, history_commit = publication_history(run, raw) if raw is not None else (raw, None)
+    draft_history = None if shared or recovered or history_commit is not None else attested_draft_history(run, raw, previous)
     if (not shared and previous and previous.get('basis') == basis and previous['state'] == 'PENDING'
             and previous.get('format_version') == PLAN_FORMAT
+            and (draft_history is None or c.digest(draft_history) == previous.get('history'))
             and (history_commit is None or history_commit == previous.get('history_commit'))):
         return previous
     stamp = timezone.now().astimezone().strftime('%Y-%m-%d-%H-%M')
@@ -391,7 +425,7 @@ def plan(run, scope, version, current_version, *, previous=None, artifact_public
         result['refactoring'] = previous['refactoring']
         return result
     try:
-        history = parse(raw) if raw is not None else [[None, []]]
+        history = draft_history if draft_history is not None else parse(raw) if raw is not None else [[None, []]]
         if shared:
             pending = history[0][1]
             c.require(raw is not None and hashlib.sha256(raw).hexdigest() == shared['reconciled_journal_sha256']

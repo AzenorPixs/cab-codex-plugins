@@ -67,7 +67,10 @@ def dossier(run,plan,*,allow_terminal_git=False):
                 row.payload.get('operation_id') == item['id'] and row.payload.get('receipt_digest') == item['receipt_digest']
                 for item in recovered['qualifications']):reason='recovery-qualification-divergent'
         elif row.payload.get('result')!='passed':reason='not-passed'
-        elif row.payload.get('source_revision') not in revisions:reason='source-stale'
+        elif row.payload.get('source_revision') not in revisions and not (
+                source == 'cab-operation' and not historical_revision
+                and evidence.same_check_inputs(run, rule, row.payload)):
+            reason='source-stale'
         elif source==REUSED_DELIVERY:
             if (publication.get('state') != 'COMPLETED' or publication.get('reused_delivery') != recovered
                     or row.payload.get('delivery_id') != recovered['delivery_id']

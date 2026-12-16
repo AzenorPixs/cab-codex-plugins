@@ -77061,14 +77061,14 @@ Change : `recover-interrupted-open-index-reconciliation` · état local : `archi
 
 | Mesure | Valeur | Preuve ou limite |
 | --- | --- | --- |
-| Durée globale | 1072.799896 | Bornes serveur et union des périodes fermées. |
-| Durée hors pauses et attentes | 1072.799896 | Bornes serveur et union des périodes fermées. |
-| Tokens d’entrée | 51244505 | Périodes CAB : bornes et empreintes de l’export. |
-| Tokens de sortie | 35041 | Périodes CAB : bornes et empreintes de l’export. |
-| Tokens de raisonnement | 9201 | Périodes CAB : bornes et empreintes de l’export. |
-| Tokens de cache lus | 51181590 | Périodes CAB : bornes et empreintes de l’export. |
+| Durée globale | 1707.535487 | Bornes serveur et union des périodes fermées. |
+| Durée hors pauses et attentes | 1707.535487 | Bornes serveur et union des périodes fermées. |
+| Tokens d’entrée | 82738523 | Périodes CAB : bornes et empreintes de l’export. |
+| Tokens de sortie | 46109 | Périodes CAB : bornes et empreintes de l’export. |
+| Tokens de raisonnement | 12068 | Périodes CAB : bornes et empreintes de l’export. |
+| Tokens de cache lus | 82652832 | Périodes CAB : bornes et empreintes de l’export. |
 | Tokens de cache écrits | 0 | Périodes CAB : bornes et empreintes de l’export. |
-| Total natif des tokens | 51279546 | Périodes CAB : bornes et empreintes de l’export. |
+| Total natif des tokens | 82784632 | Périodes CAB : bornes et empreintes de l’export. |
 | Compactions achevées | N/A | Mesure absente ou périmètre exhaustif non identifiable |
 | Demandes d’autorisation distinctes | N/A | Mesure absente ou périmètre exhaustif non identifiable |
 | Demandes approuvées | N/A | Mesure absente ou périmètre exhaustif non identifiable |
@@ -77082,11 +77082,12 @@ Change : `recover-interrupted-open-index-reconciliation` · état local : `archi
 | coder | codex | N/A | N/A |
 
 
-Provenance : change-periods:5cebe754bced8b42208b8a5c73d922b87ac0b29f0b2c3c03c96437ba96e1eb01
+Provenance : change-periods:adb3558f571b283165c035f7bff0cdceeb926028a999671ec4a2452dec115709
 
 | RUN | Rôle | Session | Fin native | Travail (s) | Entrants | Sortants | Cache lu | Cache écrit |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | SCM-CCAB-OPEN-INDEX-RECOVERY-1452-20261216 | coder | 01a27e6f-ccb1-7c83-b219-a441967d18e1 | 2026-12-16T14:01:10.449000+00:00 | 1106.263504 | 53585293 | 36255 | 53518768 | 0 |
+| SCM-PUBLISH-OPEN-INDEX-RECOVERY-1452-20261216 | coder | 01a27e79-0d3d-7bf1-9e6a-eaca5fe9ddf3 | 2026-12-16T14:58:54.094000+00:00 | 645.206231 | 32032725 | 11651 | 32009407 | 0 |
 
 
 ## 2. Messages et outils
@@ -77117,8 +77118,8 @@ Provenance : change-periods:5cebe754bced8b42208b8a5c73d922b87ac0b29f0b2c3c03c964
 | Commandes exécutées | N/A | Mesure absente ou périmètre exhaustif non identifiable |
 | Commandes réussies | N/A | Mesure absente ou périmètre exhaustif non identifiable |
 | Commandes en échec | N/A | Mesure absente ou périmètre exhaustif non identifiable |
-| Tests exécutés dans le bilan final | 8 | Reçus de runners unittest terminés, référencés par la revue ; aucune déclaration LLM. |
-| Tests finaux réussis | 8 | Reçus de runners unittest terminés, référencés par la revue ; aucune déclaration LLM. |
+| Tests exécutés dans le bilan final | 12 | Reçus de runners unittest terminés, référencés par la revue ; aucune déclaration LLM. |
+| Tests finaux réussis | 12 | Reçus de runners unittest terminés, référencés par la revue ; aucune déclaration LLM. |
 | Tests finaux échoués | 0 | Reçus de runners unittest terminés, référencés par la revue ; aucune déclaration LLM. |
 | Fichiers ayant passé un contrôle syntaxique | N/A | Mesure absente ou périmètre exhaustif non identifiable |
 | Validations OpenSpec standard réussies | N/A | Mesure absente ou périmètre exhaustif non identifiable |
@@ -77150,7 +77151,7 @@ Provenance : change-periods:5cebe754bced8b42208b8a5c73d922b87ac0b29f0b2c3c03c964
 
 
 <!-- CAB_STATISTICS_CURRENT_END -->
-<!-- CAB_STATISTICS_DOCUMENT_V1 {"content_sha256": "4f29f90bfc5ecbf31a86153c8db331e44e898da67cc5db1527d5e1f40b640eb2", "generated_at": "2026-12-16T14:01:26.516798+00:00", "revision": "4f29f90bfc5ecbf31a86153c8db331e44e898da67cc5db1527d5e1f40b640eb2", "scope": "change"} -->
+<!-- CAB_STATISTICS_DOCUMENT_V1 {"content_sha256": "b824f97378c2b3baf8d7637aa136ce754967be49ddd6a0aed5b0edf4f2d10623", "generated_at": "2026-12-16T14:59:14.205353+00:00", "revision": "b824f97378c2b3baf8d7637aa136ce754967be49ddd6a0aed5b0edf4f2d10623", "scope": "change"} -->
 
 
 ## Change `recover-interrupted-publication-before-dispatch` — openspec/changes/archive/2026-12-10-recover-interrupted-publication-before-dispatch/STATISTICS.md
@@ -77766,7 +77767,106 @@ Agent coder : codex, modèle N/A, raisonnement N/A.
 ## Change `recover-postcommit-worktree-projection` — openspec/changes/archive/2026-12-16-recover-postcommit-worktree-projection/STATISTICS.md
 
 
-STATISTICS.md missing ; aucune donnée inventée.
+# Statistiques du change — recover-postcommit-worktree-projection
+
+<!-- CAB_STATISTICS_CURRENT_V1 -->
+
+Change : `recover-postcommit-worktree-projection` · état local : `archived`. Les valeurs absentes restent N/A.
+
+## 1. Statistiques générales et décisions
+
+| Mesure | Valeur | Preuve ou limite |
+| --- | --- | --- |
+| Durée globale | 1821.600186 | Bornes serveur et union des périodes fermées. |
+| Durée hors pauses et attentes | 1821.600186 | Bornes serveur et union des périodes fermées. |
+| Tokens d’entrée | 65840329 | Périodes CAB : bornes et empreintes de l’export. |
+| Tokens de sortie | 50235 | Périodes CAB : bornes et empreintes de l’export. |
+| Tokens de raisonnement | 10587 | Périodes CAB : bornes et empreintes de l’export. |
+| Tokens de cache lus | 65725037 | Périodes CAB : bornes et empreintes de l’export. |
+| Tokens de cache écrits | 0 | Périodes CAB : bornes et empreintes de l’export. |
+| Total natif des tokens | 65890564 | Périodes CAB : bornes et empreintes de l’export. |
+| Compactions achevées | N/A | Mesure absente ou périmètre exhaustif non identifiable |
+| Demandes d’autorisation distinctes | N/A | Mesure absente ou périmètre exhaustif non identifiable |
+| Demandes approuvées | N/A | Mesure absente ou périmètre exhaustif non identifiable |
+| Demandes refusées | N/A | Mesure absente ou périmètre exhaustif non identifiable |
+| Demandes expirées | N/A | Mesure absente ou périmètre exhaustif non identifiable |
+| Demandes annulées | N/A | Mesure absente ou périmètre exhaustif non identifiable |
+
+
+| Rôle | Agent | Modèle | Raisonnement |
+| --- | --- | --- | --- |
+| coder | codex | N/A | N/A |
+
+
+Provenance : change-periods:04f020b5183b63b3df821087547501ecdd0ce704a4a227cfd1130fef4b7f19a9
+
+| RUN | Rôle | Session | Fin native | Travail (s) | Entrants | Sortants | Cache lu | Cache écrit |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| SCM-CCAB-POSTCOMMIT-PROJECTION-20261216 | coder | 01a27e79-0d3d-7bf1-9e6a-eaca5fe9ddf3 | 2026-12-16T15:20:04.260000+00:00 | 5201.935259000002 | 234192199 | 139959 | 233869942 | 0 |
+
+
+## 2. Messages et outils
+
+| Mesure | Valeur | Preuve ou limite |
+| --- | --- | --- |
+| Messages des codeurs | N/A | Mesure absente ou périmètre exhaustif non identifiable |
+| Messages utilisateur | N/A | Mesure absente ou périmètre exhaustif non identifiable |
+| Messages assistant | N/A | Mesure absente ou périmètre exhaustif non identifiable |
+| Appels d’outils des codeurs | N/A | Mesure absente ou périmètre exhaustif non identifiable |
+| Appels terminés | N/A | Mesure absente ou périmètre exhaustif non identifiable |
+| Erreurs techniques | N/A | Mesure absente ou périmètre exhaustif non identifiable |
+| Appels en cours | N/A | Mesure absente ou périmètre exhaustif non identifiable |
+
+
+## 3. Fichiers et tâches
+
+| Mesure | Valeur | Preuve ou limite |
+| --- | --- | --- |
+| Écritures effectivement exécutées | N/A | Mesure absente ou périmètre exhaustif non identifiable |
+| Fichiers distincts touchés par change | N/A | Mesure absente ou périmètre exhaustif non identifiable |
+
+
+## 4. Commandes et validations
+
+| Mesure | Valeur | Preuve ou limite |
+| --- | --- | --- |
+| Commandes exécutées | N/A | Mesure absente ou périmètre exhaustif non identifiable |
+| Commandes réussies | N/A | Mesure absente ou périmètre exhaustif non identifiable |
+| Commandes en échec | N/A | Mesure absente ou périmètre exhaustif non identifiable |
+| Tests exécutés dans le bilan final | 68 | Reçus de runners unittest terminés, référencés par la revue ; aucune déclaration LLM. |
+| Tests finaux réussis | 68 | Reçus de runners unittest terminés, référencés par la revue ; aucune déclaration LLM. |
+| Tests finaux échoués | 0 | Reçus de runners unittest terminés, référencés par la revue ; aucune déclaration LLM. |
+| Fichiers ayant passé un contrôle syntaxique | N/A | Mesure absente ou périmètre exhaustif non identifiable |
+| Validations OpenSpec standard réussies | N/A | Mesure absente ou périmètre exhaustif non identifiable |
+| Validations OpenSpec standard échouées | N/A | Mesure absente ou périmètre exhaustif non identifiable |
+| Validations OpenSpec strictes réussies | N/A | Mesure absente ou périmètre exhaustif non identifiable |
+| Validations OpenSpec strictes échouées | N/A | Mesure absente ou périmètre exhaustif non identifiable |
+| Tâches OpenSpec prouvées et terminées | 5 | Cases locales de tasks.md ; ne valent pas validation du RUN. |
+
+
+## 5. Accès web
+
+| Mesure | Valeur | Preuve ou limite |
+| --- | --- | --- |
+| Appels aux outils web | N/A | Mesure absente ou périmètre exhaustif non identifiable |
+| Appels web réussis | N/A | Mesure absente ou périmètre exhaustif non identifiable |
+| Recherches web | N/A | Mesure absente ou périmètre exhaustif non identifiable |
+| Consultations web | N/A | Mesure absente ou périmètre exhaustif non identifiable |
+
+
+## 6. Synthèse et couverture
+
+| Mesure | Valeur | Preuve ou limite |
+| --- | --- | --- |
+| Écritures de fichiers | N/A | Mesure absente ou périmètre exhaustif non identifiable |
+| Commandes | N/A | Mesure absente ou périmètre exhaustif non identifiable |
+| Web | N/A | Mesure absente ou périmètre exhaustif non identifiable |
+| Autres outils | N/A | Mesure absente ou périmètre exhaustif non identifiable |
+| Total | N/A | Mesure absente ou périmètre exhaustif non identifiable |
+
+
+<!-- CAB_STATISTICS_CURRENT_END -->
+<!-- CAB_STATISTICS_DOCUMENT_V1 {"content_sha256": "f0bac2886056ab7a42699d581bb7206fe29c6a106bab8175238c6766f2238646", "generated_at": "2026-12-16T15:20:20.492924+00:00", "revision": "f0bac2886056ab7a42699d581bb7206fe29c6a106bab8175238c6766f2238646", "scope": "change"} -->
 
 
 ## Change `recover-publication-after-expired-changelog` — openspec/changes/archive/2026-12-08-recover-publication-after-expired-changelog/STATISTICS.md
@@ -104615,4 +104715,4 @@ Provenance : run-periods:4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f111
 
 <!-- CAB_STATISTICS_CURRENT_END -->
 <!-- CAB_STATISTICS_DOCUMENT_V1 {"content_sha256": "e875d7f00ec378d657dce2ce16642dfa83d1d7abd3706e4a2ec163f470616b25", "generated_at": "2026-12-14T07:23:26.169286+00:00", "revision": "e875d7f00ec378d657dce2ce16642dfa83d1d7abd3706e4a2ec163f470616b25", "scope": "run"} -->
-<!-- CAB_STATISTICS_DOCUMENT_V1 {"content_sha256": "9b3d2117f39a85b71aa65e16a612f197519824cef9f73f780fa029b4160c41e1", "generated_at": "2026-12-16T14:39:28.253726+00:00", "revision": "9b3d2117f39a85b71aa65e16a612f197519824cef9f73f780fa029b4160c41e1", "scope": "project"} -->
+<!-- CAB_STATISTICS_DOCUMENT_V1 {"content_sha256": "dead5617e1e2996d0e0f993438e97c727ca26a43886aa2071297c4e5f16a78a0", "generated_at": "2026-12-16T15:20:25.114911+00:00", "revision": "dead5617e1e2996d0e0f993438e97c727ca26a43886aa2071297c4e5f16a78a0", "scope": "project"} -->

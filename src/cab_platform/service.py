@@ -134,6 +134,34 @@ def background_native(convergence=False):
     finally:close_old_connections()
 
 
+def recover_completed_index_reconciliations():
+    """Adopte des effets Git complets en passant par les gardes de reprise CAB."""
+    from .core import commands
+    from .core.models import Actor, GitSessionEffect
+    from .git_workspaces import reconcile_interrupted_open_index
+
+    actor = Actor.objects.filter(pk='system-admin', active=True, uid=0, role='admin').first()
+    if actor is None:
+        return
+    candidates = GitSessionEffect.objects.filter(
+        state='UNKNOWN', receipt__phase='prepared', receipt__worktree_digest__isnull=False,
+        run__state__in=('WORKING', 'FINALIZATION_PENDING'), run__suspension='',
+    ).select_related('run').order_by('pk')[:8]
+    for effect in candidates:
+        run = effect.run
+        request = {'project_id': run.project_id, 'run_id': run.run_id, 'effect_id': effect.pk}
+        try:
+            ready = reconcile_interrupted_open_index(actor, request, preview=True)
+            reconcile_interrupted_open_index(actor, {
+                **request, 'expected_digest': ready['expected_digest'],
+                'request_id': 'auto-open-index-' + str(effect.pk),
+                'authorization': 'Parcours CAB de réconciliation des écritures Git déjà attestées.',
+            }, preview=False)
+        except commands.Refused:
+            # La protection et le reçu restent intacts si un élément manque ou diverge.
+            continue
+
+
 def background_projections(collect_metrics, project_ids):
     from django.db import close_old_connections
     from .collectors import collect
@@ -145,6 +173,7 @@ def background_projections(collect_metrics, project_ids):
             refresh_changes(project_ids)
             refresh_projects(project_ids)
         if collect_metrics:
+            recover_completed_index_reconciliations()
             if project_ids is not None:
                 refresh_worktree_tasks(None, active_only=True)
             collect()

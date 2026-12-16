@@ -2264,17 +2264,27 @@ def command(request,body:Command):
     if name=='native.reconcile_device':return commands.reconcile_native_device(actor,data)
     if name=='native.bind':
         from .connectors import bind_worker_run
-        with transaction.atomic():
-            Actor.objects.select_for_update().get(pk=actor.pk)
-            result=commands.bind_native(actor,data)
-            peer=getattr(request,'cab_peer',None)
-            connector_bound=bind_worker_run(actor,data,peer,native_thread=native_thread)
-            if not connector_bound:
-                from cab_platform.connector_process import identity,cab_process
-                process=identity(peer['pid']) if peer else None
-                run=commands.run_scope(actor,data['run_id'],data['project_id'])
-                commands.event(run,'native-connector-binding-unavailable',{'peer':peer,'process':process,'worker_agent':cab_process(peer['pid'],'mcp-worker') if peer else None,'parent_agent':cab_process(process['parent_pid'],'mcp') if process else None})
-            return {**result,'connector_bound':connector_bound}
+        from django.db import DatabaseError
+
+        for attempt in range(3):
+            try:
+                with transaction.atomic():
+                    Actor.objects.select_for_update().get(pk=actor.pk)
+                    result=commands.bind_native(actor,data)
+                    peer=getattr(request,'cab_peer',None)
+                    connector_bound=bind_worker_run(actor,data,peer,native_thread=native_thread)
+                    if not connector_bound:
+                        from cab_platform.connector_process import identity,cab_process
+                        process=identity(peer['pid']) if peer else None
+                        run=commands.run_scope(actor,data['run_id'],data['project_id'])
+                        commands.event(run,'native-connector-binding-unavailable',{'peer':peer,'process':process,'worker_agent':cab_process(peer['pid'],'mcp-worker') if peer else None,'parent_agent':cab_process(process['parent_pid'],'mcp') if process else None})
+                    return {**result,'connector_bound':connector_bound}
+            except DatabaseError as error:
+                sqlstate = getattr(error, 'sqlstate', None) or getattr(error.__cause__, 'sqlstate', None)
+                if sqlstate != '40P01':
+                    raise
+                if attempt == 2:
+                    raise commands.Refused('native-bind-deadlock', 409) from error
     if name.startswith('change.refactoring.'):
         from .change_refactoring import command as refactoring
         return refactoring(actor, name.removeprefix('change.refactoring.'), data)

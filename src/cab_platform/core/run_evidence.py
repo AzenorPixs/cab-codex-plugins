@@ -215,6 +215,79 @@ def store(run,source,key,payload):
     if created:c.event(run,'finalization-evidence-recorded',{'evidence_id':row.pk,'source':source,'digest':fingerprint})
     return row
 
+def check_input_revision(run, check):
+    """Empreinte explicite, à défaut la preuve reste liée à la révision complète."""
+    from hashlib import sha256
+    from cab_platform import __version__
+    from cab_platform.git_workspaces import source_root
+
+    inputs = check.get('inputs')
+    if not inputs:
+        return None
+    root = source_root(run)
+    allowed = run.mandate['paths']
+    entries = []
+    active = 'openspec/changes/' + run.change
+    try:
+        for name in sorted(inputs):
+            actual = name
+            if name.startswith(active + '/') and not (root / active).is_dir():
+                archives = list((root / 'openspec/changes/archive').glob('????-??-??-' + run.change))
+                if len(archives) != 1:
+                    return None
+                actual = str(archives[0].relative_to(root)) + name[len(active):]
+            if not any(path == item or path.startswith(item + '/') for path in (name, actual) for item in allowed):
+                return None
+            file = c.safe_path(root, actual)
+            if not file.is_file() or file.stat().st_size > 64 * 1024 * 1024:
+                return None
+            entries.append([name, file.stat().st_mode & 0o777, sha256(file.read_bytes()).hexdigest()])
+    except (OSError, ValueError, c.Refused):
+        return None
+    return c.digest([__version__, entries])
+
+
+def same_check_inputs(run, check, payload):
+    expected = payload.get('input_revision')
+    return bool(expected and expected == check_input_revision(run, check))
+
+
+def qualified_operations(run, revision=None):
+    """Retrouve uniquement des opérations passées et des preuves authentifiées."""
+    from .models import Operation
+
+    revision = c.revision(run) if revision is None else revision
+    plan = FinalizationPlan.objects.filter(run=run).first()
+    if not plan:
+        return {}
+    result = {}
+    contested = contested_evidence_ids(run)
+    for check in plan.policy.get('checks', []):
+        key = check['id']
+        evidence = run.finalization_evidence.filter(source='cab-operation', payload__rule_id=key
+                                                    ).exclude(pk__in=contested).order_by('-pk').first()
+        if evidence is None:
+            continue
+        payload = evidence.payload
+        if (evidence.digest != c.digest(payload) or payload.get('scope') != identity(run)
+                or payload.get('result') != 'passed'
+                or payload.get('check_revision', 1) != plan.check_revisions.get(key, 1)
+                or payload.get('source_revision') != revision and not same_check_inputs(run, check, payload)):
+            continue
+        op = Operation.objects.filter(run=run, pk=payload.get('operation_id'), state='COMPLETED',
+                                      receipt__exit_code=0).first()
+        if (op and op.request.get('argv') == check['argv'] and op.receipt_digest == payload.get('receipt_digest')
+                and payload.get('source_after') == op.source_revision):
+            result[key] = op.pk
+    return result
+
+
+def all_checks_qualified(run, revision=None):
+    plan = FinalizationPlan.objects.filter(run=run).first()
+    checks = plan.policy.get('checks', []) if plan else []
+    return bool(checks) and len(qualified_operations(run, revision)) == len(checks)
+
+
 def operation_completed(op):
     plan=FinalizationPlan.objects.filter(run=op.run).first()
     if not plan or not plan.policy:return
@@ -224,6 +297,10 @@ def operation_completed(op):
     except (c.Refused,OSError,ValueError):after=None
     for check in matches:
         payload={'rule_id':check['id'],'check_revision':plan.check_revisions.get(check['id'],1),'kind':'verification','result':'passed' if op.state=='COMPLETED' and op.receipt.get('exit_code')==0 and op.source_revision==after else 'unavailable' if after is None else 'failed','source_revision':op.source_revision,'source_after':after,'operation_id':op.pk,'request_id':op.request_id,'receipt_digest':op.receipt_digest,'exit_code':op.receipt.get('exit_code'),'scope':identity(op.run)}
+        if payload['result'] == 'passed' and check.get('inputs'):
+            scoped = check_input_revision(op.run, check)
+            if scoped and c.revision(op.run) == after:
+                payload['input_revision'] = scoped
         store(op.run,'cab-operation',check['id']+':'+op.request_id if len(check['id']+':'+op.request_id)<=200 else c.digest([check['id'],op.request_id]),payload)
 
 def identity(run):return {'project_id':run.project_id,'run_id':run.run_id,'session_id':run.session_id,'change':run.change,'generation':run.generation}

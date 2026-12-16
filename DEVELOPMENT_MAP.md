@@ -55,6 +55,11 @@ de recette, de livraison et d’activation suivent les reçus CAB.
 
 ## Réconciliation des worktrees avant Vérifications
 
+[`resume-cab-cycle-on-verified-effects`](openspec/changes/archive/2026-12-16-resume-cab-cycle-on-verified-effects/),
+code non attribué. Reprise des effets attestés des RUN Licences et Licence par
+défaut, attente limitée aux ressources dépendantes et conservation des preuves
+de qualification. Publication et activation suivent leurs reçus CAB.
+
 [admit-refreshed-ted-preflight-candidate](openspec/changes/archive/2026-12-15-admit-refreshed-ted-preflight-candidate/), code non attribué. Admission du candidat renouvelé dans l’atelier avec montage en lecture seule et refus des chemins divergents.
 
 [refresh-ted-preflight-after-host-update](openspec/changes/archive/2026-12-15-refresh-ted-preflight-after-host-update/), code non attribué. Le reçu CAB 2630 qualifie le rapprochement avec des fichiers locaux et le renouvellement du prévol Web inutilisé. La recette sur le RUN catalogue suit l’activation.

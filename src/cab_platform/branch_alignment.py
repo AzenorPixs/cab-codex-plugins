@@ -395,7 +395,7 @@ def _record_cleanup(delivery, state, receipt):
 
 
 def complete_publication_cleanup(delivery_id, commit, *, retention=None):
-    """Suspend les effets externes entre l’intégration locale et le retrait."""
+    """Retire le worktree ou atteste sa conservation avant les effets externes."""
     from .session_delivery import _set_delivery_state
 
     with git_guard():
@@ -413,6 +413,12 @@ def complete_publication_cleanup(delivery_id, commit, *, retention=None):
             return True
         if previous.get('state') == 'DEFERRED' and previous.get('reason') == retention:
             return True
+        if previous.get('state') == 'DEFERRED' and previous.get('reason') in (
+                'git-alignment-worktree-local-content', 'git-alignment-projection-reserved'):
+            c.require(previous.get('commit') == commit and previous.get('worktree') == workspace['root']
+                      and previous.get('branch') == workspace['branch'],
+                      'git-alignment-delivery-proof-divergent')
+            return True
         if workspace.get('state') in ('TRANSFERRED', 'RETIRED') and not previous:
             return True
         if not previous and not _archived(run):
@@ -429,18 +435,32 @@ def complete_publication_cleanup(delivery_id, commit, *, retention=None):
                 delivery.save(update_fields=['plan', 'updated'])
                 _record_cleanup(delivery, 'COMPLETED', result)
             return True
+        projection = delivery.plan.get('workspace_projection') or {}
+        conflicts = projection.get('conflicts', [])
+        if (projection.get('state') == 'PENDING' and projection.get('head') == projection.get('commit') == commit
+                and not projection.get('reason') and conflicts
+                and all(item.get('reason') == 'foreign-reservation' for item in conflicts)):
+            result = {**proof, 'state': 'DEFERRED', 'reason': 'git-alignment-projection-reserved',
+                      'conflicts': conflicts}
+            with transaction.atomic():
+                delivery.plan = {**delivery.plan, 'worktree_cleanup': result}
+                delivery.save(update_fields=['plan', 'updated'])
+                _record_cleanup(delivery, 'COMPLETED', result)
+            return True
         try:
-            projection = delivery.plan.get('workspace_projection') or {}
             c.require(projection.get('state') == 'SYNCHRONIZED' and projection.get('commit') == commit,
                       projection.get('reason') or 'git-alignment-projection-unconfirmed')
             result = retire_workspace(run, workspace['target'], integrated=commit, intent=delivery.pk, delivery=delivery)
         except (c.Refused, OSError, UnicodeError) as error:
             reason = getattr(error, 'code', type(error).__name__)
-            result = {**proof, 'state': 'RETAINED', 'reason': reason}
+            deferred = reason == 'git-alignment-worktree-local-content'
+            result = {**proof, 'state': 'DEFERRED' if deferred else 'RETAINED', 'reason': reason}
             with transaction.atomic():
                 delivery.plan = {**delivery.plan, 'worktree_cleanup': result}
                 delivery.save(update_fields=['plan', 'updated'])
-                _record_cleanup(delivery, 'FAILED', result)
+                _record_cleanup(delivery, 'COMPLETED' if deferred else 'FAILED', result)
+            if deferred:
+                return True
             _set_delivery_state(delivery.pk, 'UNKNOWN' if reason.endswith('unconfirmed') else 'PARTIAL')
             return False
         with transaction.atomic():

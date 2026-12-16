@@ -1,5 +1,12 @@
 # Historique des versions
 
+## 4.20.5 - 2026-12-16-15-55 - Publié
+
+    - 2026-12-16-15-55 - resume-cab-cycle-on-verified-effects
+        * Libérer les lectures MCP expirées et reprendre le rattachement après interblocage PostgreSQL.
+        * Réconcilier les index déjà écrits et différer le retrait d’un worktree sur preuve du candidat.
+        * Réutiliser les contrôles dont les entrées concordent et reprendre le brouillon du journal sur sa base attestée.
+
 ## 4.20.4 - 2026-12-16-14-51 - Publié
 
     - 2026-12-16-14-51 - recover-interrupted-open-index-reconciliation

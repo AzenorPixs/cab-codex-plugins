@@ -88,8 +88,14 @@ def _description(data):
 
 
 def _start_checks(run, attempt, *, cleanup_qualification=False):
+    from .core.run_evidence import qualified_operations
+
     ids = []
+    reusable = {} if cleanup_qualification else qualified_operations(run)
     for rule in _plan(run).get('checks',[]):
+        if rule['id'] in reusable:
+            ids.append(reusable[rule['id']])
+            continue
         executor = rule['executor']
         packet = {
             'project_id':run.project_id,'run_id':run.run_id,'session_id':run.session_id,
@@ -270,7 +276,7 @@ def _begin(actor, data):
     if name == 'closure':
         from .git_workspaces import source_projection_issue
 
-        issue = source_projection_issue(run)
+        issue = source_projection_issue(run, closing=True)
         c.require(issue is None, issue)
     from . import stage_reservations
     reservation_plan = stage_reservations.manifest(run, data)
@@ -563,7 +569,7 @@ def close_missing(run):
     if current.get('stage') == 12:
         from .git_workspaces import source_projection_issue
 
-        issue = source_projection_issue(run)
+        issue = source_projection_issue(run, closing=True)
         if issue:
             missing.append(issue)
     missing.extend(f'stage:{item["stage"]}:cab-return:{str(item["state"]).lower()}' for item in reports(run)
@@ -689,8 +695,11 @@ def _validate(actor, data):
                     'missing':[issue],'reports':reports(run)}
     if current['cab'].get('operations'):
         revision=c.revision(run)
-        c.require(not Operation.objects.filter(run=run,pk__in=current['cab']['operations'])
-                  .exclude(source_revision=revision).exists(),'stage-verification-source-changed')
+        from .core.run_evidence import qualified_operations
+        stale = set(Operation.objects.filter(run=run, pk__in=current['cab']['operations'])
+                    .exclude(source_revision=revision).values_list('pk', flat=True))
+        c.require(not stale or stale <= set(qualified_operations(run, revision).values()),
+                  'stage-verification-source-changed')
     if name=='closure':
         from .core.archive_retirement import scoped_projection_pending
         if scoped_projection_pending(run):
@@ -926,14 +935,7 @@ def _archive_checks(run):
         if any(relocated.get(path) != archive+path[len(old):] or relocated[path] not in paths
                for path in old_paths):
             return
-    revision=c.revision(run)
-    ids=[]
-    for rule in _plan(run)['checks']:
-        prior=Operation.objects.filter(run=run,source_revision=revision,state='COMPLETED',receipt__exit_code=0,
-                                       request__argv=rule['argv']).order_by('-pk').first()
-        if prior:ids.append(prior.pk)
-    if len(ids)!=len(_plan(run)['checks']):
-        ids=_start_checks(run,current['attempt'])
+    ids = _start_checks(run, current['attempt'])
     current={**current,'cab':{'state':'ADMITTED','operations':ids}}
     _save(run,{**protocol,'current':current,'active':{**protocol['active'],'9':current}})
     c.event(run,'stage-archive-checks-admitted',{'attempt':current['attempt'],'operations':ids})
@@ -972,7 +974,9 @@ def start_queued_publication(run_id):
             _set_publication(run,step['attempt'],'FAILED',error='stage-publication-source-changed')
             return
         if not Operation.objects.filter(run=run,state='COMPLETED',source_revision=revision,receipt__exit_code=0).exists():
-            return
+            from .core.run_evidence import all_checks_qualified
+            if not all_checks_qualified(run, revision):
+                return
         usable = publication_connectors(run)
         if len(usable)!=1:
             return

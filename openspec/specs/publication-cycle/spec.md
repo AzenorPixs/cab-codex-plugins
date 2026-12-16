@@ -1521,6 +1521,18 @@ ainsi que la provenance de chaque écriture indexée ou restante.
 - **AND** pour le journal de version, CAB MUST vérifier l’entrée du change et son historique indexé à partir de la base privée
 - **AND** CAB MUST refuser toute modification locale, tout conflit ou toute preuve de livraison insuffisante
 
+#### Scenario: Horodatage du brouillon remplacé lors de la publication
+
+- **WHEN** la seule différence entre l’entrée ajoutée à l’index privé et celle publiée pour le même change est son horodatage
+- **THEN** CAB MUST vérifier le texte et l’historique du brouillon, la preuve de l’Action Changelog et les reçus de forge du commit attesté
+- **AND** CAB MUST accepter une avance de l’historique publié qui préserve cette preuve, avec toutes les protections de restitution de l’index
+
+#### Scenario: Clôture après avance publiée du journal
+
+- **WHEN** la projection d’une livraison a été attestée et qu’une livraison ultérieure vérifiée a avancé la même branche
+- **THEN** CAB MUST pouvoir restituer le passage de publication et clore le RUN si le journal courant conserve l’historique attesté du reçu
+- **AND** CAB MUST préserver la copie de travail et refuser une projection initiale incomplète ou une avance insuffisamment prouvée
+
 ### Requirement: Reprise d’une publication Git sans tag sur commit attesté
 
 CAB MUST proposer un aperçu d’une livraison Git sous NV interrompue après son commit et avant tout envoi attesté. Il MUST vérifier le commit, l’index, le reçu d’interruption ou la preuve de projection locale retenue, les dispenses de version ainsi que les branches et tags des forges sur le plan d’origine.
@@ -1657,3 +1669,19 @@ l’archive, l’intégration vérifiée et les effets suivants.
 
 - **WHEN** le RUN est dispensé de worktree ou suit un reçu historique
 - **THEN** CAB MUST conserver le parcours de publication admissible dans son profil.
+
+### Requirement: Réutilisation des résultats par entrées qualifiées
+
+Un contrôle local MAY déclarer ses entrées dans le périmètre du RUN. CAB MUST vérifier ces entrées avant d’enregistrer la preuve et lorsque la preuve est réutilisée. Une recette inchangée dont les entrées concordent MUST rester utilisable après une édition documentaire ou une relocalisation autorisée. Un changement de commande, d’entrée ou de preuve MUST rendre nécessaire une nouvelle qualification.
+
+#### Scenario: Édition sans incidence sur un contrôle
+- **WHEN** les sources du RUN évoluent en dehors des entrées déclarées d’un contrôle réussi
+- **THEN** CAB conserve le reçu existant sans réexécuter le contrôle
+
+### Requirement: Brouillon de journal attribué à sa tentative
+
+Lors d’une reprise ou d’une avance de branche, CAB MUST pouvoir identifier le brouillon attribué au change et comparer l’historique restant à sa base attestée. CAB MUST préserver l’historique et attendre une seule entrée du change. Une divergence historique MUST rester visible.
+
+#### Scenario: Journal de la base enrichi
+- **WHEN** le journal local ne diffère de la base attestée que par un brouillon du même RUN
+- **THEN** CAB traite ce brouillon comme l’entrée à valider et non comme une entrée historique
