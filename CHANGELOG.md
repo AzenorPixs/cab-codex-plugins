@@ -1,5 +1,9 @@
 # Historique des versions
 
+    - 2026-12-16-11-25 - configure-project-default-license
+        * Disposer les chemins et la licence par défaut à gauche et les identités POSIX à droite dans Administration → Projets.
+        * Proposer le catalogue des licences et conserver la préférence globale en PostgreSQL, initialisée à WTFPL.
+
 ## 4.20.1 - 2026-12-16-10-47 - Publié
 
     - 2026-12-16-10-47 - preserve-attested-cicdf-changelog-on-restart

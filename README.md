@@ -336,6 +336,14 @@ héberge CAB, chaque icône ouvre sa destination dans Nautilus.
 Le navigateur peut demander d’autoriser l’ouverture. GNOME peut demander une
 authentification pour accéder aux dossiers d’état protégés.
 
+## Administration des projets
+
+Dans **Administration → Projets**, les chemins et la licence par défaut
+figurent à gauche, le compte et le groupe POSIX à droite. Sur un écran
+étroit, les réglages s’empilent. Le menu **Licence par défaut** propose
+toutes les licences du catalogue. CAB initialise la préférence globale à
+WTFPL en base, puis conserve le choix enregistré par l’administrateur.
+
 ## Modèles
 
 La fiche **Licences** de l’espace Modèles ouvre le catalogue standard Forgejo.

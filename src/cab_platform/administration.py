@@ -7,7 +7,7 @@ import os
 import re
 import time
 from urllib.parse import urlsplit
-from django.db import DatabaseError
+from django.db import DatabaseError, transaction
 from .paths import CONFIG,STATE,atomic_json,config,private_dir,read_json,runtime_config
 from .paths import WEB_LISTEN_DEFAULTS, web_listen_host, web_listen_port
 from .logging import LEVELS
@@ -17,6 +17,7 @@ from .projects import PROJECT_DEFAULTS,project_accounts,project_settings,project
 
 MASK='__SECRET_CONSERVE__'
 PROJECT_SETTINGS=PROJECT_DEFAULTS.keys()
+PROJECT_DEFAULT_LICENSE_KEY = "project-default-license"
 RELEASE_SETTINGS={'opencode_release_repository','codex_release_repository'}
 AGENT_SETTINGS={'codex_desktop_binary','opencode_binary','codex_binary','opencode_mcp_config','codex_mcp_config'}
 EDITABLE={'mcp_reload','logging','database','database_host','database_port','database_user','database_password','migrator_user','migrator_password','electric_user','electric_password','electric_secret','electric_port','web_allowed_hosts','web_csrf_trusted_origins','web_public_urls'}|PROJECT_SETTINGS|AGENT_SETTINGS|RELEASE_SETTINGS|WEB_LISTEN_DEFAULTS.keys()
@@ -49,6 +50,40 @@ def project_projection():
     row=Administration.objects.filter(pk='projects').first()
     require(row is not None,'project-settings-projection-unavailable',503)
     return {'revision':row.revision,'configuration':row.settings}
+
+def project_license_names():
+    from .license_catalogue import catalogue_rows
+
+    try:
+        return [row['name'] for row in catalogue_rows()]
+    except (OSError, ValueError, DatabaseError) as error:
+        raise Refused('license-catalogue-unavailable', 503) from error
+
+
+def project_default_license_row(*, lock=False):
+    rows = Administration.objects.select_for_update() if lock else Administration.objects
+    row = rows.filter(pk=PROJECT_DEFAULT_LICENSE_KEY).first()
+    require(row is not None, 'project-default-license-unavailable', 503)
+    return row
+
+
+def project_default_license():
+    row = project_default_license_row()
+    return {'license': row.settings['license'], 'revision': row.revision,
+            'licenses': project_license_names()}
+
+
+@transaction.atomic
+def save_project_default_license(expected: str, license_name: str):
+    require(license_name in project_license_names(), 'project-default-license-invalid', 400)
+    row = project_default_license_row(lock=True)
+    require(expected == row.revision, 'configuration-revision-stale')
+    if row.settings['license'] != license_name:
+        row.settings = {'license': license_name}
+        row.revision = revision(row.settings)
+        row.save(update_fields=['settings', 'revision'])
+    return {'license': row.settings['license'], 'revision': row.revision}
+
 
 def project_snapshot(cfg):
     require(isinstance(cfg,dict),'configuration-file-invalid',503)

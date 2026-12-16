@@ -1898,6 +1898,9 @@ Le manifeste installe aussi `integrations/templates/` dans
 `/usr/share/cab/templates/`. Le catalogue standard de Forgejo 16.0.2 est conservé
 sous `integrations/templates/licences/`, un fichier Markdown par licence.
 La migration `0092_license_catalogue` crée la table PostgreSQL `licence`.
+La migration `0093_project_default_license` initialise la préférence
+globale à WTFPL dans la ligne `project-default-license` de la table
+`administration`. Sa réversion retire cette seule ligne.
 Elle contient une projection reconstruisible du catalogue, avec la catégorie
 et les champs du tableau. L’API l’initialise et la resynchronise à partir
 des fichiers distribués et des métadonnées versionnées. Le plan de

@@ -214,7 +214,8 @@ Les réglages POSIX de création MUST provenir de `/etc/cab/cab.json`, utiliser 
 #### Scenario: Champs et valeurs par défaut
 
 - **WHEN** un administrateur ouvre Administration → Projets
-- **THEN** CAB affiche dans l’ordre « Chemin absolu des outils de développements », « Chemin absolu des projets », « Compte POSIX » et « Groupe POSIX ».
+- **THEN** CAB affiche les deux chemins à gauche, le compte et le groupe POSIX à droite.
+- **AND** les colonnes s’empilent quand la zone de contenu est étroite et les associations de comptes suivent les réglages.
 - **AND** CAB utilise les valeurs explicites des clés `development_tools_root`, `projects_root`, `projects_user` et `projects_group`, avec respectivement `/root`, `/root/projects`, `root` et `root` pour chaque clé absente.
 
 #### Scenario: Projection et changement local du fichier
@@ -5066,3 +5067,24 @@ CAB MUST fournir un fichier Markdown versionné par licence dans `integrations/t
 - **WHEN** CAB initialise ou resynchronise le catalogue fourni
 - **THEN** la table `licence` reflète les fichiers et métadonnées de la version courante sans doublon
 - **AND** une lecture concurrente ne reçoit pas un lot partiellement synchronisé
+
+### Requirement: Licence par défaut administrée des projets
+
+CAB MUST conserver une préférence globale de licence dans PostgreSQL et initialiser les installations à WTFPL. La préférence MUST être indépendante de la projection des réglages POSIX. La lecture et l’écriture MUST être réservées aux administrateurs.
+
+#### Scenario: Consulter la préférence
+
+- **WHEN** un administrateur ouvre Administration → Projets
+- **THEN** le menu « Licence par défaut » figure à gauche et présente toutes les lignes de `licence` par nom, y compris les licences sans catégorie
+- **AND** le menu indique la valeur enregistrée ou signale qu’elle est devenue indisponible
+
+#### Scenario: Modifier la préférence
+
+- **WHEN** un administrateur enregistre une licence présente au catalogue
+- **THEN** CAB conserve le choix en PostgreSQL après rechargement et redémarrage
+- **AND** la synchronisation des réglages POSIX préserve ce choix
+
+#### Scenario: Refuser une écriture invalide
+
+- **WHEN** une demande propose une licence inconnue ou provient d’une session dépourvue du droit administrateur
+- **THEN** CAB refuse la demande et conserve la dernière préférence enregistrée

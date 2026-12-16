@@ -88,6 +88,10 @@ class InterfaceStyleAdjustment(Schema):
 class ServiceConfiguration(Schema):
     revision:str
     configuration:dict[str,Any]
+class ProjectDefaultLicense(Schema):
+    revision: str
+    license: str = Field(min_length=1, max_length=255)
+
 class NewProject(Schema):
     name:str
     folder:str
@@ -979,6 +983,22 @@ def save_administration_project_settings(request,body:ServiceConfiguration):
     principal(request,admin=True)
     from cab_platform.administration import save
     return save(body.revision,body.configuration,projects_only=True)
+
+@api.get('/administration/project-default-license')
+def administration_project_default_license(request):
+    principal(request, admin=True)
+    from cab_platform.administration import project_default_license
+
+    return project_default_license()
+
+
+@api.post('/administration/project-default-license')
+def save_administration_project_default_license(request, body: ProjectDefaultLicense):
+    principal(request, admin=True)
+    from cab_platform.administration import save_project_default_license
+
+    return save_project_default_license(body.revision, body.license)
+
 
 @api.post('/bootstrap',auth=None)
 def initialize(request,body:Bootstrap):

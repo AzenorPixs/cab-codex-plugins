@@ -101,24 +101,89 @@ function ProjectSettings({login}:{login:ReactNode}){
   const saveError=save.error instanceof ApiError&&save.error.code==='project-settings-projection-pending'
     ? 'Le fichier a été enregistré. La synchronisation de la base est en attente.'
     : save.error?.message
+  const renderField = ({key, label, help}: Field) => current && <label key={key}>{label}
+    <input name={key} type="text" autoComplete="off" required disabled={save.isPending} value={current.configuration[key]} onChange={event => {
+      setNotice('')
+      setDraft({...current, configuration:{...current.configuration, [key]:event.target.value}})
+    }}/>
+    {help && <span className="field-help">{help}</span>}
+  </label>
   return <section className="administration">
     <h1>Projets</h1>
     {!current&&<p role={query.isError?'alert':'status'}>{query.isError?'Réglages des projets indisponibles.':'Chargement de la configuration…'}</p>}
     {notice&&<p role="status">{notice}</p>}
     {current&&<form className="settings-form" onSubmit={event=>{event.preventDefault();if(!stale)save.mutate(current)}}>
-      {fields.projects.map(({key,label,help})=><label key={key}>{label}
-        <input name={key} type="text" autoComplete="off" required disabled={save.isPending} value={current.configuration[key]} onChange={event=>{
-          setNotice('')
-          setDraft({...current,configuration:{...current.configuration,[key]:event.target.value}})
-        }}/>
-        {help&&<span className="field-help">{help}</span>}
-      </label>)}
+      <div className="project-settings-columns">
+        <div>{fields.projects.slice(0, 2).map(renderField)}</div>
+        <div>{fields.projects.slice(2).map(renderField)}</div>
+      </div>
       {stale&&<p role="alert">Les réglages ont changé pendant la saisie. <button type="button" onClick={()=>{setDraft(undefined);save.reset()}}>Afficher les valeurs actuelles</button></p>}
       {saveError&&!stale&&<p role="alert">{saveError}</p>}
       <button disabled={save.isPending||stale} type="submit">{save.isPending?'Enregistrement…':'Enregistrer'}</button>
     </form>}
+    {current && <ProjectDefaultLicenseSettings/>}
     <CodexWebProjectAccess/>
   </section>
+}
+
+type DefaultProjectLicense = {license: string; revision: string}
+type ProjectLicenseCatalogue = DefaultProjectLicense & {licenses: string[]}
+const projectLicensePath = 'administration/project-default-license'
+const projectLicenseKey = [projectLicensePath]
+
+function ProjectDefaultLicenseSettings() {
+  const client = useQueryClient()
+  const [draft, setDraft] = useState<DefaultProjectLicense>()
+  const query = useQuery({
+    queryKey: projectLicenseKey,
+    queryFn: () => api<ProjectLicenseCatalogue>(projectLicensePath),
+  })
+  const save = useMutation({
+    mutationFn: (value: DefaultProjectLicense) => api<DefaultProjectLicense>(projectLicensePath, value),
+    onSuccess: value => {
+      client.setQueryData<ProjectLicenseCatalogue>(projectLicenseKey, previous => previous && {...previous, ...value})
+      setDraft(undefined)
+    },
+    onError: error => {
+      if (error instanceof ApiError && error.code === 'configuration-revision-stale') {
+        client.invalidateQueries({queryKey: projectLicenseKey})
+      }
+    },
+  })
+  const catalogue = query.data
+  if (!catalogue) {
+    return <p role={query.isError ? 'alert' : 'status'}>
+      {query.isError ? 'Catalogue des licences indisponible.' : 'Chargement des licences…'}
+    </p>
+  }
+  const current = draft ?? catalogue
+  const unavailable = !catalogue.licenses.includes(current.license)
+  const stale = current.revision !== catalogue.revision
+  return <div className="settings-form project-settings-columns">
+    <form onSubmit={event => {
+      event.preventDefault()
+      if (draft && !unavailable && !stale) save.mutate(draft)
+    }}>
+      <label>Licence par défaut
+        <select name="default_project_license" value={current.license} disabled={save.isPending} onChange={event => {
+          save.reset()
+          setDraft({license: event.target.value, revision: catalogue.revision})
+        }}>
+          {unavailable && <option value={current.license} disabled>{current.license} (indisponible)</option>}
+          {catalogue.licenses.map(license => <option key={license} value={license}>{license}</option>)}
+        </select>
+      </label>
+      {stale && <p role="alert">La licence enregistrée a changé. <button type="button" onClick={() => {
+        setDraft(undefined)
+        save.reset()
+      }}>Afficher le choix actuel</button></p>}
+      {save.isError && !stale && <p role="alert">Impossible d’enregistrer la licence par défaut.</p>}
+      {save.isSuccess && <p role="status">Licence par défaut enregistrée.</p>}
+      <button type="submit" disabled={!draft || draft.license === catalogue.license || unavailable || stale || save.isPending}>
+        {save.isPending ? 'Enregistrement…' : 'Enregistrer la licence'}
+      </button>
+    </form>
+  </div>
 }
 
 function SettingsForm({initial,fields:otherFields,network,onSaved}:{initial:Configuration;fields:Field[];network:boolean;onSaved:()=>void}){

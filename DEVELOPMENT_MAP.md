@@ -2307,6 +2307,13 @@ Livraison et activation sont vérifiées séparément, sans preuve déduite du c
 
 ## Apparence d’Administration
 
+`configure-project-default-license` — code non attribué.
+Administration → Projets regroupe les chemins et la licence à gauche et
+les identités POSIX à droite. La préférence PostgreSQL reprend les
+licences de la projection du catalogue Forgejo et s’initialise à WTFPL.
+Les preuves de validation et de publication sont portées par le change et
+le RUN CAB associé.
+
 [`consolidate-administration-appearance`](openspec/changes/archive/2026-12-12-consolidate-administration-appearance/), code non attribué.
 L’exigence d’apparence consolide les règles issues des archives, et le
 titre principal a été retiré du portail actif par TED. Le change reprend

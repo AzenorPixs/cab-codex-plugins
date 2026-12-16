@@ -723,3 +723,13 @@ header .brand {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+
+.project-settings-columns {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 18rem), 1fr));
+  gap: var(--ui-blocs-gap, 24px);
+  align-items: start;
+}
+.project-settings-columns > * {
+  min-width: 0;
+}
