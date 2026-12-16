@@ -1,5 +1,11 @@
 # Historique des versions
 
+## 4.19.2 - 2026-12-16-04-55 - Publié
+
+    - 2026-12-16-04-55 - avoid-stage-progress-session-deadlock
+        * Calculer la progression sur la projection du RUN sans verrouiller la session native depuis une validation d’étape.
+        * Vérifier la concurrence avec la collecte statistique dans PostgreSQL.
+
     - 2026-12-15-21-08 - add-forgejo-license-catalog
         * Ajouter la fiche Licences et rediriger l’ancienne adresse vers la nouvelle.
         * Afficher les licences par ordre alphabétique dans des blocs qui reviennent à la ligne et ouvrent un overview en lecture seule.

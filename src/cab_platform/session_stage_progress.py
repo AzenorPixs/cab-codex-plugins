@@ -3,7 +3,7 @@
 from django.db import transaction
 
 from .change_stage_metrics import _restore_stage_passages, keys_for, labels_for
-from .core.models import ChangeStageIteration, CodingSession, Event
+from .core.models import ChangeStageIteration, Event
 
 BOUNDARY_EVENTS = ('review-requested', 'review-decided', 'closure-started',
                    'finalization-started', 'run-closed')
@@ -127,9 +127,9 @@ def save_progress(run, progress, CodingSession):
 
 
 def refresh_progress(run):
-    progress = read_progress(run, ChangeStageIteration, Event)
-    save_progress(run, progress, CodingSession)
-    return progress
+    # La progression est projetée par RUN. Écrire aussi sur la session native
+    # inverserait l’ordre des verrous utilisé par la collecte statistique.
+    return read_progress(run, ChangeStageIteration, Event)
 
 
 def incomplete(progress):
