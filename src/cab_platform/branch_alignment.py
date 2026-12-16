@@ -77,6 +77,56 @@ def integrated_report_paths(delivery, revision, options, env):
     return paths
 
 
+def imported_preimages(delivery, revision, options, env):
+    """Retient les importations dues à une projection précédente et attestée."""
+    import hashlib
+
+    from .core.models import GitDelivery
+    from .git_workspaces import _tree_entries, source_project
+    from .session_delivery import _git
+    from .session_git import _written_fingerprint
+
+    workspace = _workspace(delivery.run)
+    initial = workspace.get('initial_files', {})
+    if not initial or revision != workspace.get('base'):
+        return {}
+    previous = GitDelivery.objects.filter(
+        project=delivery.project, commit_oid=revision, state='COMPLETED',
+        plan__workspace_projection__state='SYNCHRONIZED',
+    ).exclude(pk=delivery.pk).order_by('-pk').first()
+    if previous is None:
+        return {}
+    projection = previous.plan['workspace_projection']
+    parent = _git(delivery.project, options, env, 'rev-parse', '--verify', revision + '^')
+    if parent.returncode or projection.get('parent') != parent.stdout.decode('ascii').strip():
+        return {}
+    forges = {target['name'] for target in previous.plan.get('forges', ())}
+    verified = {step.key.removeprefix('verify:') for step in previous.steps.all()
+                if step.state == 'COMPLETED' and step.receipt.get('verified')}
+    if not forges or not forges <= verified:
+        return {}
+    paths = sorted(set(initial) & set(projection.get('paths', ())))
+    source = source_project(delivery.run)
+    old, base, integrated = (
+        _tree_entries(delivery.project, options, env, ref, paths)
+        for ref in (projection['parent'], revision, delivery.commit_oid)
+    )
+    safe = {}
+    for path in paths:
+        entry = old.get(path)
+        captured = initial[path]
+        observed = _written_fingerprint(source, path)
+        if not entry or entry == base.get(path) or base.get(path) != integrated.get(path) or not observed:
+            continue
+        blob = _git(delivery.project, options, env, 'cat-file', 'blob', entry[1])
+        if (blob.returncode == 0 and hashlib.sha256(blob.stdout).hexdigest() == captured['sha256']
+                and observed['sha256'] == captured['sha256']
+                and bool(observed['mode'] & 0o100) == bool(captured['mode'] & 0o100)
+                and bool(observed['mode'] & 0o100) == (entry[0] == '100755')):
+            safe[path] = entry
+    return safe
+
+
 def _clean_checkout(run, checkout, options, env, revision, integrated, *, delivery=None):
     from .git_workspaces import source_project
     from .session_delivery import _git, _gitdir, _head, _temp_index
@@ -108,12 +158,14 @@ def _clean_checkout(run, checkout, options, env, revision, integrated, *, delive
             c.require(local.returncode == 0, 'git-alignment-worktree-status-unavailable')
             paths = [os.fsdecode(path) for path in local.stdout.split(b'\0') if path]
             allowed = integrated_report_paths(delivery, revision, options, env)
-            c.require(paths and set(paths) <= set(allowed), 'git-alignment-worktree-local-content')
+            imported = {} if set(paths) <= set(allowed) else imported_preimages(delivery, revision, options, env)
+            c.require(paths and set(paths) <= set(allowed) | imported.keys(), 'git-alignment-worktree-local-content')
             from .git_workspaces import _tree_entries
             from .delivery_scope import write_entries
 
             prior = _tree_entries(source, options, env, revision, paths)
-            write_entries(_git, source, options, isolated, {path: prior.get(path) for path in paths}, len(revision))
+            write_entries(_git, source, options, isolated,
+                          {path: imported.get(path, prior.get(path)) for path in paths}, len(revision))
             c.require(_git(source, options, isolated, 'diff', '--quiet', '--no-ext-diff', '--').returncode == 0
                       and not _git(source, options, isolated, 'ls-files', '--others', '-z').stdout,
                       'git-alignment-worktree-local-content')

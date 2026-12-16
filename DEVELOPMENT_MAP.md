@@ -2489,3 +2489,9 @@ publication Git et l’activation du catalogue sur l’hôte suivent leurs preuv
 CAB rapproche la preuve de projection locale retenue et le reçu du même
 commit avant de reprendre une publication Git NV. Le change complète le
 scénario d’interruption du worker archivé le 14 décembre 2026.
+
+## Reprise versionnée sur une préimage importée
+
+`recover-versioned-worktree-retirement` — code non attribué.
+La qualification couvre la restitution du worktree après une livraison
+précédente attestée et le maintien du commit, du tag et du reçu CICD.

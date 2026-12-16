@@ -1,5 +1,11 @@
 # Historique des versions
 
+## 4.20.3 - 2026-12-16-14-30 - Publié
+
+    - 2026-12-16-14-30 - recover-versioned-worktree-retirement
+        * Reprendre une livraison CICD sur son commit et son tag lorsque le retrait rencontre une préimage importée attestée.
+        * Vérifier les octets et les références sans écraser d’édition locale ni rejouer les effets acquis.
+
     - 2026-12-16-13-57 - refine-forgejo-license-catalog
         * Stocker le SHA-256 des fichiers de licences en PostgreSQL et détecter les modifications à taille et date identiques.
         * Documenter les origines, périodes et dates d’attestation des fiches de licences incomplètes.

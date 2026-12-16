@@ -269,6 +269,39 @@ def retained_cleanup_boundary(current):
     return {'admission_id': prior.pk, 'reports': reports}
 
 
+def versioned_cleanup_boundary(current):
+    from .branch_alignment import imported_preimages
+    from .git_workspaces import projection_for_delivery, view
+
+    run = current.run
+    plan = current.plan
+    cleanup = plan.get('worktree_cleanup', {})
+    projection = plan.get('workspace_projection', {})
+    workspace = view(run)
+    c.require(cleanup.get('state') == 'RETAINED'
+              and cleanup.get('reason') == 'git-alignment-worktree-local-content'
+              and workspace.get('state') == 'PREPARED'
+              and cleanup.get('commit') == projection.get('commit') == current.commit_oid
+              and cleanup.get('worktree') == workspace.get('root')
+              and cleanup.get('branch') == workspace.get('branch')
+              and projection.get('state') == 'SYNCHRONIZED'
+              and projection_for_delivery(current).get('state') == 'SYNCHRONIZED',
+              'postcommit-cleanup-history-divergent')
+    phase = ChangeStageIteration.objects.filter(
+        run=run, reference=c.digest([run.pk, 'phase', f'worktree-cleanup-{current.pk}']),
+        state='FAILED', ended_at__isnull=False, receipt__contains=cleanup,
+    ).first()
+    proof = Event.objects.filter(
+        run=run, kind='git-worktree-projection-observed', data=projection, created__gte=current.created,
+    ).order_by('-pk').first()
+    c.require(phase is not None and proof is not None and proof.created <= phase.ended_at,
+              'postcommit-cleanup-history-divergent')
+    options, env = context(current.project)
+    imports = imported_preimages(current, workspace['base'], options, env)
+    c.require(imports, 'postcommit-imports-unproven')
+    return {'cleanup_id': phase.pk, 'projection_id': proof.pk, 'preimages': imports}
+
+
 def retired_projection(current):
     from .git_workspaces import projection_for_delivery, view
 
@@ -307,11 +340,14 @@ def snapshot(current):
     c.working(run)
     plan = current.plan
     preserved = plan.get('preserve_version') is True
+    versioned_cleanup = (not preserved and current.state == 'PARTIAL'
+                         and plan.get('project_version_after_commit') is True and bool(current.tag_oid))
     supported = ((plan.get('git_only') is True and not plan.get('project_version_after_commit')
                   and not current.tag_oid) if preserved else
-                 (current.concurrent and plan.get('project_version_after_commit') is True and current.tag_oid))
+                 (versioned_cleanup or current.concurrent and plan.get('project_version_after_commit') is True
+                  and current.tag_oid))
     c.require(not run.review and not run.mandate.get('native_frozen_at')
-              and (current.state == 'UNKNOWN' or preserved and current.state == 'PARTIAL')
+              and (current.state == 'UNKNOWN' or current.state == 'PARTIAL' and (preserved or versioned_cleanup))
               and supported and current.commit_oid
               and current.git_index.state == 'COMMITTED', 'postcommit-state-protected')
     entry = run.configuration.get('stage_protocol', {}).get('current', {})
@@ -321,16 +357,18 @@ def snapshot(current):
               and stage.get('reference') and stage['reference'] == current.plan.get('publication_ref')
               and stage.get('version') == current.version and stage.get('scope') == current.plan.get('scope'),
               'postcommit-stage-divergent')
-    if preserved:
+    if preserved or versioned_cleanup:
         from .core.models import Lease, Operation
         from .requested_effects import pending
-        c.require(stage.get('preserve_version') is True and stage.get('git_only') is True
+        c.require((versioned_cleanup or stage.get('preserve_version') is True and stage.get('git_only') is True)
                   and (c.revision(run) == plan.get('source_revision') or retired_projection(current))
                   and not Operation.objects.filter(run=run).exclude(state__in=c.TERMINAL).exists()
                   and not Lease.objects.filter(run=run, state='HELD', operation__isnull=False).exists()
                   and not pending(run), 'postcommit-effects-protected')
 
-    if current.state == 'PARTIAL':
+    if versioned_cleanup:
+        boundary = {'versioned_cleanup_boundary': versioned_cleanup_boundary(current)}
+    elif current.state == 'PARTIAL':
         boundary = {'cleanup_boundary': retained_cleanup_boundary(current)}
     elif (preserved and plan.get('worktree_cleanup', {}).get('state') == 'RETAINED'
             and plan.get('workspace_projection', {}).get('state') == 'PENDING'):
@@ -377,7 +415,8 @@ def snapshot(current):
                   'postcommit-local-references-divergent')
         version = next(item['receipt'] for item in steps if item['key'] == 'project-version')
         c.require(config['digest'] == version.get('after_sha256')
-                  and delivery.configuration_digest(config['content']) == plan.get('artifact_config_digest'),
+                  and (not current.concurrent or delivery.configuration_digest(config['content'])
+                       == plan.get('artifact_config_digest')),
                   'postcommit-version-divergent')
     return {
         'delivery_id': current.pk, 'run_id': run.run_id, 'stage_attempt': entry['attempt'],
@@ -471,7 +510,7 @@ def dispatch(actor, data):
             'delivery_id': current.pk, 'request_id': request_id, 'original_state': current.state,
             'commit': current.commit_oid, 'tag_oid': current.tag_oid, 'expected_digest': expected,
             'commit_replayed': False,
-            **{name: before[name] for name in ('interruption_id', 'projection_boundary', 'cleanup_boundary') if name in before},
+            **{name: before[name] for name in ('interruption_id', 'projection_boundary', 'cleanup_boundary', 'versioned_cleanup_boundary') if name in before},
         }
         resumed = PRESERVED_RESUMED if current.plan.get('preserve_version') else RESUMED
         c.event(current.run, resumed, {

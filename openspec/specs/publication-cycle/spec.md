@@ -1469,6 +1469,13 @@ CAB MUST vérifier le commit, le tag, la version, les références distantes et 
 - **THEN** CAB MUST reprendre uniquement l’attestation sur des preuves concordantes
 - **AND** un retrait ou un effet aval indéterminé MUST rester protégé jusqu’à sa réconciliation
 
+#### Scenario: Retrait d’une préimage importée avant l’envoi versionné
+
+- **GIVEN** un reçu partiel avec commit, tag et alignement de version attestés et aucune étape aval émise
+- **WHEN** le retrait est retenu sur une préimage importée qui correspond au parent d’une livraison précédente attestée, et que les références attendues concordent
+- **THEN** CAB MUST reprendre le même reçu après vérification des octets, des modes et du périmètre du retrait
+- **AND** CAB MUST conserver le commit, le tag, la version et les preuves terminales, et refuser toute mutation locale étrangère
+
 ### Requirement: Réconciliation de l’index privé après clôture
 
 CAB MUST permettre un aperçu de réconciliation pour l’index Git privé
@@ -1535,7 +1542,6 @@ CAB MUST proposer un aperçu d’une livraison Git sous NV interrompue après so
 - **WHEN** les chemins redeviennent disponibles et les références locales et distantes concordent avec l’aperçu
 - **THEN** CAB MUST conserver la preuve initiale et reprendre la projection, puis les envois sur le même RUN, le même reçu et le même commit
 - **AND** CAB MUST revérifier les réservations et refuser toute divergence de chemin, de référence ou d’effet aval avant de poursuivre
-
 
 #### Scenario: Retrait du worktree après intégration de rapports attestés
 
