@@ -1,5 +1,12 @@
 # Historique des versions
 
+## 4.22.0 - 2026-12-17-10-49 - Publié
+
+    - 2026-12-17-10-49 - guide-and-recover-branch-alignment
+        * Guider l’alignement branche par branche avec des différences par fichier et un choix de fusion ou de retrait sans fusion.
+        * Vérifier la restauration d’une sauvegarde privée avant de supprimer la branche, le rattachement et le dossier du worktree.
+        * Poursuivre les opérations constatées et restaurer la copie à partir du même reçu.
+
 ## 4.21.1 - 2026-12-17-10-05 - Publié
 
     - 2026-12-17-10-05 - reconcile-integrated-worktree-content

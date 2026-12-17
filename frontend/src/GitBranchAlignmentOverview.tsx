@@ -2,187 +2,230 @@ import {useEffect,useRef,useState} from 'react'
 import {api} from './api'
 import {actionMessage} from './ForgeActionOverview'
 
-type Outcome = 'COMPLETED'|'WARNING'|'FAILED'
-type Step = {label:string;state:Outcome;branch?:string;worktree?:string;reason?:string;branch_count?:number}
-type FileDecision = {path:string;status:string;reason:string}
-type Entry = {
-  relation:string;branch?:string;worktree?:string;commit?:string;reason?:string;action?:'RETIRE_MERGED_REF';
-  files?:FileDecision[];file_count?:number;attested_count?:number;decision_digest?:string;decision?:'DEFERRED'|'STALE'
+type Choice='KEEP'|'REMOVE'|'MERGE_REMOVE'
+type FileChange={path:string;status:string}
+type Entry={branch?:string;worktree?:string;reason?:string}
+type Inventory={branch_count:number;worktree_count:number;inventory:Entry[]}
+type Plan={
+  branch:string;checkout:string;tip:string;primary:string;digest:string;merge_tree:string|null;
+  commits:number;branch_files:FileChange[];merge_files:FileChange[];local_files:FileChange[];
+  patch?:string;truncated?:boolean
 }
-type Inventory = {branch_count:number;worktree_count:number;inventory:Entry[]}
-type Receipt = Partial<Inventory> & {state:'PENDING'|'RUNNING'|Outcome;steps:Step[];revision?:number;converged?:boolean}
-const symbols:Record<Outcome,string>={COMPLETED:'✅',WARNING:'⚠️',FAILED:'❌'}
-const labels:Record<Outcome,string>={COMPLETED:'Réussi',WARNING:'Avertissement',FAILED:'Échec'}
-const reasons:Record<string,string>={
-  'git-alignment-session-not-eligible':'CAB ne retrouve pas de session terminée pour cette branche.',
-  'git-alignment-archive-unverified':'L’archive du change n’a pas pu être vérifiée.',
-  'git-alignment-session-pending':'Une opération de la session reste en attente ou indéterminée.',
-  'git-alignment-branches-remain':'Des branches locales restent à examiner.',
-  'git-alignment-qualification-unproven':'CAB ne dispose pas d’une qualification attestée de cette révision.',
-  'git-alignment-primary-unavailable':'La branche principale configurée est indisponible.',
-  'git-alignment-project-in-use':'Une session CAB est encore active sur ce projet.',
-  'git-alignment-worktree-in-use':'Un autre RUN utilise ce worktree.',
-  'git-alignment-primary-local-content':'La branche principale contient des modifications locales.',
-  'git-alignment-worktree-local-content':'Intégrer les fichiers locaux ou les mettre à l’abri dans un emplacement approuvé, puis reprendre.',
-  'git-alignment-worktree-index-protected':'L’index du worktree contient une révision locale à préserver.',
-  'git-alignment-fast-forward-unavailable':'La branche a divergé. Préparer et qualifier son intégration avant de reprendre.',
-  'git-alignment-branch-not-integrated':'Les commits de la branche restent à intégrer.',
-  'git-worktree-remove-refused':'Git a refusé le retrait du worktree. Vérifiez son état avant toute reprise.',
-  'git-alignment-session-active':'Ce worktree reste nécessaire à une session active ou en pause.',
-  'git-alignment-change-open':'Ce worktree reste nécessaire à un change ouvert.',
-  'git-alignment-worktree-authority-unproven':'Rapprocher le worktree et son propriétaire CAB avant de poursuivre.',
-  'git-alignment-worktree-identity-changed':'Vérifier la nouvelle identité et le chemin du worktree.',
-  'git-alignment-worktree-registration-protected':'Réconcilier le chemin et son rattachement Git avec son propriétaire.',
-  'git-alignment-external-worktree':'Demander au propriétaire de libérer ce worktree ou de le rattacher à CAB.',
-  'git-alignment-external-branch':'Branche locale extérieure aux sessions CAB.',
-  'git-alignment-recheck-required':'Relire le dépôt pour reprendre ce candidat.',
+type Recovery={id:string;verified:boolean;worktree?:string}
+type Receipt={
+  branch:string;digest:string;choice:Choice;state:string;error?:string;backup?:Recovery;
+  plan:{checkout:string;tip:string}
 }
 
+const choices:Record<Choice,string>={
+  KEEP:'Conserver',
+  MERGE_REMOVE:'Fusionner et supprimer',
+  REMOVE:'Supprimer sans fusion',
+}
+const errors:Record<string,string>={
+  'git-alignment-guided-other-receipt':'Un autre reçu est ouvert pour cette branche. Reprenez ce reçu.',
+  'git-alignment-guided-stale':'L’état a changé. Rechargez la comparaison avant de décider.',
+  'git-alignment-guided-protected':'La branche ou son worktree est protégé. Vérifiez le change, la session ou le rattachement.',
+  'git-alignment-guided-merge-conflict':'La fusion proposée contient des conflits.',
+  'git-alignment-primary-local-content':'La copie principale est occupée ou contient des modifications locales.',
+  'git-alignment-worktree-removal-unconfirmed':'Le retrait doit être réconcilié. La sauvegarde reste disponible.',
+}
+const fileLabels:Record<string,string>={A:'Ajout',D:'Suppression',M:'Modification',T:'Type modifié',
+  '??':'Non suivi','!!':'Ignoré'}
+const states:Record<string,string>={BACKED_UP:'Sauvegarde vérifiée',MERGE_READY:'Fusion préparée',
+  REMOVAL_READY:'Retrait préparé',PROTECTED:'En attente',COMPLETED:'Décision terminée'}
 
-const relations:Record<string,string>={
-  INTEGRATED:'Commits intégrés',
-  FAST_FORWARD:'Avance rapide possible',
-  DIVERGENT:'Branche divergente',
-  WORKTREE:'Worktree hors branche de session',
-  REGISTRY_ONLY:'Rattachement CAB à vérifier',
-  OUTSIDE_SCOPE:'Branche extérieure',
+function message(reason:unknown,fallback:string){
+  const text=actionMessage(reason,fallback)
+  return errors[text]??text
 }
 
 export function GitBranchAlignmentOverview({projectId,close}:{projectId:string;close:(count:number|undefined)=>void}){
   const dialog=useRef<HTMLDialogElement>(null)
-  const [receipt,setReceipt]=useState<Receipt>()
-  const [preview,setPreview]=useState<Inventory>()
-  const [decision,setDecision]=useState<Entry>()
-  const [selected,setSelected]=useState<Record<string,string>>({})
+  const generation=useRef(0)
+  const [inventory,setInventory]=useState<Inventory>()
+  const [receipts,setReceipts]=useState<Receipt[]>([])
+  const [branch,setBranch]=useState('')
+  const [plan,setPlan]=useState<Plan>()
+  const [choice,setChoice]=useState<Choice>()
+  const [patch,setPatch]=useState<{path:string;text:string;truncated?:boolean}>()
+  const [recovery,setRecovery]=useState<string>()
   const [busy,setBusy]=useState(false)
   const [error,setError]=useState('')
-  const storageKey='git-alignment:'+projectId
-  const [requestId]=useState(()=>sessionStorage.getItem(storageKey)||crypto.randomUUID())
-  const projectPath='projects/'+encodeURIComponent(projectId)+'/git/'
-  const receiptPath=projectPath+'alignment/'+encodeURIComponent(requestId)
-
-  useEffect(()=>{dialog.current?.showModal()},[])
-  useEffect(()=>{
-    let active=true
-    if(sessionStorage.getItem(storageKey)){
-      void api<Receipt>(receiptPath).then(value=>{if(active)setReceipt(value)})
-        .catch(reason=>{if(active)setError(actionMessage(reason,'Impossible de lire le reçu.'))})
-    }else{
-      void api<Inventory>(projectPath+'alignment-preview').then(value=>{if(active)setPreview(value)})
-        .catch(reason=>{if(active)setError(actionMessage(reason,'Impossible de lire l’inventaire.'))})
-    }
-    return ()=>{active=false}
-  },[projectPath,receiptPath,storageKey])
+  const [lookup,setLookup]=useState('')
+  const storageKey='git-guided-alignment:'+projectId
+  const [requestId,setRequestId]=useState(()=>sessionStorage.getItem(storageKey)||crypto.randomUUID())
+  const git='projects/'+encodeURIComponent(projectId)+'/git/'
+  const receiptPath=git+'alignment-guided/'+encodeURIComponent(requestId)
+  const previewPath=git+'alignment-guided-preview'
+  const selected=receipts.find(row=>row.branch===branch)
 
   useEffect(()=>{
-    if(receipt?.state!=='RUNNING'&&receipt?.state!=='PENDING')return
+    dialog.current?.showModal()
+  },[])
+
+  useEffect(()=>{
     let active=true
-    let timer:number
-    const refresh=()=>{
-      void api<Receipt>(receiptPath).then(value=>{
+    void Promise.all([api<Inventory>(git+'alignment-preview'),api<{receipts:Receipt[]}>(receiptPath)])
+      .then(([next,results])=>{
         if(!active)return
-        setReceipt(value)
-        setError('')
-      }).catch(reason=>{
-        if(!active)return
-        setError(actionMessage(reason,'Le suivi du reçu est temporairement indisponible.'))
-        timer=window.setTimeout(refresh,3000)
+        setInventory(next)
+        setReceipts(results.receipts)
       })
-    }
-    timer=window.setTimeout(refresh,1000)
-    return ()=>{active=false;window.clearTimeout(timer)}
-  },[receipt,receiptPath])
+      .catch(reason=>{if(active)setError(message(reason,'Impossible de lire l’inventaire.'))})
+    return ()=>{active=false;generation.current+=1}
+  },[git,receiptPath])
 
-  async function align(entry?:Entry,defer?:Record<string,string>){
+  useEffect(()=>{
+    if(!busy)return
+    let active=true
+    const timer=window.setInterval(()=>{
+      void api<{receipts:Receipt[]}>(receiptPath).then(value=>{if(active)setReceipts(value.receipts)}).catch(()=>{})
+    },1500)
+    return ()=>{active=false;window.clearInterval(timer)}
+  },[busy,receiptPath])
+
+  async function inspect(name:string){
+    const sequence=++generation.current
+    setBranch(name)
+    setPlan(undefined)
+    setError('')
+    setPatch(undefined)
+    setRecovery(undefined)
+    setChoice(undefined)
+    if(receipts.some(receipt=>receipt.branch===name&&receipt.state==='COMPLETED'))return
+    const query=new URLSearchParams({branch:name})
+    try{
+      const data=await api<Plan>(previewPath+'?'+query)
+      if(sequence===generation.current)setPlan(data)
+    }catch(reason){
+      if(sequence===generation.current)setError(message(reason,'Impossible de comparer cette branche.'))
+    }
+  }
+
+  async function readPatch(path:string,local:boolean){
+    const sequence=generation.current
+    const query=new URLSearchParams({branch,file:path,local:String(local)})
+    try{
+      const result=await api<Plan>(previewPath+'?'+query)
+      if(sequence===generation.current)setPatch({path,text:result.patch??'',truncated:result.truncated})
+    }catch(reason){
+      if(sequence===generation.current)setError(message(reason,'Impossible de lire la différence.'))
+    }
+  }
+
+  async function apply(action:Choice,digest:string){
     setBusy(true)
     setError('')
     sessionStorage.setItem(storageKey,requestId)
-    const params=new URLSearchParams()
-    if(receipt?.state==='WARNING')params.set('resume',String(receipt.revision??1))
-    if(entry?.branch&&entry.commit){
-      params.set('retire_branch',entry.branch)
-      params.set('expected_commit',entry.commit)
-    }
     try{
-      const value=await api<Receipt>(receiptPath+'?'+params,defer?{defer}:{})
-      setReceipt(value)
-      setDecision(undefined)
-      setSelected({})
-      if(value.state==='COMPLETED')sessionStorage.removeItem(storageKey)
+      const receipt=await api<Receipt>(receiptPath,{branch,choice:action,digest})
+      setReceipts(previous=>[receipt,...previous.filter(item=>item.branch!==receipt.branch)])
+      setChoice(undefined)
+      if(receipt.state==='COMPLETED'){
+        setPlan(undefined)
+        setInventory(await api<Inventory>(git+'alignment-preview'))
+      }else if(receipt.error){
+        setError(errors[receipt.error]??receipt.error)
+      }
     }catch(reason){
-      setError(actionMessage(reason,'Le lancement ou la décision n’a pas pu être confirmé.'))
-      try{setReceipt(await api<Receipt>(receiptPath))}
-      catch{setReceipt({state:'PENDING',steps:[]})}
+      setError(message(reason,'Impossible de confirmer le résultat. Relisez le reçu.'))
+      try{setReceipts((await api<{receipts:Receipt[]}>(receiptPath)).receipts)}catch{}
     }finally{
       setBusy(false)
     }
   }
 
-  const entries=receipt?.inventory??preview?.inventory??[]
-  const waiting=busy||receipt?.state==='RUNNING'||receipt?.state==='PENDING'
-  const inventory=receipt?.inventory?receipt:preview
-  const group=entries.filter(item=>item.branch&&item.decision_digest&&item.decision!=='DEFERRED')
-  function toggle(entry:Entry){
-    const {branch,decision_digest}=entry
-    if(!branch||!decision_digest)return
-    setSelected(previous=>{
-      const next={...previous}
-      if(next[branch])delete next[branch]
-      else next[branch]=decision_digest
-      return next
-    })
+  async function restore(){
+    setBusy(true)
+    setError('')
+    try{
+      const result=await api<Recovery>(receiptPath+'/restore?'+new URLSearchParams({branch}),{})
+      setRecovery(result.worktree)
+    }catch(reason){
+      setError(message(reason,'Impossible de restaurer la sauvegarde.'))
+    }finally{
+      setBusy(false)
+    }
   }
-  return <dialog ref={dialog} className="lifecycle-dialog agent-config-dialog" aria-label="Alignement des branches" onClose={()=>close(inventory?.branch_count)}>
+
+  function openReceipt(id:string){
+    generation.current+=1
+    setBranch('')
+    setPlan(undefined)
+    setPatch(undefined)
+    setChoice(undefined)
+    setRecovery(undefined)
+    setError('')
+    setReceipts([])
+    setLookup('')
+    sessionStorage.setItem(storageKey,id)
+    setRequestId(id)
+  }
+
+  function files(label:string,items:FileChange[],openPatch?:((file:string)=>void)){
+    return <details>
+      <summary>{label} ({items.length})</summary>
+      <ul>{items.map(file=><li key={file.path}>
+        <code>{file.path}</code> · {fileLabels[file.status]??file.status}
+        {openPatch&&<button type="button" onClick={()=>openPatch(file.path)}>Voir la différence</button>}
+      </li>)}</ul>
+    </details>
+  }
+
+  const branches=[...new Set([...(inventory?.inventory??[]).flatMap(row=>row.branch?[row.branch]:[]),
+    ...receipts.map(row=>row.branch)])]
+  return <dialog ref={dialog} className="lifecycle-dialog agent-config-dialog"
+    aria-label="Alignement des branches" onClose={()=>close(inventory?.branch_count)}>
     <h2>Alignement des branches</h2>
-    {waiting&&<p role="status">Suivi de l’alignement…</p>}
-    {error&&<p role="alert">{error}</p>}
-    {!waiting&&receipt?.state==='WARNING'&&<p role="status">Alignement terminé. Des décisions restent à prendre.</p>}
-    {receipt?.state==='FAILED'&&<p role="alert">Alignement interrompu. Consultez le reçu avant de reprendre.</p>}
     {inventory&&<p>{inventory.branch_count} branches locales · {inventory.worktree_count} worktrees secondaires</p>}
-    {receipt?.converged&&<p role="status">Convergence vérifiée. Les worktrees restants sont protégés.</p>}
-    {!!group.length&&receipt?.state==='WARNING'&&<div className="form-actions">
-      <button type="button" disabled={waiting} onClick={()=>setSelected(Object.fromEntries(
-        group.slice(0,128).flatMap(item=>item.branch&&item.decision_digest?[[item.branch,item.decision_digest]]:[])
-      ))}>Sélectionner les worktrees à préserver</button>
-      <button type="button" disabled={waiting||!Object.keys(selected).length||Object.keys(selected).length>128}
-        onClick={()=>void align(undefined,selected)}>Confirmer la préservation des {Object.keys(selected).length} worktrees</button>
-    </div>}
-    {!!entries.length&&<ul aria-label="Branches et worktrees">
-      {entries.map((entry,index)=><li key={index}>
-        <strong>{entry.branch??entry.worktree}</strong> · {relations[entry.relation]??entry.relation}
-        {entry.branch&&entry.worktree&&<p><code>{entry.worktree}</code></p>}
-        {entry.reason&&<p>{reasons[entry.reason]??entry.reason}</p>}
-        {entry.decision==='DEFERRED'&&<p>Préservation consignée pour cette révision.</p>}
-        {entry.decision==='STALE'&&<p>Le contenu a changé. Vérifiez la décision pour cette copie.</p>}
-        {entry.branch&&entry.decision_digest&&entry.decision!=='DEFERRED'&&receipt?.state==='WARNING'&&
-          <label><input type="checkbox" checked={Boolean(selected[entry.branch])} disabled={waiting}
-            onChange={()=>toggle(entry)}/> Préserver ce worktree</label>}
-        {!!entry.files?.length&&<details>
-          <summary>{entry.file_count} écarts à traiter · {entry.attested_count??0} attestés</summary>
-          <ul>{entry.files.map(file=><li key={file.path}><code>{file.path}</code> · {file.reason.replaceAll('-',' ')}</li>)}</ul>
-          {(entry.file_count??0)>entry.files.length&&<p>Affichage limité aux {entry.files.length} premiers chemins.</p>}
-        </details>}
-        {entry.action==='RETIRE_MERGED_REF'&&receipt?.state==='WARNING'&&
-          <button type="button" disabled={waiting} onClick={()=>setDecision(entry)}>Examiner le retrait de la branche</button>}
-      </li>)}
-    </ul>}
-    {decision&&<section aria-label="Décision de retrait">
-      <p>Retirer la branche locale <strong>{decision.branch}</strong> à la révision <code>{decision.commit}</code> ? Ses commits sont intégrés et aucun worktree ne lui est rattaché.</p>
-      <button type="button" disabled={waiting} onClick={()=>void align(decision)}>Confirmer le retrait</button>
-      <button type="button" onClick={()=>setDecision(undefined)}>Annuler</button>
+    <details><summary>Reçu d’alignement</summary>
+      <p><code>{requestId}</code></p>
+      <label>Identifiant du reçu <input value={lookup} onChange={event=>setLookup(event.target.value)} /></label>
+      <button type="button" disabled={busy||!lookup.trim()} onClick={()=>openReceipt(lookup.trim())}>Ouvrir le reçu</button>
+      <button type="button" disabled={busy} onClick={()=>openReceipt(crypto.randomUUID())}>Nouveau parcours</button>
+    </details>
+    <label>Branche à traiter <select value={branch} disabled={busy} onChange={event=>void inspect(event.target.value)}>
+      <option value="">Sélectionner une branche</option>
+      {branches.map(name=><option key={name}>{name}</option>)}
+    </select></label>
+    {error&&<p role="alert">{error}</p>}
+    {busy&&<p role="status">Décision en cours…</p>}
+    {selected&&<p role="status">{states[selected.state]??selected.state} · {choices[selected.choice]}</p>}
+    {selected?.backup?.verified&&<p>Sauvegarde vérifiée · <code>{selected.backup.id}</code></p>}
+    {selected?.state==='COMPLETED'&&selected.choice!=='KEEP'&&<p>
+      Branche supprimée. {selected.plan.checkout&&<>Dossier retiré <code>{selected.plan.checkout}</code>.</>}
+    </p>}
+    {plan&&<section aria-label="Comparaison de la branche">
+      <h3>{plan.branch}</h3>
+      {plan.checkout&&<p>Dossier du worktree <code>{plan.checkout}</code></p>}
+      <p>{plan.commits} commits hors de la principale · <code>{plan.tip.slice(0,12)}</code></p>
+      {files('Fichiers apportés par les commits',plan.branch_files,path=>void readPatch(path,false))}
+      {files('Fichiers modifiés par la fusion proposée',plan.merge_files)}
+      {files('Écarts locaux du worktree',plan.local_files,path=>void readPatch(path,true))}
+      {!plan.merge_tree&&<p>La fusion présente des conflits. Le retrait sans fusion reste possible après sauvegarde.</p>}
+      {patch&&<details open><summary>{patch.path}{patch.truncated?' · extrait':''}</summary>
+        <pre>{patch.text||'Aucune différence textuelle disponible.'}</pre></details>}
+      {!selected&&<div className="form-actions">
+        <button type="button" disabled={busy} onClick={()=>setChoice('KEEP')}>{choices.KEEP}</button>
+        {!!plan.merge_tree&&<button type="button" disabled={busy} onClick={()=>setChoice('MERGE_REMOVE')}>{choices.MERGE_REMOVE}</button>}
+        <button type="button" disabled={busy} onClick={()=>setChoice('REMOVE')}>{choices.REMOVE}</button>
+      </div>}
+      {choice&&<section aria-label="Confirmation du choix">
+        <p>{choices[choice]} <strong>{plan.branch}</strong> ?</p>
+        {choice!=='KEEP'&&<p>CAB vérifiera la restauration avant de supprimer la référence et le dossier associé.</p>}
+        {choice==='REMOVE'&&<p>Les {plan.commits} commits hors principale resteront dans la sauvegarde. La principale ne sera pas modifiée.</p>}
+        <button type="button" disabled={busy} onClick={()=>void apply(choice,plan.digest)}>Confirmer le choix</button>
+        <button type="button" disabled={busy} onClick={()=>setChoice(undefined)}>Annuler</button>
+      </section>}
     </section>}
-    {!!receipt?.steps.length&&<details><summary>Étapes de l’alignement</summary>
-      <ol>{receipt.steps.map((step,index)=><li key={index}>
-        <strong><span aria-hidden="true">{symbols[step.state]} </span>{step.label}{step.branch&&' · '+step.branch}</strong>
-        <span> · {labels[step.state]}</span>
-        {step.reason&&<p>{reasons[step.reason]??step.reason}</p>}
-        {step.worktree&&<p><code>{step.worktree}</code></p>}
-      </li>)}</ol>
-    </details>}
     <div className="form-actions">
-      {!receipt&&preview&&<button type="button" disabled={waiting} onClick={()=>void align()}>Aligner</button>}
-      {receipt?.state==='WARNING'&&<button type="button" disabled={waiting} onClick={()=>void align()}>Reprendre après résolution</button>}
-      <button type="button" onClick={()=>dialog.current?.close()}>Fermer</button>
+      {branch&&!selected&&<button type="button" disabled={busy} onClick={()=>void inspect(branch)}>Actualiser la comparaison</button>}
+      {!!selected&&selected.state!=='COMPLETED'&&<button type="button" disabled={busy}
+        onClick={()=>void apply(selected.choice,selected.digest)}>Reprendre sur le même reçu</button>}
+      {selected?.backup?.verified&&<button type="button" disabled={busy} onClick={()=>void restore()}>Restaurer dans une nouvelle copie</button>}
+      <button type="button" disabled={busy} onClick={()=>dialog.current?.close()}>Fermer</button>
     </div>
+    {recovery&&<p role="status">Copie restaurée <code>{recovery}</code></p>}
   </dialog>
 }

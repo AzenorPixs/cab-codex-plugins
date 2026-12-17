@@ -78,14 +78,17 @@ reporte les octets attestés si la copie locale peut être identifiée.
 ## Alignement des branches Git
 
 Dans le bloc Git, `main (n)` affiche le nombre de branches locales du projet.
-L’aperçu « Alignement des branches » inventorie les branches et les worktrees
-secondaires. Le bouton « Aligner » retire les copies éligibles sur preuve.
-Un change ouvert ou une session en cours ou en pause protège sa copie.
-Après résolution d’un contenu local, d’une divergence ou d’un rattachement,
-« Reprendre après résolution » relit le dépôt et poursuit sur le même reçu.
-Les écarts restants sont détaillés par fichier. Une sélection permet de
-consigner en une fois la préservation de plusieurs worktrees. Le compteur
-se rafraîchit lors des opérations Git et quotidiennement.
+Le parcours « Alignement des branches » présente les décisions une branche
+à la fois. Il distingue les fichiers apportés par les commits des écarts
+locaux et prévisualise la fusion. L’administrateur peut conserver la branche,
+la fusionner puis la supprimer ou la supprimer sans fusion. CAB vérifie
+la restauration avant de retirer la référence et le dossier du worktree.
+
+Le bouton « Aligner » ouvre l’inventaire. La sélection d’une branche affiche
+les effets des choix avant la confirmation. Un change ouvert ou une session
+en cours ou en pause protège sa copie. Le reçu permet de reprendre une
+opération interrompue et de restaurer la sauvegarde dans une nouvelle copie.
+Le compteur se rafraîchit lors des opérations Git et quotidiennement.
 
 ## Étape Nettoyage
 

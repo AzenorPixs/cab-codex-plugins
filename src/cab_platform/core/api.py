@@ -1208,6 +1208,50 @@ def project_git_alignment_status(request, project_id: str, request_id: str):
     return status(project, request_id)
 
 
+class GuidedGitAlignmentDecision(Schema):
+    branch: str = Field(max_length=128)
+    digest: str = Field(min_length=64, max_length=64)
+    choice: Literal['KEEP', 'REMOVE', 'MERGE_REMOVE']
+
+
+def _guided_git_project(request, project_id):
+    principal(request, admin=True)
+    project = Project.objects.filter(pk=project_id, creation_state='READY').first()
+    commands.require(project is not None, 'project-not-authorized', 403)
+    return project
+
+
+@api.get('/projects/{project_id}/git/alignment-guided/{request_id}')
+def guided_git_alignment_status(request, project_id: str, request_id: str):
+    from cab_platform.branch_alignment import guided_status
+
+    return {'receipts': guided_status(_guided_git_project(request, project_id), request_id)}
+
+
+@api.get('/projects/{project_id}/git/alignment-guided-preview')
+def guided_git_alignment_preview(request, project_id: str, branch: str, file: str | None = None,
+                                 local: bool = False):
+    from cab_platform.branch_alignment import guided_preview
+
+    return guided_preview(_guided_git_project(request, project_id), branch, file=file, local=local)
+
+
+@api.post('/projects/{project_id}/git/alignment-guided/{request_id}')
+def guided_git_alignment_apply(request, project_id: str, request_id: str,
+                               body: GuidedGitAlignmentDecision):
+    from cab_platform.branch_alignment import guided_apply
+
+    return guided_apply(_guided_git_project(request, project_id), request_id,
+                        body.branch, body.digest, body.choice)
+
+
+@api.post('/projects/{project_id}/git/alignment-guided/{request_id}/restore')
+def guided_git_alignment_restore(request, project_id: str, request_id: str, branch: str):
+    from cab_platform.branch_alignment import guided_restore
+
+    return guided_restore(_guided_git_project(request, project_id), request_id, branch)
+
+
 @api.get('/projects/{project_id}/forges/{forge}/commit/{commit}')
 def project_forge_commit(request,project_id:str,forge:str,commit:str):
     actor=principal(request)

@@ -70,3 +70,10 @@ autorisés à exécuter cette action sur le projet.
 
 - **WHEN** le reçu d’alignement devient terminal
 - **THEN** l’aperçu MUST signaler le verdict et les décisions restantes sans attendre le rafraîchissement de la projection Git.
+
+#### Scenario: Décision ciblée avec comparaison des fichiers
+
+- **WHEN** l’administrateur ouvre l’alignement et choisit une branche
+- **THEN** CAB MUST distinguer les fichiers apportés par les commits et les écarts propres au worktree
+- **AND** CAB MUST présenter les effets des choix admissibles avec ou sans fusion et lier la confirmation à la copie et aux révisions observées.
+- **AND** CAB MUST afficher le chemin du worktree dont le dossier sera retiré.

@@ -2711,7 +2711,14 @@ protègent les objets et le commit de base jusqu'au retrait contrôlé de l'inde
 Une archive conserve les index encore nécessaires ; une suppression de session
 ne peut pas détruire un index actif. Les états UNKNOWN conservent leur protection.
 
-L’alignement manuel croise les références locales, les rattachements retournés
+L’alignement guidé lie la décision par branche à ses révisions et à
+l’empreinte des fichiers et de l’index. Le stockage privé CAB conserve les
+objets Git, l’index et le contenu local vérifiés par reconstruction. Le
+reçu conserve les points de reprise de la fusion et du retrait et expose
+la restauration dans une copie séparée. Le succès exige la disparition du
+dossier physique, du rattachement Git et de la référence.
+
+Le parcours de compatibilité de l’API croise les références locales, les rattachements retournés
 par Git et les copies enregistrées par CAB. Le reçu d’un RUN clos est réutilisé
 pour le retrait lorsque son commit est intégré. Une décision de retrait de
 référence sans worktree exige la révision exacte affichée, une intégration

@@ -2,6 +2,9 @@
 import os
 import re
 import subprocess
+import tarfile
+import tempfile
+from types import SimpleNamespace
 from pathlib import Path
 
 from django.db import transaction
@@ -724,3 +727,298 @@ def complete_publication_cleanup(delivery_id, commit, *, retention=None):
             delivery.save(update_fields=['plan', 'updated'])
             _record_cleanup(delivery, 'COMPLETED', result)
         return True
+
+GUIDED = 'git-branch-alignment-guided'
+
+
+def guided_status(project, request_id):
+    c.identifier(request_id)
+    rows = Event.objects.filter(project=project, kind=GUIDED,
+                                data__request_id=request_id).order_by('-pk')
+    receipts = {}
+    for row in rows:
+        receipts.setdefault(row.data['branch'], row.data)
+    return list(receipts.values())
+
+
+def _guided_evidence(project, request_id, plan, **fields):
+    value = {'request_id': request_id, 'branch': plan['branch'], 'plan': plan, **fields}
+    return Event.objects.create(project=project, kind=GUIDED, data=value).data
+
+
+def _file_changes(project, options, env, start, end):
+    from .session_delivery import _git
+
+    result = _git(project, options, env, 'diff', '--name-status', '-z', '--no-renames',
+                  '--no-ext-diff', start, end, '--')
+    c.require(result.returncode == 0, 'git-alignment-guided-diff-unavailable')
+    fields = result.stdout.split(b'\0')[:-1]
+    return [{'status': code.decode('ascii'), 'path': file.decode('utf-8', 'backslashreplace')}
+            for code, file in zip(fields[::2], fields[1::2], strict=True)]
+
+
+def _git_common(project, options, env):
+    from .session_delivery import _git
+
+    common = _git(project, options, env, 'rev-parse', '--path-format=absolute', '--git-common-dir')
+    c.require(common.returncode == 0, 'git-alignment-worktrees-unavailable')
+    return Path(os.fsdecode(common.stdout.rstrip(b'\n'))).resolve()
+
+
+def _merge_tree(project, options, env, target, tip):
+    from .session_delivery import _git
+
+    merged = _git(project, options, env, 'merge-tree', '--write-tree', target, tip)
+    c.require(merged.returncode in (0, 1), 'git-alignment-merge-preview-unavailable')
+    return merged.stdout.splitlines()[0].decode('ascii') if merged.returncode == 0 else None
+
+
+def _preview_merge(project, options, env, primary, tip):
+    from .session_delivery import _git
+
+    with tempfile.TemporaryDirectory(prefix='cab-alignment-preview-') as name:
+        scratch = SimpleNamespace(root=name)
+        initialized = _git(scratch, {}, env, 'init', '--template=',
+                           '--object-format=' + ('sha256' if len(tip) == 64 else 'sha1'))
+        c.require(initialized.returncode == 0, 'git-alignment-merge-preview-unavailable')
+        objects = _git_common(project, options, env) / 'objects'
+        c.require('\n' not in str(objects), 'git-alignment-merge-preview-unavailable')
+        (Path(name) / '.git' / 'objects' / 'info' / 'alternates').write_bytes(os.fsencode(objects) + b'\n')
+        tree = _merge_tree(scratch, {}, env, primary, tip)
+        return tree, (_file_changes(scratch, {}, env, primary, tree) if tree else [])
+
+
+def _guided_owner(project, ref, checkout, trees):
+    by_ref, by_root = _owners(project)
+    owners = by_ref.get(ref, [])
+    c.require(not _restriction(owners) and not _restriction(by_root.get(checkout, [])),
+              'git-alignment-guided-protected')
+    c.require(len(owners) == 1 or not checkout, 'git-alignment-guided-protected')
+    if not owners:
+        return None
+    run, = owners
+    root = _workspace(run).get('root')
+    c.require(run.state == 'CLOSED' and c.no_pending(run) and not _shared_workspace(run, ref.removeprefix('refs/heads/')),
+              'git-alignment-guided-protected')
+    if checkout:
+        c.require(checkout == root and [path for path, entry in trees.items() if entry.get('branch') == ref] == [root]
+                  and not ({'locked', 'prunable'} & trees[root].keys()) and _archived(run),
+                  'git-alignment-guided-protected')
+        from .git_workspaces import source_project
+        from .session_delivery import _gitdir
+
+        source = source_project(run)
+        options, env = context(project)
+        gitdir = _gitdir(source, options, env)
+        c.require(source.root == checkout and not any(os.path.lexists(gitdir / item) for item in
+                  ('MERGE_HEAD', 'CHERRY_PICK_HEAD', 'REVERT_HEAD', 'rebase-apply', 'rebase-merge', 'sequencer', 'BISECT_LOG')),
+                  'git-alignment-guided-protected')
+    elif root:
+        c.require(not os.path.lexists(root) and root not in trees, 'git-alignment-guided-protected')
+    return run
+
+
+def guided_preview(project, branch, *, file=None, local=False):
+    from .branch_alignment_recovery import worktree_fingerprint
+    from .session_delivery import _git
+
+    ref = 'refs/heads/' + branch
+    c.require(SESSION_REF.fullmatch(ref), 'git-alignment-guided-protected')
+    target = _target(project)
+    options, env = context(project)
+    trees = _worktrees(project, options, env)
+    heads = local_heads(project, options, env, trees=trees)
+    c.require(target in heads and ref in heads and ref != target, 'git-alignment-guided-protected')
+    tip, checkout = heads[ref]
+    root = str(Path(project.root).resolve())
+    c.require(not checkout or str(Path(checkout).resolve()) != root, 'git-alignment-guided-protected')
+    owner = _guided_owner(project, ref, checkout, trees)
+    if checkout:
+        parent = Path(checkout).parent
+        common = _git_common(project, options, env)
+        c.require(parent == common / 'cab-change-worktrees' and parent.resolve() == parent and
+                  Path(checkout).resolve() == Path(checkout), 'git-alignment-guided-protected')
+    primary = heads[target][0]
+    plan = {'branch': branch, 'target': target, 'tip': tip, 'primary': primary, 'checkout': checkout,
+            'owner': owner.pk if owner else None,
+            'fingerprint': worktree_fingerprint(checkout, options, env)}
+    base = _git(project, options, env, 'merge-base', primary, tip)
+    c.require(base.returncode == 0, 'git-alignment-guided-diff-unavailable')
+    base = base.stdout.decode('ascii').strip()
+    if base == tip:
+        merge_tree, files = tip, []
+    elif base == primary:
+        merge_tree, files = tip, _file_changes(project, options, env, primary, tip)
+    else:
+        merge_tree, files = _preview_merge(project, options, env, primary, tip)
+    plan['merge_tree'] = merge_tree
+    source = SimpleNamespace(root=checkout) if checkout else None
+    local_rows = [{'path': os.fsencode(path).decode('utf-8', 'backslashreplace'), 'status': code}
+                  for path, code in (_local_status(source, options, env).items() if source else ())]
+    commits = _git(project, options, env, 'rev-list', '--count', primary + '..' + tip)
+    c.require(commits.returncode == 0, 'git-alignment-guided-diff-unavailable')
+    result = {**plan, 'digest': c.digest(plan), 'merge_files': files,
+              'branch_files': _file_changes(project, options, env, base, tip),
+              'local_files': local_rows, 'commits': int(commits.stdout)}
+    if file:
+        c.require(not c.SECRET.search(file) and '\0' not in file, 'git-alignment-guided-diff-protected')
+        possible = {item['path'] for item in (local_rows if local else result['branch_files'])}
+        c.require(file in possible and (not local or source), 'git-alignment-guided-diff-unavailable')
+        patch = _git(source if local else project, options, {**env, 'GIT_LITERAL_PATHSPECS': '1'},
+                     'diff', '--no-ext-diff', '--no-textconv', *([tip] if local else [base, tip]), '--', file)
+        c.require(patch.returncode == 0, 'git-alignment-guided-diff-unavailable')
+        result.update(patch=patch.stdout[:12000].decode('utf-8', 'replace'), truncated=len(patch.stdout) > 12000)
+    return result
+
+
+def _merge_goal(project, plan, options, env):
+    from .session_delivery import _git
+
+    primary, tip, tree = (plan[key] for key in ('primary', 'tip', 'merge_tree'))
+    c.require(tree, 'git-alignment-guided-merge-conflict')
+    if _integrated(project, options, env, tip, primary):
+        return primary
+    if tree == tip:
+        return tip
+    c.require(_merge_tree(project, options, env, primary, tip) == tree, 'git-alignment-guided-stale')
+    identity = {**env, 'GIT_AUTHOR_NAME': 'CAB', 'GIT_COMMITTER_NAME': 'CAB',
+                'GIT_AUTHOR_EMAIL': 'cab@localhost', 'GIT_COMMITTER_EMAIL': 'cab@localhost'}
+    result = _git(project, options, identity, '-c', 'commit.gpgsign=false', 'commit-tree', tree,
+                  '-p', primary, '-p', tip, '-m', 'Alignement CAB de ' + plan['branch'])
+    c.require(result.returncode == 0, 'git-alignment-guided-merge-unavailable')
+    return result.stdout.decode('ascii').strip()
+
+
+def _apply_guided_merge(project, plan, desired, options, env):
+    from .session_delivery import _git, _head
+
+    target = plan['target']
+    current = local_heads(project, options, env)[target][0]
+    if current == desired:
+        return
+    c.require(current == plan['primary'] and _head(project, options, env) == (target, current),
+              'git-alignment-guided-stale')
+    status = _git(project, options, env, 'status', '--porcelain', '-z', '--untracked-files=all')
+    c.require(not Run.objects.filter(project=project).exclude(state__in=INACTIVE).exists()
+              and status.returncode == 0 and not status.stdout, 'git-alignment-primary-local-content')
+    result = _git(project, options, env, '-c', 'core.hooksPath=/dev/null', 'merge', '--ff-only',
+                  '--no-overwrite-ignore', '--', desired)
+    c.require(result.returncode == 0 and _head(project, options, env) == (target, desired),
+              'git-alignment-merge-unconfirmed')
+
+
+def guided_apply(project, request_id, branch, digest, choice):
+    from .branch_alignment_recovery import capture, verify, worktree_fingerprint
+    from .session_delivery import _git
+
+    c.identifier(request_id)
+    c.require(choice in ('KEEP', 'REMOVE', 'MERGE_REMOVE'), 'git-alignment-guided-choice-invalid')
+    with git_guard():
+        prior = next((row for row in guided_status(project, request_id) if row['branch'] == branch), None)
+        if prior and prior['state'] == 'COMPLETED':
+            return prior
+        options, env = context(project)
+        if prior:
+            c.require(prior['digest'] == digest and prior['choice'] == choice, 'git-alignment-guided-stale')
+            plan = prior['plan']
+        else:
+            other = Event.objects.filter(project=project, kind=GUIDED, data__branch=branch).order_by('-pk').first()
+            c.require(not other or other.data['state'] == 'COMPLETED', 'git-alignment-guided-other-receipt')
+            preview = guided_preview(project, branch)
+            c.require(preview['digest'] == digest, 'git-alignment-guided-stale')
+            plan = {key: preview[key] for key in ('branch', 'target', 'tip', 'primary', 'checkout',
+                                                 'owner', 'fingerprint', 'merge_tree')}
+            c.require(choice != 'MERGE_REMOVE' or plan['merge_tree'], 'git-alignment-guided-merge-conflict')
+        if choice == 'KEEP':
+            return _guided_evidence(project, request_id, plan, state='COMPLETED', choice=choice, digest=digest)
+        fields = {'choice': choice, 'digest': digest}
+        if prior:
+            fields.update({key: prior[key] for key in ('backup', 'desired', 'staging') if key in prior})
+        ref, tip, checkout = 'refs/heads/' + branch, plan['tip'], plan['checkout']
+
+        def checkpoint(state, **extra):
+            fields.pop('error', None)
+            fields.update(extra)
+            return _guided_evidence(project, request_id, plan, state=state, **fields)
+
+        try:
+            if 'backup' not in fields:
+                backup = capture(project, plan, options, env, c.digest([request_id, digest]))
+                checkpoint('BACKED_UP', backup=backup)
+            else:
+                backup = verify(project, fields['backup']['id'], env)
+                c.require(backup == fields['backup'], 'git-alignment-recovery-unverified')
+            trees = _worktrees(project, options, env)
+            heads = local_heads(project, options, env, trees=trees)
+            if ref in heads:
+                c.require(heads[ref][0] == tip, 'git-alignment-guided-stale')
+                location = heads[ref][1]
+                if not fields.get('staging') or location == checkout:
+                    owner = _guided_owner(project, ref, checkout, trees)
+                    c.require((owner.pk if owner else None) == plan['owner'], 'git-alignment-guided-stale')
+                elif plan['owner']:
+                    owner = Run.objects.get(pk=plan['owner'], project=project)
+                    c.require(not _restriction([owner]) and c.no_pending(owner)
+                              and not _shared_workspace(owner, branch), 'git-alignment-guided-protected')
+                if choice == 'MERGE_REMOVE':
+                    if 'desired' not in fields:
+                        c.require(heads[plan['target']][0] == plan['primary'], 'git-alignment-guided-stale')
+                        checkpoint('MERGE_READY', desired=_merge_goal(project, plan, options, env))
+                    _apply_guided_merge(project, plan, fields['desired'], options, env)
+                else:
+                    c.require(heads[plan['target']][0] == plan['primary'], 'git-alignment-guided-stale')
+                if checkout:
+                    if 'staging' not in fields:
+                        c.require(location == checkout and worktree_fingerprint(checkout, options, env) ==
+                                  plan['fingerprint'], 'git-alignment-guided-stale')
+                        directory = Path(tempfile.mkdtemp(dir=Path(checkout).parent, prefix='.cab-removal-'))
+                        if os.geteuid() == 0:
+                            os.chown(directory, project.owner_uid, project.owner_gid)
+                        checkpoint('REMOVAL_READY', staging=str(directory / 'worktree'))
+                    staging = fields['staging']
+                    if location == checkout:
+                        result = _git(project, options, env, 'worktree', 'move', '--', checkout, staging)
+                        c.require(result.returncode == 0, 'git-alignment-worktree-move-unconfirmed')
+                    trees = _worktrees(project, options, env)
+                    if staging in trees:
+                        c.require(not os.path.lexists(checkout) and trees[staging].get('branch') == ref
+                                  and trees[staging].get('HEAD') == tip and
+                                  worktree_fingerprint(staging, options, env) == plan['fingerprint'],
+                                  'git-alignment-worktree-removal-unconfirmed')
+                        result = _git(project, options, env, 'worktree', 'remove', '--force', '--', staging)
+                        c.require(result.returncode == 0, 'git-alignment-worktree-removal-unconfirmed')
+                    if Path(staging).parent.is_dir():
+                        Path(staging).parent.rmdir()
+                    c.require(not os.path.lexists(staging) and not os.path.lexists(checkout),
+                              'git-alignment-worktree-removal-unconfirmed')
+                c.require(local_heads(project, options, env).get(ref) == (tip, ''),
+                          'git-alignment-branch-removal-unconfirmed')
+                removed = _git(project, options, env, 'update-ref', '-d', ref, tip)
+                c.require(removed.returncode == 0, 'git-alignment-branch-removal-unconfirmed')
+            trees = _worktrees(project, options, env)
+            c.require(ref not in local_heads(project, options, env, trees=trees)
+                      and all(row.get('branch') != ref for row in trees.values())
+                      and not any(root and os.path.lexists(root) for root in (checkout, fields.get('staging'))),
+                      'git-alignment-retirement-unconfirmed')
+            if plan['owner']:
+                from .git_workspaces import KEY
+
+                owner = Run.objects.get(pk=plan['owner'], project=project)
+                owner.configuration = {**owner.configuration, KEY: {
+                    **_workspace(owner), 'state': 'RETIRED', 'retirement': request_id,
+                    'recovery': backup['id'],
+                }}
+                owner.save(update_fields=['configuration', 'updated'])
+            return checkpoint('COMPLETED')
+        except (c.Refused, OSError, ValueError, tarfile.TarError, subprocess.SubprocessError) as error:
+            return checkpoint('PROTECTED', error=getattr(error, 'code', type(error).__name__))
+
+
+def guided_restore(project, request_id, branch):
+    from .branch_alignment_recovery import verify
+
+    with git_guard():
+        row = next((item for item in guided_status(project, request_id) if item['branch'] == branch), None)
+        c.require(row and row.get('backup'), 'git-alignment-recovery-unavailable')
+        _, env = context(project)
+        return verify(project, row['backup']['id'], env, restore=True)
