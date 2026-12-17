@@ -1047,11 +1047,14 @@ def configuration_digest(content):
     return hashlib.sha256(''.join(lines).encode('utf-8')).hexdigest()
 
 
-def artifact_source(project, version, *, worktree_env_digest=None, config_digest=None):
+def artifact_source(project, version, *, worktree_env_digest=None, config_digest=None,
+                    expected_source_digest=None):
     """Lit la configuration et applique la version qualifiée du worktree en mémoire."""
     from .project_metadata import read_metadata
     if config_digest is not None:
         snapshot = file_operation(project, {'op': 'env-read'})
+        require(expected_source_digest is None or snapshot['digest'] == expected_source_digest,
+                'session-delivery-config-changed', 409)
         require(configuration_digest(snapshot['content']) == config_digest, 'session-delivery-config-changed', 409)
         source = read_metadata(project.root, with_digest=True)
         require(snapshot['digest'] == source['source_digest'], 'session-delivery-config-changed', 409)
@@ -1127,7 +1130,8 @@ def execute_native_publication(project,target,version,plan,before_execute,*,deli
         with progress.step('configuration'):
             worktree_env_digest = plan['env_sha256'] if uses_prepared_version(plan) else None
             source = artifact_source(project, version, worktree_env_digest=worktree_env_digest,
-                                     config_digest=plan.get('artifact_config_digest'))
+                                     config_digest=plan.get('artifact_config_digest'),
+                                     expected_source_digest=plan.get('expected_release_source'))
             values=source['values']
             require(source['state']=='ready' and values.get('PROJECT_VERSION')==version and
                     identity(project,values,forge)==target['signature'] and
@@ -1243,14 +1247,15 @@ def delivery_preflight(project, version, *, defer_releases=False, git_only=False
 
 
 def verify_version(project, forge, version, commit, tag_oid, expected_signature, expected_branch, *, tag_snapshot=None,
-                   allow_descendant=False):
+                   allow_descendant=False, readonly_metadata=None):
     """Relit la branche et le tag sans reproduire l'envoi."""
     from .forge_push import context
     from .forge_repository import identity
     from .forge_sync import refs
     from .project_metadata import read_metadata
     values,owner,branch,url,group,options,env=context(project,forge)
-    metadata=read_metadata(project.root,project=project)
+    metadata = (read_metadata(project.root, project=project) if readonly_metadata is None
+                else {'state': 'ready', 'values': readonly_metadata})
     require(metadata['state']=='ready' and branch==expected_branch and identity(project,metadata['values'],forge)==expected_signature and identity(project,values,forge)==expected_signature,'session-delivery-config-changed',409)
     remote,tags,_=refs(project,forge,owner,group,options,env,url,branch)
     tagged = tag_snapshot is None
@@ -1424,6 +1429,9 @@ def configure_delivery_policy(actor,data):
         from .postcommit_delivery_recovery import ACTIONS, dispatch as postcommit
         if data['action'] in ACTIONS:
             return postcommit(actor, data)
+        from .release_project_state_recovery import ACTIONS, dispatch as recover_release
+        if data['action'] in ACTIONS:
+            return recover_release(actor, data)
         from .delivery_recovery import dispatch
         return dispatch(actor,data)
     from django.db import transaction
@@ -2210,6 +2218,16 @@ def _delivery_worker(delivery_id):
             delivery.state='RUNNING';delivery.save(update_fields=['state','updated'])
         _publish_delivery(delivery_id)
         plan=delivery.plan;version=delivery.version;project=delivery.project;run=delivery.run
+        if plan.get('release_project_state_recovery'):
+            from .release_project_state_recovery import worker_input
+            from .core.archive_retirement import scoped_worktree
+
+            key, publication_plan = worker_input(delivery)
+            receipt = delivery.steps.get(key='commit', state='COMPLETED').receipt
+            debt = None if plan.get('worktree_cleanup', {}).get('state') == 'COMPLETED' else scoped_worktree(run)
+            _finish_after_artifacts(delivery, receipt, publication_plan,
+                                    deferred_projection=debt, only_release=key)
+            return
         if plan.get('resume_committed'):
             receipt = delivery.steps.get(key='commit', state='COMPLETED').receipt
             require(delivery.commit_oid and receipt.get('commit') == delivery.commit_oid,
@@ -2467,9 +2485,23 @@ def _continue_after_commit(delivery_id,receipt):
         return
     if not plan.get('isolated_artifacts') and not _build_delivery_artifacts(delivery, receipt['commit'], version_digest):
         return
+    _finish_after_artifacts(delivery, receipt, publication_plan, deferred_projection=deferred_projection)
+
+
+def _finish_after_artifacts(delivery, receipt, publication_plan, *, deferred_projection=None, only_release=None):
+    from django.db import transaction
+    from .core.models import GitDelivery, Project
+
+    delivery_id = delivery.pk
+    project, run, version, plan = delivery.project, delivery.run, delivery.version, delivery.plan
+    failures = []
     if plan['docker'] or plan['debian']:
         for target in plan['forges']:
             key='release:'+target['name']
+            if only_release is not None and key != only_release:
+                require(delivery.steps.get(key=key).state == 'COMPLETED',
+                        'release-project-state-step-divergent', 409)
+                continue
             if delivery.steps.get(key=key).state in ('COMPLETED','SKIPPED'):continue
             if plan.get('defer_releases') is True:
                 _set_step(delivery_id,key,'SKIPPED',{'reason':'developer-deferred','publisher':'cab','executed':False,'version':version,'tag':version})

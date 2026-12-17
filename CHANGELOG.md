@@ -1,5 +1,12 @@
 # Historique des versions
 
+## 4.22.3 - 2026-12-17-15-15 - Publié
+
+    - 2026-12-17-15-15 - resume-cicdf-release-after-automatic-project-state
+        * Vérifier l’initialisation automatique du jalon projet et le digest de configuration figé avant la reprise d’une release CICDF.
+        * Reprendre la seule release en échec avant émission sur son reçu d’origine, avec les références Git et l’image déjà construites.
+        * Conserver les preuves d’échec et protéger les effets incertains après une interruption ou une réponse perdue.
+
 ## 4.22.2 - 2026-12-17-14-07 - Publié
 
     - 2026-12-17-14-07 - fix-guided-worktree-retirement-owner-group

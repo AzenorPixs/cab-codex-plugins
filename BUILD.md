@@ -155,6 +155,27 @@ recalcule le plan effectif et l’instantané d’admission historique. La repri
 avant effet exige la concordance des deux preuves, une révision inchangée
 dans ce cas historique et les autres gardes du reçu original.
 
+### Reprise de release CICDF après initialisation automatique du jalon projet
+
+Sur l’hôte du RUN d’origine, un administrateur local appelle
+`cab call session.delivery.policy --admin` avec un objet JSON sur l’entrée
+standard. L’action `inspect_project_state_release` prend `project_id`,
+`run_id` et `delivery_id`. L’aperçu identifie le reçu, la release, le jalon
+attesté, les digests et les références vérifiées. Il rend
+`expected_digest` sans lancer de publication.
+
+Pour appliquer un aperçu revu, utiliser `resume_project_state_release` avec
+les mêmes identifiants, `expected_digest`, un `request_id` stable et la
+justification dans `authorization`. CAB relit les preuves sous verrou.
+Le reçu de reprise conserve le plan figé et l’échec initial. Après perte de
+réponse, consulter la même demande sous le même identifiant et avec les mêmes
+paramètres. Toute émission incertaine garde sa protection.
+
+Le parcours concerne une livraison d’image Docker dont une release est arrêtée
+à la configuration et dont les autres releases sont confirmées. La reprise
+utilise les artefacts et références acquis puis enchaîne les vérifications et
+le retrait de l’index du RUN.
+
 ### Modèles publics dans un prévol TED Web
 
 Le renouvellement du prévol après une mise à jour vérifiée peut inclure des

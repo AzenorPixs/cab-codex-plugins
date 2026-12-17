@@ -846,6 +846,10 @@ code non attribué. Change archivé sur les prompts des jalons et l’orientatio
 code non attribué. Change archivé sur le parcours du projet et sa projection
 PostgreSQL/Electric.
 
+## Reprise de release CICDF après initialisation du jalon projet — code non attribué
+
+[resume-cicdf-release-after-automatic-project-state](changes/archive/2026-12-17-resume-cicdf-release-after-automatic-project-state/proposal.md) étend `git-delivery-recovery`. Les repères provisoires [T1 à T5](changes/archive/2026-12-17-resume-cicdf-release-after-automatic-project-state/tasks.md) suivent le moteur, la recette et la préparation de la livraison du RUN `SCM-CCAB-SYNSCOPE-GITLAB-PROJECT-STATE-20261217`.
+
 ## Navigation Modèles — code non attribué
 
 [show-template-section-headings](changes/archive/2026-12-03-show-template-section-headings/), code non attribué. Change archivé. Attribution ultérieure par ACL.
