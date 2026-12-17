@@ -1,5 +1,11 @@
 # Historique des versions
 
+## 4.22.2 - 2026-12-17-14-07 - Publié
+
+    - 2026-12-17-14-07 - fix-guided-worktree-retirement-owner-group
+        * Réutiliser le groupe POSIX résolu pour préparer le retrait guidé des worktrees.
+        * Reprendre le retrait sans fusion avec la sauvegarde vérifiée après une avance de la branche principale.
+
 ## 4.22.1 - 2026-12-17-13-46 - Publié
 
     - 2026-12-17-13-46 - fix-http-branch-alignment-request-ids

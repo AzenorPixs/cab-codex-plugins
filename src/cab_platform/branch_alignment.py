@@ -907,6 +907,17 @@ def _apply_guided_merge(project, plan, desired, options, env):
               'git-alignment-merge-unconfirmed')
 
 
+def _guided_staging(checkout, options):
+    directory = Path(tempfile.mkdtemp(dir=Path(checkout).parent, prefix='.cab-removal-'))
+    try:
+        if options:
+            os.chown(directory, options['user'], options['group'])
+    except OSError:
+        directory.rmdir()
+        raise
+    return str(directory / 'worktree')
+
+
 def guided_apply(project, request_id, branch, digest, choice):
     from .branch_alignment_recovery import capture, verify, worktree_fingerprint
     from .session_delivery import _git
@@ -951,7 +962,8 @@ def guided_apply(project, request_id, branch, digest, choice):
             trees = _worktrees(project, options, env)
             heads = local_heads(project, options, env, trees=trees)
             if ref in heads:
-                c.require(heads[ref][0] == tip, 'git-alignment-guided-stale')
+                c.require(plan['target'] == _target(project) and plan['target'] in heads
+                          and heads[ref][0] == tip, 'git-alignment-guided-stale')
                 location = heads[ref][1]
                 if not fields.get('staging') or location == checkout:
                     owner = _guided_owner(project, ref, checkout, trees)
@@ -966,15 +978,14 @@ def guided_apply(project, request_id, branch, digest, choice):
                         checkpoint('MERGE_READY', desired=_merge_goal(project, plan, options, env))
                     _apply_guided_merge(project, plan, fields['desired'], options, env)
                 else:
-                    c.require(heads[plan['target']][0] == plan['primary'], 'git-alignment-guided-stale')
+                    current_primary = heads[plan['target']][0]
+                    c.require(_integrated(project, options, env, plan['primary'], current_primary),
+                              'git-alignment-guided-stale')
                 if checkout:
                     if 'staging' not in fields:
                         c.require(location == checkout and worktree_fingerprint(checkout, options, env) ==
                                   plan['fingerprint'], 'git-alignment-guided-stale')
-                        directory = Path(tempfile.mkdtemp(dir=Path(checkout).parent, prefix='.cab-removal-'))
-                        if os.geteuid() == 0:
-                            os.chown(directory, project.owner_uid, project.owner_gid)
-                        checkpoint('REMOVAL_READY', staging=str(directory / 'worktree'))
+                        checkpoint('REMOVAL_READY', staging=_guided_staging(checkout, options))
                     staging = fields['staging']
                     if location == checkout:
                         result = _git(project, options, env, 'worktree', 'move', '--', checkout, staging)
