@@ -83,3 +83,9 @@ autorisés à exécuter cette action sur le projet.
 - **WHEN** un administrateur ouvre « Aligner » ou sélectionne « Nouveau parcours » depuis une origine HTTP non locale autorisée
 - **THEN** CAB MUST pouvoir créer un identifiant de reçu et afficher l’aperçu
 - **AND** CAB MUST attendre une décision explicite avant toute mutation Git.
+
+#### Scenario: Suppression sans fusion, sauvegarde incluse
+
+- **WHEN** l’administrateur choisit de supprimer sans fusion avec la sauvegarde
+- **THEN** CAB MUST indiquer que la sauvegarde du reçu sera effacée après la vérification du retrait
+- **AND** CAB MUST demander confirmation de ce choix et afficher distinctement une purge achevée ou encore en attente.

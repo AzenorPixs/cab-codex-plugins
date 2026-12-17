@@ -1211,7 +1211,7 @@ def project_git_alignment_status(request, project_id: str, request_id: str):
 class GuidedGitAlignmentDecision(Schema):
     branch: str = Field(max_length=128)
     digest: str = Field(min_length=64, max_length=64)
-    choice: Literal['KEEP', 'REMOVE', 'MERGE_REMOVE']
+    choice: Literal['KEEP', 'REMOVE', 'MERGE_REMOVE', 'REMOVE_PURGE']
 
 
 def _guided_git_project(request, project_id):

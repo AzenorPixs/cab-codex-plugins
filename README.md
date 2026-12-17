@@ -83,6 +83,9 @@ Le parcours « Alignement des branches » présente les décisions une branche
 locaux et prévisualise la fusion. L’administrateur peut conserver la branche,
 la fusionner puis la supprimer ou la supprimer sans fusion. CAB vérifie
 la restauration avant de retirer la référence et le dossier du worktree.
+Le choix « Supprimer sans fusion, sauvegarde incluse » efface cette copie
+après le retrait vérifié. Une purge interrompue reprend depuis son reçu.
+
 
 Le bouton « Aligner » ouvre l’inventaire. La sélection d’une branche affiche
 les effets des choix avant la confirmation. Un change ouvert ou une session

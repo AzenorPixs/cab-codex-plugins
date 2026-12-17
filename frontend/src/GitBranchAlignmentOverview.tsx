@@ -3,7 +3,7 @@ import {api} from './api'
 import {actionMessage} from './ForgeActionOverview'
 import {newRequestId} from './requestId'
 
-type Choice='KEEP'|'REMOVE'|'MERGE_REMOVE'
+type Choice='KEEP'|'REMOVE'|'MERGE_REMOVE'|'REMOVE_PURGE'
 type FileChange={path:string;status:string}
 type Entry={branch?:string;worktree?:string;reason?:string}
 type Inventory={branch_count:number;worktree_count:number;inventory:Entry[]}
@@ -14,7 +14,7 @@ type Plan={
 }
 type Recovery={id:string;verified:boolean;worktree?:string}
 type Receipt={
-  branch:string;digest:string;choice:Choice;state:string;error?:string;backup?:Recovery;
+  branch:string;digest:string;choice:Choice;state:string;error?:string;backup?:Recovery;backup_purged?:boolean;
   plan:{checkout:string;tip:string}
 }
 
@@ -22,9 +22,11 @@ const choices:Record<Choice,string>={
   KEEP:'Conserver',
   MERGE_REMOVE:'Fusionner et supprimer',
   REMOVE:'Supprimer sans fusion',
+  REMOVE_PURGE:'Supprimer sans fusion, sauvegarde incluse',
 }
 const errors:Record<string,string>={
   'git-alignment-guided-other-receipt':'Un autre reçu est ouvert pour cette branche. Reprenez ce reçu.',
+  'git-alignment-recovery-purge-divergent':'La sauvegarde a changé. Sa purge reste suspendue.',
   'git-alignment-guided-stale':'L’état a changé. Rechargez la comparaison avant de décider.',
   'git-alignment-guided-protected':'La branche ou son worktree est protégé. Vérifiez le change, la session ou le rattachement.',
   'git-alignment-guided-merge-conflict':'La fusion proposée contient des conflits.',
@@ -34,7 +36,8 @@ const errors:Record<string,string>={
 const fileLabels:Record<string,string>={A:'Ajout',D:'Suppression',M:'Modification',T:'Type modifié',
   '??':'Non suivi','!!':'Ignoré'}
 const states:Record<string,string>={BACKED_UP:'Sauvegarde vérifiée',MERGE_READY:'Fusion préparée',
-  REMOVAL_READY:'Retrait préparé',PROTECTED:'En attente',COMPLETED:'Décision terminée'}
+  REMOVAL_READY:'Retrait préparé',PURGE_PENDING:'Branche retirée, purge en attente',
+  PROTECTED:'En attente',COMPLETED:'Décision terminée'}
 
 function message(reason:unknown,fallback:string){
   const text=actionMessage(reason,fallback)
@@ -94,7 +97,8 @@ export function GitBranchAlignmentOverview({projectId,close}:{projectId:string;c
     setPatch(undefined)
     setRecovery(undefined)
     setChoice(undefined)
-    if(receipts.some(receipt=>receipt.branch===name&&receipt.state==='COMPLETED'))return
+    if(receipts.some(receipt=>receipt.branch===name&&
+      (receipt.state==='COMPLETED'||receipt.state==='PURGE_PENDING')))return
     const query=new URLSearchParams({branch:name})
     try{
       const data=await api<Plan>(previewPath+'?'+query)
@@ -123,11 +127,10 @@ export function GitBranchAlignmentOverview({projectId,close}:{projectId:string;c
       const receipt=await api<Receipt>(receiptPath,{branch,choice:action,digest})
       setReceipts(previous=>[receipt,...previous.filter(item=>item.branch!==receipt.branch)])
       setChoice(undefined)
-      if(receipt.state==='COMPLETED'){
+      if(receipt.error)setError(errors[receipt.error]??receipt.error)
+      if(receipt.state==='COMPLETED'||receipt.state==='PURGE_PENDING'){
         setPlan(undefined)
         setInventory(await api<Inventory>(git+'alignment-preview'))
-      }else if(receipt.error){
-        setError(errors[receipt.error]??receipt.error)
       }
     }catch(reason){
       setError(message(reason,'Impossible de confirmer le résultat. Relisez le reçu.'))
@@ -193,8 +196,9 @@ export function GitBranchAlignmentOverview({projectId,close}:{projectId:string;c
     {error&&<p role="alert">{error}</p>}
     {busy&&<p role="status">Décision en cours…</p>}
     {selected&&<p role="status">{states[selected.state]??selected.state} · {choices[selected.choice]}</p>}
-    {selected?.backup?.verified&&<p>Sauvegarde vérifiée · <code>{selected.backup.id}</code></p>}
-    {selected?.state==='COMPLETED'&&selected.choice!=='KEEP'&&<p>
+    {selected?.backup?.verified&&!selected.backup_purged&&selected.state!=='PURGE_PENDING'&&<p>Sauvegarde vérifiée · <code>{selected.backup.id}</code></p>}
+    {selected?.backup_purged&&<p role="status">Sauvegarde du reçu supprimée.</p>}
+    {(selected?.state==='COMPLETED'||selected?.state==='PURGE_PENDING')&&selected.choice!=='KEEP'&&<p>
       Branche supprimée. {selected.plan.checkout&&<>Dossier retiré <code>{selected.plan.checkout}</code>.</>}
     </p>}
     {plan&&<section aria-label="Comparaison de la branche">
@@ -211,11 +215,14 @@ export function GitBranchAlignmentOverview({projectId,close}:{projectId:string;c
         <button type="button" disabled={busy} onClick={()=>setChoice('KEEP')}>{choices.KEEP}</button>
         {!!plan.merge_tree&&<button type="button" disabled={busy} onClick={()=>setChoice('MERGE_REMOVE')}>{choices.MERGE_REMOVE}</button>}
         <button type="button" disabled={busy} onClick={()=>setChoice('REMOVE')}>{choices.REMOVE}</button>
+        <button type="button" disabled={busy} onClick={()=>setChoice('REMOVE_PURGE')}>{choices.REMOVE_PURGE}</button>
       </div>}
       {choice&&<section aria-label="Confirmation du choix">
         <p>{choices[choice]} <strong>{plan.branch}</strong> ?</p>
         {choice!=='KEEP'&&<p>CAB vérifiera la restauration avant de supprimer la référence et le dossier associé.</p>}
         {choice==='REMOVE'&&<p>Les {plan.commits} commits hors principale resteront dans la sauvegarde. La principale ne sera pas modifiée.</p>}
+        {choice==='REMOVE_PURGE'&&<p>Après le retrait, CAB effacera définitivement la sauvegarde de ce reçu.
+          Les fichiers locaux et les {plan.commits} commits hors principale ne seront plus restaurables depuis cette copie.</p>}
         <button type="button" disabled={busy} onClick={()=>void apply(choice,plan.digest)}>Confirmer le choix</button>
         <button type="button" disabled={busy} onClick={()=>setChoice(undefined)}>Annuler</button>
       </section>}
@@ -223,8 +230,9 @@ export function GitBranchAlignmentOverview({projectId,close}:{projectId:string;c
     <div className="form-actions">
       {branch&&!selected&&<button type="button" disabled={busy} onClick={()=>void inspect(branch)}>Actualiser la comparaison</button>}
       {!!selected&&selected.state!=='COMPLETED'&&<button type="button" disabled={busy}
-        onClick={()=>void apply(selected.choice,selected.digest)}>Reprendre sur le même reçu</button>}
-      {selected?.backup?.verified&&<button type="button" disabled={busy} onClick={()=>void restore()}>Restaurer dans une nouvelle copie</button>}
+        onClick={()=>void apply(selected.choice,selected.digest)}>
+        {selected.state==='PURGE_PENDING'?'Reprendre la purge':'Reprendre sur le même reçu'}</button>}
+      {selected?.backup?.verified&&!selected.backup_purged&&selected.state!=='PURGE_PENDING'&&<button type="button" disabled={busy} onClick={()=>void restore()}>Restaurer dans une nouvelle copie</button>}
       <button type="button" disabled={busy} onClick={()=>dialog.current?.close()}>Fermer</button>
     </div>
     {recovery&&<p role="status">Copie restaurée <code>{recovery}</code></p>}

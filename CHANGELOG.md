@@ -1,5 +1,11 @@
 # Historique des versions
 
+## 4.23.0 - 2026-12-17-20-39 - Publié
+
+    - 2026-12-17-20-39 - purge-backup-after-guided-branch-removal
+        * Ajouter le choix de suppression sans fusion avec effacement de la sauvegarde du reçu.
+        * Vérifier le retrait avant la purge et reprendre uniquement la purge si elle est interrompue.
+
 ## 4.22.4 - 2026-12-17-19-50 - Publié
 
     - 2026-12-17-19-50 - resume-cicdf-release-after-native-postcommit-recovery

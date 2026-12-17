@@ -2717,6 +2717,12 @@ objets Git, l’index et le contenu local vérifiés par reconstruction. Le
 reçu conserve les points de reprise de la fusion et du retrait et expose
 la restauration dans une copie séparée. Le succès exige la disparition du
 dossier physique, du rattachement Git et de la référence.
+Sur confirmation de la suppression avec purge, CAB enregistre la preuve
+du retrait, l’identité et les empreintes de la sauvegarde à effacer.
+La purge renomme cette seule copie dans le stockage privé avant de
+l’effacer. La reprise vérifie les fichiers restants et termine la purge,
+sans répéter le retrait Git.
+
 
 Le parcours de compatibilité de l’API croise les références locales, les rattachements retournés
 par Git et les copies enregistrées par CAB. Le reçu d’un RUN clos est réutilisé

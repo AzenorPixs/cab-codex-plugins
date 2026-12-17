@@ -2,6 +2,7 @@
 import hashlib
 import json
 import os
+import re
 import shutil
 import stat
 import subprocess
@@ -212,3 +213,57 @@ def verify(project, backup_id, env, *, restore=False):
                   'git-alignment-recovery-unverified')
         result['worktree'] = str(destination)
     return result
+
+
+def _purge_identity(path):
+    info = path.lstat()
+    c.require(stat.S_ISDIR(info.st_mode) and info.st_uid == os.geteuid(),
+              'git-alignment-recovery-purge-divergent')
+    return {'device': info.st_dev, 'inode': info.st_ino}
+
+
+def plan_purge(project, backup, env):
+    backup_id = backup['id']
+    c.require(re.fullmatch('[a-f0-9]{64}', backup_id), 'git-alignment-recovery-purge-divergent')
+    path = storage(project) / backup_id
+    identity = _purge_identity(path)
+    c.require(verify(project, backup_id, env) == backup and _purge_identity(path) == identity,
+              'git-alignment-recovery-purge-divergent')
+    manifest_path = path / 'manifest.json'
+    manifest = json.loads(manifest_path.read_text(encoding='utf-8'))
+    c.require(c.digest(manifest) == backup['sha256'], 'git-alignment-recovery-purge-divergent')
+    return {**identity, 'files': {**manifest['sha256'], 'manifest.json': _file_checksum(manifest_path)}}
+
+
+def _verify_purge_target(path, proof, *, partial):
+    identity = {key: proof[key] for key in ('device', 'inode')}
+    c.require(_purge_identity(path) == identity, 'git-alignment-recovery-purge-divergent')
+    expected = proof['files']
+    actual = {file.name: file for file in path.iterdir()}
+    c.require(actual.keys() <= expected.keys() and (partial or actual.keys() == expected.keys())
+              and all(stat.S_ISREG(file.lstat().st_mode) and _file_checksum(file) == expected[name]
+                      for name, file in actual.items()), 'git-alignment-recovery-purge-divergent')
+
+
+def purge(project, backup_id, proof):
+    """Met de côté le seul dossier attesté pour pouvoir reprendre un effacement incomplet."""
+    c.require(re.fullmatch('[a-f0-9]{64}', backup_id), 'git-alignment-recovery-purge-divergent')
+    directory = storage(project)
+    source = directory / backup_id
+    pending = directory / (backup_id + '-purging')
+    fd = os.open(directory, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        c.require(shutil.rmtree.avoids_symlink_attacks, 'git-alignment-recovery-purge-unsupported')
+        if os.path.lexists(source):
+            c.require(not os.path.lexists(pending), 'git-alignment-recovery-purge-divergent')
+            _verify_purge_target(source, proof, partial=False)
+            source.rename(pending)
+            os.fsync(fd)
+        if os.path.lexists(pending):
+            _verify_purge_target(pending, proof, partial=True)
+            shutil.rmtree(pending.name, dir_fd=fd)
+        os.fsync(fd)
+        c.require(not os.path.lexists(source) and not os.path.lexists(pending),
+                  'git-alignment-recovery-purge-unconfirmed')
+    finally:
+        os.close(fd)

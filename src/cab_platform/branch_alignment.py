@@ -918,19 +918,28 @@ def _guided_staging(checkout, options):
     return str(directory / 'worktree')
 
 
+def _verify_guided_retirement(project, options, env, ref, checkout, staging):
+    trees = _worktrees(project, options, env)
+    c.require(ref not in local_heads(project, options, env, trees=trees)
+              and all(row.get('branch') != ref for row in trees.values())
+              and all(not root or (root not in trees and not os.path.lexists(root)) for root in (checkout, staging)),
+              'git-alignment-retirement-unconfirmed')
+
+
 def guided_apply(project, request_id, branch, digest, choice):
-    from .branch_alignment_recovery import capture, verify, worktree_fingerprint
+    from .branch_alignment_recovery import capture, plan_purge, purge, verify, worktree_fingerprint
     from .session_delivery import _git
 
     c.identifier(request_id)
-    c.require(choice in ('KEEP', 'REMOVE', 'MERGE_REMOVE'), 'git-alignment-guided-choice-invalid')
+    c.require(choice in ('KEEP', 'REMOVE', 'MERGE_REMOVE', 'REMOVE_PURGE'), 'git-alignment-guided-choice-invalid')
     with git_guard():
         prior = next((row for row in guided_status(project, request_id) if row['branch'] == branch), None)
-        if prior and prior['state'] == 'COMPLETED':
-            return prior
-        options, env = context(project)
         if prior:
             c.require(prior['digest'] == digest and prior['choice'] == choice, 'git-alignment-guided-stale')
+            if prior['state'] == 'COMPLETED':
+                return prior
+        options, env = context(project)
+        if prior:
             plan = prior['plan']
         else:
             other = Event.objects.filter(project=project, kind=GUIDED, data__branch=branch).order_by('-pk').first()
@@ -944,7 +953,7 @@ def guided_apply(project, request_id, branch, digest, choice):
             return _guided_evidence(project, request_id, plan, state='COMPLETED', choice=choice, digest=digest)
         fields = {'choice': choice, 'digest': digest}
         if prior:
-            fields.update({key: prior[key] for key in ('backup', 'desired', 'staging') if key in prior})
+            fields.update({key: prior[key] for key in ('backup', 'desired', 'staging', 'purge_identity') if key in prior})
         ref, tip, checkout = 'refs/heads/' + branch, plan['tip'], plan['checkout']
 
         def checkpoint(state, **extra):
@@ -952,7 +961,20 @@ def guided_apply(project, request_id, branch, digest, choice):
             fields.update(extra)
             return _guided_evidence(project, request_id, plan, state=state, **fields)
 
+        purge_pending = prior is not None and prior['state'] == 'PURGE_PENDING'
+
+        def finish_purge():
+            _verify_guided_retirement(project, options, env, ref, checkout, fields.get('staging'))
+            saved = fields['backup']
+            if 'purge_identity' not in fields:
+                checkpoint('PURGE_PENDING', purge_identity=plan_purge(project, saved, env))
+            purge(project, saved['id'], fields['purge_identity'])
+            return checkpoint('COMPLETED', backup_purged=True)
+
         try:
+            if purge_pending:
+                c.require(choice == 'REMOVE_PURGE', 'git-alignment-guided-choice-invalid')
+                return finish_purge()
             if 'backup' not in fields:
                 backup = capture(project, plan, options, env, c.digest([request_id, digest]))
                 checkpoint('BACKED_UP', backup=backup)
@@ -1006,11 +1028,7 @@ def guided_apply(project, request_id, branch, digest, choice):
                           'git-alignment-branch-removal-unconfirmed')
                 removed = _git(project, options, env, 'update-ref', '-d', ref, tip)
                 c.require(removed.returncode == 0, 'git-alignment-branch-removal-unconfirmed')
-            trees = _worktrees(project, options, env)
-            c.require(ref not in local_heads(project, options, env, trees=trees)
-                      and all(row.get('branch') != ref for row in trees.values())
-                      and not any(root and os.path.lexists(root) for root in (checkout, fields.get('staging'))),
-                      'git-alignment-retirement-unconfirmed')
+            _verify_guided_retirement(project, options, env, ref, checkout, fields.get('staging'))
             if plan['owner']:
                 from .git_workspaces import KEY
 
@@ -1020,9 +1038,14 @@ def guided_apply(project, request_id, branch, digest, choice):
                     'recovery': backup['id'],
                 }}
                 owner.save(update_fields=['configuration', 'updated'])
+            if choice == 'REMOVE_PURGE':
+                checkpoint('PURGE_PENDING')
+                purge_pending = True
+                return finish_purge()
             return checkpoint('COMPLETED')
         except (c.Refused, OSError, ValueError, tarfile.TarError, subprocess.SubprocessError) as error:
-            return checkpoint('PROTECTED', error=getattr(error, 'code', type(error).__name__))
+            state = 'PURGE_PENDING' if purge_pending else 'PROTECTED'
+            return checkpoint(state, error=getattr(error, 'code', type(error).__name__))
 
 
 def guided_restore(project, request_id, branch):
@@ -1031,5 +1054,7 @@ def guided_restore(project, request_id, branch):
     with git_guard():
         row = next((item for item in guided_status(project, request_id) if item['branch'] == branch), None)
         c.require(row and row.get('backup'), 'git-alignment-recovery-unavailable')
+        c.require(not row.get('backup_purged') and row['state'] != 'PURGE_PENDING',
+                  'git-alignment-recovery-purge-selected')
         _, env = context(project)
         return verify(project, row['backup']['id'], env, restore=True)

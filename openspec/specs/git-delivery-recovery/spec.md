@@ -352,6 +352,18 @@ aux révisions constatées.
 - **THEN** CAB MUST réutiliser la sauvegarde vérifiée du même reçu et vérifier la référence et le contenu local avant retrait
 - **AND** CAB MUST préserver la principale et suspendre le retrait en cas de réécriture de son historique.
 
+#### Scenario: Purge ciblée après retrait vérifié
+
+- **WHEN** la suppression sans fusion avec sauvegarde incluse est confirmée
+- **THEN** CAB MUST vérifier la sauvegarde restaurable, retirer la branche locale et le dossier, puis vérifier leur disparition avant de purger uniquement la sauvegarde de ce reçu
+- **AND** la clôture du reçu MUST conserver la preuve de retrait et confirmer l’absence de la sauvegarde.
+
+#### Scenario: Purge interrompue
+
+- **WHEN** le retrait est vérifié et que la purge est interrompue
+- **THEN** CAB MUST reprendre uniquement la purge identifiée sur le même reçu
+- **AND** CAB MUST refuser l’effacement d’une copie divergente et préserver toute autre sauvegarde ou copie restaurée.
+
 ### Requirement: Reprise administrative d’une release bloquée par le jalon automatique
 
 CAB MUST permettre à un administrateur de prévisualiser en lecture seule puis de reprendre sur le même reçu une release CICDF dont la configuration a échoué avant inventaire, connexion et mutation si l’initialisation automatique de `PROJECT_STATE` est le seul écart attesté.

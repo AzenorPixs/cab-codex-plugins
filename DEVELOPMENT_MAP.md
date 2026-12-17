@@ -67,6 +67,10 @@ fix-guided-worktree-retirement-owner-group, code non attribué, réutilise
 le groupe POSIX résolu et reprend un retrait sans fusion après une avance
 compatible de la principale, avec la sauvegarde du même reçu.
 
+purge-backup-after-guided-branch-removal, code non attribué, prolonge
+l’alignement guidé par une purge ciblée après retrait vérifié et sa
+reprise sur le même reçu.
+
 ## Inventaire CICDF et GITF
 
 [enforce-no-required-worktree-for-full-delivery](openspec/changes/archive/2026-12-14-enforce-no-required-worktree-for-full-delivery/), code non attribué. GITF et CICDF dispensent le RUN de worktree privé obligatoire. Les candidats et les artefacts CICDF restent isolés. Recette CAB `STAGE-1154-8-recette-worktree` et validation OpenSpec stricte.
