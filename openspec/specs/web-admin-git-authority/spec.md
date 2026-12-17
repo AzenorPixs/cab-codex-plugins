@@ -77,3 +77,9 @@ autorisés à exécuter cette action sur le projet.
 - **THEN** CAB MUST distinguer les fichiers apportés par les commits et les écarts propres au worktree
 - **AND** CAB MUST présenter les effets des choix admissibles avec ou sans fusion et lier la confirmation à la copie et aux révisions observées.
 - **AND** CAB MUST afficher le chemin du worktree dont le dossier sera retiré.
+
+#### Scenario: Ouverture depuis une origine HTTP non locale
+
+- **WHEN** un administrateur ouvre « Aligner » ou sélectionne « Nouveau parcours » depuis une origine HTTP non locale autorisée
+- **THEN** CAB MUST pouvoir créer un identifiant de reçu et afficher l’aperçu
+- **AND** CAB MUST attendre une décision explicite avant toute mutation Git.

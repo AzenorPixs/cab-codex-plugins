@@ -1,5 +1,11 @@
 # Historique des versions
 
+## 4.22.1 - 2026-12-17-13-46 - Publié
+
+    - 2026-12-17-13-46 - fix-http-branch-alignment-request-ids
+        * Rétablir l’ouverture de l’alignement et la création d’un nouveau parcours sur HTTP non local.
+        * Vérifier les deux gestes dans Chromium sans requête de mutation.
+
 ## 4.22.0 - 2026-12-17-10-49 - Publié
 
     - 2026-12-17-10-49 - guide-and-recover-branch-alignment

@@ -59,6 +59,10 @@ guide-and-recover-branch-alignment, code non attribué, guide les choix
 par branche et vérifie une copie de récupération avant suppression du
 dossier du worktree et de sa référence.
 
+fix-http-branch-alignment-request-ids, code non attribué, rétablit
+l’ouverture et le nouveau reçu d’alignement sur HTTP non local. La
+qualification Chromium porte sur les deux actions sans mutation Git.
+
 ## Inventaire CICDF et GITF
 
 [enforce-no-required-worktree-for-full-delivery](openspec/changes/archive/2026-12-14-enforce-no-required-worktree-for-full-delivery/), code non attribué. GITF et CICDF dispensent le RUN de worktree privé obligatoire. Les candidats et les artefacts CICDF restent isolés. Recette CAB `STAGE-1154-8-recette-worktree` et validation OpenSpec stricte.

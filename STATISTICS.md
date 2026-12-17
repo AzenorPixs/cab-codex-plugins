@@ -47338,6 +47338,12 @@ Aucune recherche documentaire externe. HTTP loopback du banc et contrôle de san
 Sources qualifiées : clés historiques conservées sans nouvelle réservation non canonique et récupération ciblée sous l'autorité existante. Le registre métier et les anciennes releases restent préservés. L'activation locale et la reprise CISMP sont distinctes et ne sont pas déduites de l'archive. Mesures absentes en N/A motivé ; six sections, totaux et UTF-8/LF vérifiés.
 
 
+## Change `fix-http-branch-alignment-request-ids` — openspec/changes/archive/2026-12-17-fix-http-branch-alignment-request-ids/STATISTICS.md
+
+
+STATISTICS.md missing ; aucune donnée inventée.
+
+
 ## Change `fix-large-maintenance-registry-1-10-1` — openspec/changes/archive/2026-10-25-fix-large-maintenance-registry-1-10-1/STATISTICS.md
 
 
@@ -53362,7 +53368,106 @@ Provenance : change-periods:4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f
 ## Change `guide-and-recover-branch-alignment` — openspec/changes/archive/2026-12-17-guide-and-recover-branch-alignment/STATISTICS.md
 
 
-STATISTICS.md missing ; aucune donnée inventée.
+# Statistiques du change — guide-and-recover-branch-alignment
+
+<!-- CAB_STATISTICS_CURRENT_V1 -->
+
+Change : `guide-and-recover-branch-alignment` · état local : `archived`. Les valeurs absentes restent N/A.
+
+## 1. Statistiques générales et décisions
+
+| Mesure | Valeur | Preuve ou limite |
+| --- | --- | --- |
+| Durée globale | 1160.428591 | Bornes serveur et union des périodes fermées. |
+| Durée hors pauses et attentes | 1160.428591 | Bornes serveur et union des périodes fermées. |
+| Tokens d’entrée | 32814435 | Périodes CAB : bornes et empreintes de l’export. |
+| Tokens de sortie | 35452 | Périodes CAB : bornes et empreintes de l’export. |
+| Tokens de raisonnement | 11566 | Périodes CAB : bornes et empreintes de l’export. |
+| Tokens de cache lus | 32761983 | Périodes CAB : bornes et empreintes de l’export. |
+| Tokens de cache écrits | 0 | Périodes CAB : bornes et empreintes de l’export. |
+| Total natif des tokens | 32849887 | Périodes CAB : bornes et empreintes de l’export. |
+| Compactions achevées | N/A | Mesure absente ou périmètre exhaustif non identifiable |
+| Demandes d’autorisation distinctes | N/A | Mesure absente ou périmètre exhaustif non identifiable |
+| Demandes approuvées | N/A | Mesure absente ou périmètre exhaustif non identifiable |
+| Demandes refusées | N/A | Mesure absente ou périmètre exhaustif non identifiable |
+| Demandes expirées | N/A | Mesure absente ou périmètre exhaustif non identifiable |
+| Demandes annulées | N/A | Mesure absente ou périmètre exhaustif non identifiable |
+
+
+| Rôle | Agent | Modèle | Raisonnement |
+| --- | --- | --- | --- |
+| coder | codex | N/A | N/A |
+
+
+Provenance : change-periods:0525f4896729f4ab09156a0a03558af3fcba90d34a7d25da6d15c6081b0a8f60
+
+| RUN | Rôle | Session | Fin native | Travail (s) | Entrants | Sortants | Cache lu | Cache écrit |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| SCM-GUIDE-BRANCH-ALIGNMENT-20261217 | coder | 01a280a3-972d-71e1-8bcb-bb11b0e4632d | 2026-12-17T10:54:01.985000+00:00 | 1193.392539 | 33449107 | 37911 | 33392712 | 0 |
+
+
+## 2. Messages et outils
+
+| Mesure | Valeur | Preuve ou limite |
+| --- | --- | --- |
+| Messages des codeurs | N/A | Mesure absente ou périmètre exhaustif non identifiable |
+| Messages utilisateur | N/A | Mesure absente ou périmètre exhaustif non identifiable |
+| Messages assistant | N/A | Mesure absente ou périmètre exhaustif non identifiable |
+| Appels d’outils des codeurs | N/A | Mesure absente ou périmètre exhaustif non identifiable |
+| Appels terminés | N/A | Mesure absente ou périmètre exhaustif non identifiable |
+| Erreurs techniques | N/A | Mesure absente ou périmètre exhaustif non identifiable |
+| Appels en cours | N/A | Mesure absente ou périmètre exhaustif non identifiable |
+
+
+## 3. Fichiers et tâches
+
+| Mesure | Valeur | Preuve ou limite |
+| --- | --- | --- |
+| Écritures effectivement exécutées | N/A | Mesure absente ou périmètre exhaustif non identifiable |
+| Fichiers distincts touchés par change | N/A | Mesure absente ou périmètre exhaustif non identifiable |
+
+
+## 4. Commandes et validations
+
+| Mesure | Valeur | Preuve ou limite |
+| --- | --- | --- |
+| Commandes exécutées | N/A | Mesure absente ou périmètre exhaustif non identifiable |
+| Commandes réussies | N/A | Mesure absente ou périmètre exhaustif non identifiable |
+| Commandes en échec | N/A | Mesure absente ou périmètre exhaustif non identifiable |
+| Tests exécutés dans le bilan final | 28 | Reçus de runners unittest terminés, référencés par la revue ; aucune déclaration LLM. |
+| Tests finaux réussis | 28 | Reçus de runners unittest terminés, référencés par la revue ; aucune déclaration LLM. |
+| Tests finaux échoués | 0 | Reçus de runners unittest terminés, référencés par la revue ; aucune déclaration LLM. |
+| Fichiers ayant passé un contrôle syntaxique | N/A | Mesure absente ou périmètre exhaustif non identifiable |
+| Validations OpenSpec standard réussies | N/A | Mesure absente ou périmètre exhaustif non identifiable |
+| Validations OpenSpec standard échouées | N/A | Mesure absente ou périmètre exhaustif non identifiable |
+| Validations OpenSpec strictes réussies | N/A | Mesure absente ou périmètre exhaustif non identifiable |
+| Validations OpenSpec strictes échouées | N/A | Mesure absente ou périmètre exhaustif non identifiable |
+| Tâches OpenSpec prouvées et terminées | 4 | Cases locales de tasks.md ; ne valent pas validation du RUN. |
+
+
+## 5. Accès web
+
+| Mesure | Valeur | Preuve ou limite |
+| --- | --- | --- |
+| Appels aux outils web | N/A | Mesure absente ou périmètre exhaustif non identifiable |
+| Appels web réussis | N/A | Mesure absente ou périmètre exhaustif non identifiable |
+| Recherches web | N/A | Mesure absente ou périmètre exhaustif non identifiable |
+| Consultations web | N/A | Mesure absente ou périmètre exhaustif non identifiable |
+
+
+## 6. Synthèse et couverture
+
+| Mesure | Valeur | Preuve ou limite |
+| --- | --- | --- |
+| Écritures de fichiers | N/A | Mesure absente ou périmètre exhaustif non identifiable |
+| Commandes | N/A | Mesure absente ou périmètre exhaustif non identifiable |
+| Web | N/A | Mesure absente ou périmètre exhaustif non identifiable |
+| Autres outils | N/A | Mesure absente ou périmètre exhaustif non identifiable |
+| Total | N/A | Mesure absente ou périmètre exhaustif non identifiable |
+
+
+<!-- CAB_STATISTICS_CURRENT_END -->
+<!-- CAB_STATISTICS_DOCUMENT_V1 {"content_sha256": "7f22147fdb22ec30622b20138a157dfe3d032d4d2255924f78afb8d78607dd37", "generated_at": "2026-12-17T10:54:16.478606+00:00", "revision": "7f22147fdb22ec30622b20138a157dfe3d032d4d2255924f78afb8d78607dd37", "scope": "change"} -->
 
 
 ## Change `handoff-pilot-session-with-protected-history` — openspec/changes/archive/2026-11-03-handoff-pilot-session-with-protected-history/STATISTICS.md
@@ -105453,4 +105558,4 @@ Provenance : run-periods:4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f111
 
 <!-- CAB_STATISTICS_CURRENT_END -->
 <!-- CAB_STATISTICS_DOCUMENT_V1 {"content_sha256": "e875d7f00ec378d657dce2ce16642dfa83d1d7abd3706e4a2ec163f470616b25", "generated_at": "2026-12-14T07:23:26.169286+00:00", "revision": "e875d7f00ec378d657dce2ce16642dfa83d1d7abd3706e4a2ec163f470616b25", "scope": "run"} -->
-<!-- CAB_STATISTICS_DOCUMENT_V1 {"content_sha256": "657ecbd0a392cb3120bfedb2d7acce9074e04463eabee4b0c8f564dc1f2d2f44", "generated_at": "2026-12-17T10:48:16.600894+00:00", "revision": "657ecbd0a392cb3120bfedb2d7acce9074e04463eabee4b0c8f564dc1f2d2f44", "scope": "project"} -->
+<!-- CAB_STATISTICS_DOCUMENT_V1 {"content_sha256": "04d2d093e18cfa7eb9af667286518e13c663115690d4e6004bb8474d2bc971da", "generated_at": "2026-12-17T13:45:52.882532+00:00", "revision": "04d2d093e18cfa7eb9af667286518e13c663115690d4e6004bb8474d2bc971da", "scope": "project"} -->

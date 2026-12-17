@@ -1,6 +1,7 @@
 import {useEffect,useRef,useState} from 'react'
 import {api} from './api'
 import {actionMessage} from './ForgeActionOverview'
+import {newRequestId} from './requestId'
 
 type Choice='KEEP'|'REMOVE'|'MERGE_REMOVE'
 type FileChange={path:string;status:string}
@@ -54,7 +55,7 @@ export function GitBranchAlignmentOverview({projectId,close}:{projectId:string;c
   const [error,setError]=useState('')
   const [lookup,setLookup]=useState('')
   const storageKey='git-guided-alignment:'+projectId
-  const [requestId,setRequestId]=useState(()=>sessionStorage.getItem(storageKey)||crypto.randomUUID())
+  const [requestId,setRequestId]=useState(()=>sessionStorage.getItem(storageKey)||newRequestId())
   const git='projects/'+encodeURIComponent(projectId)+'/git/'
   const receiptPath=git+'alignment-guided/'+encodeURIComponent(requestId)
   const previewPath=git+'alignment-guided-preview'
@@ -183,7 +184,7 @@ export function GitBranchAlignmentOverview({projectId,close}:{projectId:string;c
       <p><code>{requestId}</code></p>
       <label>Identifiant du reçu <input value={lookup} onChange={event=>setLookup(event.target.value)} /></label>
       <button type="button" disabled={busy||!lookup.trim()} onClick={()=>openReceipt(lookup.trim())}>Ouvrir le reçu</button>
-      <button type="button" disabled={busy} onClick={()=>openReceipt(crypto.randomUUID())}>Nouveau parcours</button>
+      <button type="button" disabled={busy} onClick={()=>openReceipt(newRequestId())}>Nouveau parcours</button>
     </details>
     <label>Branche à traiter <select value={branch} disabled={busy} onChange={event=>void inspect(event.target.value)}>
       <option value="">Sélectionner une branche</option>
