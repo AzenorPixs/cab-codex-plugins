@@ -56,9 +56,21 @@ def configuration_proof(content, state, frozen_digest):
     return delivery.configuration_digest(content)
 
 
-def failure_time(step):
+def preservation_markers(intent_id):
+    return {'intent_id': intent_id, 'original_receipt_preserved': True}
+
+
+def matching_markers(receipt, intent_id):
+    return (intent_id is not None and type(receipt.get('intent_id')) is int
+            and receipt['intent_id'] == intent_id and receipt.get('original_receipt_preserved') is True)
+
+
+def failure_time(step, intent_id=None):
     c.require(step.state == 'FAILED', 'release-project-state-step-divergent')
     receipt = step.receipt
+    if 'intent_id' in receipt or 'original_receipt_preserved' in receipt:
+        c.require(matching_markers(receipt, intent_id), 'release-project-state-effect-protected')
+        receipt = {key: value for key, value in receipt.items() if key not in preservation_markers(intent_id)}
     c.require(set(receipt) <= {'blocked_by', 'publisher', 'error', 'progress'}
               and receipt.get('blocked_by') is None and receipt.get('publisher') == 'cab'
               and receipt.get('error') == DRIFT, 'release-project-state-effect-protected')
@@ -138,15 +150,62 @@ def acquired_manifest(project, values, forge, release, artifact):
         raise c.Refused('release-project-state-acquired-image-unconfirmed', 409) from error
 
 
+def native_resume(row, commit):
+    """Relie les marqueurs à l’admission et au démarrage observés de la reprise native."""
+    if 'intent_id' not in commit:
+        return None
+    intent_id = commit['intent_id']
+    c.require(type(intent_id) is int and intent_id > 0
+              and row.plan.get('recovery_intent', intent_id) == intent_id,
+              'release-project-state-native-resume-unproven')
+    events = Event.objects.filter(project_id=row.project_id, run=row.run)
+    admitted = events.filter(pk=intent_id, kind='session-effect-admitted').first()
+    starts = list(events.filter(kind='session-postcommit-recovery-started', data__intent_id=intent_id)[:2])
+    c.require(admitted is not None and len(starts) == 1, 'release-project-state-native-resume-unproven')
+    started = starts[0]
+    request = admitted.data.get('request', {})
+    observed = admitted.data.get('observed', {})
+    original = started.data.get('original', {})
+    c.require(request.get('kind') == observed.get('kind') == 'resume'
+              and request.get('mode') == observed.get('mode') == 'recovery'
+              and request.get('project_id') == row.project_id and request.get('run_id') == row.run.run_id
+              and request.get('delivery_id') == original.get('delivery_id') == row.pk
+              and observed.get('version') == original.get('version') == row.version
+              and request.get('version') in (None, '', row.version)
+              and request.get('request_id') == admitted.data.get('request_id')
+              and bool(request.get('request_id'))
+              and observed.get('delivery') == original
+              and original.get('commit') and original['commit'] != row.commit_oid
+              and original.get('tag_oid')
+              and row.created <= admitted.created <= started.created and admitted.pk < started.pk,
+              'release-project-state-native-resume-unproven')
+    return admitted, started
+
+
+def prove_commit(row, commit, event, resumed):
+    c.require(commit.get('commit') == row.commit_oid and commit.get('tag_oid') == row.tag_oid,
+              'release-project-state-commit-unproven')
+    effects = GitSessionEffect.objects.filter(run=row.run, git_index_id=row.git_index_id, state='COMPLETED')
+    if resumed is None:
+        c.require(effects.filter(request_id=f'delivery-{row.pk}-commit', receipt=commit).exists(),
+                  'release-project-state-commit-unproven')
+        return {}
+    admitted, started = resumed
+    receipt = {key: value for key, value in commit.items() if key != 'intent_id'}
+    effect = effects.filter(request_id=f'EFFECT-{admitted.pk}', receipt=receipt).first()
+    c.require(effect is not None and started.created <= effect.created <= effect.updated < event.created,
+              'release-project-state-commit-unproven')
+    return {'native_resume': {
+        'intent_id': admitted.pk, 'request_id': admitted.data['request_id'],
+        'admission_digest': c.digest(admitted.data), 'started_event': started.pk,
+        'started_digest': c.digest(started.data), 'commit_effect': effect.pk,
+    }}
+
+
 def observe_identity(row, values, steps, release_key):
     project = row.project
     plan = row.plan
     commit = steps['commit'].receipt
-    c.require(commit.get('commit') == row.commit_oid and commit.get('tag_oid') == row.tag_oid
-              and GitSessionEffect.objects.filter(
-                  run=row.run, git_index_id=row.git_index_id,
-                  request_id=f'delivery-{row.pk}-commit', state='COMPLETED', receipt=commit,
-              ).exists(), 'release-project-state-commit-unproven')
     options, env = context(project)
     branch, head = delivery._head(project, options, env)
     tag = delivery._git(project, options, env, 'rev-parse', '--verify', 'refs/tags/' + row.version)
@@ -233,11 +292,17 @@ def snapshot(row):
     failed = [key for key in releases if steps[key].state == 'FAILED']
     c.require(len(failed) == 1, 'release-project-state-step-divergent')
     key = failed[0]
+    commit = steps['commit'].receipt
+    resumed = native_resume(row, commit)
+    intent_id = resumed[0].pk if resumed else None
     for name, step in steps.items():
         if name == key:
             continue
         if name.startswith('verify:') or name == 'retire':
-            ok = step.state == 'PENDING' and not step.receipt
+            metadata = step.receipt
+            pending = not metadata or (matching_markers(metadata, intent_id)
+                                        and metadata == preservation_markers(intent_id))
+            ok = step.state == 'PENDING' and pending
         elif name in ('version', 'version-projection', 'project-version'):
             ok = step.state in ('COMPLETED', 'SKIPPED')
         else:
@@ -248,7 +313,8 @@ def snapshot(row):
         c.require(reservation.released is not None and set(intent) == {'version', 'plan_digest'}
                   and intent['version'] == row.version and isinstance(intent['plan_digest'], str)
                   and SHA256.fullmatch(intent['plan_digest']), 'release-project-state-effect-protected')
-    event = automatic_event(row, failure_time(steps[key]))
+    event = automatic_event(row, failure_time(steps[key], intent_id))
+    commit_proof = prove_commit(row, commit, event, resumed)
     source_digest, normalized, values = configuration(row, event)
     identities = observe_identity(row, values, steps, key)
     return {
@@ -258,7 +324,7 @@ def snapshot(row):
         'source_digest': source_digest, 'configuration_digest': normalized,
         'original_plan_digest': c.digest(plan),
         'steps_digest': c.digest([(name, step.state, step.receipt) for name, step in steps.items()]),
-        'event_id': event.pk, 'event_digest': c.digest(event.data), **identities,
+        'event_id': event.pk, 'event_digest': c.digest(event.data), **commit_proof, **identities,
     }, steps[key]
 
 
@@ -346,6 +412,10 @@ def worker_input(row):
               and steps[key].state == 'PENDING' and not steps[key].receipt
               and c.digest(view) == proof['steps_digest'], 'release-project-state-receipt-divergent')
     event = automatic_event(row, parse_datetime(failed['progress']['steps'][0]['at']))
+    commit = steps['commit'].receipt
+    commit_proof = prove_commit(row, commit, event, native_resume(row, commit))
+    c.require(commit_proof.get('native_resume') == proof.get('native_resume'),
+              'release-project-state-native-resume-unproven')
     source_digest, normalized, values = configuration(row, event)
     c.require(event.pk == proof['event_id'] and c.digest(event.data) == proof['event_digest']
               and source_digest == proof['source_digest'] and normalized == proof['configuration_digest'],

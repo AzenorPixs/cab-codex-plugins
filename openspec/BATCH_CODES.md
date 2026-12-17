@@ -848,6 +848,8 @@ PostgreSQL/Electric.
 
 ## Reprise de release CICDF après initialisation du jalon projet — code non attribué
 
+[resume-cicdf-release-after-native-postcommit-recovery](changes/archive/2026-12-17-resume-cicdf-release-after-native-postcommit-recovery/proposal.md) étend `git-delivery-recovery` pour la reprise postcommit native. Les repères provisoires [T1 à T4](changes/archive/2026-12-17-resume-cicdf-release-after-native-postcommit-recovery/tasks.md) suivent le RUN `SCM-CCAB-SYNSCOPE-NATIVE-POSTCOMMIT-20261217`.
+
 [resume-cicdf-release-after-automatic-project-state](changes/archive/2026-12-17-resume-cicdf-release-after-automatic-project-state/proposal.md) étend `git-delivery-recovery`. Les repères provisoires [T1 à T5](changes/archive/2026-12-17-resume-cicdf-release-after-automatic-project-state/tasks.md) suivent le moteur, la recette et la préparation de la livraison du RUN `SCM-CCAB-SYNSCOPE-GITLAB-PROJECT-STATE-20261217`.
 
 ## Navigation Modèles — code non attribué

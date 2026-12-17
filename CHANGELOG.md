@@ -1,5 +1,12 @@
 # Historique des versions
 
+## 4.22.4 - 2026-12-17-19-50 - Publié
+
+    - 2026-12-17-19-50 - resume-cicdf-release-after-native-postcommit-recovery
+        * Vérifier les marqueurs historiques des étapes CICDF sur preuve de l’intention du même RUN et du même reçu.
+        * Attester le commit courant issu de la reprise native et conserver les preuves Git et les releases acquises.
+        * Reprendre la seule release en échec avant émission après l’initialisation automatique du jalon projet.
+
 ## 4.22.3 - 2026-12-17-15-15 - Publié
 
     - 2026-12-17-15-15 - resume-cicdf-release-after-automatic-project-state

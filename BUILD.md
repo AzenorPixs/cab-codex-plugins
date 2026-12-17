@@ -176,6 +176,11 @@ Le parcours concerne une livraison d’image Docker dont une release est arrêt�
 utilise les artefacts et références acquis puis enchaîne les vérifications et
 le retrait de l’index du RUN.
 
+Lorsque le reçu est passé par une reprise postcommit native, CAB rapproche
+l’intention de reprise avec les marqueurs conservatoires et l’effet Git du
+commit courant. Le commit précédent et le reçu d’échec restent traçables.
+Une marque d’émission ou un effet indéterminé interdit la reprise ciblée.
+
 ### Modèles publics dans un prévol TED Web
 
 Le renouvellement du prévol après une mise à jour vérifiée peut inclure des

@@ -96,6 +96,81 @@ class ProjectStateReleaseRecoveryTests(SimpleTestCase):
             with self.subTest(key=key), patch.object(step, 'receipt', changed), self.assertRaises(Refused):
                 recovery.failure_time(step)
 
+    def test_snapshot_after_native_postcommit_resume_preserves_historical_receipts(self):
+        now = timezone.now()
+        intent_id = 81
+        prior = {'delivery_id': 2, 'version': '0.0.1', 'commit': '1' * 40, 'tag_oid': '2' * 40}
+        request = {'kind': 'resume', 'mode': 'recovery', 'project_id': 'fixture',
+                   'run_id': 'run', 'delivery_id': 2, 'request_id': 'native-resume'}
+        admitted = SimpleNamespace(pk=intent_id, created=now - timedelta(minutes=5), data={
+            'request': request, 'request_id': request['request_id'],
+            'observed': {'kind': 'resume', 'mode': 'recovery', 'version': '0.0.1', 'delivery': prior},
+        })
+        started = SimpleNamespace(pk=82, created=now - timedelta(minutes=4),
+                                  data={'intent_id': intent_id, 'original': prior})
+        effect = SimpleNamespace(pk=4, created=started.created, updated=now - timedelta(minutes=3))
+        automatic = SimpleNamespace(pk=83, created=now - timedelta(minutes=2),
+                                    data={'automatic': True, 'state': 'operational'})
+        commit = {'branch': 'refs/heads/main', 'commit': '3' * 40, 'tag_oid': '4' * 40}
+        markers = recovery.preservation_markers(intent_id)
+        progress = recovery.PublicationProgress(('docker',))
+        progress.set('configuration', 'FAILED', error=recovery.DRIFT, details={}, at=now.isoformat())
+        failure = {**markers, 'error': recovery.DRIFT, 'publisher': 'cab', 'progress': progress.snapshot()}
+        stage = {'state': 'ADMITTED', 'delivery_id': 2, 'version': '0.0.1',
+                 'scope': 'project', 'source_revision': 'source', 'reference': 'publication'}
+        run = SimpleNamespace(project_id='fixture', run_id='run', configuration={
+            'stage_protocol': {'current': {'stage': 11, 'attempt': 1, 'cab': stage}},
+        })
+        plan = {'scope': 'project', 'docker': True, 'debian': False, 'isolated_artifacts': True,
+                'publication_ref': 'publication', 'source_revision': 'source',
+                'artifact_config_digest': '5' * 64, 'recovery_intent': intent_id,
+                'forges': [{'name': forge} for forge in ('FORGEJO', 'GITHUB', 'GITLAB')]}
+        steps = {key: SimpleNamespace(key=key, state='COMPLETED', receipt={}, updated=now)
+                 for key in delivery._delivery_keys(plan)}
+        steps['commit'].receipt = {**commit, 'intent_id': intent_id}
+        steps['release:GITLAB'].state = 'FAILED'
+        steps['release:GITLAB'].receipt = failure
+        for key in ('verify:FORGEJO', 'verify:GITHUB', 'verify:GITLAB', 'retire'):
+            steps[key].state = 'PENDING'
+            steps[key].receipt = markers.copy()
+        row = SimpleNamespace(pk=2, project_id='fixture', run=run, version='0.0.1', state='PARTIAL',
+                              commit_oid=commit['commit'], tag_oid=commit['tag_oid'], git_index_id=3,
+                              git_index=SimpleNamespace(state='COMMITTED'), plan=plan,
+                              created=now - timedelta(minutes=6),
+                              steps=SimpleNamespace(order_by=lambda _: steps.values()))
+        with ExitStack() as stack:
+            stack.enter_context(patch.object(recovery, 'protection'))
+            events = stack.enter_context(patch.object(recovery.Event.objects, 'filter'))
+            scope = events.return_value
+            scope.filter.side_effect = lambda **kwargs: ([started] if 'data__intent_id' in kwargs
+                                                          else SimpleNamespace(first=lambda: admitted))
+            effects = stack.enter_context(patch.object(recovery.GitSessionEffect.objects, 'filter'))
+            selected = effects.return_value.filter
+            selected.return_value.first.return_value = effect
+            stack.enter_context(patch.object(recovery.GitDeliveryReservation.objects, 'filter', return_value=[]))
+            stack.enter_context(patch.object(recovery, 'automatic_event', return_value=automatic))
+            stack.enter_context(patch.object(recovery, 'configuration', return_value=('raw', 'normalized', {})))
+            stack.enter_context(patch.object(recovery, 'observe_identity', return_value={'artifact': 'verified'}))
+            proof, failed_step = recovery.snapshot(row)
+            selected.assert_called_once_with(request_id='EFFECT-81', receipt=commit)
+            self.assertEqual(proof['native_resume']['commit_effect'], effect.pk)
+            self.assertEqual(failed_step.receipt, failure)
+            for name in ('verify:FORGEJO', 'verify:GITHUB', 'verify:GITLAB', 'retire'):
+                self.assertEqual(steps[name].receipt, markers)
+            for invalid in ({**markers, 'intent_id': 999}, {**markers, 'executed': True}):
+                with patch.object(steps['retire'], 'receipt', invalid):
+                    with self.assertRaisesRegex(Refused, 'release-project-state-step-divergent'):
+                        recovery.snapshot(row)
+            with patch.object(steps['release:GITLAB'], 'receipt', {**failure, 'executed': True}):
+                with self.assertRaisesRegex(Refused, 'release-project-state-effect-protected'):
+                    recovery.snapshot(row)
+            with patch.dict(request, delivery_id=3):
+                with self.assertRaisesRegex(Refused, 'release-project-state-native-resume-unproven'):
+                    recovery.snapshot(row)
+            selected.return_value.first.return_value = None
+            with self.assertRaisesRegex(Refused, 'release-project-state-commit-unproven'):
+                recovery.snapshot(row)
+
     def test_worker_checks_source_digest_before_publication(self):
         project = SimpleNamespace()
         before = encoded(b'PROJECT_VERSION=0.0.1\nPROJECT_STATE=operational\n')

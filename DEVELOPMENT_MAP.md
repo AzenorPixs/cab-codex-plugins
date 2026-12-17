@@ -213,6 +213,8 @@ le service, Electric, les connexions PostgreSQL CAB et les connecteurs.
 
 ## Réconciliation des admissions de publication
 
+[resume-cicdf-release-after-native-postcommit-recovery](openspec/changes/archive/2026-12-17-resume-cicdf-release-after-native-postcommit-recovery/proposal.md), code non attribué. Le RUN correctif HVP1 prolonge la reprise de release après un jalon automatique sur les reçus passés par une reprise postcommit native. La validation du déclarant reste distincte.
+
 [resume-cicdf-release-after-automatic-project-state](openspec/changes/archive/2026-12-17-resume-cicdf-release-after-automatic-project-state/proposal.md), code non attribué. Le RUN correctif HVP1 du 17 décembre 2026 qualifie la reprise d’une release arrêtée avant émission après l’initialisation automatique du jalon projet. Les trois scénarios isolés et les tests ciblés sont contrôlés par le reçu CAB `STAGE-1204-10-reprise-release-hvp1`. La livraison et l’activation relèvent de leurs reçus.
 
 [prevent-stage-check-deadlocks](openspec/changes/archive/2026-11-29-prevent-stage-check-deadlocks/), code non attribué. La recette PostgreSQL du 29 novembre 2026 vérifie la compatibilité des verrous de projection avec les clés étrangères, la conservation des résultats de tests et la réconciliation administrative de contrôles arrêtés par une précédente session du noyau.
