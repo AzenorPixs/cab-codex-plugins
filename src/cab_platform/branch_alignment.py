@@ -132,58 +132,112 @@ def imported_preimages(delivery, revision, options, env):
     return safe
 
 
-def _clean_checkout(run, checkout, options, env, revision, integrated, *, delivery=None):
-    from .git_workspaces import source_project
+def _path_list(result):
+    c.require(result.returncode == 0, 'git-alignment-worktree-status-unavailable')
+    return {os.fsdecode(path) for path in result.stdout.split(b'\0') if path}
+
+
+def _local_status(source, options, env):
+    from .session_delivery import _git
+
+    result = _git(source, options, env, 'status', '--porcelain', '-z', '--no-renames',
+                  '--untracked-files=all', '--ignored')
+    c.require(result.returncode == 0, 'git-alignment-worktree-status-unavailable')
+    return {os.fsdecode(row[3:]): row[:2].decode('ascii')
+            for row in result.stdout.split(b'\0') if row}
+
+
+def _decision_details(source, revision, integrated, status, reasons):
+    files, observations = [], []
+    for path, reason in sorted(reasons.items()):
+        root = Path(source.root)
+        filename = root / path
+        c.require(filename.is_relative_to(root) and '..' not in Path(path).parts,
+                  'git-alignment-worktree-path-unsafe')
+        try:
+            meta = filename.lstat()
+            observed = [meta.st_ino, meta.st_mode, meta.st_size, meta.st_mtime_ns, meta.st_ctime_ns]
+        except FileNotFoundError:
+            observed = None
+        name = os.fsencode(path).decode('utf-8', 'backslashreplace')
+        files.append({'path': name, 'status': status.get(path, ''), 'reason': reason})
+        observations.append([name, reason, status.get(path), observed])
+    return {'files': files[:200], 'file_count': len(files),
+            'decision_digest': c.digest([source.root, revision, integrated, observations])}
+
+
+def _clean_checkout(run, checkout, options, env, revision, integrated, *, delivery=None, defer=None):
+    from .git_workspaces import source_project, _tree_entries
+    from .delivery_scope import write_entries
     from .session_delivery import _git, _gitdir, _head, _temp_index
 
     source = source_project(run)
     c.require(source.root == checkout and _head(source, options, env) ==
               ('refs/heads/' + _workspace(run)['branch'], revision),
               'git-alignment-worktree-identity-changed')
-    status = _git(source, options, env, 'status', '--porcelain', '-z',
-                  '--untracked-files=all', '--ignored')
-    c.require(status.returncode == 0, 'git-alignment-worktree-status-unavailable')
-    if not status.stdout:
+    status = _local_status(source, options, env)
+    if not status:
+        c.require(not defer, 'git-alignment-decision-stale')
         return
-    c.require(integrated is not None, 'git-alignment-worktree-local-content')
-    staged = _git(source, options, env, 'diff', '--cached', '--quiet', revision, '--')
-    recorded = _git(source, options, env, 'diff', '--cached', '--quiet', integrated, '--')
-    c.require(0 in (staged.returncode, recorded.returncode),
-              'git-alignment-worktree-index-protected')
+    if not integrated:
+        details = _decision_details(source, revision, integrated, status,
+                                    {path: 'preuve-absente' for path in status})
+        if defer and defer == details['decision_digest']:
+            details['decision'] = 'DEFERRED'
+        raise c.Refused('git-alignment-worktree-local-content', details=details)
+
+    staged_at_tip = _path_list(_git(source, options, env, 'diff', '--cached', '--name-only', '-z',
+                                    '--no-renames', revision, '--'))
+    staged_at_delivery = _path_list(_git(source, options, env, 'diff', '--cached', '--name-only', '-z',
+                                         '--no-renames', integrated, '--'))
+    staged = staged_at_tip & staged_at_delivery
     temporary = Path(_temp_index(str(_gitdir(source, options, env)), run.project))
     temporary.unlink()
-    isolated = {**env, 'GIT_INDEX_FILE': str(temporary)}
+    isolated = {**env, 'GIT_INDEX_FILE': str(temporary), 'GIT_LITERAL_PATHSPECS': '1'}
     try:
         index = _git(source, options, isolated, 'read-tree', integrated)
         c.require(index.returncode == 0, 'git-alignment-commit-unavailable')
-        comparison = _git(source, options, isolated, 'diff', '--quiet', '--no-ext-diff', '--')
-        extra = _git(source, options, isolated, 'ls-files', '--others', '-z')
-        if comparison.returncode == 1 and extra.returncode == 0 and not extra.stdout and delivery:
-            local = _git(source, options, isolated, 'diff', '--name-only', '-z', '--no-ext-diff', '--')
-            c.require(local.returncode == 0, 'git-alignment-worktree-status-unavailable')
-            paths = [os.fsdecode(path) for path in local.stdout.split(b'\0') if path]
-            allowed = integrated_report_paths(delivery, revision, options, env)
-            imported = {} if set(paths) <= set(allowed) else imported_preimages(delivery, revision, options, env)
-            c.require(paths and set(paths) <= set(allowed) | imported.keys(), 'git-alignment-worktree-local-content')
-            from .git_workspaces import _tree_entries
-            from .delivery_scope import write_entries
+        diff_args = ('diff', '--name-only', '-z', '--no-renames', '--no-ext-diff', '--')
+        extra_args = ('ls-files', '--others', '-z')
+        changed = _path_list(_git(source, options, isolated, *diff_args))
+        extra = _path_list(_git(source, options, isolated, *extra_args))
+        differences = changed | extra
+        if differences and delivery:
+            try:
+                allowed = set(integrated_report_paths(delivery, revision, options, env))
+            except c.Refused as error:
+                if error.code != 'git-alignment-reports-unproven':
+                    raise
+                allowed = set()
+            imported = {} if differences <= allowed else imported_preimages(delivery, revision, options, env)
+            paths = sorted(differences & (allowed | imported.keys()) - staged)
+            if paths:
+                prior = _tree_entries(source, options, env, revision, paths)
+                write_entries(_git, source, options, isolated,
+                              {path: imported.get(path, prior.get(path)) for path in paths}, len(revision))
+                changed = _path_list(_git(source, options, isolated, *diff_args))
+                extra = _path_list(_git(source, options, isolated, *extra_args))
 
-            prior = _tree_entries(source, options, env, revision, paths)
-            write_entries(_git, source, options, isolated,
-                          {path: imported.get(path, prior.get(path)) for path in paths}, len(revision))
-            c.require(_git(source, options, isolated, 'diff', '--quiet', '--no-ext-diff', '--').returncode == 0
-                      and not _git(source, options, isolated, 'ls-files', '--others', '-z').stdout,
-                      'git-alignment-worktree-local-content')
-            tree = _git(source, options, isolated, 'write-tree')
-            c.require(tree.returncode == 0, 'git-alignment-commit-unavailable')
+        reasons = {path: 'contenu-local' for path in changed}
+        reasons.update({path: 'fichier-ignoré' if status.get(path) == '!!' else 'fichier-non-suivi'
+                        for path in extra})
+        reasons.update({path: 'index-local' for path in staged})
+        if reasons:
+            details = _decision_details(source, revision, integrated, status, reasons)
+            details['attested_count'] = len((differences | status.keys()) - reasons.keys())
+            if defer and defer == details['decision_digest']:
+                details['decision'] = 'DEFERRED'
+            raise c.Refused('git-alignment-worktree-local-content', details=details)
+        if defer:
+            raise c.Refused('git-alignment-decision-stale')
+        tree = _git(source, options, isolated, 'write-tree')
+        c.require(tree.returncode == 0, 'git-alignment-commit-unavailable')
+        if differences:
+            # read-tree met à jour seulement les chemins entre la préimage attestée et la livraison.
             updated = _git(source, options, isolated, 'read-tree', '-m', '-u',
                            tree.stdout.decode('ascii').strip(), integrated)
-            c.require(updated.returncode == 0
-                      and _git(source, options, isolated, 'diff', '--quiet', '--no-ext-diff', '--').returncode == 0,
+            c.require(updated.returncode == 0 and not _path_list(_git(source, options, isolated, *diff_args)),
                       'git-alignment-worktree-reports-unconfirmed')
-        else:
-            c.require(comparison.returncode == extra.returncode == 0 and not extra.stdout,
-                      'git-alignment-worktree-local-content')
         c.require(_head(source, options, env) ==
                   ('refs/heads/' + _workspace(run)['branch'], revision),
                   'git-alignment-worktree-identity-changed')
@@ -197,7 +251,7 @@ def _clean_checkout(run, checkout, options, env, revision, integrated, *, delive
         Path(str(temporary) + '.lock').unlink(missing_ok=True)
 
 
-def retire_workspace(run, target, *, integrated=None, intent=None, delivery=None):
+def retire_workspace(run, target, *, integrated=None, intent=None, delivery=None, defer=None):
     """S’exécute sous le verrou Git. Chaque retrait est confirmé par relecture."""
     from .git_workspaces import KEY
     from .session_delivery import _git
@@ -222,12 +276,13 @@ def retire_workspace(run, target, *, integrated=None, intent=None, delivery=None
         revision, checkout = heads[ref]
         c.require(_integrated(project, options, env, revision, heads[target][0]),
                   'git-alignment-branch-not-integrated')
+        c.require(not defer or checkout, 'git-alignment-decision-stale')
         if checkout:
             observed = _worktrees(project, options, env)
             c.require(checkout == root and [path for path, fields in observed.items()
                                            if fields.get('branch') == ref] == [root],
                       'git-alignment-worktree-identity-changed')
-            _clean_checkout(run, checkout, options, env, revision, integrated, delivery=delivery)
+            _clean_checkout(run, checkout, options, env, revision, integrated, delivery=delivery, defer=defer)
             revision = local_heads(project, options, env)[ref][0]
             removed = _git(project, options, env, 'worktree', 'remove', '--', root)
             c.require(removed.returncode == 0, 'git-worktree-remove-refused')
@@ -457,7 +512,7 @@ def status(project, request_id):
     return row.data if row else {'request_id': request_id, 'state': 'PENDING', 'steps': []}
 
 
-def align(project, request_id, *, resume=None, retire_branch=None, expected_commit=None):
+def align(project, request_id, *, resume=None, retire_branch=None, expected_commit=None, defer=None):
     """Continue un alignement manuel sous le même reçu après relecture."""
     c.identifier(request_id)
     with git_guard():
@@ -469,6 +524,15 @@ def align(project, request_id, *, resume=None, retire_branch=None, expected_comm
             return prior
         c.require(bool(retire_branch) == bool(expected_commit) and (resume is not None or not retire_branch),
                   'git-alignment-decision-invalid')
+        defer = defer or {}
+        c.require(not defer or (resume is not None and not retire_branch and len(defer) <= 128 and
+                  all(SESSION_REF.fullmatch('refs/heads/' + branch) and re.fullmatch('[a-f0-9]{64}', digest)
+                      for branch, digest in defer.items())), 'git-alignment-decision-invalid')
+        previous_decisions = {item.get('branch'): item.get('decision_digest')
+                              for item in prior.get('inventory', [])}
+        c.require(not defer or all(previous_decisions.get(branch) == digest
+                                  for branch, digest in defer.items()),
+                  'git-alignment-decision-stale')
         revision = resume + 1 if resume is not None else 1
         steps = []
         label = 'Inventorier'
@@ -491,7 +555,7 @@ def align(project, request_id, *, resume=None, retire_branch=None, expected_comm
             if retire_branch:
                 _retire_merged_ref(project, options, env, target, retire_branch, expected_commit)
                 steps.append(_row('Nettoyer', 'COMPLETED', branch=retire_branch))
-            blocked = {}
+            blocked, file_details = {}, {}
             uncertain = False
             attempted = set()
             while pending := [(ref, run) for ref, run in candidates.items() if ref not in attempted]:
@@ -512,6 +576,7 @@ def align(project, request_id, *, resume=None, retire_branch=None, expected_comm
                             c.require(ref in current and target in current, 'git-alignment-branch-changed')
                             tip = current[ref][0]
                             if not _integrated(project, options, env, tip, current[target][0]):
+                                c.require(branch not in defer, 'git-alignment-decision-stale')
                                 _fast_forward(run, project, options, env, target, current[target][0], tip)
                             steps.append(_row(label, 'COMPLETED', branch=branch, commit=tip))
                             label = 'Nettoyer'
@@ -519,10 +584,13 @@ def align(project, request_id, *, resume=None, retire_branch=None, expected_comm
                             c.require(target in current, 'git-alignment-primary-unavailable')
                             delivery = _delivery_proof(run, current[target][0], options, env)
                             proof = delivery.commit_oid if delivery else None
-                            receipt = retire_workspace(run, target, integrated=proof, intent=request_id, delivery=delivery)
+                            receipt = retire_workspace(run, target, integrated=proof, intent=request_id,
+                                                       delivery=delivery, defer=defer.get(branch))
                             steps.append(_row(label, 'COMPLETED', branch=branch, worktree=receipt['worktree']))
                         except c.Refused as error:
                             blocked[branch] = error.code
+                            if error.code == 'git-alignment-worktree-local-content' and error.details:
+                                file_details[branch] = error.details
                             uncertain = (error.code.endswith(('unconfirmed', 'uncertain', 'unknown'))
                                          or error.code in ('git-worktree-remove-refused',
                                                            'git-alignment-worktree-registration-remains'))
@@ -537,8 +605,13 @@ def align(project, request_id, *, resume=None, retire_branch=None, expected_comm
             label = 'Vérifier'
             result, _ = _inventory(project, options, env, target)
             for item in result['inventory']:
-                if item.get('branch') in blocked:
-                    item['reason'] = blocked[item['branch']]
+                branch = item.get('branch')
+                if branch in blocked:
+                    item['reason'] = blocked[branch]
+                if branch in file_details:
+                    item.update(file_details[branch])
+                if branch in defer and item.get('decision') != 'DEFERRED':
+                    item['decision'] = 'STALE'
                 if 'reason' not in item:
                     item['reason'] = 'git-alignment-recheck-required'
             remaining = sum(item.get('reason') not in PROTECTED for item in result['inventory'])

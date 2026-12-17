@@ -1181,19 +1181,21 @@ def project_git_alignment_preview(request, project_id: str):
     return preview(project)
 
 
+class GitAlignmentDecision(Schema):
+    defer: dict[str, str] = Field(default_factory=dict, max_length=128)
+
+
 @api.post('/projects/{project_id}/git/alignment/{request_id}')
 def align_project_git_branches(request, project_id: str, request_id: str, resume: int | None = None,
-                               retire_branch: str | None = None, expected_commit: str | None = None):
+                               retire_branch: str | None = None, expected_commit: str | None = None,
+                               body: GitAlignmentDecision | None = None):
     principal(request, admin=True)
     from cab_platform.branch_alignment import align
-    from cab_platform.project_git import refresh_status
     project = Project.objects.filter(pk=project_id, creation_state='READY').first()
     if project is None:
         return api.create_response(request, {'error': 'project-not-authorized'}, status=403)
-    result = align(project, request_id, resume=resume, retire_branch=retire_branch, expected_commit=expected_commit)
-    if result['state'] in ('COMPLETED', 'WARNING', 'FAILED'):
-        refresh_status(project_id, manual=True)
-    return result
+    return align(project, request_id, resume=resume, retire_branch=retire_branch,
+                 expected_commit=expected_commit, defer=body.defer if body else None)
 
 
 @api.get('/projects/{project_id}/git/alignment/{request_id}')

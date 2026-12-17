@@ -1,5 +1,12 @@
 # Historique des versions
 
+## 4.21.1 - 2026-12-17-10-05 - Publié
+
+    - 2026-12-17-10-05 - reconcile-integrated-worktree-content
+        * Qualifier les écarts des worktrees intégrés chemin par chemin à partir des preuves de livraison.
+        * Regrouper les décisions de préservation sur un même reçu avec contrôle de l’état observé.
+        * Afficher le verdict terminal de l’alignement dès la réponse du moteur.
+
 ## 4.21.0 - 2026-12-16-21-20 - Publié
 
     - 2026-12-16-21-20 - converge-cab-session-worktrees

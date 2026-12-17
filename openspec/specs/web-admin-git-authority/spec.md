@@ -59,3 +59,14 @@ autorisés à exécuter cette action sur le projet.
 - **WHEN** Git est sollicité pour le projet ou que survient le recalcul quotidien à une heure tirée au sort
 - **THEN** CAB MUST recalculer le nombre de branches locales à partir du dépôt en lecture seule
 - **AND** cette lecture MUST préserver les références, les branches et les worktrees.
+
+#### Scenario: Décision groupée sur les worktrees intégrés
+
+- **WHEN** plusieurs worktrees intégrés exigent une décision de préservation
+- **THEN** CAB MUST présenter les écarts non attestés par worktree et permettre une décision groupée sur les éléments sélectionnés
+- **AND** CAB MUST revalider chaque élément séparément avant tout effet et préserver les autres décisions si un élément a changé.
+
+#### Scenario: Verdict terminal visible
+
+- **WHEN** le reçu d’alignement devient terminal
+- **THEN** l’aperçu MUST signaler le verdict et les décisions restantes sans attendre le rafraîchissement de la projection Git.

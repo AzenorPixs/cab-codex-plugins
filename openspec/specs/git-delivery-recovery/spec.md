@@ -321,3 +321,10 @@ aux révisions constatées.
 - **WHEN** un reçu d’alignement reprend après décision ou interruption
 - **THEN** CAB MUST revalider les identités et réconcilier les effets déjà exécutés avant de poursuivre
 - **AND** CAB MUST conserver la protection d’un effet encore indéterminé.
+
+#### Scenario: Preuves par chemin
+
+- **WHEN** un worktree intégré comporte plusieurs écarts
+- **THEN** CAB MUST vérifier séparément l’index, le contenu et le mode de chaque fichier concerné
+- **AND** CAB MUST retirer la copie seulement lorsque les écarts sont couverts ou que leur résolution est vérifiée
+- **AND** une preuve valable sur un chemin MUST rester exploitable lorsque d’autres chemins exigent une décision.

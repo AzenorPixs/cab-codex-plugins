@@ -4,7 +4,11 @@ import {actionMessage} from './ForgeActionOverview'
 
 type Outcome = 'COMPLETED'|'WARNING'|'FAILED'
 type Step = {label:string;state:Outcome;branch?:string;worktree?:string;reason?:string;branch_count?:number}
-type Entry = {relation:string;branch?:string;worktree?:string;commit?:string;reason?:string;action?:'RETIRE_MERGED_REF'}
+type FileDecision = {path:string;status:string;reason:string}
+type Entry = {
+  relation:string;branch?:string;worktree?:string;commit?:string;reason?:string;action?:'RETIRE_MERGED_REF';
+  files?:FileDecision[];file_count?:number;attested_count?:number;decision_digest?:string;decision?:'DEFERRED'|'STALE'
+}
 type Inventory = {branch_count:number;worktree_count:number;inventory:Entry[]}
 type Receipt = Partial<Inventory> & {state:'PENDING'|'RUNNING'|Outcome;steps:Step[];revision?:number;converged?:boolean}
 const symbols:Record<Outcome,string>={COMPLETED:'✅',WARNING:'⚠️',FAILED:'❌'}
@@ -49,6 +53,7 @@ export function GitBranchAlignmentOverview({projectId,close}:{projectId:string;c
   const [receipt,setReceipt]=useState<Receipt>()
   const [preview,setPreview]=useState<Inventory>()
   const [decision,setDecision]=useState<Entry>()
+  const [selected,setSelected]=useState<Record<string,string>>({})
   const [busy,setBusy]=useState(false)
   const [error,setError]=useState('')
   const storageKey='git-alignment:'+projectId
@@ -88,7 +93,7 @@ export function GitBranchAlignmentOverview({projectId,close}:{projectId:string;c
     return ()=>{active=false;window.clearTimeout(timer)}
   },[receipt,receiptPath])
 
-  async function align(entry?:Entry){
+  async function align(entry?:Entry,defer?:Record<string,string>){
     setBusy(true)
     setError('')
     sessionStorage.setItem(storageKey,requestId)
@@ -99,9 +104,10 @@ export function GitBranchAlignmentOverview({projectId,close}:{projectId:string;c
       params.set('expected_commit',entry.commit)
     }
     try{
-      const value=await api<Receipt>(receiptPath+'?'+params,{})
+      const value=await api<Receipt>(receiptPath+'?'+params,defer?{defer}:{})
       setReceipt(value)
       setDecision(undefined)
+      setSelected({})
       if(value.state==='COMPLETED')sessionStorage.removeItem(storageKey)
     }catch(reason){
       setError(actionMessage(reason,'Le lancement ou la décision n’a pas pu être confirmé.'))
@@ -115,17 +121,47 @@ export function GitBranchAlignmentOverview({projectId,close}:{projectId:string;c
   const entries=receipt?.inventory??preview?.inventory??[]
   const waiting=busy||receipt?.state==='RUNNING'||receipt?.state==='PENDING'
   const inventory=receipt?.inventory?receipt:preview
+  const group=entries.filter(item=>item.branch&&item.decision_digest&&item.decision!=='DEFERRED')
+  function toggle(entry:Entry){
+    const {branch,decision_digest}=entry
+    if(!branch||!decision_digest)return
+    setSelected(previous=>{
+      const next={...previous}
+      if(next[branch])delete next[branch]
+      else next[branch]=decision_digest
+      return next
+    })
+  }
   return <dialog ref={dialog} className="lifecycle-dialog agent-config-dialog" aria-label="Alignement des branches" onClose={()=>close(inventory?.branch_count)}>
     <h2>Alignement des branches</h2>
     {waiting&&<p role="status">Suivi de l’alignement…</p>}
     {error&&<p role="alert">{error}</p>}
+    {!waiting&&receipt?.state==='WARNING'&&<p role="status">Alignement terminé. Des décisions restent à prendre.</p>}
+    {receipt?.state==='FAILED'&&<p role="alert">Alignement interrompu. Consultez le reçu avant de reprendre.</p>}
     {inventory&&<p>{inventory.branch_count} branches locales · {inventory.worktree_count} worktrees secondaires</p>}
     {receipt?.converged&&<p role="status">Convergence vérifiée. Les worktrees restants sont protégés.</p>}
+    {!!group.length&&receipt?.state==='WARNING'&&<div className="form-actions">
+      <button type="button" disabled={waiting} onClick={()=>setSelected(Object.fromEntries(
+        group.slice(0,128).flatMap(item=>item.branch&&item.decision_digest?[[item.branch,item.decision_digest]]:[])
+      ))}>Sélectionner les worktrees à préserver</button>
+      <button type="button" disabled={waiting||!Object.keys(selected).length||Object.keys(selected).length>128}
+        onClick={()=>void align(undefined,selected)}>Confirmer la préservation des {Object.keys(selected).length} worktrees</button>
+    </div>}
     {!!entries.length&&<ul aria-label="Branches et worktrees">
       {entries.map((entry,index)=><li key={index}>
         <strong>{entry.branch??entry.worktree}</strong> · {relations[entry.relation]??entry.relation}
         {entry.branch&&entry.worktree&&<p><code>{entry.worktree}</code></p>}
         {entry.reason&&<p>{reasons[entry.reason]??entry.reason}</p>}
+        {entry.decision==='DEFERRED'&&<p>Préservation consignée pour cette révision.</p>}
+        {entry.decision==='STALE'&&<p>Le contenu a changé. Vérifiez la décision pour cette copie.</p>}
+        {entry.branch&&entry.decision_digest&&entry.decision!=='DEFERRED'&&receipt?.state==='WARNING'&&
+          <label><input type="checkbox" checked={Boolean(selected[entry.branch])} disabled={waiting}
+            onChange={()=>toggle(entry)}/> Préserver ce worktree</label>}
+        {!!entry.files?.length&&<details>
+          <summary>{entry.file_count} écarts à traiter · {entry.attested_count??0} attestés</summary>
+          <ul>{entry.files.map(file=><li key={file.path}><code>{file.path}</code> · {file.reason.replaceAll('-',' ')}</li>)}</ul>
+          {(entry.file_count??0)>entry.files.length&&<p>Affichage limité aux {entry.files.length} premiers chemins.</p>}
+        </details>}
         {entry.action==='RETIRE_MERGED_REF'&&receipt?.state==='WARNING'&&
           <button type="button" disabled={waiting} onClick={()=>setDecision(entry)}>Examiner le retrait de la branche</button>}
       </li>)}

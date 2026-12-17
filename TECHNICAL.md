@@ -2716,6 +2716,9 @@ par Git et les copies enregistrées par CAB. Le reçu d’un RUN clos est réuti
 pour le retrait lorsque son commit est intégré. Une décision de retrait de
 référence sans worktree exige la révision exacte affichée, une intégration
 vérifiée et l’autorité administrateur. Toute reprise relit l’état sous verrou.
+Les décisions groupées lient le reçu aux empreintes des écarts observés.
+Elles laissent le contenu en place et signalent toute divergence. La
+restitution vérifie les preuves par chemin pour l’index et le contenu local.
 
 La connexion MCP fournit le RUN réel ; la livraison reçoit seulement la version.
 Les autorisations interprojets sont des événements administratifs persistés,
