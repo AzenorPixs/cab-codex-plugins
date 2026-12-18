@@ -1,5 +1,11 @@
 # Historique des versions
 
+## 4.25.0 - 2026-12-18-17-12 - Publié
+
+    - 2026-12-18-17-12 - complete-project-template-catalog
+        * Livrer le catalogue des modèles et la génération de DEVOPS.md avec son empreinte en 4.25.0.
+        * Publier les cinq modèles dont la déclaration de version reste à renseigner dans le projet consommateur.
+
     - 2026-12-18-15-45 - complete-project-template-catalog
         * Réconcilier le catalogue à partir des modèles distribués et conserver Licences dans le menu latéral.
         * Générer DEVOPS.md à partir des sondes DIU, à la demande et chaque jour, et publier son empreinte dans PostgreSQL et Electric.
