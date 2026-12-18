@@ -48,6 +48,14 @@ CICDF et GITF préparent les changements admissibles du projet dans un
 worktree de publication dédié. CAB vérifie son retrait après la fusion
 locale, puis poursuit la livraison depuis le commit attesté.
 
+### Messages visibles du LLM
+
+Une fois le RUN rattaché, les messages affichent le prompt et les mandats
+confirmés par CAB, par exemple `[SCM - CAB GIT TED NV]`. Dans un cycle à douze
+étapes, `Étape N/12 — Libellé` suit le crochet. Avant de passer à la tâche
+suivante, l’agent présente une ligne par action observée avec son état en tête
+de ligne. Voir le [format dans le protocole CAB distribué](integrations/codex/cab/skills/cab/references/protocol-core.md#messages-visibles-du-llm).
+
 ### Publication Docker vers GitLab
 
 CAB vérifie avant l’envoi si GitLab est antérieur à 19.6, si le build de
