@@ -1,5 +1,11 @@
 # Historique des versions
 
+## 4.24.7 - 2026-12-18-15-01 - Publié
+
+    - 2026-12-18-15-01 - verify-successor-from-sealed-publication-evidence
+        * Vérifier la preuve de publication choisie par le sceau du successeur même si la révision de clôture diffère.
+        * Préserver le changelog attesté et les effets Git déjà acquis lors de la clôture du RUN précédent.
+
 ## 4.24.6 - 2026-12-18-14-42 - Publié
 
     - 2026-12-18-14-42 - preserve-nv-closure-after-worktree-retirement

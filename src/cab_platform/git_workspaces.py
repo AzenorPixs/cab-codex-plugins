@@ -544,6 +544,29 @@ def source_projection_delivery(run):
                                       plan__publication_ref=publication.get('reference')).first()
 
 
+def sealed_publication_matches(delivery, receipt):
+    """Recognize the delivery proof that CAB selected when sealing its RUN."""
+    from .core.run_evidence import identity
+
+    revision = delivery.plan.get('source_revision')
+    if receipt.get('delivered') is not True or not revision:
+        return False
+    if receipt.get('source_revision') == revision:
+        return True
+    producer = delivery.plan.get('evidence_producer')
+    if producer != 'cab-delivery:' + delivery.project_id:
+        return False
+    selected = {(proof.get('id'), proof.get('digest'), proof.get('rule_id'))
+                for proof in receipt.get('proofs', []) if isinstance(proof, dict)}
+    evidence = delivery.run.finalization_evidence.filter(
+        source='producer:' + producer, payload__kind='publication', payload__result='passed',
+        payload__scope=identity(delivery.run), payload__reference=f'cab-delivery-{delivery.pk}',
+        payload__source_revision=revision,
+    )
+    return any(row.digest == c.digest(row.payload)
+               and (row.pk, row.digest, row.payload['rule_id']) in selected for row in evidence)
+
+
 def verified_publication_successor(delivery, branch, head, options, env):
     """Retrouve une publication terminale qui couvre la tête ayant succédé au reçu."""
     from .core.models import GitDelivery
@@ -562,8 +585,7 @@ def verified_publication_successor(delivery, branch, head, options, env):
         if successor.plan.get('git', {}).get('branch') != branch:
             continue
         sealed = terminal_proof(successor.run)['receipt']
-        if (sealed.get('delivered') is not True
-                or sealed.get('source_revision') != successor.plan.get('source_revision')):
+        if not sealed_publication_matches(successor, sealed):
             continue
         forges = successor.plan.get('forges', ())
         steps = {step.key: step.receipt for step in successor.steps.filter(state='COMPLETED')}

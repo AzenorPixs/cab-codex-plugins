@@ -1825,3 +1825,8 @@ CAB MUST utiliser le reçu Git terminal de la tentative active du même RUN comm
 
 - **WHEN** la même preuve est relue après interruption ou depuis deux demandes concurrentes
 - **THEN** CAB MUST obtenir la même décision à preuves constantes sans réémettre d’effet Git.
+#### Scenario: Révision de clôture différente du plan du successeur
+
+- **WHEN** la révision du sceau terminal diffère de la révision publiée par un successeur sur la même branche
+- **THEN** CAB MUST retrouver dans le sceau la preuve de publication du reçu successeur, vérifiée par son producteur, son RUN, sa génération, sa révision et son empreinte
+- **AND** CAB MUST conserver ses vérifications d’ascendance, de branche, de forges et de continuité du changelog.
