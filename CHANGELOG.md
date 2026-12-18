@@ -1,5 +1,11 @@
 # Historique des versions
 
+## 4.23.1 - 2026-12-18-07-56 - Publié
+
+    - 2026-12-18-07-56 - reconcile-superseded-statistics-index-job
+        * Vérifier les rapports statistiques et la livraison postérieure avant de réconcilier un ancien verrou SGS.
+        * Conserver le reçu incertain et enregistrer la décision sous verrou pour permettre la clôture du même RUN.
+
 ## 4.23.0 - 2026-12-17-20-39 - Publié
 
     - 2026-12-17-20-39 - purge-backup-after-guided-branch-removal

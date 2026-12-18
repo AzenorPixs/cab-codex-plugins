@@ -2363,6 +2363,9 @@ def command(request,body:Command):
     if name.startswith('statistics.archive.'):
         from .archive_retirement import command as archive_retirement
         return archive_retirement(actor, name.removeprefix('statistics.archive.'), data)
+    if name.startswith('statistics.superseded.'):
+        from .statistics_supersession import dispatch
+        return dispatch(actor, name.removeprefix('statistics.superseded.'), data)
     if name in ('statistics.begin','statistics.end','statistics.change'):
         from . import measurements
         if name=='statistics.change':

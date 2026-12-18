@@ -129,6 +129,7 @@ La nouvelle révision doit repasser la qualification avant tout report.
 
 ### Remédiation d’une livraison CICDF avec artefacts
 
+
 Une construction peut échouer après le commit local et avant tout envoi.
 Lors de la reprise du même reçu, CAB compare chaque forge à ses références
 d’admission pour un envoi vierge, ou à celles de son reçu pour un envoi
@@ -180,6 +181,22 @@ Lorsque le reçu est passé par une reprise postcommit native, CAB rapproche
 l’intention de reprise avec les marqueurs conservatoires et l’effet Git du
 commit courant. Le commit précédent et le reçu d’échec restent traçables.
 Une marque d’émission ou un effet indéterminé interdit la reprise ciblée.
+
+### Réconciliation d’un verrou statistique devenu obsolète
+
+Sur l’hôte du RUN en cours de clôture, utiliser l’administration locale
+`cab call statistics.superseded.inspect --admin` avec un objet JSON sur
+l’entrée standard. Les champs sont `project_id`, `run_id`, `job_id` et
+`delivery_id`. L’aperçu vérifie l’arrêt de l’écrivain, l’attestation de
+publication postérieure et la concordance des deux rapports. Il rend
+`expected_digest` sans modifier le projet.
+
+Après validation de l’aperçu, appeler `statistics.superseded.apply` avec
+les mêmes identifiants, `expected_digest`, un `request_id` stable et la
+justification dans `authorization`. Le reçu sépare la libération du verrou
+du résultat historique `UNKNOWN`. Une réponse perdue se traite en relisant
+la même demande avec les mêmes paramètres. CAB peut alors poursuivre la
+clôture du RUN et produire son reçu terminal en conservant la livraison.
 
 ### Modèles publics dans un prévol TED Web
 

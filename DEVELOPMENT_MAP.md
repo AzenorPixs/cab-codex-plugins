@@ -217,6 +217,8 @@ le service, Electric, les connexions PostgreSQL CAB et les connecteurs.
 
 ## Réconciliation des admissions de publication
 
+[reconcile-superseded-statistics-index-job](openspec/changes/archive/2026-12-18-reconcile-superseded-statistics-index-job/proposal.md), code non attribué. Le correctif HVP1 couvre le verrou statistique ancien qui bloque la clôture malgré une livraison ultérieure attestée.
+
 [resume-cicdf-release-after-native-postcommit-recovery](openspec/changes/archive/2026-12-17-resume-cicdf-release-after-native-postcommit-recovery/proposal.md), code non attribué. Le RUN correctif HVP1 prolonge la reprise de release après un jalon automatique sur les reçus passés par une reprise postcommit native. La validation du déclarant reste distincte.
 
 [resume-cicdf-release-after-automatic-project-state](openspec/changes/archive/2026-12-17-resume-cicdf-release-after-automatic-project-state/proposal.md), code non attribué. Le RUN correctif HVP1 du 17 décembre 2026 qualifie la reprise d’une release arrêtée avant émission après l’initialisation automatique du jalon projet. Les trois scénarios isolés et les tests ciblés sont contrôlés par le reçu CAB `STAGE-1204-10-reprise-release-hvp1`. La livraison et l’activation relèvent de leurs reçus.
