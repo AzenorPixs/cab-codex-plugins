@@ -1,5 +1,10 @@
 # Historique des versions
 
+    - 2026-12-18-15-45 - complete-project-template-catalog
+        * Réconcilier le catalogue à partir des modèles distribués et conserver Licences dans le menu latéral.
+        * Générer DEVOPS.md à partir des sondes DIU, à la demande et chaque jour, et publier son empreinte dans PostgreSQL et Electric.
+        * Copier DEVOPS.md lorsqu’il manque dans un projet et inscrire la version du projet dans ses documents édités.
+
 ## 4.24.7 - 2026-12-18-15-01 - Publié
 
     - 2026-12-18-15-01 - verify-successor-from-sealed-publication-evidence

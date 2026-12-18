@@ -390,16 +390,20 @@ accès au site officiel ou à une référence vérifiée dans Wikipédia, SPDX o
 ScanCode.
 L’ancienne adresse `/templates/license` redirige vers `/templates/licenses`.
 
-L’accueil présente les huit fiches avec les colonnes Nom, Révision, Version,
-Mots, Tokens, Horodatage et Actions. Le nom ouvre la fiche du modèle. Sur
-les quatre documents éditables, un administrateur peut ouvrir les métadonnées
-ou le document complet depuis les deux icônes de la ligne. Electric actualise
-le tableau après un enregistrement.
+L’accueil affiche les fichiers modèles distribués et le relevé DEVOPS, avec
+les colonnes Nom, Révision, Version, Mots, Tokens, Horodatage et Actions.
+Le lien Licences se trouve dans la colonne de navigation.
+BUILD.md, DEVELOPMENT_MAP.md, PROJECT.md, README.md et TECHNICAL.md sont des
+squelettes sans version. Lorsqu’une session CAB enregistre l’édition de la copie
+à la racine d’un projet, CAB y inscrit son PROJECT_VERSION courant. Lors d’une
+édition directe dans le dépôt, renseigner la version courante du projet.
 
-Dans **Modèles**, un administrateur peut adapter une section de `AGENTS.md`,
-`CODING_RULES.md`, `DEVOPS.md` ou `.gitignore` et cliquer sur
-**Enregistrer le Modèle**. Le bouton **Ouvrir AGENTS.md**, ou son équivalent
-pour chaque fichier, ouvre le document intégral pour le consulter ou le modifier.
+Sur AGENTS.md, CODING_RULES.md et .gitignore, un administrateur peut modifier
+le modèle ou ses métadonnées. Sur DEVOPS.md, **Ouvrir DEVOPS.md** ouvre le relevé
+intégral et **Régénérer** actualise le relevé à la demande d’un administrateur.
+CAB tire une échéance de génération quotidienne, copie le relevé disponible
+dans les projets où il manque et diffuse les nouvelles révisions via Electric.
+
 Dans **CODING_RULES.md**, le panneau de section défile lorsque le texte dépasse.
 Le champ **Variables de publication** contient les langages séparés par des virgules
 pour la section sélectionnée. CAB enregistre les listes et le Markdown ensemble

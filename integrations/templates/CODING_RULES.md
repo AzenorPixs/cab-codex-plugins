@@ -1,5 +1,4 @@
 # CODING_RULES.md — Règles générales par langage
-
 Version : 0.1
 
 Ce référentiel commun contient les règles générales par langage.

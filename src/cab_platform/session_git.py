@@ -128,6 +128,42 @@ def require_git_writes_staged(index):
             'session-delivery-unstaged-session-files', 409)
 
 
+def version_project_document(workspace, path, observed, version):
+    from pathlib import Path
+    from tempfile import NamedTemporaryFile
+    from .action_version import markdown_version, with_version
+    from .core.commands import safe_path
+    from .project_templates import read_template_source
+
+    target = safe_path(Path(workspace.root), path)
+    source = read_template_source(target)
+    if markdown_version(source) == version:
+        return observed
+    # Squelettes fournis avec une déclaration vide après le titre.
+    declaration = re.compile(r'^([#][^\n]+\n(?:\n)?Version[ \t]*:[ \t]*)$', re.MULTILINE)
+    content, replacements = declaration.subn(lambda match: match[1].rstrip() + ' ' + version,
+                                             source, count=1)
+    if not replacements:
+        content = with_version(source, version)
+    temporary = None
+    try:
+        with NamedTemporaryFile(prefix='.cab-doc-', dir=target.parent, delete=False) as stream:
+            temporary = Path(stream.name)
+            stream.write(content.encode('utf-8'))
+            stream.flush()
+            info = os.fstat(stream.fileno())
+            if (info.st_uid, info.st_gid) != (observed['uid'], observed['gid']):
+                os.fchown(stream.fileno(), observed['uid'], observed['gid'])
+            os.fchmod(stream.fileno(), observed['mode'])
+            os.fsync(stream.fileno())
+        require(_written_fingerprint(workspace, path) == observed, 'project-document-changed', 409)
+        os.replace(temporary, target)
+        return _written_fingerprint(workspace, path)
+    finally:
+        if temporary is not None:
+            temporary.unlink(missing_ok=True)
+
+
 def finish_writes(actor,data,connector_id=None):
     """Conserve les empreintes des écritures et restitue les baux historiques."""
     from django.db import transaction
@@ -163,6 +199,15 @@ def finish_writes(actor,data,connector_id=None):
         require_access(current, paths)
         workspace = source_project(current)
         snapshots={path:_written_fingerprint(workspace,path) for path in paths}
+        from .project_templates import PROJECT_DOCUMENTS
+        from .versioning import NUMERIC_VERSION
+        metadata = (current.project.public_metadata or {}).get('values', {})
+        version = metadata.get('PROJECT_VERSION')
+        if isinstance(version, str) and NUMERIC_VERSION.fullmatch(version):
+            for path in paths:
+                if path in PROJECT_DOCUMENTS and snapshots[path] is not None and git_write_changed(index, path, snapshots[path]):
+                    snapshots[path] = version_project_document(workspace, path, snapshots[path], version)
+
         index.origin={**index.origin,'finished_writes':{**index.origin.get('finished_writes',{}),**snapshots}}
         index.save(update_fields=['origin','updated'])
         scoped = stage_scoped(current)

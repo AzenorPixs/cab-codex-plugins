@@ -307,6 +307,7 @@ def run(port=None):
     update_future=None;availability_future=None;native_future=None;next_native=0;next_convergence=0
     agents_future=None;next_agents=0
     catalog_future=None;next_catalog=0
+    devops_future=None;next_devops=0
     agent_config_future=None;next_agent_config=0
     forge_version_future=None;next_forge_version=0
     git_monitor_thread=None;next_git_monitor=0
@@ -330,6 +331,8 @@ def run(port=None):
     key_future=None;next_keys=0
     next_action_catalog=0
     catalog_pool=concurrent.futures.ThreadPoolExecutor(max_workers=1,thread_name_prefix='cab-agent-catalog')
+    devops_pool=concurrent.futures.ThreadPoolExecutor(max_workers=1,thread_name_prefix='cab-devops-template')
+    from .devops_template import refresh as refresh_devops_template
     agents_pool=concurrent.futures.ThreadPoolExecutor(max_workers=1,thread_name_prefix='cab-agents')
     agent_config_pool=concurrent.futures.ThreadPoolExecutor(max_workers=1,thread_name_prefix='cab-agent-config')
     forge_version_pool=concurrent.futures.ThreadPoolExecutor(max_workers=1,thread_name_prefix='cab-forge-version')
@@ -367,6 +370,14 @@ def run(port=None):
                     log.warning('catalogue Actions indisponible', extra={'code': type(error).__name__})
                 next_action_catalog = time.monotonic() + 15
             electric=electric_recovery.tick()
+            if devops_future is not None and devops_future.done():
+                try:devops_future.result()
+                except (OSError, ValueError, RuntimeError, commands.Refused, DatabaseError) as error:
+                    log.warning('Génération du modèle DEVOPS indisponible', extra={'code':type(error).__name__})
+                devops_future=None
+                next_devops=time.monotonic()+60
+            if devops_future is None and time.monotonic()>=next_devops:
+                devops_future=devops_pool.submit(refresh_devops_template)
             if catalog_future is not None and catalog_future.done():
                 try:catalog_future.result()
                 except Exception as error:log.warning('agent catalog unavailable',extra={'code':type(error).__name__})
@@ -547,6 +558,7 @@ def run(port=None):
         agent_config_pool.shutdown(wait=True,cancel_futures=True)
         key_pool.shutdown(wait=True,cancel_futures=True)
         catalog_pool.shutdown(wait=True,cancel_futures=True)
+        devops_pool.shutdown(wait=True,cancel_futures=True)
         agents_pool.shutdown(wait=True,cancel_futures=True)
         native_pool.shutdown(wait=True,cancel_futures=True)
         update_pool.shutdown(wait=True,cancel_futures=True)

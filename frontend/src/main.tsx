@@ -1,4 +1,4 @@
-import {TemplatesLayout, TemplatesHome, TemplatePage, TemplateLicenses, LicenseCatalogueLayout, licenseCategories, templatePages} from './Templates'
+import {TemplatesLayout, TemplatesHome, TemplatePage, TemplateLicenses, LicenseCatalogueLayout, licenseCategories} from './Templates'
 import {ActionsPage, ExportActions} from './Actions'
 import {DevOpsLayout,DevOpsLanguages,DevOpsSection,devOpsSections,devOpsLanguages} from './DevOps'
 import {filterTableRows,TableFiller,TableNavigation,tablePage,useTableSearch} from './TableNavigation'
@@ -251,9 +251,14 @@ const devOpsTree=devOpsRoute.addChildren([
 ])
 const templatesRoute=createRoute({getParentRoute:()=>rootRoute,path:'/templates',component:()=> <Gate><TemplatesLayout/></Gate>})
 const templatesHomeRoute=createRoute({getParentRoute:()=>templatesRoute,path:'/',component:TemplatesHome})
-const templateRoutes=templatePages.filter(page=>page.path!=='licenses').map(page=>createRoute({
-  getParentRoute:()=>templatesRoute,path:page.path,component:()=> <TemplatePage key={page.path} page={page}/>,
-}))
+const templateRoute=createRoute({
+  getParentRoute:()=>templatesRoute,
+  path:'$name',
+  component:()=>{
+    const {name}=templateRoute.useParams()
+    return <TemplatePage key={name} name={name}/>
+  },
+})
 const licenseCatalogueRoute=createRoute({
   getParentRoute:()=>templatesRoute,
   path:'licenses',
@@ -276,7 +281,7 @@ const licenseCategoryRoutes=licenseCategories.map(({path})=>createRoute({
 }))
 const templatesTree=templatesRoute.addChildren([
   templatesHomeRoute,
-  ...templateRoutes,
+  templateRoute,
   licenseCatalogueRoute.addChildren([allLicensesRoute,...licenseCategoryRoutes]),
   legacyLicenseRoute,
 ])

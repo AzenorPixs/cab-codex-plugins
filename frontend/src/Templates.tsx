@@ -8,18 +8,16 @@ import {ActionIcon, actionIcons} from './Actions'
 import {useTablePageSize} from './Appearance'
 import {filterTableRows, tablePage, TableFiller, useTableSearch} from './TableNavigation'
 
-export const templatePages = [
-  {path: 'agents.md', label: 'AGENTS.md', format: 'markdown'},
-  {path: 'build.md', label: 'BUILD.md'},
-  {path: 'coding_rules.md', label: 'CODING_RULES.md', format: 'markdown'},
-  {path: 'devops.md', label: 'DEVOPS.md', format: 'markdown'},
-  {path: 'licenses', label: 'Licences'},
-  {path: 'readme.md', label: 'README.md'},
-  {path: 'technical.md', label: 'TECHNICAL.md'},
-  {path: '.gitignore', label: '.gitignore', format: 'gitignore'},
-] as const
+type Template = {path: string; label: string}
+const formats = new Map<string, 'markdown' | 'gitignore'>([
+  ['agents.md', 'markdown'], ['coding_rules.md', 'markdown'], ['.gitignore', 'gitignore'],
+])
 
-type Template = typeof templatePages[number]
+function templatePages(models: TemplateCatalogue['models'] = {}): Template[] {
+  return Object.entries(models).map(([path, row]) => ({path, label: row.label ?? path}))
+    .sort((left, right) => left.path === '.gitignore' ? 1 : right.path === '.gitignore' ? -1
+      : left.label.localeCompare(right.label, 'fr'))
+}
 
 function TemplateHomeIcon() {
   return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
@@ -39,11 +37,17 @@ function TemplatesNavigation() {
 }
 
 type TemplateMetrics = {
-  sha256?: string; version?: string; word_count?: number; token_count?: number; updated?: string
+  label?: string; sha256?: string; version?: string; word_count?: number; token_count?: number; updated?: string
 }
 type TemplateCatalogue = {models: Record<string, TemplateMetrics>; editable: boolean}
 type TemplatePanel = {page: Template; fields: boolean}
 const catalogueKey = ['project-template-catalogue']
+
+function useTemplateCatalogue() {
+  return useQuery({
+    queryKey: catalogueKey, queryFn: () => api<TemplateCatalogue>('templates'), refetchInterval: 15000,
+  })
+}
 
 function TemplateEditor({panel, metrics, onClose}: {
   panel: TemplatePanel; metrics: TemplateMetrics; onClose: () => void
@@ -107,9 +111,7 @@ function formatDate(value?: string) {
 export function TemplatesHome() {
   const cache = useQueryClient()
   const [panel, setPanel] = useState<TemplatePanel>()
-  const catalogue = useQuery({
-    queryKey: catalogueKey, queryFn: () => api<TemplateCatalogue>('templates'), refetchInterval: 15000,
-  })
+  const catalogue = useTemplateCatalogue()
   useEffect(() => {
     const controller = new AbortController()
     const stream = new ShapeStream({
@@ -132,11 +134,11 @@ export function TemplatesHome() {
           <th>Horodatage</th><th>Actions</th>
         </tr></thead>
         <tbody>
-          {templatePages.map(page => {
+          {templatePages(catalogue.data?.models).map(page => {
             const row = catalogue.data?.models[page.path] ?? {}
-            const canEdit = catalogue.data?.editable && 'format' in page && row.sha256
+            const canEdit = catalogue.data?.editable && formats.has(page.path) && row.sha256
             return <tr key={page.path}>
-              <td><Link className="text-button" to={`/templates/${page.path}`}>{page.label}</Link></td>
+              <td><Link className="text-button" to="/templates/$name" params={{name: page.path}}>{page.label}</Link></td>
               <td>{row.sha256 ? <code title={row.sha256}>{row.sha256.slice(0, 12)}</code> : '—'}</td>
               <td>{row.version || '—'}</td>
               <td>{row.word_count?.toLocaleString('fr-FR') ?? '—'}</td>
@@ -161,11 +163,15 @@ export function TemplatesHome() {
 }
 
 export function TemplatesLayout() {
+  const catalogue = useTemplateCatalogue()
+  const pages = templatePages(catalogue.data?.models)
+  const licenseIndex = pages.findIndex(page => page.path === 'devops.md') + 1
+  pages.splice(licenseIndex, 0, {path: 'licenses', label: 'Licences'})
   return <div className="projects-layout">
     <aside className="project-sidebar">
       <div className="project-sidebar-heading"><h2><Link to="/templates">Modèles</Link></h2></div>
       <nav aria-label="Fichiers des modèles">
-        {templatePages.map(({path, label}) => <Link key={path} to={`/templates/${path}`}
+        {pages.map(({path, label}) => <Link key={path} to="/templates/$name" params={{name: path}}
           className="project-link" activeProps={{className: 'selected'}}>{label}</Link>)}
       </nav>
     </aside>
@@ -297,14 +303,18 @@ export function TemplateLicenses({category}: {category?: LicenseCategory}) {
   </>
 }
 
-export function TemplatePage({page}: {page: Template}) {
+export function TemplatePage({name}: {name: string}) {
   const cache = useQueryClient()
-  const bundled = 'format' in page
-  const key = ['project-template', page.path]
-  const endpoint = `templates/${page.path}`
+  const catalogue = useTemplateCatalogue()
+  const generated = name === 'devops.md'
+  const format = formats.get(name) ?? 'markdown'
+  const label = catalogue.data?.models[name]?.label ?? (name === '.gitignore' ? name : name.toUpperCase())
+  const key = ['project-template', name]
+  const endpoint = `templates/${encodeURIComponent(name)}`
   const [editorRevision, setEditorRevision] = useState(0)
   const [status, setStatus] = useState('')
-  const document = useQuery({queryKey: key, enabled: bundled, networkMode: 'always',
+  const document = useQuery({queryKey: key, networkMode: 'always',
+    refetchInterval: generated ? 15000 : false,
     queryFn: async () => {
       const result = await api<TemplateDocument>(`${endpoint}?revision=true`)
       if (typeof result?.content !== 'string') throw new Error('Le contenu du modèle est indisponible.')
@@ -320,27 +330,46 @@ export function TemplatePage({page}: {page: Template}) {
       void cache.invalidateQueries({queryKey: catalogueKey})
     },
   })
-  if (bundled && document.data) {
+  const regeneration = useMutation({
+    mutationFn: () => api<TemplateDocument>(endpoint + '/regenerate', {}),
+    onSuccess: value => {
+      cache.setQueryData(key, value)
+      setEditorRevision(revision => revision + 1)
+      setStatus('DEVOPS.md régénéré.')
+      void cache.invalidateQueries({queryKey: catalogueKey})
+    },
+  })
+  const regenerateButton = generated && catalogue.data?.editable &&
+    <button type="button" disabled={regeneration.isPending}
+      onClick={() => {setStatus(''); regeneration.mutate()}}>
+      {regeneration.isPending ? 'Régénération…' : 'Régénérer'}
+    </button>
+  if (document.data) {
     const conflict = save.error instanceof ApiError && save.error.code === 'template-conflict'
     const invalid = save.error instanceof ApiError && save.error.code === 'template-publication-variables-invalid'
     const error = conflict ? 'Le modèle a été modifié ailleurs. Votre brouillon est toujours affiché.' :
       invalid ? 'Vérifiez les variables de publication séparées par des virgules.' :
-      save.error ? 'Impossible d’enregistrer le modèle.' : ''
+      save.error ? 'Impossible d’enregistrer le modèle.' :
+      regeneration.error ? 'Impossible de régénérer DEVOPS.md.' : ''
     const values = document.data.publication_variables
-    const publication = page.path === 'coding_rules.md' && values
+    const publication = name === 'coding_rules.md' && values
       ? {sections: codingRuleSections, values} : undefined
-    return <ActionMarkdown key={editorRevision} code={page.label} label="" version=""
+    return <ActionMarkdown key={editorRevision} code={label} label="" version=""
       content={document.data.content} sha256={document.data.sha256 ?? ''}
       readOnly={!document.data.editable || !document.data.sha256}
-      template={{format: page.format, home: <TemplatesHomeLink />, publication}}
+      template={{format, home: <TemplatesHomeLink />, publication, documentAction: regenerateButton}}
       busy={save.isPending} error={error} conflict={conflict} status={status}
       onSave={draft => {setStatus(''); save.mutate(draft)}}
       onReload={() => {save.reset(); if (conflict) void document.refetch()}} />
   }
   return <>
     <TemplatesNavigation />
-    <h1>{page.label}</h1>
-    {bundled && (document.error ? <p role="alert">{document.error.message}</p> :
-      <p role="status">Chargement du modèle…</p>)}
+    <h1>{label}</h1>
+    {regenerateButton && <div className="action-buttons">{regenerateButton}</div>}
+    {regeneration.error && <p role="alert">Impossible de régénérer DEVOPS.md.</p>}
+    {document.error instanceof ApiError && document.error.code === 'devops-template-generation-pending'
+      ? <p role="status">Première génération de DEVOPS.md en attente.</p>
+      : document.error ? <p role="alert">{document.error.message}</p> :
+      <p role="status">Chargement du modèle…</p>}
   </>
 }

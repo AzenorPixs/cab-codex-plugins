@@ -62,6 +62,7 @@ def project_data(project):
     return {'identifier':project.identifier,'id':project.pk,'name':project.name or Path(project.root).name,'root':project.root,'owner_uid':project.owner_uid,'owner_gid':project.owner_gid,'creation_state':project.creation_state,'public_metadata':project.public_metadata}
 
 def create_project(actor,name,folder,request_id,project_path=''):
+    from .devops_template import ensure_project_devops
     from .forge_settings import file_operation
     from .project_metadata import initialize_version_policy,public_value,synchronize
     from .project_progression import refresh_project_when_ready
@@ -112,6 +113,7 @@ def create_project(actor,name,folder,request_id,project_path=''):
             if project.web_creator_id:
                 reconcile_project(project.pk)
             refresh_project_when_ready(project.pk)
+        ensure_project_devops(project)
         return project,True
     except (OSError,Refused) as error:
         Project.objects.filter(pk=identity).update(creation_state='FAILED')

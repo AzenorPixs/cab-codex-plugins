@@ -7,7 +7,7 @@ from .core.auth import principal
 from .core.commands import Refused,scope
 from .core.models import Project
 from .paths import runtime_config as config
-from .project_templates import TEMPLATE_ROUTES
+from .project_templates import template_route
 from .ted_template_assets import PRIVATE_WEB
 import os
 
@@ -53,7 +53,7 @@ def frontend(request,path=''):
         return FileResponse(resolved.open('rb'), content_type=mimetypes.guess_type(str(resolved))[0] or 'application/octet-stream')
     index=WEB/'index.html'
     action_detail = re.fullmatch(r'actions/(?:prompts|mandates)/[A-Za-z0-9][A-Za-z0-9_.:-]{0,79}/?', path)
-    template_detail = path.removesuffix('/') in TEMPLATE_ROUTES
+    template_detail = template_route(path)
     if index.is_file() and ('.' not in Path(path).name or action_detail or template_detail):return FileResponse(index.open('rb'),content_type='text/html')
     return HttpResponse('Interface CAB non construite',status=503,content_type='text/plain')
 

@@ -431,17 +431,31 @@ def project_license_table(request, category: str | None = None):
         raise commands.Refused('license-catalogue-unavailable', 503) from error
 
 
+@api.post('/templates/devops.md/regenerate')
+def regenerate_devops_template(request):
+    from cab_platform.devops_template import regenerate
+
+    principal(request, admin=True)
+    try:
+        return {**regenerate(), 'editable': False}
+    except (OSError, ValueError, RuntimeError, DatabaseError) as error:
+        raise commands.Refused('devops-template-regeneration-failed', 503) from error
+
+
 @api.get('/templates/{name}')
 def project_template(request, name: str, revision: bool = False):
-    from cab_platform.project_templates import read_template, template_revision
+    from cab_platform.project_templates import DEVOPS, TEMPLATE_FILES, read_template, template_revision
 
     actor = principal(request)
     try:
         if revision:
-            return {**template_revision(name), 'editable': actor.role == 'admin'}
+            return {**template_revision(name), 'editable': actor.role == 'admin' and name in TEMPLATE_FILES}
         return {'content': read_template(name)}
     except KeyError:
         raise commands.Refused('template-not-found', 404) from None
+    except FileNotFoundError as error:
+        code = 'devops-template-generation-pending' if name == DEVOPS else 'template-unavailable'
+        raise commands.Refused(code, 503) from error
     except (OSError, ValueError, RuntimeError, DatabaseError) as error:
         raise commands.Refused('template-unavailable', 503) from error
 

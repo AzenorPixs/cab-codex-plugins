@@ -3,6 +3,8 @@ import fcntl
 import json
 import os
 import re
+import stat
+from contextlib import contextmanager
 from datetime import datetime, timezone
 from hashlib import sha256
 from pathlib import Path
@@ -29,11 +31,12 @@ PUBLICATION_DEFAULTS = {
 TEMPLATE_FILES = {
     'agents.md': 'AGENTS.md',
     'coding_rules.md': 'CODING_RULES.md',
-    'devops.md': 'DEVOPS.md',
     '.gitignore': '.gitignore',
 }
-TEMPLATE_NAMES = (*TEMPLATE_FILES, 'build.md', 'license', 'readme.md', 'technical.md')
-TEMPLATE_ROUTES = frozenset(f'templates/{name}' for name in TEMPLATE_NAMES)
+DEVOPS = 'devops.md'
+DEVOPS_VERSION = '0.8'
+TEMPLATE_MARKDOWN = re.compile(r'[A-Za-z0-9][A-Za-z0-9_.-]{0,119}\.md', re.IGNORECASE)
+PROJECT_DOCUMENTS = frozenset({'BUILD.md', 'DEVELOPMENT_MAP.md', 'PROJECT.md', 'README.md', 'TECHNICAL.md'})
 
 EXPORT_TEMPLATE_FILES = {
     'agents.md': 'AGENTS.md',
@@ -93,6 +96,63 @@ def public_template_root():
     return active if active.is_dir() else TEMPLATE_ROOT
 
 
+def distributed_templates():
+    root = public_template_root()
+    result = {}
+    if root.is_dir():
+        for path in sorted(root.iterdir()):
+            name = path.name.lower()
+            if name in {DEVOPS, 'license.md', 'licence.md', 'licenses.md', 'licences.md'}:
+                continue
+            if (name == '.gitignore' or TEMPLATE_MARKDOWN.fullmatch(path.name)) and (
+                    path.is_file() and not path.is_symlink()):
+                result.setdefault(name, path)
+    # Editable documents fall back to the installed model if a Web revision
+    # supplies only the public portion of the template bundle.
+    for name, filename in TEMPLATE_FILES.items():
+        path = TEMPLATE_ROOT / filename
+        if name not in result and path.is_file() and not path.is_symlink():
+            result[name] = path
+    return result
+
+
+def template_route(path):
+    name = path.removesuffix('/').removeprefix('templates/')
+    return path.startswith('templates/') and (
+        name == DEVOPS or name == '.gitignore' or bool(TEMPLATE_MARKDOWN.fullmatch(name)))
+
+
+def generated_devops_path():
+    return STATE / 'templates' / 'DEVOPS.md'
+
+
+@contextmanager
+def catalogue_lock(filename='.lock'):
+    root = private_dir(STATE / 'templates')
+    fd = os.open(root / filename, os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)
+    with os.fdopen(fd, 'a', encoding='utf-8') as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        yield
+
+
+def template_source(name):
+    if name == DEVOPS:
+        return generated_devops_path()
+    return distributed_templates()[name]
+
+
+def read_template_source(path):
+    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    with os.fdopen(fd, 'rb') as stream:
+        info = os.fstat(stream.fileno())
+        if not stat.S_ISREG(info.st_mode) or info.st_size > MAX_TEMPLATE_BYTES:
+            raise ValueError('template-storage-invalid')
+        raw = stream.read(MAX_TEMPLATE_BYTES + 1)
+    if len(raw) > MAX_TEMPLATE_BYTES:
+        raise ValueError('template-storage-invalid')
+    return raw.decode('utf-8')
+
+
 def license_names(root=None):
     directory = (root if root is not None else public_template_root()) / 'licences'
     return sorted(item.stem for item in directory.glob('*.md')
@@ -122,7 +182,10 @@ def export_template_documents(selection):
     for name in names:
         filename = EXPORT_TEMPLATE_FILES[name]
         if name in TEMPLATE_FILES:
-            yield filename, read_template(name), (TEMPLATE_ROOT / filename).read_text(encoding='utf-8')
+            yield filename, read_template(name), read_template_source(template_source(name))
+        elif name == DEVOPS:
+            content = read_template(name)
+            yield filename, content, content
         else:
             path = public_template_root() / filename
             content = path.read_text(encoding='utf-8') if path.is_file() else EXPORT_TEMPLATE_STARTERS[name]
@@ -139,11 +202,8 @@ def model_version(name: str, content: str) -> str:
 
 
 def template_date(name: str) -> str:
-    filename = TEMPLATE_FILES[name]
-    try:
-        changed = (STATE / 'templates' / (filename + '.json')).stat().st_mtime
-    except FileNotFoundError:
-        changed = (TEMPLATE_ROOT / filename).stat().st_mtime
+    legacy = STATE / 'templates' / (TEMPLATE_FILES[name] + '.json') if name in TEMPLATE_FILES else None
+    changed = (legacy if legacy is not None and legacy.exists() else template_source(name)).stat().st_mtime
     return datetime.fromtimestamp(changed, timezone.utc).isoformat()
 
 
@@ -180,20 +240,25 @@ def publish_catalogue(name: str, document: dict, updated: str | None = None) -> 
 def template_catalogue() -> dict:
     from .core.models import ProjectTemplateCatalog
 
-    root = private_dir(STATE / 'templates')
-    with (root / '.lock').open('a', encoding='utf-8') as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX)
-        for name in TEMPLATE_FILES:
-            publish_catalogue(name, template_revision(name))
-        for name in TEMPLATE_NAMES:
-            if name not in TEMPLATE_FILES:
-                publish_projection(name, {})
-        return dict(ProjectTemplateCatalog.objects.values_list('name', 'data'))
+    with catalogue_lock(), transaction.atomic():
+        files = distributed_templates()
+        for name, path in files.items():
+            publish_catalogue(name, template_revision(name, path))
+        try:
+            publish_catalogue(DEVOPS, template_revision(DEVOPS))
+        except FileNotFoundError:
+            publish_projection(DEVOPS, {'version': DEVOPS_VERSION})
+        ProjectTemplateCatalog.objects.exclude(name__in=[*files, DEVOPS]).delete()
+        rows = dict(ProjectTemplateCatalog.objects.values_list('name', 'data'))
+        return {name: {**(rows[name] or {}), 'label': files[name].name if name in files else 'DEVOPS.md'}
+                for name in rows}
 
 
 def save_template_version(name: str, version: str, expected: str) -> dict:
     from .core.commands import Refused
 
+    if name not in TEMPLATE_FILES:
+        raise KeyError(name)
     if not VERSION.fullmatch(version):
         raise Refused('template-version-invalid', 400)
     content = template_revision(name)['content']
@@ -206,14 +271,16 @@ def save_template_version(name: str, version: str, expected: str) -> dict:
     return save_template(name, content, expected)
 
 
-def read_template_file(name: str) -> str:
+def read_template_file(name: str, source=None) -> str:
+    if name not in TEMPLATE_FILES:
+        return read_template_source(source if source is not None else template_source(name))
     filename = TEMPLATE_FILES[name]
     saved = read_json(STATE / 'templates' / (filename + '.json'))
     if saved is not None:
         if not isinstance(saved, str):
             raise ValueError('template-storage-invalid')
         return saved
-    return (TEMPLATE_ROOT / filename).read_text(encoding='utf-8')
+    return read_template_source(source if source is not None else template_source(name))
 
 
 def read_template(name: str) -> str:
@@ -234,10 +301,10 @@ def coding_rules_document(template=None) -> dict:
             'publication_variables': variables}
 
 
-def template_revision(name: str) -> dict:
+def template_revision(name: str, source=None) -> dict:
     if name == CODING_RULES:
         return coding_rules_document()
-    content = read_template_file(name)
+    content = read_template_file(name, source)
     return {'content': content, 'sha256': sha256(content.encode('utf-8')).hexdigest()}
 
 
@@ -297,8 +364,7 @@ def save_template(name: str, content: str, expected: str,
     if name != CODING_RULES and publication_variables is not None:
         raise Refused('template-publication-variables-invalid', 400)
     root = private_dir(STATE / 'templates')
-    with (root / '.lock').open('a', encoding='utf-8') as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX)
+    with catalogue_lock():
         if name == CODING_RULES:
             return save_coding_rules(content, expected, publication_variables)
         if template_revision(name)['sha256'] != expected:

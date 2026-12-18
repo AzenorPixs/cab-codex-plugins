@@ -60,7 +60,7 @@ export function ActionMarkdown({code, label, version, sha256, content, readOnly,
   code: string; label: string; version: string; sha256: string; content: string; readOnly: boolean
   busy: boolean; error: string; conflict: boolean; status: string
   onSave: (draft: MarkdownDraft) => void; onReload: () => void
-  template?: {format: 'markdown' | 'gitignore'; home: ReactNode; publication?: PublicationFields}
+  template?: {format: 'markdown' | 'gitignore'; home: ReactNode; publication?: PublicationFields; documentAction?: ReactNode}
 }) {
   const [base, setBase] = useState<{content: string; sha256: string; version: string}>()
   const [changes, setChanges] = useState<Record<number, {end: number; text: string}>>({})
@@ -155,6 +155,7 @@ export function ActionMarkdown({code, label, version, sha256, content, readOnly,
           version: base?.version ?? version, publicationVariables})}>
         Ouvrir {code}
       </button>
+      {template?.documentAction}
     </div>
     {!template && tabs}
     {readOnly && !template && <p>Dans la corbeille · Lecture seule</p>}

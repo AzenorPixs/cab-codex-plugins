@@ -9,6 +9,19 @@ Le catalogue réconcilie les compteurs à partir des documents courants. La
 révision protège les deux overviews et l’édition des fiches contre les
 écritures concurrentes.
 
+CAB recense les fichiers Markdown et .gitignore à la racine du dossier
+distribué. Le catalogue des licences dispose de ses propres routes et de sa
+projection. DEVOPS.md est résolu dans l’état d’exécution et son SHA-256 est
+calculé sur le contenu servi.
+
+Le générateur DEVOPS reprend les sondes d’hôte et les collecteurs passifs de
+DIU. Les outils de développement sont sondés sous le compte et le groupe
+configurés dans Administration → Projets. Le planificateur et la commande
+administrative sérialisent leurs générations. Un remplacement atomique permet
+de servir l’ancienne ou la nouvelle révision complète. La réconciliation
+peuple PostgreSQL et la projection Electric après une interruption.
+La copie sous l’identité du projet est publiée par création exclusive.
+
 ## Projection de l’état du projet
 
 `PROJECT_STATE` est une métadonnée publique littérale de `project.env`.

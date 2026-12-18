@@ -1964,19 +1964,19 @@ Markdown et le libellé des dates partielles. L’API reconstruit les lignes
 de contenu même lorsque la taille et la date du fichier sont identiques. Le plan de
 restauration TED couvre cette seule projection après alimentation.
 
-Les cinq documents BUILD.md, DEVELOPMENT_MAP.md, PROJECT.md, README.md et
-TECHNICAL.md sont distribués avec les licences. Quand TED qualifie ce lot,
-l’API lit les documents de la révision Web vérifiée. Après installation d’un
-paquet qui fournit le catalogue, elle peut le lire dans les modèles du paquet. Ce répertoire contient les copies des fichiers
-`AGENTS.md`, `CODING_RULES.md`, `DEVOPS.md` et `.gitignore` du projet
-`template`. Ils sont disponibles dès l’installation du paquet.
-L’espace Modèles utilise ces fichiers comme contenu initial. La migration
-additive `0090_project_templates` crée la table PostgreSQL `project_templates`
-pour le Markdown et les variables de publication de CODING_RULES.md. En
-l’absence de ligne, CAB lit la personnalisation historique ou le modèle livré.
-Le premier enregistrement sauvegarde le Markdown et les listes dans la même
-transaction. CAB conserve les autres personnalisations et la copie historique
-dans le sous-répertoire `templates` de son état privé, `/var/lib/cab` par défaut.
+Le paquet distribue les cinq squelettes BUILD.md, DEVELOPMENT_MAP.md,
+PROJECT.md, README.md et TECHNICAL.md, ainsi que AGENTS.md, CODING_RULES.md
+et .gitignore. CAB résout le lot Web vérifié lorsqu’il est disponible et
+les fichiers distribués par le paquet dans les autres cas. Le service génère
+DEVOPS.md dans le sous-répertoire `templates` de son état privé,
+`/var/lib/cab` par défaut, et y conserve le calendrier de génération.
+Il recalcule la projection à partir des octets du document généré.
+
+La migration additive `0090_project_templates` crée la table PostgreSQL
+`project_templates` pour le Markdown et les variables de publication de
+CODING_RULES.md. En l’absence de ligne, CAB lit la personnalisation historique
+ou le modèle livré. CAB conserve les personnalisations des autres modèles
+éditables dans le même sous-répertoire privé.
 
 La migration additive `0091_project_template_catalog` conserve le catalogue
 dans `project_templates` et crée sa projection publique reconstruisible.
