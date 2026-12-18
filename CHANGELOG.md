@@ -1,5 +1,12 @@
 # Historique des versions
 
+## 4.24.6 - 2026-12-18-14-42 - Publié
+
+    - 2026-12-18-14-42 - preserve-nv-closure-after-worktree-retirement
+        * Utiliser la preuve du reçu Git sous NV à la clôture après le retrait du worktree.
+        * Réutiliser la vérification d’une publication successeur lorsque la branche a avancé.
+        * Protéger les reçus incohérents et conserver les résultats déjà acquis.
+
     - 2026-12-18-14-28 - control-project-forge-activation
         * Ajouter l’interrupteur 0/1 à l’Overview d’édition et griser les cartes désactivées.
         * Garder à 0 une configuration invalide et exclure les forges à 0 des opérations distantes.

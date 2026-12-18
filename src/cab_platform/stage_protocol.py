@@ -276,7 +276,7 @@ def _begin(actor, data):
     if name == 'closure':
         from .git_workspaces import source_projection_issue
 
-        issue = source_projection_issue(run)
+        issue = source_projection_issue(run, closing=True)
         c.require(issue is None, issue)
     from . import stage_reservations
     reservation_plan = stage_reservations.manifest(run, data)
@@ -311,7 +311,7 @@ def _begin(actor, data):
         c.require(approved.get('digest') == inventory(run)['digest'], 'cleanup-inventory-changed')
     if not revalidation and name in ('implementation','verification','review','archival','statistics','vacant','cleanup','publication','closure'):
         from .version_skill import require_acknowledged
-        require_acknowledged(run)
+        require_acknowledged(run, closing=name == 'closure')
     active = dict(protocol.get('active', {}))
     if again:
         from .publication_boundary import frozen, reopen_for_remediation
@@ -569,7 +569,7 @@ def close_missing(run):
     if current.get('stage') == 12:
         from .git_workspaces import source_projection_issue
 
-        issue = source_projection_issue(run)
+        issue = source_projection_issue(run, closing=True)
         if issue:
             missing.append(issue)
     missing.extend(f'stage:{item["stage"]}:cab-return:{str(item["state"]).lower()}' for item in reports(run)

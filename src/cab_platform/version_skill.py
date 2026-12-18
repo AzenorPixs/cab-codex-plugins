@@ -78,6 +78,53 @@ def preserved_version(run):
     return version
 
 
+def preserved_version_at_closure(run):
+    """Use the verified publication after the private worktree has been retired."""
+    from .core.run_evidence import identity
+    from .git_workspaces import KEY as WORKTREE, source_projection_delivery
+    from .session_delivery import git_only_scope
+    from .stage_protocol import KEY as STAGES, _compatible_delivery
+
+    workspace = run.configuration.get(WORKTREE, {})
+    if workspace.get('state') != 'RETIRED' or git_only_scope(run) != 'change':
+        return preserved_version(run)
+
+    publication = run.configuration.get(STAGES, {}).get('active', {}).get('11', {})
+    cab = publication.get('cab', {})
+    delivery = source_projection_delivery(run)
+    code = 'session-version-preservation-stale'
+    c.require(publication.get('validated') and delivery is not None
+              and cab.get('state') == 'ADMITTED' and cab.get('reference')
+              and cab.get('git_only') is True and cab.get('preserve_version') is True
+              and _compatible_delivery(delivery, cab)
+              and delivery.pk == workspace.get('retirement')
+              and delivery.commit_oid and delivery.commit_oid == workspace.get('commit')
+              and not delivery.tag_oid, code)
+
+    steps = {step.key: step for step in delivery.steps.all()}
+    c.require(all(step.state in ('COMPLETED', 'SKIPPED') for step in steps.values())
+              and 'retire' in steps and steps['retire'].state == 'COMPLETED'
+              and steps['retire'].receipt.get('verified') is True, code)
+    forges = delivery.plan.get('forges', ())
+    c.require(bool(forges), code)
+    for forge in forges:
+        verified = steps.get('verify:' + forge['name'])
+        c.require(verified is not None and verified.state == 'COMPLETED'
+                  and verified.receipt.get('verified') is True
+                  and verified.receipt.get('branch') == forge['branch']
+                  and verified.receipt.get('commit') == delivery.commit_oid
+                  and 'tag' in verified.receipt and verified.receipt['tag'] is None, code)
+
+    evidence = run.finalization_evidence.filter(
+        source='producer:cab-delivery:' + run.project_id,
+        payload__kind='publication', payload__result='passed', payload__scope=identity(run),
+        payload__reference=f'cab-delivery-{delivery.pk}',
+        payload__source_revision=cab['source_revision'],
+    )
+    c.require(any(row.digest == c.digest(row.payload) for row in evidence), code)
+    return delivery.version or None
+
+
 def status(run) -> dict:
     active = rule(run)
     required = run.cycle_steps == 12 and active['mode'] != 'preserve'
@@ -89,11 +136,11 @@ def status(run) -> dict:
             'acknowledged': acknowledged, 'authority': _authority(run), **active}
 
 
-def require_acknowledged(run) -> None:
+def require_acknowledged(run, *, closing=False) -> None:
     gate = status(run)
     c.require(not gate['required'] or gate['acknowledged'], 'version-skill-ack-required', 409)
     if gate['mode'] == 'preserve':
-        preserved_version(run)
+        (preserved_version_at_closure if closing else preserved_version)(run)
 
 
 @transaction.atomic

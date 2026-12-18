@@ -1805,3 +1805,23 @@ CAB MUST limiter les nouveaux accès de publication Git et d’artefacts aux for
 - **WHEN** une forge passe à 0 après la préparation de la publication ou avant la reprise d’une étape distante
 - **THEN** CAB MUST empêcher tout nouvel effet et toute vérification distante sur cette forge à 0.
 - **AND** les effets déjà émis MUST rester documentés avec leur état et leur reçu d’origine.
+
+### Requirement: Clôture NV après retrait vérifié du worktree
+
+CAB MUST utiliser le reçu Git terminal de la tentative active du même RUN comme preuve de conservation de version à la clôture d’un GIT + NV de périmètre change, lorsque le retrait du worktree est attesté par ce reçu. La version, la révision, le commit, les vérifications par forge et le retrait MUST concorder. L’admission des effets Git conserve les règles NV existantes.
+
+#### Scenario: Version publiée différente de l’attestation initiale
+
+- **WHEN** la Publication a conservé une version courante plus récente que l’attestation de Versionning et que le worktree a été retiré
+- **THEN** CAB MUST utiliser la version du reçu terminal et conserver l’attestation initiale
+- **AND** CAB MUST reprendre la seule clôture, y compris si une publication successeur scellée couvre l’avance de la branche.
+
+#### Scenario: Reçu incomplet ou divergent
+
+- **WHEN** la preuve du RUN, de sa génération, de la version, d’une forge, des tags ou du retrait est absente, divergente ou incertaine
+- **THEN** CAB MUST maintenir la protection et laisser consultables les preuves acquises.
+
+#### Scenario: Nouvelle consultation après interruption
+
+- **WHEN** la même preuve est relue après interruption ou depuis deux demandes concurrentes
+- **THEN** CAB MUST obtenir la même décision à preuves constantes sans réémettre d’effet Git.
