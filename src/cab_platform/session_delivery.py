@@ -678,7 +678,7 @@ def prepare_commit(project, index, version, reservations, *, full=None,tag_mode=
             tag_id=tag_obj.stdout.decode('ascii','strict').strip()
             require(OID.fullmatch(tag_id),'session-delivery-tag-invalid',409)
         require(_index_digest(expected,project.owner_uid)==index_digest,'session-delivery-index-changed',409)
-        return {'branch':branch,'head':head,'commit':commit_id,'tag':tag_id,'tagref':tagref,'paths':names,'gitdir':str(gitdir),'index_digest':index_digest,'temporary':temporary,'adoption':full['adoption'] if full is not None else index.origin.get('adoption'),'git_capture':None if full is not None else index.origin.get('git_write_capture'),'global_statistics':global_statistics,'system_reports':system_reports,'isolated_worktree':isolated}
+        return {'branch':branch,'head':head,'commit':commit_id,'tree':tree.stdout.decode('ascii').strip(),'tag':tag_id,'tagref':tagref,'paths':names,'gitdir':str(gitdir),'index_digest':index_digest,'temporary':temporary,'adoption':full['adoption'] if full is not None else index.origin.get('adoption'),'git_capture':None if full is not None else index.origin.get('git_write_capture'),'global_statistics':global_statistics,'system_reports':system_reports,'isolated_worktree':isolated}
     except Exception:
         for path in temporary:
             try:os.unlink(path)
@@ -851,6 +851,32 @@ def _finish_shared_index(shared):
     finally:os.close(fd)
 
 
+def _record_full_publication_workspace(project, options, env, delivery_id, commit_plan):
+    from django.db import transaction
+
+    from .core.models import GitDelivery
+    from .git_workspaces import materialize_publication_workspace, publication_workspace
+
+    with transaction.atomic():
+        delivery = GitDelivery.objects.select_for_update().get(pk=delivery_id)
+        if not delivery.plan.get('full_publication_worktree'):
+            return
+        require('publication_workspace' not in delivery.plan, 'publication-worktree-already-recorded')
+        workspace = publication_workspace(project, options, env, delivery_id,
+                                          commit_plan['commit'], commit_plan['tree'])
+        workspace.update(state='CREATING', base=commit_plan['head'], target=commit_plan['branch'])
+        delivery.plan = {**delivery.plan, 'publication_workspace': workspace}
+        delivery.save(update_fields=['plan', 'updated'])
+    try:
+        workspace = materialize_publication_workspace(project, options, env, workspace)
+    except (OSError, Refused) as error:
+        raise Refused('session-delivery-result-unknown', 409) from error
+    with transaction.atomic():
+        delivery = GitDelivery.objects.select_for_update().get(pk=delivery_id)
+        delivery.plan = {**delivery.plan, 'publication_workspace': {**workspace, 'state': 'PREPARED'}}
+        delivery.save(update_fields=['plan', 'updated'])
+
+
 def commit_session(actor, data, *, full=None,tag_mode='create',expected_tag='',message='Mise à jour du projet',separate_reports=False,publication_reports=None,delivery_id=None):
     """Crée commit et tag d'une session sans incorporer l'index des autres."""
     import os
@@ -902,6 +928,8 @@ def commit_session(actor, data, *, full=None,tag_mode='create',expected_tag='',m
                             separate_reports=separate_reports, **report_options)
         options,env=context(project)
         shared=_prepare_shared_index(project,options,env,plan)
+        if full is not None and delivery_id is not None:
+            _record_full_publication_workspace(project, options, env, delivery_id, plan)
         with transaction.atomic():
             effect=GitSessionEffect.objects.select_for_update().get(pk=effect.pk)
             require(effect.state=='RUNNING','session-git-effect-unresolved',409)
@@ -1478,6 +1506,7 @@ def _delivery_view(delivery):
     public={'error','commit','branch','tag','version','exit_code','verified','reason','source_mode','source_commit','executed','kind','builder','publisher','progress','details','written','blocked_by'}
     return {'version':delivery.version or None,'state':delivery.state,'scope':delivery.plan.get('scope','change'),'commit':delivery.commit_oid or None,
             'git_only':delivery.plan.get('git_only',False),'preserve_version':delivery.plan.get('preserve_version',False),
+            **({'publication_workspace': delivery.plan['publication_workspace']} if 'publication_workspace' in delivery.plan else {}),
             **({'changelog_projection': delivery.plan['changelog_projection']} if 'changelog_projection' in delivery.plan else {}),
             'steps':[{'key':step.key,'state':step.state,'receipt':{key:value for key,value in step.receipt.items() if key in public}} for step in delivery.steps.order_by('pk')]}
 
@@ -1811,6 +1840,8 @@ def start_delivery(actor, run, version, connector_id, *, complete=False, stage_a
     plan['source_revision']=current_revision
     plan['git']=git_plan
     plan['scope']=scope
+    if modern and complete and (not retry or existing.plan.get('full_publication_worktree')):
+        plan['full_publication_worktree'] = True
     executor=process_identity(os.getpid())
     require(executor is not None,'session-delivery-worker-unavailable',409)
     try:
@@ -2406,6 +2437,57 @@ def _build_delivery_artifacts(delivery, commit, version_digest):
     return True
 
 
+def _complete_full_publication_cleanup(delivery_id, commit):
+    import os
+
+    from django.db import transaction
+
+    from .branch_alignment import _record_cleanup
+    from .core.models import GitDelivery
+    from .git_commit_remove import context
+    from .git_workspaces import retire_publication_workspace
+    from .preexisting_git import git_guard
+
+    with git_guard():
+        with transaction.atomic():
+            delivery = GitDelivery.objects.select_for_update().select_related('run', 'project').get(pk=delivery_id)
+            if not delivery.plan.get('full_publication_worktree'):
+                return True
+            workspace = delivery.plan.get('publication_workspace', {})
+            require(workspace.get('commit') == commit and workspace.get('state') in
+                    ('PREPARED', 'CLEANING', 'RETAINED', 'RETIRED'),
+                    'publication-worktree-proof-divergent', 409)
+            already_retired = workspace['state'] == 'RETIRED'
+            if not already_retired:
+                delivery.plan = {**delivery.plan, 'publication_workspace': {**workspace, 'state': 'CLEANING'}}
+                delivery.save(update_fields=['plan', 'updated'])
+                _record_cleanup(delivery, 'RUNNING', workspace)
+        options, env = context(delivery.project)
+        try:
+            if already_retired:
+                require(not os.path.lexists(workspace['root']) and not os.path.lexists(workspace['registration']),
+                        'publication-worktree-retirement-divergent', 409)
+            retire_publication_workspace(delivery.project, options, env, workspace, workspace['target'])
+        except (OSError, Refused) as error:
+            retained = {**workspace, 'state': 'RETAINED', 'reason': getattr(error, 'code', type(error).__name__)}
+            with transaction.atomic():
+                delivery.refresh_from_db(fields=['plan'])
+                delivery.plan = {**delivery.plan, 'publication_workspace': retained}
+                delivery.save(update_fields=['plan', 'updated'])
+                _record_cleanup(delivery, 'FAILED', retained)
+            _set_delivery_state(delivery_id, 'PARTIAL')
+            return False
+        if not already_retired:
+            retired = {key: value for key, value in workspace.items() if key != 'reason'}
+            retired['state'] = 'RETIRED'
+            with transaction.atomic():
+                delivery.refresh_from_db(fields=['plan'])
+                delivery.plan = {**delivery.plan, 'publication_workspace': retired}
+                delivery.save(update_fields=['plan', 'updated'])
+                _record_cleanup(delivery, 'COMPLETED', retired)
+        return True
+
+
 def _continue_after_commit(delivery_id,receipt):
     from .core.models import GitDelivery,Project
     from django.db import transaction
@@ -2445,6 +2527,8 @@ def _continue_after_commit(delivery_id,receipt):
     if not complete_publication_cleanup(
             delivery_id, receipt['commit'],
             retention='archive-retirement-forge-proof-required' if deferred_projection else None):
+        return
+    if not _complete_full_publication_cleanup(delivery_id, receipt['commit']):
         return
     if delivery.concurrent:
         from .stage_reservations import release_project_version

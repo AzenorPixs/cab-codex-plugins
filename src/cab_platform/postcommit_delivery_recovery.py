@@ -157,12 +157,16 @@ def verify_interruption(current, observed):
 
 def verify_steps(current, steps):
     preserved = current.plan.get('preserve_version') is True
-    local = LOCAL_STEPS - {'project-version'} if preserved else LOCAL_STEPS
+    version_after_commit = current.plan.get('project_version_after_commit') is True
+    full = current.plan.get('full_publication_worktree') is True
+    local = LOCAL_STEPS - {'project-version'} if preserved or full and not version_after_commit else LOCAL_STEPS
     by_key = {step['key']: step for step in steps}
     c.require(set(by_key) == set(delivery._delivery_keys(current.plan)) and local <= by_key.keys(),
               'postcommit-steps-divergent')
     for key, step in by_key.items():
         expected = ('SKIPPED' if preserved and key in ('version', 'version-projection')
+                    or full and version_after_commit and not delivery.uses_prepared_version(current.plan)
+                    and key == 'version-projection'
                     else 'COMPLETED' if key in local else 'PENDING')
         c.require(step['state'] == expected and (key in local or not step['receipt']),
                   'postcommit-downstream-dispatched')
@@ -174,10 +178,12 @@ def verify_steps(current, steps):
                   } and by_key['version-projection']['receipt'] == {'reason': 'NV'},
                   'postcommit-local-receipts-divergent')
     else:
-        version = by_key['project-version']['receipt']
-        c.require(commit.get('tag_oid') == current.tag_oid and commit.get('tag') == current.version
-                  and version.get('version') == current.version and version.get('verified') is True,
+        c.require(commit.get('tag_oid') == current.tag_oid and commit.get('tag') == current.version,
                   'postcommit-local-receipts-divergent')
+        if 'project-version' in local:
+            version = by_key['project-version']['receipt']
+            c.require(version.get('version') == current.version and version.get('verified') is True,
+                      'postcommit-local-receipts-divergent')
     c.require(commit.get('state') == 'COMPLETED' and commit.get('commit') == current.commit_oid,
               'postcommit-local-receipts-divergent')
     return commit
@@ -534,15 +540,20 @@ def snapshot(current):
     c.working(run)
     plan = current.plan
     preserved = plan.get('preserve_version') is True
+    workspace = plan.get('publication_workspace', {})
+    full_cleanup = (plan.get('full_publication_worktree') is True
+                    and workspace.get('state') in ('CLEANING', 'RETAINED')
+                    and workspace.get('commit') == current.commit_oid)
     versioned_projection = versioned_projection_candidate(current)
     versioned_cleanup = (not preserved and current.state == 'PARTIAL'
                          and plan.get('project_version_after_commit') is True and bool(current.tag_oid))
-    supported = ((plan.get('git_only') is True and not plan.get('project_version_after_commit')
+    supported = full_cleanup or ((plan.get('git_only') is True and not plan.get('project_version_after_commit')
                   and not current.tag_oid) if preserved else
                  (versioned_projection or versioned_cleanup or current.concurrent and plan.get('project_version_after_commit') is True
                   and current.tag_oid))
     c.require(not run.review and not run.mandate.get('native_frozen_at')
-              and (current.state == 'UNKNOWN' or current.state == 'PARTIAL' and (preserved or versioned_cleanup))
+              and (current.state == 'UNKNOWN' or current.state == 'PARTIAL'
+                   and (preserved or versioned_cleanup or full_cleanup))
               and supported and current.commit_oid
               and current.git_index.state == 'COMMITTED', 'postcommit-state-protected')
     entry = run.configuration.get('stage_protocol', {}).get('current', {})
@@ -552,16 +563,21 @@ def snapshot(current):
               and stage.get('reference') and stage['reference'] == current.plan.get('publication_ref')
               and stage.get('version') == current.version and stage.get('scope') == current.plan.get('scope'),
               'postcommit-stage-divergent')
-    if preserved or versioned_cleanup:
+    if preserved or versioned_cleanup or full_cleanup:
         from .core.models import Lease, Operation
         from .requested_effects import pending
-        c.require((versioned_cleanup or stage.get('preserve_version') is True and stage.get('git_only') is True)
-                  and (c.revision(run) == plan.get('source_revision') or retired_projection(current))
+        c.require((full_cleanup or versioned_cleanup
+                   or stage.get('preserve_version') is True and stage.get('git_only') is True)
+                  and (full_cleanup or c.revision(run) == plan.get('source_revision') or retired_projection(current))
                   and not Operation.objects.filter(run=run).exclude(state__in=c.TERMINAL).exists()
                   and not Lease.objects.filter(run=run, state='HELD', operation__isnull=False).exists()
                   and not pending(run), 'postcommit-effects-protected')
 
-    if versioned_projection:
+    if full_cleanup:
+        c.require(run.stage == 10 and workspace.get('registration') and workspace.get('root'),
+                  'postcommit-cleanup-history-divergent')
+        boundary = {'publication_workspace_boundary': c.digest(workspace)}
+    elif versioned_projection:
         boundary = {'versioned_projection_boundary': versioned_projection_boundary(current)}
     elif versioned_cleanup:
         boundary = {'versioned_cleanup_boundary': versioned_cleanup_boundary(current)}
@@ -610,8 +626,12 @@ def snapshot(current):
         tag = delivery._git(project, options, env, 'rev-parse', '--verify', 'refs/tags/' + current.version)
         c.require(tag.returncode == 0 and tag.stdout.decode('ascii').strip() == current.tag_oid,
                   'postcommit-local-references-divergent')
-        version = next(item['receipt'] for item in steps if item['key'] == 'project-version')
-        c.require(config['digest'] == version.get('after_sha256')
+        if full_cleanup and not plan.get('project_version_after_commit'):
+            version_digest = plan['env_sha256']
+        else:
+            version = next(item['receipt'] for item in steps if item['key'] == 'project-version')
+            version_digest = version.get('after_sha256')
+        c.require(config['digest'] == version_digest
                   and (not current.concurrent or delivery.configuration_digest(config['content'])
                        == plan.get('artifact_config_digest')),
                   'postcommit-version-divergent')
@@ -713,7 +733,8 @@ def dispatch(actor, data):
             'delivery_id': current.pk, 'request_id': request_id, 'original_state': current.state,
             'commit': current.commit_oid, 'tag_oid': current.tag_oid, 'expected_digest': expected,
             'commit_replayed': False,
-            **{name: before[name] for name in ('interruption_id', 'projection_boundary', 'cleanup_boundary', 'versioned_cleanup_boundary') if name in before},
+            **{name: before[name] for name in ('interruption_id', 'projection_boundary', 'cleanup_boundary',
+                                              'versioned_cleanup_boundary', 'publication_workspace_boundary') if name in before},
         }
         resumed = PRESERVED_RESUMED if current.plan.get('preserve_version') else RESUMED
         if 'versioned_projection_boundary' in before:

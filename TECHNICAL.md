@@ -59,7 +59,11 @@ projection des autres fichiers.
 Les mandats GITF et CICDF dispensent le RUN de worktree privé obligatoire.
 Le prévol applique les mandats effectifs, y compris après un ajout, et conserve
 la provenance des worktrees déjà préparés. Le candidat de livraison intégrale
-et les artefacts CICDF restent isolés par reçu.
+et les artefacts CICDF restent isolés par reçu. CAB matérialise l’arbre
+de publication intégrale dans un worktree détaché dédié. Après avoir
+attesté l’intégration locale à l’étape 11, CAB revient à l’étape 10 pour
+vérifier le retrait du dossier et de l’enregistrement Git. La Publication
+reprend sur le même reçu et le même commit.
 
 Pour une publication Git sous NV, CAB réutilise le diff d’un worktree
 déjà qualifié si la branche cible a avancé sans modifier ses chemins

@@ -193,6 +193,83 @@ def prepare(actor, data):
     return {'state': 'PREPARED', **workspace}
 
 
+def publication_workspace(project, options, env, delivery_id, commit, tree):
+    from .git_commit_remove import run as git
+
+    common = git(project, options, env, 'rev-parse', '--path-format=absolute', '--git-common-dir')
+    root = Path(os.fsdecode(common.stdout.rstrip(b'\n')))
+    c.require(common.returncode == 0 and root.is_absolute() and root.resolve() == root
+              and root.is_dir(), 'git-worktree-common-dir-invalid')
+    return {'root': str(root / f'cab-publication-{delivery_id}'), 'commit': commit, 'tree': tree}
+
+
+def _publication_checkout(project, options, env, workspace):
+    from .branch_alignment import _worktrees
+    from .git_commit_remove import run as git
+
+    root = workspace['root']
+    registered = _worktrees(project, options, env).get(root)
+    c.require(registered is not None and 'detached' in registered
+              and 'locked' not in registered and 'prunable' not in registered
+              and registered.get('HEAD') == workspace['commit']
+              and Path(root).resolve() == Path(root)
+              and Path(root).is_dir(), 'publication-worktree-identity-changed')
+    checkout = copy(project)
+    checkout.root = root
+    index = git(checkout, options, env, 'write-tree')
+    content = git(checkout, options, env, 'status', '--porcelain=v1', '-z',
+                  '--untracked-files=all', '--ignored', '--ignore-submodules=none')
+    c.require(index.returncode == 0 and index.stdout.strip() == workspace['tree'].encode('ascii'),
+              'publication-worktree-index-divergent')
+    c.require(content.returncode == 0 and not content.stdout, 'publication-worktree-local-content')
+    return checkout
+
+
+def materialize_publication_workspace(project, options, env, workspace):
+    from .branch_alignment import _worktrees
+    from .git_commit_remove import run as git
+
+    root = workspace['root']
+    c.require(not os.path.lexists(root) and root not in _worktrees(project, options, env),
+              'publication-worktree-path-occupied')
+    private = {**options, 'umask': 0o077}
+    added = git(project, private, env, '-c', 'core.hooksPath=/dev/null', 'worktree', 'add',
+                '--detach', '--', root, workspace['commit'])
+    c.require(added.returncode == 0, 'publication-worktree-create-unconfirmed')
+    checkout = _publication_checkout(project, options, env, workspace)
+    registered = git(checkout, options, env, 'rev-parse', '--absolute-git-dir')
+    registration = Path(os.fsdecode(registered.stdout.rstrip(b'\n')))
+    c.require(registered.returncode == 0
+              and registration.parent == Path(root).parent / 'worktrees'
+              and registration.resolve() == registration and registration.is_dir(),
+              'publication-worktree-registration-invalid')
+    info = Path(root).stat()
+    return {**workspace, 'registration': str(registration), 'device': info.st_dev, 'inode': info.st_ino}
+
+
+def retire_publication_workspace(project, options, env, workspace, target):
+    from .branch_alignment import _worktrees
+    from .git_commit_remove import run as git
+
+    integrated = git(project, options, env, 'merge-base', '--is-ancestor', workspace['commit'], target)
+    c.require(integrated.returncode == 0, 'publication-worktree-integration-unconfirmed')
+    root = workspace['root']
+    registration = workspace['registration']
+    if os.path.lexists(root):
+        info = Path(root).lstat()
+        c.require(stat.S_ISDIR(info.st_mode)
+                  and (info.st_dev, info.st_ino) == (workspace['device'], workspace['inode']),
+                  'publication-worktree-identity-changed')
+        checkout = _publication_checkout(project, options, env, workspace)
+        observed = git(checkout, options, env, 'rev-parse', '--absolute-git-dir')
+        c.require(observed.returncode == 0 and os.fsdecode(observed.stdout.rstrip(b'\n')) == registration,
+                  'publication-worktree-identity-changed')
+        removed = git(project, options, env, 'worktree', 'remove', '--', root)
+        c.require(removed.returncode == 0, 'publication-worktree-remove-unconfirmed')
+    c.require(not os.path.lexists(root) and not os.path.lexists(registration)
+              and root not in _worktrees(project, options, env), 'publication-worktree-removal-unconfirmed')
+
+
 def adopt_blocked_worktree(run):
     from .core.models import Run
 

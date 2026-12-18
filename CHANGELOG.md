@@ -1,5 +1,12 @@
 # Historique des versions
 
+## 4.24.0 - 2026-12-18-08-40 - Publié
+
+    - 2026-12-18-08-40 - materialize-full-delivery-worktree
+        * Matérialiser l’ensemble des changements admissibles de CICDF et GITF dans un worktree de publication dédié.
+        * Attester la fusion locale, vérifier le retrait complet du worktree et reprendre la publication sur le même commit.
+        * Préserver les sources concurrentes et réconcilier la reprise sur le reçu d’origine.
+
 ## 4.23.1 - 2026-12-18-07-56 - Publié
 
     - 2026-12-18-07-56 - reconcile-superseded-statistics-index-job

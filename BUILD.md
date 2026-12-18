@@ -1236,6 +1236,9 @@ Une release doit pouvoir être reconstruite uniquement à partir :
 - des dépendances documentées ;
 - des outils de packaging explicitement retenus.
 
+En CICDF, la construction démarre depuis le commit attesté après la fusion
+locale du candidat et le Nettoyage vérifié de son worktree de publication.
+
 Aucune donnée runtime provenant de `.opencode/state`, d'un cache Codex ou d'une session OpenCode ne doit entrer dans l'artefact distribué.
 
 ## 11. Contrôles avant release

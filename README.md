@@ -44,6 +44,10 @@ Pour une session Codex directe, demander explicitement CAB en mode direct.
 SGS et le Web Monitor suivent alors cette session sans créer de session
 OpenCode ou d’orchestrateur fictif.
 
+CICDF et GITF préparent les changements admissibles du projet dans un
+worktree de publication dédié. CAB vérifie son retrait après la fusion
+locale, puis poursuit la livraison depuis le commit attesté.
+
 ### Publication Docker vers GitLab
 
 CAB vérifie avant l’envoi si GitLab est antérieur à 19.6, si le build de
