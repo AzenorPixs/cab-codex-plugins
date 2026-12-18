@@ -1,5 +1,12 @@
 # Historique des versions
 
+## 4.24.3 - 2026-12-18-11-32 - Publié
+
+    - 2026-12-18-11-32 - reconcile-expired-writes-after-worktree-merge
+        * Vérifier les fusions compatibles dans le worktree avant de reprendre les réservations expirées.
+        * Conserver les préimages et la preuve Git du même RUN jusqu’à sa requalification.
+        * Maintenir la protection en cas de conflit, d’index divergent ou d’effet non réconcilié.
+
 ## 4.24.2 - 2026-12-18-11-01 - Publié
 
     - 2026-12-18-11-01 - recover-versioned-delivery-after-cleanup-lock-failure

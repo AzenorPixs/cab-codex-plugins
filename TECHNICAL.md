@@ -2913,3 +2913,21 @@ les effets distants vierges, la révision qualifiée et les dispenses de version
 L’aperçu capture les références distantes, y compris les empreintes des tags.
 La reprise réutilise le worker post-commit du même reçu après contrôle sous
 verrou de l’empreinte attendue.
+
+### Réconciliation des écritures expirées dans un worktree
+
+Avant qualification, CAB peut réadmettre les réservations expirées d’un
+worktree dont la branche de destination a avancé. Il conserve les préimages
+privées et les états de l’index. Pour un chemin modifié des deux côtés, CAB
+exige un aperçu de fusion automatique et une entrée d’index commun
+concordante. Le reçu de reprise lie l’empreinte de fusion et la relecture
+des réservations. Le passage de qualification applique ensuite la fusion
+et vérifie les sources résultantes.
+
+### Reprise des écritures expirées avant qualification
+
+CAB peut réadmettre les réservations d’un worktree privé lorsque la
+branche commune a avancé avec des modifications compatibles. Sur les
+chemins communs, le reçu lie l’empreinte de la fusion calculée sur la base
+et les préimages attestées. CAB refait cet aperçu avant la réacquisition
+des baux et qualifie les sources intégrées au passage habituel.

@@ -247,6 +247,26 @@ def expiry_resume_stage(stage):
     return 10 if stage == 11 else stage
 
 
+def expired_worktree_merge(run, index, source, options, env, branch, head, observed, changed):
+    """Prouve la fusion future sans déplacer le worktree ni son index."""
+    from .git_workspaces import view
+    from .session_delivery import _git, _head
+    from .worktree_reconciliation import checkout
+
+    workspace = view(run)
+    private, base = _head(source, options, env)
+    c.require(workspace.get('state') == 'PREPARED' and workspace['target'] == branch
+              and private == 'refs/heads/' + workspace['branch'] and base == workspace['base'] == index.base_head
+              and _git(run.project, options, env, 'merge-base', '--is-ancestor', base, head).returncode == 0,
+              'stage-write-recovery-worktree-divergent', details={'paths': sorted(changed)})
+    recorded = {**workspace.get('initial_files', {}), **index.origin.get('finished_writes', {}),
+                **{path: observed[path]['file'] for path in changed}}
+    with checkout(source, run.project, options, env, branch, base, head, private, recorded, preview=True) as proof:
+        c.require(proof['state'] == 'READY', 'stage-write-recovery-upstream-conflict',
+                  details={'paths': sorted(proof.get('conflicts', changed))})
+        return {'base': base, 'target': head, 'paths': sorted(changed), 'digest': proof['digest']}
+
+
 def expired_advance_proof(run, entry):
     """Observe une avance de branche compatible avec les écritures expirées."""
     from hashlib import sha256
@@ -284,11 +304,12 @@ def expired_advance_proof(run, entry):
     env = {**env, 'GIT_LITERAL_PATHSPECS': '1'}
     snapshots = {}
     shared = None
+    source = source_project(run)
+    worktree_changes = set()
     for path in paths:
         before = observed[path]
         now = write_snapshot(run, index, path)
-        local_journal = (path == PATH and entry['stage'] == 11
-                         and source_project(run).root == run.project.root)
+        local_journal = path == PATH and entry['stage'] == 11 and source.root == run.project.root
         stable = ('branch', 'index_id', 'base_head', 'index_sha256')
         if not local_journal:
             stable += ('file',)
@@ -307,6 +328,11 @@ def expired_advance_proof(run, entry):
             from .shared_delivery_recovery import prove_local_advance
 
             shared = prove_local_advance(run, entry, before, now, options, env, head, index)
+        elif (changed.returncode == 1 and path != PATH and entry['stage'] <= 6
+              and source.root != run.project.root and index.state == 'PENDING'):
+            c.require(shared_entry_matches(run.project, options, env, path, commit=head),
+                      'stage-write-recovery-shared-index-divergent', details={'path': path})
+            worktree_changes.add(path)
         else:
             c.require(changed.returncode == 1 and path == PATH and entry['stage'] == 11
                       and source_project(run).root != run.project.root and index.state == 'OPEN'
@@ -326,12 +352,15 @@ def expired_advance_proof(run, entry):
             now['draft_object'] = object_id.stdout.decode('ascii').strip()
             now['published_journal_sha256'] = sha256(published).hexdigest()
         snapshots[path] = now
+    merge = (expired_worktree_merge(run, index, source, options, env, branch, head, observed, worktree_changes)
+             if worktree_changes else None)
     return {'attempt': entry['attempt'], 'previous_stage': entry['stage'],
             'resume_stage': expiry_resume_stage(entry['stage']), 'head': head,
             'observed': observed, 'snapshots': snapshots,
             'draft_change': entry.get('changelog', {}).get('change'),
             'previous_publication': entry['cab'].get('before_effect_reconciliation'),
-            **({'shared_delivery': shared} if shared else {})}
+            **({'shared_delivery': shared} if shared else {}),
+            **({'worktree_merge': merge} if merge else {})}
 
 
 def approved_expired_advance(run, previous, stage, plan):
