@@ -15,10 +15,10 @@ from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 from .core.commands import Refused, require
 from .core.models import Project, ProjectMetadataProjection
-from .forge_auth import forge_request
+from .forge_auth import forge_request, inputs as auth_inputs
 from .forge_settings import crypt, forge_client
 from .forge_version import base_for
-from .project_metadata import FORGE_IDENTITY_SUFFIXES
+from .project_metadata import FORGE_IDENTITY_SUFFIXES, forge_selected
 
 FORGES = ('FORGEJO', 'GITHUB', 'GITLAB')
 TAG_PAGE_LIMIT = 50
@@ -32,22 +32,31 @@ def identity(project, values, forge):
     prefix = 'REMOTE_' + forge + '_'
     fields = [values.get(prefix + key, '') for key in FORGE_IDENTITY_SUFFIXES]
     encrypted = (project.configuration or {}).get('forge_tokens_tpm', {}).get(forge, '')
+    epoch = (project.configuration or {}).get('forge_activation_epochs', {}).get(forge)
+    if epoch:
+        fields.append(epoch)
     return hashlib.sha256(json.dumps([*fields, encrypted], ensure_ascii=False, separators=(',', ':')).encode()).hexdigest()
 
 
-def missing_configuration(project, values, forge):
+def missing_configuration(project, values, forge, *, token_present=None):
     prefix = 'REMOTE_' + forge + '_'
+    owner = values.get(prefix + 'OWNER', '')
+    repo = values.get(prefix + 'REPOSITORY', '')
     required = (
         ('URL HTTPS valide', base_for(values, forge)),
-        ('propriétaire du dépôt', values.get(prefix + 'OWNER')),
-        ('nom du dépôt', values.get(prefix + 'REPOSITORY')),
-        ('jeton de forge enregistré', (project.configuration or {}).get('forge_tokens_tpm', {}).get(forge)),
+        ('propriétaire du dépôt', isinstance(owner, str) and all(part not in ('', '.', '..') for part in owner.split('/'))),
+        ('nom du dépôt', isinstance(repo, str) and repo not in ('', '.', '..') and '/' not in repo),
+        ('jeton de forge enregistré', (project.configuration or {}).get('forge_tokens_tpm', {}).get(forge)
+         if token_present is None else token_present),
     )
     return [label for label, value in required if not value]
 
 
 def configured(project, values, forge):
-    return not missing_configuration(project, values, forge)
+    if forge not in FORGES or not forge_selected(values, forge) or missing_configuration(project, values, forge):
+        return False
+    auth = (project.configuration or {}).get('forge_auth', {}).get(forge, {})
+    return auth.get('state') is not False or auth.get('signature') != auth_inputs(project, values, forge)[3]
 
 
 def get_json(client, url, *, headers=None, report=None, operation='', max_bytes=1048576, **kwargs):
@@ -97,9 +106,9 @@ def observe(project, values, forge, report=None):
     owner, repo = values.get(prefix + 'OWNER', ''), values.get(prefix + 'REPOSITORY', '')
     branch = values.get(prefix + 'BRANCH', '')
     missing = missing_configuration(project, values, forge)
-    if missing:
+    if not configured(project, values, forge):
         if report:
-            report('Configuration incomplète ou invalide — ' + ', '.join(missing) + '.\n')
+            report(('Configuration incomplète ou invalide — ' + ', '.join(missing) + '.' if missing else 'Forge désactivée.') + '\n')
         return None
     if not all(isinstance(x, str) for x in (owner, repo, branch)):
         if report:
@@ -131,7 +140,7 @@ def observe(project, values, forge, report=None):
         if report:
             report(f'Vérification du certificat TLS désactivée pour cette forge {forge}.\n')
         read = partial(get_json, report=report)
-        with forge_client(timeout=8, headers=headers) as client:
+        with forge_client(project=project, forge=forge, values=values, timeout=8, headers=headers) as client:
             info, _ = read(client, root, operation='Lecture des métadonnées du dépôt', params={'statistics': 'true'} if forge == 'GITLAB' else {})
             if not isinstance(info, dict):
                 if report:
@@ -224,7 +233,7 @@ def commit_details(project, forge, commit):
         else:
             api = ('https://api.github.com' if github_public else base + '/api/v3') if forge == 'GITHUB' else base + '/api/v1'
             root = api + '/repos/' + '/'.join(quote(part, safe='') for part in owner.split('/')) + '/' + quote(repo, safe='') + ('/git/commits/' if forge == 'FORGEJO' else '/commits/') + commit
-        with forge_client(timeout=8, headers=headers) as client:
+        with forge_client(project=project, forge=forge, values=values, timeout=8, headers=headers) as client:
             data, _ = get_json(client, root)
             require(isinstance(data, dict), 'forge-commit-unavailable', 409)
             payload = data if forge == 'GITLAB' else data.get('commit')
@@ -298,15 +307,15 @@ def refresh_one(project_id, forge, *, wait=False, managed=True, automatic=True, 
         if report:
             report('Lecture des paramètres enregistrés.\n')
         missing = missing_configuration(project, values, forge)
-        if missing:
+        if not configured(project, values, forge):
             if report:
-                report('Configuration incomplète ou invalide — ' + ', '.join(missing) + '.\n')
+                report(('Configuration incomplète ou invalide — ' + ', '.join(missing) + '.' if missing else 'Forge désactivée.') + '\n')
             return False
         from .git_monitor_config import read as read_monitor_settings
         with transaction.atomic():
             current = Project.objects.select_for_update().get(pk=project_id)
             current_values = (current.public_metadata or {}).get('values', {})
-            if identity(current, current_values, forge) != signature:
+            if not configured(current, current_values, forge) or identity(current, current_values, forge) != signature:
                 if report:
                     report('La configuration a changé avant le rafraîchissement.\n')
                 return False
@@ -334,7 +343,7 @@ def refresh_one(project_id, forge, *, wait=False, managed=True, automatic=True, 
             project = Project.objects.select_for_update().get(pk=project_id)
             snapshot = dict(project.public_metadata or {})
             latest_values=snapshot.get('values',{})
-            if identity(project, latest_values, forge) != signature:
+            if not configured(project, latest_values, forge) or identity(project, latest_values, forge) != signature:
                 if report:
                     report('La configuration a changé pendant le rafraîchissement. Résultat écarté.\n')
                 return

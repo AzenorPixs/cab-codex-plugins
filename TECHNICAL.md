@@ -2931,3 +2931,13 @@ branche commune a avancé avec des modifications compatibles. Sur les
 chemins communs, le reçu lie l’empreinte de la fusion calculée sur la base
 et les préimages attestées. CAB refait cet aperçu avant la réacquisition
 des baux et qualifie les sources intégrées au passage habituel.
+
+## Activation des forges distantes
+
+Le réglage littéral REMOTE_<FORGE>_ENABLED est enregistré par l’éditeur
+et pris en compte par la lecture opérationnelle de project.env. La
+projection PostgreSQL et Electric expose l’état effectif, et l’éditeur
+administrateur conserve les paramètres détaillés. Le contrôle Git et
+les clients HTTP vérifient l’état courant avant un accès distant. Le
+contrôle de révision protège l’édition et l’identité de plan inclut
+la génération d’activation après chaque changement de réglage.

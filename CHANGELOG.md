@@ -1,5 +1,10 @@
 # Historique des versions
 
+    - 2026-12-18-14-28 - control-project-forge-activation
+        * Ajouter l’interrupteur 0/1 à l’Overview d’édition et griser les cartes désactivées.
+        * Garder à 0 une configuration invalide et exclure les forges à 0 des opérations distantes.
+        * Préserver les réglages, les reçus acquis et les protections des opérations déjà émises.
+
 ## 4.24.5 - 2026-12-18-13-30 - Publié
 
     - 2026-12-18-13-30 - recover-expired-writes-with-reviewed-worktree-resolution

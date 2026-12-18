@@ -17,7 +17,7 @@ from django.utils.dateparse import parse_datetime
 from .core.commands import Refused, require
 from .core.models import Project
 from .forge_repository import identity, missing_configuration
-from .forge_settings import crypt
+from .forge_settings import crypt, require_active_forge
 from .forge_version import base_for
 from .project_git import probe
 
@@ -37,6 +37,8 @@ def context(project, forge, *, require_git=True):
         require(probe(project) == 1, 'forge-push-git-unavailable', 409)
     values = (project.public_metadata or {}).get('values', {})
     missing = missing_configuration(project, values, forge)
+    if not missing:
+        require_active_forge(project, forge, values)
     require(not missing, 'forge-push-configuration-missing', 409, details={'missing': missing})
     prefix = 'REMOTE_' + forge + '_'
     owner, repo, branch = (values.get(prefix + key, '') for key in ('OWNER', 'REPOSITORY', 'BRANCH'))
@@ -95,8 +97,10 @@ def git_credentials(project, forge, owner, group):
 
 
 def remote_git(project, forge, owner, group, options, env, *args, timeout=30, repository=True):
+    require_active_forge(project, forge)
     with git_credentials(project, forge, owner, group) as (fd, askpass):
         process_env = {**env, 'GIT_ASKPASS': askpass, 'CAB_FORGE_USER': owner, 'CAB_FORGE_TOKEN_FD': str(fd)}
+        require_active_forge(project, forge)
         try:
             return subprocess.run(['/usr/bin/git', '-C', project.root if repository else '/', '-c', 'credential.helper=', '-c', 'http.extraHeader=', '-c', 'http.proxy=', '-c', 'http.sslVerify=false', '-c', 'http.followRedirects=false', *args], cwd='/', env=process_env, stdout=subprocess.PIPE, stderr=subprocess.PIPE if args[0]=='push' else subprocess.DEVNULL, timeout=timeout, pass_fds=(fd,), **options)
         except (OSError, subprocess.TimeoutExpired):

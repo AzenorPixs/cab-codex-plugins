@@ -68,7 +68,7 @@ def client_for(project, dest):
         headers['PRIVATE-TOKEN'] = token
     else:
         headers['Authorization'] = ('token ' if dest.forge == 'FORGEJO' else 'Bearer ') + token
-    with forge_client(timeout=8, headers=headers) as client:
+    with forge_client(project=project, forge=dest.forge, timeout=8, headers=headers) as client:
         yield client
 
 

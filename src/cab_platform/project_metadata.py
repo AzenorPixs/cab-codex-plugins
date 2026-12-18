@@ -27,7 +27,7 @@ PROJECT_STATES = (
 DEFAULT_SPECIFICATIONS = 'OpenSpec'
 LEGACY_LANGUAGES = 'PROJECT_TYPE'
 FORGE_IDENTITY_SUFFIXES = ('BASE_URL', 'OWNER', 'REPOSITORY', 'BRANCH')
-SUFFIXES = (*FORGE_IDENTITY_SUFFIXES, 'NAME')
+SUFFIXES = (*FORGE_IDENTITY_SUFFIXES, 'NAME', 'ENABLED')
 KEYS={DEBIAN_RETENTION,DOCKER_RETENTION,LANGUAGES,FRAMEWORKS,DATABASES,SPECIFICATIONS,PROJECT_STATE,PROJECT_LICENCE,'PROJECT_ID','PROJECT_NAME','PROJECT_VERSION','PROJECT_VERSION_POLICY','PROJECT_DOCKERED','PROJECT_DEBIAN_PACKAGE','REMOTE_GITLAB_REGISTRY','GIT_USER_NAME','GIT_USER_EMAIL','LOCAL_DEFAULT_BRANCH'}|{f'REMOTE_{forge}_{suffix}' for forge in FORGES for suffix in SUFFIXES}
 ASSIGNMENT=re.compile(r'''\s*([A-Z][A-Z0-9_]*)\s*=\s*(?:'([^'\r\n]*)'|"([^"\r\n]*)"|([^'"\r\n]*?))\s*(?:\s+\#.*)?''')
 PROJECT_STATE_KEY = re.compile(r'\s*(?:export\s+)?PROJECT_STATE(?=[\s:=#]|$)')
@@ -52,6 +52,8 @@ def public_value(key,value):
             LICENSE_NAME.fullmatch(name) for name in value.split(',')
         )
     if not value or len(value)>500 or any(ord(c)<32 for c in value) or any(c in value for c in '$`\\'):return False
+    if key.endswith('_ENABLED') and key.startswith('REMOTE_'):
+        return value in ('0', '1')
     if key.endswith('_BASE_URL'):
         try:
             url=urlsplit(value)
@@ -168,7 +170,12 @@ def migrate_project_languages(project, before: bytes, after: bytes):
     raise ValueError('project-languages-migration-unconfirmed')
 
 
-def read_metadata(root, *, keys=KEYS, diagnostic=False, project=None, with_digest=False):
+def forge_selected(values, forge):
+    return values.get(f'REMOTE_{forge}_ENABLED', '1') == '1'
+
+
+def read_metadata(root, *, keys=KEYS, diagnostic=False, project=None, with_digest=False,
+                  include_inactive_forges=False):
     issues=[]
     digest=None
     migration_error=None
@@ -233,6 +240,14 @@ def read_metadata(root, *, keys=KEYS, diagnostic=False, project=None, with_diges
                     continue
             if public_value(key,value):values[key]=value
             else:issues.append({'key':key,'line':number,'reason':'invalid-value'})
+        for forge in FORGES:
+            prefix = f'REMOTE_{forge}_'
+            flag = prefix + 'ENABLED'
+            if flag in seen and flag not in values:
+                values[flag] = '0'
+            if not include_inactive_forges and not forge_selected(values, forge):
+                values = {key: value for key, value in values.items() if not key.startswith(prefix)}
+                issues[:] = [issue for issue in issues if not issue['key'].startswith(prefix)]
         return result('partial' if issues else 'ready',values)
     except FileNotFoundError:
         digest='missing'
@@ -247,7 +262,7 @@ def synchronize(project_id,include_forges=True,include_git=True,verify_source=Fa
     # retardée réinstalle un instantané antérieur à celui du watcher.
     with transaction.atomic():
         project=Project.objects.select_for_update().get(pk=project_id)
-        snapshot=read_metadata(project.root,project=project if migrate_source else None,with_digest=verify_source,diagnostic=verify_source)
+        snapshot=read_metadata(project.root,project=project if migrate_source else None,with_digest=verify_source,diagnostic=verify_source,include_inactive_forges=True)
         if (migrate_source and snapshot['state'] in ('ready','partial') and not snapshot.get('language_migration_error')
                 and 'PROJECT_VERSION_POLICY' not in snapshot['values']):
             from .core.commands import Refused
@@ -259,7 +274,7 @@ def synchronize(project_id,include_forges=True,include_git=True,verify_source=Fa
                 changed=initialize_version_policy(raw)
                 if changed!=raw:
                     file_operation(project,{'op':'env-write','digest':source['digest'],'content':base64.b64encode(changed).decode('ascii')})
-                    snapshot=read_metadata(project.root,project=project,with_digest=verify_source,diagnostic=verify_source)
+                    snapshot=read_metadata(project.root,project=project,with_digest=verify_source,diagnostic=verify_source,include_inactive_forges=True)
             except VersionError as error:
                 snapshot['version_policy_error']=str(error)
             except (Refused,ValueError,OSError):
@@ -281,7 +296,9 @@ def synchronize(project_id,include_forges=True,include_git=True,verify_source=Fa
         if include_forges:
             from .forge_settings import synchronize_tokens
             from .core.commands import Refused
-            try:tokens_changed=synchronize_tokens(project);tokens_valid=True
+            try:
+                selected = (forge for forge in FORGES if forge_selected(snapshot['values'], forge))
+                tokens_changed=synchronize_tokens(project, selected);tokens_valid=True
             except Refused:tokens_valid=False
         else:
             values=snapshot.get('values',{})
@@ -304,24 +321,31 @@ def synchronize(project_id,include_forges=True,include_git=True,verify_source=Fa
         if 'git_delivery' in previous:snapshot['git_delivery']=previous['git_delivery']
         if 'forge_comparisons' in previous:snapshot['forge_comparisons']=previous['forge_comparisons']
         if 'forge_refresh' in previous:snapshot['forge_refresh']=previous['forge_refresh']
+        from .forge_repository import configured, identity
+        forge_values = snapshot.get('values', {})
+        active = {forge: configured(project, forge_values, forge) for forge in FORGES}
+        snapshot['forge_activation'] = active
+        for key in ('forge_comparisons', 'forge_refresh'):
+            if key in snapshot:
+                snapshot[key] = {forge: value for forge, value in snapshot[key].items() if active.get(forge)}
         if include_forges:
             from .forge_version import cached
-            snapshot['forge_versions']=cached(snapshot.get('values',{}))
+            snapshot['forge_versions']={forge: value for forge, value in cached(forge_values).items() if active.get(forge)}
             from .forge_auth import inputs
             auth=(project.configuration or {}).get('forge_auth',{})
             credentials={forge:inputs(project,snapshot.get('values',{}),forge) for forge in FORGES}
-            changed_forges=tuple(forge for forge,(url,owner,token,signature) in credentials.items() if tokens_valid and url and owner and token and auth.get(forge,{}).get('signature')!=signature)
-            snapshot['forge_auth']={forge:(auth.get(forge,{}).get('state') if tokens_valid and all(credentials[forge][:3]) and auth.get(forge,{}).get('signature')==credentials[forge][3] else None) for forge in FORGES}
+            changed_forges=tuple(forge for forge,(url,owner,token,signature) in credentials.items() if tokens_valid and active[forge] and url and owner and token and auth.get(forge,{}).get('signature')!=signature)
+            snapshot['forge_auth']={forge:(auth.get(forge,{}).get('state') if tokens_valid and active[forge] and all(credentials[forge][:3]) and auth.get(forge,{}).get('signature')==credentials[forge][3] else None) for forge in FORGES}
             if changed_forges:
                 from .forge_auth import enqueue
                 transaction.on_commit(lambda:enqueue(project_id,changed_forges,changed=True))
         else:
             for key in ('forge_versions','forge_auth'):
-                if key in previous:snapshot[key]=previous[key]
-        from .forge_repository import identity
+                if key in previous:
+                    snapshot[key] = {forge: value for forge, value in previous[key].items() if active.get(forge)}
         records=(project.configuration or {}).get('forge_repositories',{})
         cached=previous.get('forge_repositories',{})
-        snapshot['forge_repositories']={forge:value for forge,value in cached.items() if forge in FORGES and isinstance(value,dict) and records.get(forge,{}).get('observed_signature')==identity(project,snapshot.get('values',{}),forge)}
+        snapshot['forge_repositories']={forge:value for forge,value in cached.items() if active.get(forge) and isinstance(value,dict) and records.get(forge,{}).get('observed_signature')==identity(project,snapshot.get('values',{}),forge)}
         errors=('language_migration_error','version_policy_error')
         updated_fields=[]
         project_state=snapshot['values'].get(PROJECT_STATE)

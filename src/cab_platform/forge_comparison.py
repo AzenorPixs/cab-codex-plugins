@@ -19,7 +19,8 @@ _oid = re.compile(r'(?:[0-9a-f]{40}|[0-9a-f]{64})\Z')
 
 def inputs(snapshot, forge):
     local = snapshot.get('git_status') or {}
-    remote = (snapshot.get('forge_repositories') or {}).get(forge) or {}
+    active = snapshot.get('forge_activation', {}).get(forge, True)
+    remote = ((snapshot.get('forge_repositories') or {}).get(forge) or {}) if active else {}
     return (local.get('commit', '') if local.get('available') is True else '',
             remote.get('commit', '') if remote.get('available') is True else '')
 

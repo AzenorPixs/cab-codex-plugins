@@ -1218,6 +1218,7 @@ def publishes_artifacts(plan):
 
 def planned_artifact_publication(run, publication):
     from .forge_push import FORGES
+    from .forge_repository import configured
     from .project_metadata import read_metadata
 
     if not publication.get('version') or publication.get('git_only'):
@@ -1229,7 +1230,7 @@ def planned_artifact_publication(run, publication):
     require(metadata['state'] == 'ready', 'session-delivery-config-invalid', 409)
     values = metadata['values']
     forges = [forge for forge in FORGES
-              if all(values.get('REMOTE_' + forge + '_' + key) for key in ('OWNER', 'REPOSITORY', 'BRANCH'))]
+              if configured(run.project, values, forge) and values.get(f'REMOTE_{forge}_BRANCH')]
     return publishes_artifacts({**_artifact_flags(values, git_only=False), 'forges': forges})
 
 
@@ -1238,7 +1239,7 @@ def delivery_preflight(project, version, *, defer_releases=False, git_only=False
     """Vérifie identité, version, forges et capacités sans publier ni écrire."""
     from pathlib import Path
     from .forge_push import FORGES,context
-    from .forge_repository import identity
+    from .forge_repository import configured, identity
     from .forge_sync import refs
     from .project_metadata import read_metadata
     require(not preserve_version or git_only, 'session-version-preserved', 409)
@@ -1258,8 +1259,7 @@ def delivery_preflight(project, version, *, defer_releases=False, git_only=False
     forges=[]
     for forge in FORGES:
         prefix='REMOTE_'+forge+'_'
-        keys=('OWNER','REPOSITORY','NAME','BRANCH')
-        if any(values.get(prefix+key) for key in keys):
+        if configured(project, values, forge):
             require(all(values.get(prefix+key) for key in ('OWNER','REPOSITORY','BRANCH')),'session-delivery-forge-incomplete',409)
             signature=identity(project,values,forge)
             require(signature==identity(project,(project.public_metadata or {}).get('values',{}),forge),'session-delivery-config-changed',409)

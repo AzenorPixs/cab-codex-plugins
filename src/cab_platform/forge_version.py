@@ -53,7 +53,7 @@ def observe(project, forge, base):
                 if not token or any(c in token for c in '\r\n\0'):
                     return None
                 headers['PRIVATE-TOKEN' if forge == 'GITLAB' else 'Authorization'] = token if forge == 'GITLAB' else 'token ' + token
-        with forge_client(timeout=8) as client:
+        with forge_client(project=project, forge=forge, timeout=8) as client:
             with client.stream('GET', endpoint, headers=headers) as response:
                 if response.status_code != 200:
                     return None
@@ -74,6 +74,8 @@ def observe(project, forge, base):
 
 
 def sweep():
+    from .forge_repository import configured
+
     try:
         projects = list(Project.objects.filter(creation_state='READY'))
         instances = {}
@@ -81,7 +83,7 @@ def sweep():
             values = (project.public_metadata or {}).get('values', {})
             for forge in FORGES:
                 base = base_for(values, forge)
-                if base:
+                if base and configured(project, values, forge):
                     instances.setdefault((forge, base), project)
         for (forge, base), project in instances.items():
             key = identity(forge, base)
@@ -105,7 +107,7 @@ def sweep():
                 for current in Project.objects.select_for_update().filter(creation_state='READY'):
                     snapshot = dict(current.public_metadata or {})
                     values = snapshot.get('values', {})
-                    if base_for(values, forge) != base:
+                    if base_for(values, forge) != base or not configured(current, values, forge):
                         continue
                     versions = dict(snapshot.get('forge_versions') or {})
                     if versions.get(forge) == version:

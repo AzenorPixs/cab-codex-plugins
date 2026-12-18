@@ -60,7 +60,7 @@ def gitlab_sync_preflight(project,values,branch,head,observed,options,env):
     try:
         encrypted=project.configuration['forge_tokens_tpm']['GITLAB']
         token=crypt(project,'GITLAB',encrypted.encode(),True).decode()
-        with forge_client(timeout=8,headers={'PRIVATE-TOKEN':token,'Accept':'application/json'}) as client:
+        with forge_client(project=project, forge='GITLAB', values=values, timeout=8,headers={'PRIVATE-TOKEN':token,'Accept':'application/json'}) as client:
             info,_=get_json(client,root+'/repository/branches/'+quote(branch,safe=''))
             commit=info.get('commit') if isinstance(info,dict) else None
             if not isinstance(commit,dict) or commit.get('id')!=observed:

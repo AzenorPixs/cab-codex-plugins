@@ -231,6 +231,10 @@ La page **Forges** affiche toujours Git local, Forgejo, GitHub et GitLab. Une
 forge sans cible de dépôt est indiquée **Non configurée**. L’administrateur
 peut ouvrir sa configuration depuis la carte.
 
+Dans l’Overview d’édition, l’interrupteur 0/1 active ou désactive la forge
+pour ce projet. Une carte grisée indique l’état 0. CAB exclut cette forge
+des accès distants et conserve ses réglages et ses reçus historiques.
+
 Le premier commit effectué dans CAB initialise automatiquement en privé les
 dépôts distants absents dont la forge peut attester l’absence. Le commit reste
 en local. L’aperçu « Git local → Forge distante » présente le SHA, la branche,

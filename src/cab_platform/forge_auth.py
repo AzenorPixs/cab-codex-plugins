@@ -132,7 +132,7 @@ def git_repository_access(client,base,owner,repository,token,report=None):
         if response.status_code in (401,403,404):return True
         return None
 
-def observe(project,forge,url,owner,encrypted,repository='',report=None):
+def observe(project,forge,url,owner,encrypted,repository='',report=None,*,activation=False):
     if report:report('Lecture des paramètres enregistrés.\n')
     if not url or not owner or not encrypted:
         if report:report('URL, utilisateur ou token absent : vérification non lancée.\n')
@@ -156,7 +156,7 @@ def observe(project,forge,url,owner,encrypted,repository='',report=None):
         else:headers['Authorization']=('token ' if forge=='FORGEJO' else 'Bearer ')+token
         if report:
             report(f'Vérification du certificat TLS désactivée pour cette forge {forge}.\n')
-        with forge_client(timeout=6) as client:
+        with forge_client(project=None if activation else project, forge=forge, timeout=6) as client:
             with forge_request(client, endpoint, headers, report, f'{forge} — consultation du profil par HTTPS') as response:
                 if report:report(f'Réponse de l’API utilisateur : HTTP {response.status_code}.\n')
                 if response.status_code==403 and forge=='FORGEJO':return repository_access(client,base,owner,repository,headers,report)
@@ -187,14 +187,20 @@ def observe(project,forge,url,owner,encrypted,repository='',report=None):
 
 def refresh_one(project_id,forge,*,managed=True,report=None):
     try:
+        from .forge_repository import configured
         project=Project.objects.get(pk=project_id)
-        url,owner,encrypted,signature=inputs(project,(project.public_metadata or {}).get('values',{}),forge)
-        repository=(project.public_metadata or {}).get('values',{}).get('REMOTE_'+forge+'_REPOSITORY','')
+        values=(project.public_metadata or {}).get('values',{})
+        if not configured(project, values, forge):
+            if report:
+                report('Forge désactivée.\n')
+            return None
+        url,owner,encrypted,signature=inputs(project,values,forge)
+        repository=values.get('REMOTE_'+forge+'_REPOSITORY','')
         state=observe(project,forge,url,owner,encrypted,repository,report) if report else observe(project,forge,url,owner,encrypted,repository)
         with transaction.atomic():
             project=Project.objects.select_for_update().get(pk=project_id)
             snapshot=dict(project.public_metadata or {})
-            if inputs(project,snapshot.get('values',{}),forge)[3]!=signature:
+            if not configured(project, snapshot.get('values',{}), forge) or inputs(project,snapshot.get('values',{}),forge)[3]!=signature:
                 if report:report('Configuration modifiée pendant la vérification : résultat écarté.\n')
                 return None
             config=dict(project.configuration or {});auth=dict(config.get('forge_auth') or {})
@@ -205,6 +211,13 @@ def refresh_one(project_id,forge,*,managed=True,report=None):
             auth[forge]={'signature':signature,'state':state};config['forge_auth']=auth
             project.configuration=config
             states=dict(snapshot.get('forge_auth') or {});states[forge]=state;snapshot['forge_auth']=states;snapshot['revision']=int(snapshot.get('revision',0))+1
+            if state is False:
+                activation = dict(snapshot.get('forge_activation') or {})
+                activation[forge] = False
+                snapshot['forge_activation'] = activation
+                for field in ('forge_repositories', 'forge_comparisons', 'forge_versions', 'forge_refresh'):
+                    if field in snapshot:
+                        snapshot[field] = {key: value for key, value in snapshot[field].items() if key != forge}
             project.public_metadata=snapshot;project.save(update_fields=['configuration','public_metadata'])
             ProjectMetadataProjection.objects.update_or_create(pk=project.pk,defaults={'public_metadata':snapshot})
             if report:report('Résultat enregistré et transmis aux pages.\n')
@@ -222,11 +235,12 @@ def refresh_one(project_id,forge,*,managed=True,report=None):
 
 
 def enqueue(project_id,forges=FORGES,*,changed=False):
+    from .forge_repository import configured
     project=Project.objects.filter(pk=project_id).only('configuration','public_metadata').first()
     if project is None:return
     values=(project.public_metadata or {}).get('values',{})
     for forge in forges:
-        if forge not in FORGES:continue
+        if not configured(project, values, forge):continue
         url,owner,token,_=inputs(project,values,forge)
         if not url or not owner.strip() or not token:continue
         key=(project_id,forge)

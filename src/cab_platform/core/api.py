@@ -124,6 +124,7 @@ class ForgeEdit(Schema):
     fields:dict[str,str]
     token:str|None=None
     revision:str
+    enabled:bool|None=None
 
 class AgentUserRequest(Schema):
     agent:str
@@ -1815,38 +1816,98 @@ def refresh_one_forge(request,project_id:str,forge:str,automatic:bool=False):
     available=bool(refresh_one(project.pk,forge,wait=True,managed=False,automatic=False,report=diagnostics.append))
     return {'available':True} if available else {'available':False,'diagnostics':''.join(diagnostics)}
 
-@api.get('/projects/{project_id}/forges/{forge}')
-def forge_read(request,project_id:str,forge:str):
-    principal(request,admin=True)
-    from cab_platform.forge_settings import file_operation,token_read,validate_forge
-    from cab_platform.project_metadata import synchronize
+def forge_editor_revision(project, forge, env_digest, token):
     from cab_platform.paths import secret
     import hmac
-    validate_forge(forge);project=Project.objects.get(pk=project_id)
-    snapshot=synchronize(project.pk);env=file_operation(project,{'op':'env-read'})
-    value=token_read(project,forge)
-    revision=hmac.new(secret('django-secret').encode(),(env['digest']+'\0'+(value or '')).encode(),hashlib.sha256).hexdigest()
-    response=JsonResponse({'fields':{k:v for k,v in snapshot.get('values',{}).items() if k.startswith('REMOTE_'+forge+'_')},'token':value or '', 'revision':revision})
-    response['Cache-Control']='no-store';return response
+
+    epoch = (project.configuration or {}).get('forge_activation_epochs', {}).get(forge, '')
+    return hmac.new(secret('django-secret').encode(), '\0'.join((env_digest, token or '', epoch)).encode(),
+                    hashlib.sha256).hexdigest()
+
+
+@api.get('/projects/{project_id}/forges/{forge}')
+def forge_read(request, project_id: str, forge: str):
+    principal(request, admin=True)
+    from cab_platform.forge_settings import file_operation, token_read, validate_forge
+    from cab_platform.forge_repository import configured
+    from cab_platform.project_metadata import read_metadata
+
+    validate_forge(forge)
+    with transaction.atomic():
+        project = Project.objects.select_for_update().get(pk=project_id)
+        values = read_metadata(project.root, include_inactive_forges=True)['values']
+        env = file_operation(project, {'op': 'env-read'})
+        token = token_read(project, forge)
+        prefix = f'REMOTE_{forge}_'
+        response = JsonResponse({'fields': {key: value for key, value in values.items()
+                                           if key.startswith(prefix) and key != prefix+'ENABLED'},
+                                 'token': token or '', 'enabled': configured(project, values, forge),
+                                 'revision': forge_editor_revision(project, forge, env['digest'], token)})
+    response['Cache-Control'] = 'no-store'
+    return response
+
 
 @api.post('/projects/{project_id}/forges/{forge}')
-def forge_save(request,project_id:str,forge:str,body:ForgeEdit):
-    principal(request,admin=True)
-    from cab_platform.forge_settings import edit_values,file_operation,token_read,validate_forge,synchronize_tokens
-    from cab_platform.project_metadata import synchronize
-    from cab_platform.paths import secret
+def forge_save(request, project_id: str, forge: str, body: ForgeEdit):
+    principal(request, admin=True)
+    from cab_platform.forge_auth import inputs, observe
+    from cab_platform.forge_repository import configured, missing_configuration
+    from cab_platform.forge_settings import crypt, edit_values, file_operation, token_read, validate_forge, synchronize_tokens
+    from cab_platform.project_metadata import SUFFIXES, public_value, read_metadata, synchronize
     import hmac
-    validate_forge(forge);project=Project.objects.get(pk=project_id)
-    env=file_operation(project,{'op':'env-read'})
-    current_token=token_read(project,forge)
-    expected=hmac.new(secret('django-secret').encode(),(env['digest']+'\0'+(current_token or '')).encode(),hashlib.sha256).hexdigest()
-    commands.require(hmac.compare_digest(expected,body.revision),'forge-file-changed',409)
-    edit_values(project,forge,body.fields,body.token,env['digest'])
-    try:
-        with transaction.atomic():synchronize_tokens(Project.objects.select_for_update().get(pk=project.pk))
-        synchronize(project.pk)
-    except commands.Refused:raise commands.Refused('forge-file-outcome-uncertain',409) from None
-    return {'saved':True}
+    import secrets
+
+    validate_forge(forge)
+    prefix = f'REMOTE_{forge}_'
+    flag = prefix + 'ENABLED'
+    allowed = {prefix + suffix for suffix in SUFFIXES if suffix != 'ENABLED'}
+    commands.require(set(body.fields) <= allowed and all(not value or public_value(key, value)
+                     for key, value in body.fields.items()), 'forge-values-invalid', 400)
+    commands.require(body.token is None or len(body.token.encode()) <= 16384
+                     and not any(char in body.token for char in '\r\n\0'), 'forge-token-invalid', 400)
+    with transaction.atomic():
+        project = Project.objects.select_for_update().get(pk=project_id)
+        env = file_operation(project, {'op': 'env-read'})
+        current_token = token_read(project, forge)
+        expected = forge_editor_revision(project, forge, env['digest'], current_token)
+        commands.require(hmac.compare_digest(expected, body.revision), 'forge-file-changed', 409)
+        previous = read_metadata(project.root, include_inactive_forges=True)['values']
+        values = {**previous, **body.fields}
+        enabled = body.enabled
+        activation_refused = False
+        if enabled is True:
+            token = current_token if body.token is None else body.token
+            if missing_configuration(project, values, forge, token_present=bool(token and token.strip())):
+                enabled = False
+            elif previous.get(flag) != '1' or not configured(project, previous, forge) or body.token is not None or any(
+                values.get(prefix + suffix) != previous.get(prefix + suffix)
+                for suffix in ('BASE_URL', 'OWNER', 'REPOSITORY', 'BRANCH')
+            ):
+                encrypted = crypt(project, forge, token.encode()).decode()
+                enabled = observe(project, forge, values[prefix+'BASE_URL'], values[prefix+'OWNER'],
+                                  encrypted, values[prefix+'REPOSITORY'], activation=True) is True
+            activation_refused = not enabled
+        edit_values(project, forge, body.fields, body.token, env['digest'], enabled=enabled)
+        try:
+            if enabled is not False:
+                synchronize_tokens(project, (forge,))
+            configuration = dict(project.configuration or {})
+            if enabled is not None and previous.get(flag) != ('1' if enabled else '0'):
+                epochs = dict(configuration.get('forge_activation_epochs') or {})
+                epochs[forge] = secrets.token_hex(16)
+                configuration['forge_activation_epochs'] = epochs
+            if enabled is True:
+                auth = dict(configuration.get('forge_auth') or {})
+                auth[forge] = {'signature': inputs(project, values, forge)[3], 'state': True}
+                configuration['forge_auth'] = auth
+            if configuration != project.configuration:
+                project.configuration = configuration
+                project.save(update_fields=['configuration'])
+            snapshot = synchronize(project.pk, include_git=False)
+        except commands.Refused:
+            raise commands.Refused('forge-file-outcome-uncertain',409) from None
+    return {'saved': True, 'enabled': snapshot['forge_activation'][forge], 'activation_refused': activation_refused}
+
 
 @api.post('/projects')
 def new_project(request,body:NewProject):

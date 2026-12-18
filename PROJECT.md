@@ -1482,6 +1482,11 @@ administrateur authentifié. La page Forges affiche toujours Git local, Forgejo,
 GitHub et GitLab. Une forge sans cible de dépôt est indiquée « Non configurée »
 et conserve son éditeur de configuration.
 
+L’Overview d’édition permet à l’administrateur d’activer ou de désactiver
+chaque forge distante. À 0, la carte grisée conserve son éditeur et CAB
+omet cette forge des opérations distantes. Une configuration dont l’accès
+ne peut être validé reste à 0.
+
 La mise à jour CAB peut être demandée par le MCP cab_update ou par le bouton
 permanent de /administration/update. CAB conduit seul le job durable via
 cab-update.service, hors du groupe du service actualisé, et retourne OK avec

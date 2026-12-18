@@ -16,8 +16,27 @@ from .core.models import Project
 from .project_metadata import FORGES,SUFFIXES,ASSIGNMENT,public_value
 
 
-def forge_client(**kwargs):
-    """Client HTTPS pour les opérations sur une forge de projet configurée."""
+def require_active_forge(project, forge, values=None):
+    """Relit l’état courant avant le départ d’une requête ou commande distante."""
+    from .forge_repository import configured, identity
+    from .project_metadata import read_metadata
+
+    current = Project.objects.filter(pk=project.pk).first()
+    require(current is not None, 'forge-disabled', 409)
+    live = read_metadata(current.root, include_inactive_forges=True)['values']
+    require(configured(current, live, forge), 'forge-disabled', 409)
+    expected = values if values is not None else (project.public_metadata or {}).get('values', {})
+    require(identity(current, live, forge) == identity(project, expected, forge),
+            'forge-configuration-changed', 409)
+
+
+def forge_client(*, project=None, forge=None, values=None, **kwargs):
+    """Client HTTPS pour une forge, avec contrôle d’admission avant chaque requête."""
+    if project is not None:
+        def check_activation(_request):
+            require_active_forge(project, forge, values)
+
+        kwargs['event_hooks'] = {'request': [check_activation]}
     return httpx.Client(verify=False, follow_redirects=False, trust_env=False, **kwargs)
 
 _IO=r'''import base64,fcntl,hashlib,json,os,secrets,stat,sys
@@ -134,9 +153,9 @@ def crypt_credential(name, data, decrypt=False, failure='forge-tpm-unavailable')
     return r.stdout
 
 
-def synchronize_tokens(project):
+def synchronize_tokens(project, forges=FORGES):
     changed=False;configuration=dict(project.configuration or {});stored=dict(configuration.get('forge_tokens_tpm') or {})
-    for forge in FORGES:
+    for forge in forges:
         token=token_read(project,forge);old=stored.get(forge)
         if token is None or not token.strip():
             if forge in stored:del stored[forge];changed=True
@@ -147,11 +166,14 @@ def synchronize_tokens(project):
     return changed
 
 
-def edit_values(project,forge,fields,token,digest):
+def edit_values(project,forge,fields,token,digest,*,enabled=None):
     validate_forge(forge);require(isinstance(fields,dict),'forge-values-invalid',400)
     keys={f'REMOTE_{forge}_{suffix}' for suffix in SUFFIXES};require(set(fields)<=keys,'forge-values-invalid',400)
     for key,value in fields.items():require(isinstance(value,str) and (not value or public_value(key,value)),'forge-values-invalid',400)
     require(token is None or isinstance(token,str) and len(token.encode())<=16384 and not any(c in token for c in '\r\n\0'),'forge-token-invalid',400)
+    require(f'REMOTE_{forge}_ENABLED' not in fields, 'forge-values-invalid', 400)
+    if enabled is not None:
+        fields = {**fields, f'REMOTE_{forge}_ENABLED': '1' if enabled else '0'}
     current=file_operation(project,{'op':'env-read'});raw=base64.b64decode(current['content']);require(current['digest']==digest,'forge-file-changed',409)
     try:text=raw.decode('utf-8')
     except UnicodeError:raise Refused('forge-file-invalid',409) from None
