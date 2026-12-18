@@ -1,5 +1,12 @@
 # Historique des versions
 
+## 4.24.4 - 2026-12-18-13-16 - Publié
+
+    - 2026-12-18-13-16 - reconcile-uncertain-github-debian-release
+        * Réconcilier une release Debian GitHub incertaine après vérification de son absence et du paquet construit.
+        * Reprendre la seule release en conservant le commit, le build et les autres reçus acquis.
+        * Protéger les assets divergents et rattacher les répétitions à la même admission.
+
 ## 4.24.3 - 2026-12-18-11-32 - Publié
 
     - 2026-12-18-11-32 - reconcile-expired-writes-after-worktree-merge

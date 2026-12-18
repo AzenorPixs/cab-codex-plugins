@@ -2028,3 +2028,12 @@ reprise administrative peut relire le reçu d’origine. Elle vérifie le retrai
 du worktree, la projection locale, l’événement d’interruption, les références
 Git et les étapes encore indemnes. Les références distantes sont comparées
 au plan d’origine. La continuation conserve le commit et le tag attestés.
+
+### Reprise d’une release Debian GitHub incertaine
+
+Pour un reçu dont la seule release indéterminée est la release Debian GitHub,
+CAB peut observer le tag, l’inventaire authentifié des releases et le paquet
+construit. L’admission impose la concordance des références, des étapes
+acquises et de l’absence de la release. Le worker revérifie la même preuve
+avant de poursuivre, protège un asset concurrent et conserve l’admission
+sur le reçu d’origine.

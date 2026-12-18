@@ -1177,6 +1177,8 @@ def execute_native_publication(project,target,version,plan,before_execute,*,deli
                 current = read_metadata(project.root)['values'].get('PROJECT_VERSION')
                 require(current is not None, 'session-delivery-config-changed', 409)
                 selected['promote'] = delivery_version_order(current) == delivery_version_order(version)
+        if plan.get('preserve_debian_assets'):
+            selected['preserve_debian_assets'] = True
         PUBLISHERS[forge](project,values,selected,mark,progress)
     except PUBLICATION_ERRORS as error:
         code,details=diagnostic(error)
@@ -1460,6 +1462,9 @@ def configure_delivery_policy(actor,data):
         from .release_project_state_recovery import ACTIONS, dispatch as recover_release
         if data['action'] in ACTIONS:
             return recover_release(actor, data)
+        from .core.debian_release_recovery import ACTIONS, dispatch as recover_debian_release
+        if data['action'] in ACTIONS:
+            return recover_debian_release(actor, data)
         from .delivery_recovery import dispatch
         return dispatch(actor,data)
     from django.db import transaction
@@ -1607,7 +1612,9 @@ def dispatch_waiting():
     from .connector_process import identity
     from .core.models import GitDelivery
     from .delivery_reservations import blocked_by
+    from .core.debian_release_recovery import recover_pending
 
+    recover_pending()
     candidates = GitDelivery.objects.filter(
         concurrent=True, state='PENDING', plan__has_key='waiting_step',
         run__state__in=('WORKING', 'FINALIZATION_PENDING'), run__suspension='',
@@ -2249,6 +2256,13 @@ def _delivery_worker(delivery_id):
             delivery.state='RUNNING';delivery.save(update_fields=['state','updated'])
         _publish_delivery(delivery_id)
         plan=delivery.plan;version=delivery.version;project=delivery.project;run=delivery.run
+        if plan.get('debian_release_recovery'):
+            from .core.debian_release_recovery import KEY, worker_input
+
+            publication_plan = worker_input(delivery)
+            receipt = delivery.steps.get(key='commit', state='COMPLETED').receipt
+            _finish_after_artifacts(delivery, receipt, publication_plan, only_release=KEY)
+            return
         if plan.get('release_project_state_recovery'):
             from .release_project_state_recovery import worker_input
             from .core.archive_retirement import scoped_worktree

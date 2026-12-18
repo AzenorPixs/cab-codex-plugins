@@ -340,7 +340,7 @@ def prune_debian(client,root,forge,packages,mark,policy):
         raise Refused('artifact-forge-debian-cleanup-unconfirmed',409,details=details) from error
 
 
-def release_debian(project,client,base,root,forge,public_github,packages,mark,progress=None,*,policy=(0,None),promote=True):
+def release_debian(project,client,base,root,forge,public_github,packages,mark,progress=None,*,policy=(0,None),promote=True,preserve_assets=False):
     with track(progress,'debian-tag'):
         for package in packages:
             name,tag=package['name'],canonical_version(package['version'])
@@ -385,6 +385,7 @@ def release_debian(project,client,base,root,forge,public_github,packages,mark,pr
                                 type(release.get('id')) is int and target.path.endswith(f'/releases/{release["id"]}/assets'),
                                 'artifact-forge-upload-url-invalid',409)
                         if prior:
+                            require(not preserve_assets, 'debian-release-recovery-asset-present', 409)
                             remove(client,debian_asset_url(root,forge,release,prior),mark)
                         mutate(client,url,mark,params={'name':name},content=iter(lambda:stream.read(1024*1024),b''),
                                headers={'Content-Type':'application/octet-stream','Content-Length':str(info.st_size)})
@@ -1049,8 +1050,10 @@ def publish(project,values,forge,plan,mark,progress=None):
         if forge == 'GITLAB' and plan.get('docker'):
             compatibility = prepare_gitlab_docker(project, client, api, plan['docker'], plan.get('platform_decision'), progress)
         if plan.get('debian'):
+            preserve_assets = plan.get('preserve_debian_assets') is True
             release_debian(project,client,base,root,forge,public_github,plan['debian'],mark,progress,
-                           policy=debian_policy if promote else (0, None), promote=promote)
+                           policy=debian_policy if promote and not preserve_assets else (0, None),
+                           promote=promote, preserve_assets=preserve_assets)
         if plan.get('docker'):
             release_docker(client,base,api,root,forge,owner,repo,token,public_github,values,plan['docker'],mark,progress,
                            compatibility=compatibility, promote=promote)
