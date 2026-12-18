@@ -127,6 +127,8 @@ class FullDeliveryWorktreeTests(SimpleTestCase):
             select.return_value.select_related.return_value.get.return_value = row
             self.assertTrue(_complete_full_publication_cleanup(34, self.candidate))
             self.assertTrue(_complete_full_publication_cleanup(34, self.candidate))
+            self.assertEqual(select.call_count, 2)
+            select.assert_called_with(of=('self',))
 
         self.assertEqual(transitions, [('RUNNING', True), ('COMPLETED', False)])
         self.assertEqual(row.plan['publication_workspace']['state'], 'RETIRED')

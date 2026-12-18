@@ -2019,3 +2019,12 @@ les dispenses de version, l’empreinte de configuration et les empreintes des
 tags sur les forges. La reprise est admissible à la frontière où les opérations
 aval demeurent vierges. CAB conserve la référence de publication et relance
 la continuation sur le même reçu. Le prévol de reprise est en lecture seule.
+
+### Reprise après interruption du verrou de nettoyage
+
+Le verrou du nettoyage de publication vise la ligne de livraison. Pour une
+livraison versionnée interrompue au verrou avant le premier effet distant, la
+reprise administrative peut relire le reçu d’origine. Elle vérifie le retrait
+du worktree, la projection locale, l’événement d’interruption, les références
+Git et les étapes encore indemnes. Les références distantes sont comparées
+au plan d’origine. La continuation conserve le commit et le tag attestés.

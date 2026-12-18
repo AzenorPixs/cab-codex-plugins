@@ -2450,7 +2450,7 @@ def _complete_full_publication_cleanup(delivery_id, commit):
 
     with git_guard():
         with transaction.atomic():
-            delivery = GitDelivery.objects.select_for_update().select_related('run', 'project').get(pk=delivery_id)
+            delivery = GitDelivery.objects.select_for_update(of=('self',)).select_related('run', 'project').get(pk=delivery_id)
             if not delivery.plan.get('full_publication_worktree'):
                 return True
             workspace = delivery.plan.get('publication_workspace', {})
@@ -2528,7 +2528,7 @@ def _continue_after_commit(delivery_id,receipt):
             delivery_id, receipt['commit'],
             retention='archive-retirement-forge-proof-required' if deferred_projection else None):
         return
-    if not _complete_full_publication_cleanup(delivery_id, receipt['commit']):
+    if plan.get('full_publication_worktree') and not _complete_full_publication_cleanup(delivery_id, receipt['commit']):
         return
     if delivery.concurrent:
         from .stage_reservations import release_project_version

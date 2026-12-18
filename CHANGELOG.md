@@ -1,5 +1,12 @@
 # Historique des versions
 
+## 4.24.2 - 2026-12-18-11-01 - Publié
+
+    - 2026-12-18-11-01 - recover-versioned-delivery-after-cleanup-lock-failure
+        * Limiter le verrou de nettoyage PostgreSQL à la ligne de livraison.
+        * Reprendre un reçu versionné interrompu avant envoi en conservant le commit et le tag attestés.
+        * Vérifier les preuves locales, les forges et l’absence d’émission aval avant la reprise.
+
 ## 4.24.1 - 2026-12-18-10-07 - Publié
 
     - 2026-12-18-10-07 - authorize-ted-from-run-scope
