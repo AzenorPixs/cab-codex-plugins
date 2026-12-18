@@ -2114,6 +2114,9 @@ def command(request,body:Command):
         from . import run_lifecycle
         return run_lifecycle.recheck(actor,data) if name=='run.reevaluate' else run_lifecycle.archive_session(actor,data)
     if name in ('run.inspect_historical','run.close_historical'):
+        if 'worktree_root' in data or 'delivery_id' in data:
+            peer = getattr(request, 'cab_peer', None)
+            commands.require(peer and peer['uid'] == 0, 'historical-worktree-authority-required', 403)
         from . import historical
         return historical.inspect(actor,data) if name=='run.inspect_historical' else historical.close(actor,data)
     if name=='project.register':

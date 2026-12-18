@@ -657,6 +657,12 @@ période ouverte, archive ambiguë, chemin non sûr et preuves périmées.
 - **WHEN** une période n'est pas terminée ou une tâche est encore décochée
 - **THEN** la clôture est refusée sans modifier le RUN
 
+#### Scenario: Archive documentaire dans un worktree du dépôt
+
+- **WHEN** un administrateur local inspecte une archive en worktree avec un reçu distinct
+- **THEN** CAB MUST vérifier le rattachement du worktree détaché au commit livré, les tâches et les empreintes des fichiers attestés
+- **AND** CAB MUST vérifier les qualifications et les preuves de publication et d’installation de la livraison.
+
 ### Requirement: Provenance et limites de la régularisation
 Le reçu et l'audit MUST distinguer CLOSED historique d'une acceptation normale.
 Tests et livraison MUST rester documentaires, sans qualification rétroactive.
@@ -667,6 +673,12 @@ sous la responsabilité du service CAB.
 #### Scenario: Ancienne exécution non démarrée
 - **WHEN** un RUN archivé régularisé possède un reçu FAILED_TO_START
 - **THEN** il reste inchangé et le reçu de clôture indique normal_acceptance=false
+
+#### Scenario: Livraison réalisée par un RUN distinct
+
+- **WHEN** la clôture documentaire est confirmée sur les preuves d’une livraison effectuée par un autre RUN
+- **THEN** le reçu MUST identifier ce RUN et cette livraison et conserver le statut documentaire du RUN couvert
+- **AND** CAB MUST revérifier les preuves et effectuer uniquement la clôture administrative.
 
 ### Requirement: Évaluation et clôture automatique sur preuves
 CAB MUST réévaluer les RUN après observation des sources et au démarrage.
