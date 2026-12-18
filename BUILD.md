@@ -224,12 +224,13 @@ Le paquet CAB supervise un contrôleur sur `/run/cab/ted-stateful.sock`, dans un
 
 Pour chaque cible gérée, l’administrateur déclare l’exécutable de confiance dans `/etc/cab/ted-stateful.d/<cible>.json` sous la clé `executable`. Le programme reçoit l’action comme argument et la requête JSON sur son entrée standard. Il renvoie `state`, `migration`, `runtime` et `schema`; le contrôleur ajoute l’identité de cible et d’opération. Le processus qui pilote le runtime et le rôle de migration est choisi par l’administrateur. Son action `status` doit relire les effets et rendre les preuves du service actif, y compris après un redémarrage du contrôleur.
 
-Pour le portail CAB, la cible intégrée est `cab`. Elle utilise le témoin `/ted-actif/empreinte-migration/` et les sources publiques du Web et du runtime. La déclaration d’un plan hôte vérifiable reste le prérequis d’une recette active sur ce portail.
+Pour le portail CAB, la cible intégrée est `cab`. Elle utilise le témoin `/ted-actif/empreinte-migration/` et les sources publiques du Web et du runtime. Le moteur établit un plan hôte vérifiable à partir du mandat TED initial et des fichiers du candidat.
 
 Pour le portail installé et attesté, CAB livre aussi l’adaptateur `cab-postgresql`.
 Son prévol observe les fichiers chargés, le service HTTP et le schéma courant
-de la base PostgreSQL locale. À la préparation, il lit le plan administratif
-privé de l’opération dans `/etc/cab/ted-stateful.d/plans/`. Le répertoire et les
+de la base PostgreSQL locale. À la préparation, CAB transmet le plan
+déclaratif du RUN via le contrôleur Unix de confiance. Pour les anciennes
+requêtes, l’adaptateur peut lire le plan privé dans `/etc/cab/ted-stateful.d/plans/`. Le répertoire et les
 fichiers appartiennent au compte du contrôleur. Chaque fichier porte le
 SHA-256 du JSON canonique d’`identity` suivi de `.json`. Ce JSON contient
 `project`, `run` et `generation`, avec clés triées et sans espaces.

@@ -62,8 +62,10 @@ les commandes et configurations du projet, ainsi que lint et contrôles
 de types configurés. Les tests unitaires frontend requis DOIVENT s'exécuter
 dans les navigateurs de `DEVOPS.md`, en mode headless.
 
-Toute modification d'interface nécessite les vérifications navigateur
-applicables : la construction seule ne valide ni visuel ni interactions.
+Toute modification d’interface nécessite les vérifications navigateur
+applicables hors qualification TED. Dans le parcours TED, la preuve du
+consommateur actif et les contrôles déclarés au cadrage permettent la revue
+sans vérification navigateur obligatoire de l’agent.
 
 ## SQL et PostgreSQL
 

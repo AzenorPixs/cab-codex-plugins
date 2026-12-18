@@ -41,6 +41,19 @@ def live_contract(run):
     return False
 
 
+def scoped_ted_authority(run, *, privileged=False):
+    """Réutilise le cadrage CAB établi sous l’identité native du demandeur."""
+    c.require(selected(run) and run.mandate.get('decisions_resolved') is True
+              and bool(run.mandate.get('framing_digest')), 'ted-run-authority-unavailable', 403)
+    if privileged:
+        from .core.models import Actor
+
+        owner = run.mandate.get('orchestrator_id') if run.mode == 'piloted' else run.actor_id
+        issuer = Actor.objects.filter(pk=owner, active=True, role__in=('admin', 'orchestrator')).first()
+        c.require(issuer is not None, 'ted-target-authority-unavailable', 403)
+        c.scope(issuer, run.project)
+
+
 def live_consumer(record):
     return ted_live_evidence.Consumer(**record['consumer'])
 
@@ -296,9 +309,15 @@ def deployment_file(run, record, name, **update):
                          if item['deployed'] == name), None)
         c.require(approval is not None, 'ted-package-active-file-unapproved', 403)
         if update:
+            approved = approval.get('approved')
+            if approved is None:
+                scoped_ted_authority(run, privileged=True)
+                content = update['content']
+                c.require(isinstance(content, str), 'ted-package-active-text-required', 400)
+                approved = hashlib.sha256(content.encode('utf-8')).hexdigest()
             return ted_active_files.replace(
                 name, update['expected'], update['content'],
-                approved={approval['baseline'], approval['approved']},
+                approved={approval['baseline'], approved},
             )
         return ted_active_files.read(name)
     if record.get('profile') == CATALOGUE:
@@ -314,9 +333,12 @@ def catalogue_profile(run, deployment):
     c.require(set(deployment) == {'profile', 'files'}, 'ted-deployment-invalid', 400)
     mappings = catalogue_mappings(run, deployment['files'])
     grant = Event.objects.filter(run=run, kind='ted-catalogue-authorized').order_by('-pk').first()
-    c.require(grant and grant.data['receipt']['coder'] == run.actor_id
-              and grant.data['receipt']['generation'] == run.generation
-              and grant.data['receipt']['files'] == mappings, 'ted-catalogue-authorization-required', 403)
+    if grant is None:
+        scoped_ted_authority(run, privileged=True)
+    else:
+        c.require(grant.data['receipt']['coder'] == run.actor_id
+                  and grant.data['receipt']['generation'] == run.generation
+                  and grant.data['receipt']['files'] == mappings, 'ted-catalogue-authorization-divergent', 403)
     marker = CATALOGUE_MANIFEST
     root = catalogue_state / FOLDERS['prompt']
     current_version, marker_digest = catalogue_version(run, str(root), marker)
@@ -529,9 +551,42 @@ def authorize_active_package(actor, data):
     return receipt
 
 
+@transaction.atomic
+def prepare_active_package_authority(actor, run, deployment):
+    # Le témoin HTTP doit pouvoir lire la portée déjà enregistrée lors du prévol.
+    from .resource_reservations import resource_guard
+    from .stage_protocol import authority
+
+    run = c.run_scope(actor, run.run_id, run.project_id, lock=True, owner=False)
+    c.working(run)
+    c.require(authority(actor, run) and run.stage == 1 and not work_started(run)
+              and c.no_pending(run), 'ted-preflight-protected')
+    scoped_ted_authority(run, privileged=True)
+    resource_guard()
+    if active_package_grant(run) is not None:
+        return
+    c.require(run.project.identifier == 'cab' and
+              deployment.get('version_file') == ted_package.MARKER,
+              'ted-package-active-scope-invalid', 403)
+    mappings = deployment.get('files')
+    c.require(isinstance(mappings, dict) and 0 < len(mappings) <= 64,
+              'ted-package-active-files-invalid', 400)
+    installed = verified_package_baseline(run)
+    files = {}
+    for source, target in mappings.items():
+        c.require(framed(run, source) and target == ted_active_files.deployed_name(source),
+                  'ted-source-outside-framing', 403)
+        baseline = installed['files'].get(target.removeprefix('python/'))
+        c.require(baseline, 'ted-package-active-preimage-divergent')
+        files[source] = {'deployed': target, 'baseline': baseline, 'approved': None}
+    proof = {'generation': run.generation, 'coder': run.actor_id, 'files': files,
+             'version': installed['version'], 'marker_digest': installed['marker_digest']}
+    c.event(run, 'ted-active-package-authorized', {'receipt': proof, 'from_run_scope': True})
+
+
 def qualify_active_package(run, deployment):
     proof = active_package_grant(run)
-    c.require(proof is not None, 'ted-active-package-authorization-required', 403)
+    c.require(proof is not None, 'ted-run-authority-unavailable', 403)
     c.require(proof['generation'] == run.generation and proof['coder'] == run.actor_id
               and deployment['version_file'] == ted_package.MARKER
               and deployment['files'] == {key: value['deployed'] for key, value in proof['files'].items()},
@@ -646,7 +701,28 @@ def web_slot(run, record):
     return ted_web.slot(Path(record['root']), identity)
 
 
-def build_web_active(run, record):
+def managed_stateful_plan(run, identity, edited, declaration):
+    from .ted_stateful_plan import MIGRATION_NAME, MIGRATION_PATH, name, validate_operations
+
+    scoped_ted_authority(run, privileged=True)
+    migrations = {source for source in edited if source.startswith(MIGRATION_PATH)}
+    if migrations:
+        c.require(set(declaration) == {'migration', 'operations'}
+                  and name(declaration['migration'], MIGRATION_NAME)
+                  and migrations == {MIGRATION_PATH + declaration['migration'] + '.py'},
+                  'ted-stateful-plan-invalid', 400)
+        operations = validate_operations(declaration['operations'])
+        resources = set(run.mandate.get('resources') or ())
+        c.require(all('postgresql:ted:' + entry['table'] in resources for entry in operations),
+                  'ted-stateful-plan-outside-framing', 403)
+    else:
+        c.require(not declaration, 'ted-stateful-plan-invalid', 400)
+        operations = []
+    return {'identity': identity, 'files': {source: item['sha256'] for source, item in edited.items()},
+            'migration': declaration.get('migration'), 'operations': operations}
+
+
+def build_web_active(run, record, declaration):
     from .execution import build_active_web
 
     root = Path(record['root'])
@@ -691,14 +767,22 @@ def build_web_active(run, record):
                 actual = deployment_file(run, record, item['deployed'])
                 c.require(actual['digest'] == item['current'], 'ted-deployment-drift:' + path)
                 edited[path] = {'sha256': actual['digest'], 'content': actual['text']}
-            identity = {}
-            if 'adapter' in controller:
-                identity['identity'] = {'project': run.project_id, 'run': run.run_id,
-                                        'generation': run.generation}
+            request = {}
+            if controller.get('adapter') == 'cab-postgresql':
+                identity = {'project': run.project_id, 'run': run.run_id, 'generation': run.generation}
+                scope = managed_stateful_plan(run, identity, edited, declaration)
+                request = {'identity': identity, 'plan': scope}
+                if 'stateful_plan' in journal:
+                    c.require(journal['stateful_plan'] == c.digest(scope), 'ted-stateful-plan-divergent')
+                else:
+                    journal['stateful_plan'] = c.digest(scope)
+                    atomic_json(slot / 'intent.json', journal)
+            else:
+                c.require(not declaration, 'ted-stateful-adapter-invalid', 400)
             plan = ted_web.stateful_request(
                 controller, 'prepare', operation=journal['stateful_operation'],
                 baseline=record['stateful_baseline'], web=journal['candidate'],
-                source=source_revision, files=edited, **identity,
+                source=source_revision, files=edited, **request,
             )
             journal['stateful_candidate'] = ted_web.stateful_revision(plan)
             c.require(journal['stateful_candidate'] != record['stateful_baseline'],
@@ -719,8 +803,10 @@ def qualify(run, deployment, *, retry=False):
     if live_contract(run) and isinstance(deployment, dict) and deployment.get('profile') == ted_web.PROFILE:
         return qualify_web(run, deployment, retry=retry)
     if live_contract(run):
+        catalogue = isinstance(deployment, dict) and deployment.get('profile') == CATALOGUE
+        fields = {'profile', 'files'} if catalogue else {'root', 'version_file', 'files'}
         c.require(isinstance(deployment, dict)
-                  and set(deployment) == {'root', 'version_file', 'files', 'consumer', 'checks'},
+                  and set(deployment) == fields | {'consumer', 'checks'},
                   'ted-active-consumer-required')
         profile = deployment['consumer']
         checks = deployment['checks']
@@ -739,10 +825,14 @@ def qualify(run, deployment, *, retry=False):
                           'ted-live-check-invalid', 400)
         except ted_live_evidence.LiveEvidenceError as error:
             raise c.Refused(str(error), 400) from error
-        descriptor = {k: deployment[k] for k in ('root', 'version_file', 'files')}
-        record = (qualify_active_package(run, descriptor)
-                  if descriptor['root'] == str(ted_package.ROOT)
-                  else qualify_local(run, descriptor))
+        descriptor = {k: deployment[k] for k in fields}
+        if catalogue:
+            record, mappings = catalogue_profile(run, descriptor)
+            record = qualify_files(run, record, mappings)
+        elif descriptor['root'] == str(ted_package.ROOT):
+            record = qualify_active_package(run, descriptor)
+        else:
+            record = qualify_local(run, descriptor)
         if record.get('active_package'):
             c.require(profile['name'] == 'cab' and
                       profile['witness_path'] == '/ted-actif/empreinte/' + run.project_id + '/' + run.run_id + '/',
@@ -1165,10 +1255,15 @@ def capture_preview(run, record, request_id):
                                   'request_id': operation.request_id}}
 
 
-@transaction.atomic
 def command(actor, run, action, args):
     try:
-        return _command(actor, run, action, args)
+        deployment = args.get('deployment')
+        if (action == 'preflight' and live_contract(run) and isinstance(deployment, dict)
+                and deployment.get('root') == str(ted_package.ROOT)
+                and active_package_grant(run) is None):
+            prepare_active_package_authority(actor, run, deployment)
+        with transaction.atomic():
+            return _command(actor, run, action, args)
     except ted_web.WebDeploymentError as error:
         raise c.Refused(str(error)) from error
 
@@ -1255,9 +1350,11 @@ def _command(actor, run, action, args):
     elif action == 'build':
         c.require(actor.pk == run.actor_id and record.get('state') == 'ACTIVE', 'ted-write-protected')
         if record.get('profile') == ted_web.PROFILE:
-            record = build_web_active(run, record)
+            c.require(not args or record.get('web_adapter', {}).get('stateful', {}).get('adapter')
+                      == 'cab-postgresql', 'ted-stateful-plan-invalid', 400)
+            record = build_web_active(run, record, args)
         else:
-            c.require('frontend_files' in record, 'ted-write-protected')
+            c.require(not args and 'frontend_files' in record, 'ted-write-protected')
             inspect_deployment(run, record)
             record = rebuild_web(run, record)
     elif action == 'preview':
@@ -1304,7 +1401,8 @@ def _command(actor, run, action, args):
         if args['accept']:
             inspect_deployment(run, record)
             require_current_web(record, deployment)
-            c.require(passed(run, deployment), 'ted-tests-unproven')
+            if not live_contract(run):
+                c.require(passed(run, deployment), 'ted-tests-unproven')
             require_live_proof(run, record)
             record = {**record, 'state': 'REVIEWED', 'review': deployment}
         elif worktree:
@@ -1474,6 +1572,21 @@ def restored_web_preflight(run, record):
     return slot, controller, operation
 
 
+def unissued_web_preparation(record, slot):
+    c.require(record.get('web_adapter', {}).get('stateful', {}).get('managed') is True,
+              'ted-rebase-protected')
+    ted_web.trusted(slot)
+    intent = read_json(slot / 'intent.json', {})
+    c.require(intent.get('root') == record['root']
+              and intent.get('baseline') == record['web_baseline']
+              and intent.get('source_revision') == web_build_revision(record)
+              and not any(intent.get(key) for key in ('stateful_candidate', 'stateful_apply_issued',
+                                                     'stateful_restore_issued', 'restore_requested'))
+              and ted_web.revision(slot / 'resources') == intent.get('candidate'),
+              'ted-rebase-protected')
+    return slot, c.digest(intent)
+
+
 def refresh_web_preflight(run, record, args):
     from .session_delivery import delivery_version_order
     from .version_skill import publication_only
@@ -1485,14 +1598,17 @@ def refresh_web_preflight(run, record, args):
               and type(args.get('after_restore', False)) is bool, 'ted-rebase-stale')
     after_restore = args.get('after_restore', False)
     restored = None
+    unissued = None
     if after_restore:
         restored = restored_web_preflight(run, record)
     else:
         c.require(record.get('state') == 'ACTIVE' and not work_started(run)
-                  and not os.path.lexists(web_slot(run, record))
                   and record.get('web_active') == record.get('web_baseline')
                   and record.get('stateful_baseline') == record.get('stateful_current'),
                   'ted-rebase-protected')
+        slot = web_slot(run, record)
+        if os.path.lexists(slot):
+            unissued = unissued_web_preparation(record, slot)
     extra = args.get('files', [])
     c.require(isinstance(extra, list) and all(isinstance(item, str) for item in extra),
               'ted-web-preflight-invalid', 400)
@@ -1536,14 +1652,15 @@ def refresh_web_preflight(run, record, args):
         target['current'] = copied['digest']
     if not after_restore and 'template_assets' in record:
         updated['template_assets'] = record['template_assets']
-    if restored:
-        slot, _controller, operation = restored
+    if restored or unissued:
+        old_slot = restored[0] if restored else unissued[0]
         root = Path(updated['root'])
-        transaction.on_commit(lambda: prune_web_slot(root, slot, updated['web_baseline']))
+        transaction.on_commit(lambda: prune_web_slot(root, old_slot, updated['web_baseline']))
     c.event(run, 'ted-web-preflight-superseded', {
         'previous': record, 'previous_digest': previous, 'version': version,
         'deployment_digest': deployment_digest(updated), 'after_restore': after_restore,
         **({'restored_operation': operation} if restored else {}),
+        **({'unissued_intent_digest': unissued[1]} if unissued else {}),
     })
     return updated
 

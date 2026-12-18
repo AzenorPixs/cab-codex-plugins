@@ -156,6 +156,8 @@ class Controller:
         keys = {'target', 'operation', 'baseline', 'web', 'source', 'files'}
         if 'adapter' in packet:
             keys |= {'adapter', 'identity'}
+            if packet['adapter'] == 'cab-postgresql' and 'plan' in packet:
+                keys.add('plan')
         if set(packet) != keys:
             raise WebDeploymentError('ted-stateful-plan-invalid')
         files = packet['files']

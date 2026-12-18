@@ -1,5 +1,12 @@
 # Historique des versions
 
+## 4.24.1 - 2026-12-18-10-07 - Publié
+
+    - 2026-12-18-10-07 - authorize-ted-from-run-scope
+        * Réutiliser le cadrage initial du RUN pour les autorisations techniques TED et le plan du contrôleur.
+        * Vérifier la révision sur le consommateur actif sans navigateur obligatoire pour la revue TED.
+        * Reprendre un candidat préparé avant bascule sur les preuves de la même cible et les préimages.
+
 ## 4.24.0 - 2026-12-18-08-40 - Publié
 
     - 2026-12-18-08-40 - materialize-full-delivery-worktree

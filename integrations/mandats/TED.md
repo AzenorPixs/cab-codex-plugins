@@ -1,11 +1,17 @@
 # Travail En Direct
 
-Version : 0.3.0
+Version : 0.3.1
 
 Le mandat TED porte sur le déploiement actif de l’hôte. L’ordre est
 obligatoire : modifier les fichiers réellement utilisés, vérifier cette
 révision sur le service actif, puis reporter seulement les changements
 vérifiés vers la racine d’écriture du projet.
+
+L’invocation explicite de TED autorise les opérations TED couvertes par le
+cadrage initial du RUN pour chaque profil admissible. CAB résout les preuves
+d’autorité, les plans techniques, les réservations et les empreintes. L’agent
+applique cette autorité sans demander de confirmation supplémentaire. Les
+écarts de cible, de droits ou de périmètre reçoivent un diagnostic CAB.
 
 Au prévol, déclarer la racine du déploiement, son marqueur de version, la
 correspondance des fichiers, le consommateur HTTP local et les contrôles
@@ -24,16 +30,17 @@ aux empreintes attendues et à deux observations de la même instance.
 
 Réserver le déploiement et appliquer les écritures sur l’hôte avec
 `ted_host edit`. Recharger le consommateur lorsque son fonctionnement
-l’exige. Exécuter les essais métier et demander `ted_host live_check` sur
-la cible active. CAB rejette une preuve périmée ou issue d’un autre
-consommateur. Après réussite, soumettre la même empreinte à `review`.
+l’exige. Demander `ted_host live_check` sur la cible active. CAB atteste la
+révision et les contrôles déclarés sur le consommateur. Communiquer l’adresse
+au développeur dès la bascule. L’agent n’a pas de vérification navigateur
+obligatoire sous TED. Soumettre la même empreinte à `review`.
 
 En cas d’échec, CAB vérifie les préimages et engage la restauration.
 Après le rechargement éventuel, `confirm_live_restore` vérifie le retour
 de la révision initiale sur le service actif. Une dérive concurrente ou
 un effet incertain maintient la protection.
 
-Après revue et tests réussis, réserver les chemins source et appeler
+Après revue de la preuve active, réserver les chemins source et appeler
 `report`. CAB vérifie une dernière fois la révision active, compare les
 préimages source et vérifie les octets reportés. Sans ces preuves, le
 report des fichiers sources reste bloqué. Pour les nouveaux RUN, le report et
@@ -41,9 +48,8 @@ la clôture TED préservent les versions des sources et du déploiement. Un
 mandat de publication ou de livraison applique sa propre politique après
 le report. L’hôte conserve sa version observée jusqu’à son activation.
 
-Pour les fichiers Python du paquet CAB, l’administrateur local peut
-cadrer les fichiers et leurs empreintes finales avec
-`ted.active_package.authorize`. Le prévol utilise la racine `/usr/lib/cab`,
+Pour les fichiers Python du paquet CAB, CAB rattache les chemins et les
+empreintes au cadrage du RUN et à l’autorité du demandeur. Le prévol utilise la racine `/usr/lib/cab`,
 le marqueur `runtime-manifest.json` et le témoin
 `/ted-actif/empreinte/<projet>/<RUN>/`. Il vérifie l’installation de
 référence et l’autorisation exacte des chemins avant d’admettre l’écriture.
@@ -62,6 +68,10 @@ déclarer aussi `deployment.stateful=true`. Le prévol requiert un contrôleur
 de confiance, réserve son périmètre et vérifie le point de restauration.
 La recette atteste le Web, le runtime et le schéma effectivement utilisés.
 Si une réponse à la bascule est perdue, relire l’état de la même opération.
+
+Une migration gérée utilise le nom et les opérations déclaratives remis au
+build. Les tables doivent appartenir aux ressources PostgreSQL du cadrage
+initial. CAB compose le plan et vérifie le reçu du même contrôleur.
 
 CAB associe l’adaptateur de son portail au projet de la livraison dont
 CABU a attesté le paquet installé. Pour les autres services, l’administrateur

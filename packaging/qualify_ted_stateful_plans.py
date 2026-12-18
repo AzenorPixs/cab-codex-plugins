@@ -273,5 +273,113 @@ class Qualification(unittest.TestCase):
             time.sleep(0.1)
 
 
+class AuthorizationTests(unittest.TestCase):
+    def setUp(self):
+        self.identity = {'project': 'a' * 64, 'run': 'ted-run-authority', 'generation': 1}
+        self.runtime = 'src/cab_platform/ted_runtime_fixture.py'
+        self.content = '# Candidat de recette\n'
+        self.checksum = sha256(self.content.encode()).hexdigest()
+        self.plan = {'identity': self.identity, 'files': {self.runtime: self.checksum},
+                     'migration': None, 'operations': []}
+        self.packet = {
+            'target': 'cab', 'adapter': 'cab-postgresql', 'identity': self.identity,
+            'source': '1' * 64, 'web': '2' * 64, 'baseline': {},
+            'files': {self.runtime: {'content': self.content, 'sha256': self.checksum}},
+            'plan': self.plan,
+        }
+        self.packet['operation'] = ted_stateful_plan.canonical_digest(
+            {**self.identity, 'source': self.packet['source'], 'web': self.packet['web']})
+
+    def test_controller_accepts_the_run_plan_without_a_per_operation_file(self):
+        ted_stateful.Controller.validate_plan(self.packet)
+        with tempfile.TemporaryDirectory() as directory:
+            self.assertEqual(ted_stateful_plan.approved_plan(Path(directory), self.packet), self.plan)
+
+    def test_controller_refuses_content_or_identity_drift(self):
+        edited_file = {'content': self.content + '# Dérive\n', 'sha256': self.checksum}
+        with self.assertRaisesRegex(WebDeploymentError, 'ted-stateful-plan-divergent'):
+            ted_stateful.Controller.validate_plan({**self.packet, 'files': {self.runtime: edited_file}})
+        other = {**self.identity, 'generation': 2}
+        with tempfile.TemporaryDirectory() as directory:
+            with self.assertRaisesRegex(WebDeploymentError, 'ted-stateful-plan-divergent'):
+                ted_stateful_plan.approved_plan(Path(directory), {**self.packet, 'identity': other})
+
+    def test_controller_does_not_accept_a_run_plan_for_another_adapter(self):
+        with self.assertRaisesRegex(WebDeploymentError, 'ted-stateful-plan-invalid'):
+            ted_stateful.Controller.validate_plan({**self.packet, 'adapter': 'outside'})
+
+    def test_controller_retains_legacy_administrative_plans(self):
+        packet = {key: value for key, value in self.packet.items() if key != 'plan'}
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            with self.assertRaisesRegex(WebDeploymentError, 'ted-stateful-plan-unapproved'):
+                ted_stateful_plan.approved_plan(root, packet)
+            approval = root / (ted_stateful_plan.canonical_digest(self.identity) + '.json')
+            approval.write_text(json.dumps(self.plan), encoding='utf-8')
+            approval.chmod(0o600)
+            self.assertEqual(ted_stateful_plan.approved_plan(root, packet), self.plan)
+
+    @staticmethod
+    def load_ted_host():
+        import django
+        from django.conf import settings
+
+        if not settings.configured:
+            settings.configure(INSTALLED_APPS=['django.contrib.auth', 'django.contrib.contenttypes',
+                                             'cab_platform.core'], SECRET_KEY='ted-fixture')
+            django.setup()
+        from cab_platform import ted_host
+        return ted_host
+
+    def test_unissued_preparation_remains_recoverable(self):
+        ted_host = self.load_ted_host()
+        from cab_platform.core.commands import Refused
+
+        slot = Path('/fixture/slot')
+        record = {'root': '/fixture', 'web_baseline': 'baseline',
+                  'web_adapter': {'stateful': {'managed': True}}}
+        intent = {'root': '/fixture', 'baseline': 'baseline', 'source_revision': 'source',
+                  'candidate': 'candidate', 'stateful_operation': 'operation'}
+        with patch.object(ted_host.ted_web, 'trusted'), \
+                patch.object(ted_host.ted_web, 'revision', return_value='candidate'), \
+                patch.object(ted_host, 'web_build_revision', return_value='source'), \
+                patch.object(ted_host, 'read_json', return_value=intent):
+            self.assertEqual(ted_host.unissued_web_preparation(record, slot)[0], slot)
+            for effect in ('stateful_candidate', 'stateful_apply_issued', 'stateful_restore_issued'):
+                with self.subTest(effect=effect):
+                    intent[effect] = True
+                    with self.assertRaisesRegex(Refused, 'ted-rebase-protected'):
+                        ted_host.unissued_web_preparation(record, slot)
+                    del intent[effect]
+
+    def test_live_review_admits_the_consumer_proof(self):
+        from types import SimpleNamespace
+
+        ted_host = self.load_ted_host()
+        from cab_platform.core.commands import Refused
+
+        run = SimpleNamespace(run_id='fixture', project_id='a' * 64, actor_id='owner', mode='direct', mandate={},
+                              configuration={'ted': {'state': 'ACTIVE', 'root': '/fixture',
+                                                     'version': '1.0.0', 'files': {}}})
+        actor = SimpleNamespace(pk='owner')
+        with patch.object(ted_host.c, 'run_scope', return_value=run), \
+                patch.object(ted_host.c, 'working'), patch.object(ted_host.c, 'no_pending', return_value=True), \
+                patch.object(ted_host.c, 'event'), patch.object(ted_host, 'selected', return_value=True), \
+                patch.object(ted_host, 'live_contract', return_value=True), \
+                patch('cab_platform.resource_reservations.resource_guard'), \
+                patch('cab_platform.stage_reservations.require_uses'), \
+                patch.object(ted_host, 'inspect_deployment'), patch.object(ted_host, 'require_current_web'), \
+                patch.object(ted_host, 'require_live_proof') as witness, \
+                patch.object(ted_host, 'passed') as agent_test, patch.object(ted_host, 'save'), \
+                patch.object(ted_host, 'view', side_effect=lambda record, _run: record):
+            args = {'digest': ted_host.deployment_digest(run.configuration['ted']), 'accept': True}
+            self.assertEqual(ted_host._command(actor, run, 'review', args)['state'], 'REVIEWED')
+            witness.assert_called_once()
+            agent_test.assert_not_called()
+            witness.side_effect = Refused('ted-live-revision-divergent')
+            with self.assertRaisesRegex(Refused, 'ted-live-revision-divergent'):
+                ted_host._command(actor, run, 'review', args)
+
+
 if __name__ == '__main__':
     unittest.main()

@@ -116,12 +116,14 @@ Après Archivage, les nouveaux RUN nettoient leur atelier temporaire et vérifie
 
 ## Autonomie et atelier de test
 
-Le mandat **TED — Travail En Direct** s’applique au déploiement actif.
-CAB interroge le consommateur déclaré pour vérifier la révision
-chargée et les essais métier. Un adaptateur avec migration peut aussi vérifier le runtime et le schéma actifs. Le report intervient après contrôle de ces
-preuves et des préimages du projet. En cas d’échec, CAB protège les sources
-et vérifie la restauration du service. Un plan administratif peut publier
-dans Electric une projection PostgreSQL dédiée aux champs publics.
+Le mandat **TED — Travail En Direct** autorise les opérations du périmètre
+validé dès son invocation. CAB établit le plan technique, expose la révision
+sur l’hôte et vérifie le consommateur actif. La revue TED peut s’appuyer sur
+ces preuves sans vérification navigateur de l’agent. Le report vérifie aussi
+les préimages du projet. En cas d’échec, CAB protège les sources et vérifie
+la restauration du service. Un adaptateur avec migration peut vérifier le
+runtime et le schéma actifs et publier une projection PostgreSQL dans
+Electric pour les champs publics.
 Le retour peut retirer la projection reconstruisible après remplissage,
 en préservant les données métier.
 Le [mandat TED](integrations/mandats/TED.md)

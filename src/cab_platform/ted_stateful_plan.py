@@ -73,14 +73,18 @@ def approved_plan(directory, packet):
         **scope, 'source': packet['source'], 'web': packet['web'],
     }, ensure_ascii=False, sort_keys=True, separators=(',', ':')).encode()).hexdigest()
     require(packet['operation'] == operation, 'ted-stateful-plan-divergent')
-    path = directory / (canonical_digest(scope) + '.json')
-    try:
-        trusted(directory)
-        info = trusted(path, directory=False)
-        require(not info.st_mode & 0o077 and info.st_size <= 65536)
-        plan = json.loads(path.read_text(encoding='utf-8'))
-    except FileNotFoundError as error:
-        raise WebDeploymentError('ted-stateful-plan-unapproved') from error
+    if 'plan' in packet:
+        require(packet.get('adapter') == 'cab-postgresql' and packet.get('target') == 'cab')
+        plan = packet['plan']
+    else:
+        path = directory / (canonical_digest(scope) + '.json')
+        try:
+            trusted(directory)
+            info = trusted(path, directory=False)
+            require(not info.st_mode & 0o077 and info.st_size <= 65536)
+            plan = json.loads(path.read_text(encoding='utf-8'))
+        except FileNotFoundError as error:
+            raise WebDeploymentError('ted-stateful-plan-unapproved') from error
     require(isinstance(plan, dict)
             and set(plan) == {'identity', 'files', 'migration', 'operations'})
     offered = packet['files']
