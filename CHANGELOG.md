@@ -1,5 +1,12 @@
 # Historique des versions
 
+## 4.24.5 - 2026-12-18-13-30 - Publié
+
+    - 2026-12-18-13-30 - recover-expired-writes-with-reviewed-worktree-resolution
+        * Lier une résolution explicite de worktree aux preuves d’une réservation expirée.
+        * Vérifier l’objet Git approuvé avant de reprendre le passage du même RUN.
+        * Maintenir la protection quand les préimages ou l’objet de résolution divergent.
+
 ## 4.24.4 - 2026-12-18-13-16 - Publié
 
     - 2026-12-18-13-16 - reconcile-uncertain-github-debian-release

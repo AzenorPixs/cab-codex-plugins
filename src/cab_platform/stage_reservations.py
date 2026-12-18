@@ -247,7 +247,7 @@ def expiry_resume_stage(stage):
     return 10 if stage == 11 else stage
 
 
-def expired_worktree_merge(run, index, source, options, env, branch, head, observed, changed):
+def expired_worktree_merge(run, index, source, options, env, branch, head, observed, changed, *, resolutions=None):
     """Prouve la fusion future sans déplacer le worktree ni son index."""
     from .git_workspaces import view
     from .session_delivery import _git, _head
@@ -259,15 +259,37 @@ def expired_worktree_merge(run, index, source, options, env, branch, head, obser
               and private == 'refs/heads/' + workspace['branch'] and base == workspace['base'] == index.base_head
               and _git(run.project, options, env, 'merge-base', '--is-ancestor', base, head).returncode == 0,
               'stage-write-recovery-worktree-divergent', details={'paths': sorted(changed)})
+    resolutions = {} if resolutions is None else resolutions
+    c.require(isinstance(resolutions, dict) and set(resolutions) <= set(changed),
+              'stage-write-recovery-resolution-outside-framing', 403)
     recorded = {**workspace.get('initial_files', {}), **index.origin.get('finished_writes', {}),
                 **{path: observed[path]['file'] for path in changed}}
-    with checkout(source, run.project, options, env, branch, base, head, private, recorded, preview=True) as proof:
+    with checkout(source, run.project, options, env, branch, base, head, private, recorded,
+                  preview=True, resolutions=resolutions) as proof:
         c.require(proof['state'] == 'READY', 'stage-write-recovery-upstream-conflict',
                   details={'paths': sorted(proof.get('conflicts', changed))})
-        return {'base': base, 'target': head, 'paths': sorted(changed), 'digest': proof['digest']}
+        blobs = {path: proof['entries'][path][1] for path in sorted(resolutions)}
+        return {'base': base, 'target': head, 'paths': sorted(changed), 'digest': proof['digest'],
+                **({'resolution_blobs': blobs} if blobs else {})}
 
 
-def expired_advance_proof(run, entry):
+def read_expired_worktree_resolutions(run, blobs):
+    from .git_commit_remove import OID, context
+    from .worktree_reconciliation import _blob, _text
+
+    c.require(isinstance(blobs, dict) and len(blobs) <= 128 and all(
+        isinstance(oid, str) and OID.fullmatch(oid) for oid in blobs.values()
+    ), 'stage-write-recovery-resolution-proof-invalid', 409)
+    if not blobs:
+        return {}
+    options, env = context(run.project)
+    try:
+        return {path: _text(_blob(run.project, options, env, oid)) for path, oid in blobs.items()}
+    except (OSError, ValueError, c.Refused) as error:
+        raise c.Refused('stage-write-recovery-resolution-unavailable', 409) from error
+
+
+def expired_advance_proof(run, entry, *, resolutions=None):
     """Observe une avance de branche compatible avec les écritures expirées."""
     from hashlib import sha256
     from .core.models import GitDelivery
@@ -352,7 +374,10 @@ def expired_advance_proof(run, entry):
             now['draft_object'] = object_id.stdout.decode('ascii').strip()
             now['published_journal_sha256'] = sha256(published).hexdigest()
         snapshots[path] = now
-    merge = (expired_worktree_merge(run, index, source, options, env, branch, head, observed, worktree_changes)
+    c.require(resolutions is None or isinstance(resolutions, dict) and set(resolutions) <= worktree_changes,
+              'stage-write-recovery-resolution-outside-framing', 403)
+    merge = (expired_worktree_merge(run, index, source, options, env, branch, head, observed,
+                                    worktree_changes, resolutions=resolutions)
              if worktree_changes else None)
     return {'attempt': entry['attempt'], 'previous_stage': entry['stage'],
             'resume_stage': expiry_resume_stage(entry['stage']), 'head': head,
@@ -371,8 +396,10 @@ def approved_expired_advance(run, previous, stage, plan):
     ).order_by('-pk').first()
     if approval is None:
         return None
-    proof = expired_advance_proof(run, previous)
-    c.require(all(approval.data['proof'].get(key) == value for key, value in proof.items()),
+    expected = approval.data['proof']
+    resolutions = read_expired_worktree_resolutions(run, expected.get('worktree_merge', {}).get('resolution_blobs', {}))
+    proof = expired_advance_proof(run, previous, resolutions=resolutions)
+    c.require(all(expected.get(key) == value for key, value in proof.items()),
               'stage-write-recovery-preview-stale')
     c.require(stage == proof['resume_stage'], 'stage-write-recovery-resume-stage-required',
               details={'stage': proof['resume_stage']})

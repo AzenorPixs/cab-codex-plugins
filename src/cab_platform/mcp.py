@@ -243,11 +243,13 @@ def run_recovery_inspect(project_id:str,run_id:str)->dict:
     """Liste les reprises actuellement prouvées pour ce RUN."""
     return client().command('run.recovery.inspect',locals())
 @public_tool()
-def run_recovery_preview(project_id:str,run_id:str,recovery:str,operation_request_id:str='')->dict:
+def run_recovery_preview(project_id:str,run_id:str,recovery:str,operation_request_id:str='',
+                         resolutions:dict[str,str]|None=None)->dict:
     """Prépare une reprise sans effet et retourne l’empreinte à confirmer."""
     return client().command('run.recovery.preview',{key:value for key,value in locals().items() if value})
 @public_tool()
-def run_recovery_apply(project_id:str,run_id:str,recovery:str,digest:str,request_id:str,operation_request_id:str='')->dict:
+def run_recovery_apply(project_id:str,run_id:str,recovery:str,digest:str,request_id:str,
+                       operation_request_id:str='',resolutions:dict[str,str]|None=None)->dict:
     """Applique une reprise admissible après relecture de l’empreinte."""
     return client().command('run.recovery.apply',{key:value for key,value in locals().items() if value})
 @public_tool()

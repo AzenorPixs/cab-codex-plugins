@@ -303,7 +303,8 @@ def preview(run, data, operation=None):
     elif data['recovery'] == RECONCILE_EXPIRED_WRITE:
         from .stage_reservations import current, expired_advance_proof
 
-        offered = [{'action': RECONCILE_EXPIRED_WRITE, **expired_advance_proof(run, current(run))}]
+        offered = [{'action': RECONCILE_EXPIRED_WRITE,
+                    **expired_advance_proof(run, current(run), resolutions=data.get('resolutions'))}]
     elif data['recovery'] == REFRESH_SHARED_DELIVERY:
         from .shared_delivery_recovery import refresh
         from .stage_reservations import current
@@ -367,6 +368,8 @@ def command(actor, action, data):
     offered = fields | {'recovery'}
     if data.get('recovery') == REFUSE_QUEUED:
         offered.add('operation_request_id')
+    if data.get('recovery') == RECONCILE_EXPIRED_WRITE and 'resolutions' in data:
+        offered.add('resolutions')
     allowed = {'inspect': fields, 'preview': offered, 'status': fields | {'request_id'},
                'apply': offered | {'request_id', 'digest'}}
     c.require(action in allowed and set(data) == allowed[action], 'run-recovery-fields-invalid', 400)
