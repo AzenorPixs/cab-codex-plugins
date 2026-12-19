@@ -1,5 +1,7 @@
 # DEVELOPMENT_MAP.md - Codex Approval Bridge
 
+Version : 4.25.0
+
 ## Inventaire statistique et métadonnées des sessions
 
 [protect-statistics-discovery-from-session-metadata](openspec/changes/archive/2026-12-14-protect-statistics-discovery-from-session-metadata/), code non attribué. Change archivé. Inventaire, rapports et projection Electric qualifiés. Livraison et activation à vérifier.
@@ -155,6 +157,8 @@ Web existant. La publication Debian et l’activation suivent leurs reçus CAB.
 [`allow-ted-runtime-without-postgresql-migration`](openspec/changes/archive/2026-12-15-allow-ted-runtime-without-postgresql-migration/), code non attribué. Ce change traite la bascule et la restauration sur le même schéma PostgreSQL. Son activation est un prérequis du RUN Export.
 
 ## Navigation Modèles
+
+[fix-devops-regeneration-feedback](openspec/changes/archive/2026-12-18-fix-devops-regeneration-feedback/), code non attribué. Confirmation et actualisation du hash en arrière-plan qualifiées dans Chromium. Publication et activation suivent leurs reçus CAB.
 
 [complete-project-template-catalog](openspec/changes/archive/2026-12-18-complete-project-template-catalog/), code non attribué. Catalogue exhaustif, relevé DEVOPS.md issu des collecteurs DIU et copie vers les projets. Change archivé après qualification OpenSpec, Python, PostgreSQL, Chromium et Firefox. La publication et l’activation suivent leurs preuves propres.
 

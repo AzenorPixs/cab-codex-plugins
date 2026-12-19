@@ -1,5 +1,11 @@
 # Historique des versions
 
+## 4.25.1 - 2026-12-18-22-50 - Publié
+
+    - 2026-12-18-22-50 - fix-devops-regeneration-feedback
+        * Confirmer la régénération de DEVOPS.md dans la fiche.
+        * Actualiser le SHA-256 du tableau Modèles même lorsque son onglet est masqué.
+
 ## 4.25.0 - 2026-12-18-17-12 - Publié
 
     - 2026-12-18-17-12 - complete-project-template-catalog

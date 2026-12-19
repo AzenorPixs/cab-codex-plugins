@@ -42,10 +42,12 @@ type TemplateMetrics = {
 type TemplateCatalogue = {models: Record<string, TemplateMetrics>; editable: boolean}
 type TemplatePanel = {page: Template; fields: boolean}
 const catalogueKey = ['project-template-catalogue']
+const catalogueChannel = 'cab-project-template-catalogue'
 
 function useTemplateCatalogue() {
   return useQuery({
-    queryKey: catalogueKey, queryFn: () => api<TemplateCatalogue>('templates'), refetchInterval: 15000,
+    queryKey: catalogueKey, queryFn: () => api<TemplateCatalogue>('templates'),
+    refetchInterval: 15000, refetchIntervalInBackground: true,
   })
 }
 
@@ -119,9 +121,18 @@ export function TemplatesHome() {
       signal: controller.signal,
       onError: () => ({}),
     })
+    const refresh = () => {void cache.invalidateQueries({queryKey: catalogueKey})}
     const shape = new Shape(stream)
-    const unsubscribe = shape.subscribe(() => {void cache.invalidateQueries({queryKey: catalogueKey})})
-    return () => { unsubscribe(); controller.abort() }
+    const unsubscribe = shape.subscribe(refresh)
+    const channel = typeof BroadcastChannel === 'function' ? new BroadcastChannel(catalogueChannel) : undefined
+    if (channel) channel.onmessage = event => {
+      if (event.data === 'devops-regenerated') refresh()
+    }
+    return () => {
+      channel?.close()
+      unsubscribe()
+      controller.abort()
+    }
   }, [cache])
   return <>
     <TemplatesNavigation />
@@ -335,22 +346,31 @@ export function TemplatePage({name}: {name: string}) {
     onSuccess: value => {
       cache.setQueryData(key, value)
       setEditorRevision(revision => revision + 1)
-      setStatus('DEVOPS.md régénéré.')
       void cache.invalidateQueries({queryKey: catalogueKey})
+      if (typeof BroadcastChannel === 'function') {
+        const channel = new BroadcastChannel(catalogueChannel)
+        try {
+          channel.postMessage('devops-regenerated')
+        } finally {
+          channel.close()
+        }
+      }
     },
   })
-  const regenerateButton = generated && catalogue.data?.editable &&
+  const regenerateButton = generated && catalogue.data?.editable && <>
     <button type="button" disabled={regeneration.isPending}
-      onClick={() => {setStatus(''); regeneration.mutate()}}>
+      onClick={() => regeneration.mutate()}>
       {regeneration.isPending ? 'Régénération…' : 'Régénérer'}
     </button>
+    {regeneration.isSuccess && <span role="status">DEVOPS.md régénéré.</span>}
+    {regeneration.isError && <span role="alert">Impossible de régénérer DEVOPS.md.</span>}
+  </>
   if (document.data) {
     const conflict = save.error instanceof ApiError && save.error.code === 'template-conflict'
     const invalid = save.error instanceof ApiError && save.error.code === 'template-publication-variables-invalid'
     const error = conflict ? 'Le modèle a été modifié ailleurs. Votre brouillon est toujours affiché.' :
       invalid ? 'Vérifiez les variables de publication séparées par des virgules.' :
-      save.error ? 'Impossible d’enregistrer le modèle.' :
-      regeneration.error ? 'Impossible de régénérer DEVOPS.md.' : ''
+      save.error ? 'Impossible d’enregistrer le modèle.' : ''
     const values = document.data.publication_variables
     const publication = name === 'coding_rules.md' && values
       ? {sections: codingRuleSections, values} : undefined
@@ -366,7 +386,6 @@ export function TemplatePage({name}: {name: string}) {
     <TemplatesNavigation />
     <h1>{label}</h1>
     {regenerateButton && <div className="action-buttons">{regenerateButton}</div>}
-    {regeneration.error && <p role="alert">Impossible de régénérer DEVOPS.md.</p>}
     {document.error instanceof ApiError && document.error.code === 'devops-template-generation-pending'
       ? <p role="status">Première génération de DEVOPS.md en attente.</p>
       : document.error ? <p role="alert">{document.error.message}</p> :

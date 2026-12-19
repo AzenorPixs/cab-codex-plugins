@@ -5215,6 +5215,12 @@ CAB MUST générer le modèle DEVOPS.md version 0.8 dans son dossier de modèles
 - **THEN** CAB publie son contenu complet et recalcule le SHA-256 à partir des octets servis
 - **AND** la version, la révision, les compteurs et l’horodatage sont persistés et diffusés au tableau via Electric
 
+#### Scenario: Confirmer et actualiser après une régénération manuelle
+
+- **WHEN** la régénération manuelle réussit et le tableau est ouvert dans un autre onglet
+- **THEN** la fiche affiche une confirmation accessible
+- **AND** le tableau affiche le SHA-256 du nouveau document sans rechargement, y compris si son onglet est en arrière-plan
+
 #### Scenario: Génération interrompue ou refusée
 
 - **WHEN** la collecte ou l’écriture échoue, ou la commande est demandée sans les droits requis

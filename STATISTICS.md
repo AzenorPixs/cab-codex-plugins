@@ -26195,14 +26195,14 @@ Change : `complete-project-template-catalog` · état local : `archived`. Les va
 
 | Mesure | Valeur | Preuve ou limite |
 | --- | --- | --- |
-| Durée globale | 5143.96409 | Bornes serveur et union des périodes fermées. |
-| Durée hors pauses et attentes | 5143.96409 | Bornes serveur et union des périodes fermées. |
-| Tokens d’entrée | 57098763 | Périodes CAB : bornes et empreintes de l’export. |
-| Tokens de sortie | 76121 | Périodes CAB : bornes et empreintes de l’export. |
-| Tokens de raisonnement | 20148 | Périodes CAB : bornes et empreintes de l’export. |
-| Tokens de cache lus | 56900364 | Périodes CAB : bornes et empreintes de l’export. |
-| Tokens de cache écrits | 0 | Périodes CAB : bornes et empreintes de l’export. |
-| Total natif des tokens | 57174884 | Périodes CAB : bornes et empreintes de l’export. |
+| Durée globale | N/A | Mesure absente ou périmètre exhaustif non identifiable |
+| Durée hors pauses et attentes | N/A | Mesure absente ou périmètre exhaustif non identifiable |
+| Tokens d’entrée | N/A | Mesure absente ou périmètre exhaustif non identifiable |
+| Tokens de sortie | N/A | Mesure absente ou périmètre exhaustif non identifiable |
+| Tokens de raisonnement | N/A | Mesure absente ou périmètre exhaustif non identifiable |
+| Tokens de cache lus | N/A | Mesure absente ou périmètre exhaustif non identifiable |
+| Tokens de cache écrits | N/A | Mesure absente ou périmètre exhaustif non identifiable |
+| Total natif des tokens | N/A | Mesure absente ou périmètre exhaustif non identifiable |
 | Compactions achevées | N/A | Mesure absente ou périmètre exhaustif non identifiable |
 | Demandes d’autorisation distinctes | N/A | Mesure absente ou périmètre exhaustif non identifiable |
 | Demandes approuvées | N/A | Mesure absente ou périmètre exhaustif non identifiable |
@@ -26221,6 +26221,7 @@ Provenance : change-periods:3cb6ca5aa7764f3571711f10cb496c8646292abd4feba489b2a4
 | RUN | Rôle | Session | Fin native | Travail (s) | Entrants | Sortants | Cache lu | Cache écrit |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | SCM-COMPLETE-PROJECT-TEMPLATE-CATALOG-01 | coder | 01a28895-a20c-7940-852a-cf8b0765217d | 2026-12-18T16:47:39.098000+00:00 | 2164.5158010000005 | 59218051 | 77877 | 59001257 | 0 |
+| CICDF-COMPLETE-PROJECT-TEMPLATE-CATALOG-4250 | coder | 01a28a1f-094e-7972-a591-3307bfe91a7f | 2026-12-18T17:17:01.844000+00:00 | 502.857708 | 6210257 | 10420 | 6154746 | 0 |
 
 
 ## 2. Messages et outils
@@ -26251,8 +26252,8 @@ Provenance : change-periods:3cb6ca5aa7764f3571711f10cb496c8646292abd4feba489b2a4
 | Commandes exécutées | N/A | Mesure absente ou périmètre exhaustif non identifiable |
 | Commandes réussies | N/A | Mesure absente ou périmètre exhaustif non identifiable |
 | Commandes en échec | N/A | Mesure absente ou périmètre exhaustif non identifiable |
-| Tests exécutés dans le bilan final | 33 | Reçus de runners unittest terminés, référencés par la revue ; aucune déclaration LLM. |
-| Tests finaux réussis | 33 | Reçus de runners unittest terminés, référencés par la revue ; aucune déclaration LLM. |
+| Tests exécutés dans le bilan final | 42 | Reçus de runners unittest terminés, référencés par la revue ; aucune déclaration LLM. |
+| Tests finaux réussis | 42 | Reçus de runners unittest terminés, référencés par la revue ; aucune déclaration LLM. |
 | Tests finaux échoués | 0 | Reçus de runners unittest terminés, référencés par la revue ; aucune déclaration LLM. |
 | Fichiers ayant passé un contrôle syntaxique | N/A | Mesure absente ou périmètre exhaustif non identifiable |
 | Validations OpenSpec standard réussies | N/A | Mesure absente ou périmètre exhaustif non identifiable |
@@ -26284,7 +26285,7 @@ Provenance : change-periods:3cb6ca5aa7764f3571711f10cb496c8646292abd4feba489b2a4
 
 
 <!-- CAB_STATISTICS_CURRENT_END -->
-<!-- CAB_STATISTICS_DOCUMENT_V1 {"content_sha256": "b5b2802cf7fc24ebecdb76507d76e34d84281019669681dc95927aad2e4414b9", "generated_at": "2026-12-18T16:48:02.697765+00:00", "revision": "b5b2802cf7fc24ebecdb76507d76e34d84281019669681dc95927aad2e4414b9", "scope": "change"} -->
+<!-- CAB_STATISTICS_DOCUMENT_V1 {"content_sha256": "fdf691f27b40e5b59b7c51d758d6e6b89dfa3fd15e85840e245ba547936c8f9a", "generated_at": "2026-12-18T17:17:21.702772+00:00", "revision": "fdf691f27b40e5b59b7c51d758d6e6b89dfa3fd15e85840e245ba547936c8f9a", "scope": "change"} -->
 
 
 ## Change `complete-scm-openspec-change-reuse` — openspec/changes/archive/2026-12-14-complete-scm-openspec-change-reuse/STATISTICS.md
@@ -47167,6 +47168,12 @@ Provenance : change-periods:4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f
 
 
 ## Change `fix-decision-request-id-correlation` — openspec/changes/archive/2026-09-11-fix-decision-request-id-correlation/STATISTICS.md
+
+
+STATISTICS.md missing ; aucune donnée inventée.
+
+
+## Change `fix-devops-regeneration-feedback` — openspec/changes/archive/2026-12-18-fix-devops-regeneration-feedback/STATISTICS.md
 
 
 STATISTICS.md missing ; aucune donnée inventée.
@@ -107228,4 +107235,4 @@ Provenance : run-periods:4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f111
 
 <!-- CAB_STATISTICS_CURRENT_END -->
 <!-- CAB_STATISTICS_DOCUMENT_V1 {"content_sha256": "e875d7f00ec378d657dce2ce16642dfa83d1d7abd3706e4a2ec163f470616b25", "generated_at": "2026-12-14T07:23:26.169286+00:00", "revision": "e875d7f00ec378d657dce2ce16642dfa83d1d7abd3706e4a2ec163f470616b25", "scope": "run"} -->
-<!-- CAB_STATISTICS_DOCUMENT_V1 {"content_sha256": "d871ca224ec3b1a1ab2fa3190cc40ae4bb76f921fcf7c571938c69501fdcb02a", "generated_at": "2026-12-18T16:48:08.001245+00:00", "revision": "d871ca224ec3b1a1ab2fa3190cc40ae4bb76f921fcf7c571938c69501fdcb02a", "scope": "project"} -->
+<!-- CAB_STATISTICS_DOCUMENT_V1 {"content_sha256": "0b4304ca0d270e615d7cd0193c9df65f78b9d95b1894adcea1511f3b667e425a", "generated_at": "2026-12-18T22:49:43.073634+00:00", "revision": "0b4304ca0d270e615d7cd0193c9df65f78b9d95b1894adcea1511f3b667e425a", "scope": "project"} -->

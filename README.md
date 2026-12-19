@@ -1,5 +1,7 @@
 # Codex Approval Bridge — CAB
 
+Version : 4.25.0
+
 ## Composants
 
 | Composant | Responsabilité |
@@ -400,7 +402,9 @@ squelettes sans version. Lorsqu’une session CAB enregistre l’édition de la 
 
 Sur AGENTS.md, CODING_RULES.md et .gitignore, un administrateur peut modifier
 le modèle ou ses métadonnées. Sur DEVOPS.md, **Ouvrir DEVOPS.md** ouvre le relevé
-intégral et **Régénérer** actualise le relevé à la demande d’un administrateur.
+intégral et **Régénérer** actualise le relevé à la demande d’un administrateur. La fiche confirme
+la réussite et la révision du tableau s’actualise sans rechargement, même
+lorsque son onglet est en arrière-plan.
 CAB tire une échéance de génération quotidienne, copie le relevé disponible
 dans les projets où il manque et diffuse les nouvelles révisions via Electric.
 

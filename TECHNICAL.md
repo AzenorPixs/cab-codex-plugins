@@ -1,5 +1,7 @@
 # TECHNICAL.md — Codex Approval Bridge (CAB)
 
+Version : 4.25.0
+
 ## Catalogue des modèles de projet
 
 Les métadonnées calculées sont conservées dans `project_templates` et
@@ -12,7 +14,10 @@ révision protège les deux overviews et l’édition des fiches contre les
 CAB recense les fichiers Markdown et .gitignore à la racine du dossier
 distribué. Le catalogue des licences dispose de ses propres routes et de sa
 projection. DEVOPS.md est résolu dans l’état d’exécution et son SHA-256 est
-calculé sur le contenu servi.
+calculé sur le contenu servi. Après une régénération manuelle, le frontend
+signale la nouvelle révision aux autres onglets de même origine. Le flux
+Electric et l’interrogation périodique maintenue en arrière-plan complètent
+cette actualisation.
 
 Le générateur DEVOPS reprend les sondes d’hôte et les collecteurs passifs de
 DIU. Les outils de développement sont sondés sous le compte et le groupe
