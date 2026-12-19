@@ -1,6 +1,6 @@
 # Codex Approval Bridge — CAB
 
-Version : 4.25.2
+Version : 4.26.0
 
 ## Composants
 
@@ -381,6 +381,12 @@ côté du chemin du projet. Une sélection vide applique la licence par défaut
 administrée dans CAB.
 
 ## Modèles
+
+Dans **Projets → Modèles**, le tableau et les fiches lisent les fichiers
+du projet. Les révisions s’actualisent automatiquement. CAB crée les
+squelettes manquants, synchronise AGENTS.md et .gitignore, filtre
+CODING_RULES.md d’après PROJECT_LANGUAGES et régénère DEVOPS.md après une
+modification du modèle, des entrées locales ou du relevé lui-même.
 
 Le relevé DEVOPS.md 0.9 du catalogue est le modèle général. Dans un projet,
 l’onglet **DEVOPS.md** affiche les dépendances propres au dépôt et compare le

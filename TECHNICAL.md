@@ -1,6 +1,6 @@
 # TECHNICAL.md — Codex Approval Bridge (CAB)
 
-Version : 4.25.2
+Version : 4.26.0
 
 ## Catalogue des modèles de projet
 
@@ -13,9 +13,20 @@ révision protège les deux overviews et l’édition des fiches contre les
 
 Le modèle DEVOPS.md 0.9 est conservé dans le répertoire templates de l’état
 privé de CAB. Le démarrage écrit le contexte d’exécution dans l’état runtime.
-Chaque relevé personnalisé mémorise le SHA-256 du modèle lu et une empreinte
-de son bloc géré. CAB compare le SHA-256 de référence au modèle courant et
-demande une révision concordante lors d’une régénération explicite.
+Chaque relevé personnalisé conserve le SHA-256 du modèle utilisé et une
+empreinte du bloc géré. Les SHA-256 des fichiers de chaque catalogue et
+le dernier SHA-256 DEVOPS.md écrit par CAB sont enregistrés dans
+`projects.template_hashes`. La transaction alimente la projection Electric
+`project_template_projection` filtrée par projet. Elle exclut le texte des
+documents et les variables de publication.
+
+Le service observe les répertoires de projet avec inotify. Les événements
+sur les entrées des inventaires déclenchent un recalcul local et un changement
+du modèle générique déclenche le recalcul des projets concernés. Une écriture
+externe de DEVOPS.md est comparée à l’empreinte persistée, sauvegardée puis
+réconciliée par écriture conditionnelle sous l’identité du projet. Les
+révisions locales remplacées sont conservées dans l’état privé du service.
+La réconciliation restaure la projection après un redémarrage.
 
 Administration → DevOps conserve les paramètres de test dans un fichier
 d’état privé. Le provisionnement ajoute uniquement les clés manquantes sous

@@ -1612,6 +1612,34 @@ def devops_project_for_request(request, project_id, *, admin=False):
     return actor, project
 
 
+@api.get('/projects/{project_id}/templates')
+def project_local_templates(request, project_id: str):
+    from .models import ProjectTemplateProjection
+
+    _, project = devops_project_for_request(request, project_id)
+    row = ProjectTemplateProjection.objects.filter(project=project).first()
+    response = JsonResponse({'models': row.data if row else {}})
+    response['Cache-Control'] = 'no-store'
+    return response
+
+
+@api.get('/projects/{project_id}/templates/{name}')
+def project_local_template(request, project_id: str, name: str):
+    from cab_platform.project_template_sync import digest, generic_names, read_document
+
+    _, project = devops_project_for_request(request, project_id)
+    filename = generic_names().get(name)
+    commands.require(filename is not None, 'template-not-found', 404)
+    try:
+        content, _ = read_document(project, filename)
+    except (OSError, ValueError) as error:
+        raise commands.Refused('template-unavailable', 503) from error
+    commands.require(content is not None, 'template-not-found', 404)
+    response = JsonResponse({'content': content, 'sha256': digest(content)})
+    response['Cache-Control'] = 'no-store'
+    return response
+
+
 @api.get('/projects/{project_id}/devops')
 def project_devops(request, project_id: str):
     from cab_platform.devops_template import project_devops_info
@@ -1628,11 +1656,11 @@ def project_devops(request, project_id: str):
 
 @api.post('/projects/{project_id}/devops/regenerate')
 def regenerate_project_devops(request, project_id: str, body: ProjectDevopsRegeneration):
-    from cab_platform.devops_template import refresh_project_devops
+    from cab_platform.project_template_sync import regenerate_project_devops
 
     _, project = devops_project_for_request(request, project_id, admin=True)
     try:
-        report = refresh_project_devops(project, expected=body.sha256, regenerate=True)
+        report = regenerate_project_devops(project.pk, body.sha256)
     except (OSError, ValueError, RuntimeError, DatabaseError) as error:
         raise commands.Refused('devops-project-document-unavailable', 503) from error
     response = JsonResponse({**report, 'can_regenerate': True})

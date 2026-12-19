@@ -1,5 +1,12 @@
 # Historique des versions
 
+## 4.27.0 - 2026-12-19-13-58 - Publié
+
+    - 2026-12-19-13-58 - add-live-project-template-catalog
+        * Ajouter un catalogue Modèles par projet avec des empreintes stockées en PostgreSQL et diffusées par Electric.
+        * Créer les squelettes manquants, synchroniser AGENTS.md et .gitignore et adapter CODING_RULES.md aux langages du projet.
+        * Régénérer DEVOPS.md après une modification locale ou un changement du modèle générique.
+
 ## 4.26.0 - 2026-12-19-12-40 - Publié
 
     - 2026-12-19-12-40 - refine-devops-inventory-and-project-defaults

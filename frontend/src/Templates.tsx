@@ -1,6 +1,6 @@
 import {Link, Outlet} from '@tanstack/react-router'
 import {useMutation, useQuery, useQueryClient} from '@tanstack/react-query'
-import {useEffect, useState} from 'react'
+import {useEffect, useState, type ReactNode} from 'react'
 import {Shape, ShapeStream} from '@electric-sql/client'
 import {api, ApiError} from './api'
 import {ActionMarkdown, ActionOverview, ActionVersionField, type MarkdownDraft} from './ActionMarkdown'
@@ -110,6 +110,35 @@ function formatDate(value?: string) {
   return value ? new Date(value).toLocaleString('fr-FR') : '—'
 }
 
+function TemplateTable({label, models, nameCell, actions}: {
+  label: string
+  models?: TemplateCatalogue['models']
+  nameCell: (page: Template) => ReactNode
+  actions?: (page: Template, row: TemplateMetrics) => ReactNode
+}) {
+  return <div className="table-wrap">
+    <table className="monitor-table template-catalogue" aria-label={label}>
+      <thead><tr>
+        <th>Nom</th><th>Révision</th><th>Version</th><th>Mots</th>
+        <th title="Estimation à partir de la taille du contenu en UTF-8">Tokens</th>
+        <th>Horodatage</th><th>Actions</th>
+      </tr></thead>
+      <tbody>{templatePages(models).map(page => {
+        const row = models?.[page.path] ?? {}
+        return <tr key={page.path}>
+          <td>{nameCell(page)}</td>
+          <td>{row.sha256 ? <code title={row.sha256}>{row.sha256.slice(0, 12)}</code> : '—'}</td>
+          <td>{row.version || '—'}</td>
+          <td>{row.word_count?.toLocaleString('fr-FR') ?? '—'}</td>
+          <td>{formatTokens(row.token_count)}</td>
+          <td>{formatDate(row.updated)}</td>
+          <td>{actions?.(page, row)}</td>
+        </tr>
+      })}</tbody>
+    </table>
+  </div>
+}
+
 export function TemplatesHome() {
   const cache = useQueryClient()
   const [panel, setPanel] = useState<TemplatePanel>()
@@ -137,37 +166,17 @@ export function TemplatesHome() {
   return <>
     <TemplatesNavigation />
     {catalogue.error && <p role="alert">{catalogue.error.message}</p>}
-    <div className="table-wrap">
-      <table className="monitor-table template-catalogue" aria-label="Catalogue des modèles">
-        <thead><tr>
-          <th>Nom</th><th>Révision</th><th>Version</th><th>Mots</th>
-          <th title="Estimation à partir de la taille du contenu en UTF-8">Tokens</th>
-          <th>Horodatage</th><th>Actions</th>
-        </tr></thead>
-        <tbody>
-          {templatePages(catalogue.data?.models).map(page => {
-            const row = catalogue.data?.models[page.path] ?? {}
-            const canEdit = catalogue.data?.editable && formats.has(page.path) && row.sha256
-            return <tr key={page.path}>
-              <td><Link className="text-button" to="/templates/$name" params={{name: page.path}}>{page.label}</Link></td>
-              <td>{row.sha256 ? <code title={row.sha256}>{row.sha256.slice(0, 12)}</code> : '—'}</td>
-              <td>{row.version || '—'}</td>
-              <td>{row.word_count?.toLocaleString('fr-FR') ?? '—'}</td>
-              <td>{formatTokens(row.token_count)}</td>
-              <td>{formatDate(row.updated)}</td>
-              <td>{canEdit && <div className="action-status-buttons">
-                <button type="button" className="action-status-button" title="Éditer les métadonnées"
-                  aria-label={'Éditer les métadonnées · ' + page.label}
-                  onClick={() => setPanel({page, fields: true})}><ActionIcon path={actionIcons.metadata} /></button>
-                <button type="button" className="action-status-button" title="Éditer"
-                  aria-label={'Éditer · ' + page.label}
-                  onClick={() => setPanel({page, fields: false})}><ActionIcon path={actionIcons.edit} /></button>
-              </div>}</td>
-            </tr>
-          })}
-        </tbody>
-      </table>
-    </div>
+    <TemplateTable label="Catalogue des modèles" models={catalogue.data?.models}
+      nameCell={page => <Link className="text-button" to="/templates/$name" params={{name: page.path}}>{page.label}</Link>}
+      actions={(page, row) => catalogue.data?.editable && formats.has(page.path) && row.sha256 ?
+        <div className="action-status-buttons">
+          <button type="button" className="action-status-button" title="Éditer les métadonnées"
+            aria-label={'Éditer les métadonnées · ' + page.label}
+            onClick={() => setPanel({page, fields: true})}><ActionIcon path={actionIcons.metadata} /></button>
+          <button type="button" className="action-status-button" title="Éditer"
+            aria-label={'Éditer · ' + page.label}
+            onClick={() => setPanel({page, fields: false})}><ActionIcon path={actionIcons.edit} /></button>
+        </div> : null} />
     {panel && <TemplateEditor key={panel.page.path + String(panel.fields)} panel={panel}
       metrics={catalogue.data?.models[panel.page.path] ?? {}} onClose={() => setPanel(undefined)} />}
   </>
@@ -393,6 +402,50 @@ export function TemplatePage({name}: {name: string}) {
   </>
 }
 
+
+export function ProjectTemplates({projectId, routeId, name}: {
+  projectId: string; routeId: string; name?: string
+}) {
+  const cache = useQueryClient()
+  const endpoint = 'projects/' + encodeURIComponent(projectId) + '/templates'
+  const catalogue = useQuery({
+    queryKey: ['local-project-templates', projectId], queryFn: () => api<TemplateCatalogue>(endpoint),
+    refetchInterval: 15000, refetchIntervalInBackground: true,
+  })
+  const document = useQuery({
+    queryKey: ['local-project-template', projectId, name], enabled: Boolean(name),
+    queryFn: () => api<{content: string; sha256: string}>(endpoint + '/' + encodeURIComponent(name ?? '')),
+  })
+  useEffect(() => {
+    const controller = new AbortController()
+    const stream = new ShapeStream({
+      url: new URL('/api/v1/sync/project-templates', location.origin).href,
+      params: {project_id: projectId}, signal: controller.signal, onError: () => ({}),
+    })
+    const shape = new Shape(stream)
+    const unsubscribe = shape.subscribe(() => {
+      void cache.invalidateQueries({queryKey: ['local-project-templates', projectId]})
+      void cache.invalidateQueries({queryKey: ['local-project-template', projectId]})
+    })
+    return () => { unsubscribe(); controller.abort() }
+  }, [cache, projectId])
+  return <>
+    <h1>Modèles du projet</h1>
+    {catalogue.error && <p role="alert">{catalogue.error.message}</p>}
+    {catalogue.isPending && <p role="status">Chargement des modèles du projet…</p>}
+    <TemplateTable label="Catalogue des modèles du projet" models={catalogue.data?.models}
+      nameCell={page => <Link className="text-button" to="/projects/$projectId/templates/$name"
+        params={{projectId: routeId, name: page.path}}>{page.label}</Link>} />
+    {name && (document.data ? <ActionMarkdown key={name}
+      label={catalogue.data?.models[name]?.label ?? name} code={catalogue.data?.models[name]?.label ?? name}
+      version={catalogue.data?.models[name]?.version ?? ''} content={document.data.content}
+      sha256={document.data.sha256} readOnly busy={false} error="" conflict={false} status=""
+      onSave={() => {}} onReload={() => { void document.refetch() }}
+      template={{format: name === '.gitignore' ? 'gitignore' : 'markdown', home: null}} />
+      : document.error ? <p role="alert">{document.error.message}</p>
+      : <p role="status">Chargement du document…</p>)}
+  </>
+}
 
 type ProjectDevopsDocument = {
   status: 'current' | 'stale' | 'untracked' | 'modified' | 'missing' | 'model-unavailable'

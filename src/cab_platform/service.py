@@ -338,6 +338,10 @@ def run(port=None):
     catalog_pool=concurrent.futures.ThreadPoolExecutor(max_workers=1,thread_name_prefix='cab-agent-catalog')
     devops_pool=concurrent.futures.ThreadPoolExecutor(max_workers=1,thread_name_prefix='cab-devops-template')
     from .devops_template import refresh as refresh_devops_template
+    from .project_template_watch import run as watch_project_templates
+    templates_thread = threading.Thread(target=watch_project_templates, args=(stop,),
+                                        name='cab-project-templates', daemon=True)
+    templates_thread.start()
     agents_pool=concurrent.futures.ThreadPoolExecutor(max_workers=1,thread_name_prefix='cab-agents')
     agent_config_pool=concurrent.futures.ThreadPoolExecutor(max_workers=1,thread_name_prefix='cab-agent-config')
     forge_version_pool=concurrent.futures.ThreadPoolExecutor(max_workers=1,thread_name_prefix='cab-forge-version')
@@ -564,6 +568,7 @@ def run(port=None):
         key_pool.shutdown(wait=True,cancel_futures=True)
         catalog_pool.shutdown(wait=True,cancel_futures=True)
         devops_pool.shutdown(wait=True,cancel_futures=True)
+        templates_thread.join(timeout=10)
         agents_pool.shutdown(wait=True,cancel_futures=True)
         native_pool.shutdown(wait=True,cancel_futures=True)
         update_pool.shutdown(wait=True,cancel_futures=True)

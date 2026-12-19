@@ -159,6 +159,7 @@ class Project(models.Model):
     owner_uid=models.PositiveIntegerField()
     owner_gid=models.PositiveIntegerField(null=True,blank=True)
     configuration=models.JSONField(default=dict)
+    template_hashes = models.JSONField(default=dict)
     public_metadata=models.JSONField(default=dict)
     project_state=models.CharField(max_length=32,null=True,blank=True)
     docker_publication_count=models.PositiveIntegerField(null=True)
@@ -175,6 +176,14 @@ class Project(models.Model):
     created=models.DateTimeField(auto_now_add=True)
     class Meta:
         db_table='projects'
+
+class ProjectTemplateProjection(models.Model):
+    project = models.OneToOneField(Project, primary_key=True, on_delete=models.CASCADE)
+    data = models.JSONField(default=dict)
+
+    class Meta:
+        db_table = 'project_template_projection'
+
 
 class ProjectArtifact(models.Model):
     project=models.ForeignKey(Project,on_delete=models.CASCADE)

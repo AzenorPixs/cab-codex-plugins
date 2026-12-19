@@ -390,8 +390,14 @@ def regenerate(now=None, *, automatic=False):
         return document
 
 
-def read_project_document(directory):
-    fd = os.open('DEVOPS.md', os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW, dir_fd=directory)
+PROJECT_COPY_FILES = frozenset({
+    'AGENTS.md', 'BUILD.md', 'CODING_RULES.md', 'DEVELOPMENT_MAP.md', 'DEVOPS.md',
+    'PROJECT.md', 'README.md', 'TECHNICAL.md', '.gitignore',
+})
+
+
+def read_project_document(directory, filename='DEVOPS.md'):
+    fd = os.open(filename, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW, dir_fd=directory)
     with os.fdopen(fd, 'rb') as stream:
         info = os.fstat(stream.fileno())
         if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or info.st_size > LIMIT:
@@ -402,7 +408,9 @@ def read_project_document(directory):
         return content, info
 
 
-def copy_devops(root, content, expected=None):
+def copy_devops(root, content, expected=None, filename="DEVOPS.md"):
+    if filename not in PROJECT_COPY_FILES:
+        raise ValueError("project-template-filename-invalid")
     if len(content) > LIMIT or root.resolve(strict=True) != root:
         raise ValueError('devops-project-root-invalid')
     directory = os.open(root, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
@@ -411,7 +419,7 @@ def copy_devops(root, content, expected=None):
         if not os.path.samestat(root.stat(), os.fstat(directory)):
             raise OSError('devops-project-root-changed')
         try:
-            previous, info = read_project_document(directory)
+            previous, info = read_project_document(directory, filename)
         except FileNotFoundError:
             previous, info = None, None
         if expected is None and previous is not None:
@@ -433,14 +441,14 @@ def copy_devops(root, content, expected=None):
             os.fsync(temporary.fileno())
         if expected is None:
             try:
-                os.link(temp_name, 'DEVOPS.md', src_dir_fd=directory, dst_dir_fd=directory, follow_symlinks=False)
+                os.link(temp_name, filename, src_dir_fd=directory, dst_dir_fd=directory, follow_symlinks=False)
             except FileExistsError:
                 return False
         else:
-            observed, observed_info = read_project_document(directory)
+            observed, observed_info = read_project_document(directory, filename)
             if not os.path.samestat(info, observed_info) or sha256(observed).hexdigest() != expected:
                 raise ValueError('devops-project-document-stale')
-            os.replace(temp_name, 'DEVOPS.md', src_dir_fd=directory, dst_dir_fd=directory)
+            os.replace(temp_name, filename, src_dir_fd=directory, dst_dir_fd=directory)
             temp_name = None
         os.fsync(directory)
         return True
@@ -501,14 +509,25 @@ def project_devops_info(project):
             'reference_sha256': reference, 'model_sha256': current, 'status': status}
 
 
-def write_project_document(project, content, expected=None):
+def project_group_id(project):
+    if project.owner_gid is not None:
+        return project.owner_gid
+    import pwd
+
+    try:
+        return pwd.getpwuid(project.owner_uid).pw_gid
+    except KeyError as error:
+        raise PermissionError('devops-project-owner-unavailable') from error
+
+
+def write_project_document(project, content, expected=None, filename="DEVOPS.md"):
     root = Path(project.root)
     raw = content.encode('utf-8')
-    uid, gid = project.owner_uid, project.owner_gid
+    uid, gid = project.owner_uid, project_group_id(project)
     if (uid, gid) == (os.geteuid(), os.getegid()):
-        return copy_devops(root, raw, expected)
+        return copy_devops(root, raw, expected, filename)
     result = subprocess.run(
-        [sys.executable, '-I', '-B', str(Path(__file__)), '--copy-devops', str(root), expected or '-'],
+        [sys.executable, '-I', '-B', str(Path(__file__)), '--copy-devops', str(root), expected or '-', filename],
         input=raw, capture_output=True, timeout=15, **identity(uid, gid),
     )
     if result.returncode == 4:
@@ -533,7 +552,10 @@ def project_inventory(project, base, env):
     import pwd
 
     values = project_values(config())
-    user, group = pwd.getpwuid(project.owner_uid), grp.getgrgid(project.owner_gid)
+    try:
+        user, group = pwd.getpwuid(project.owner_uid), grp.getgrgid(project_group_id(project))
+    except KeyError as error:
+        raise PermissionError('devops-project-owner-unavailable') from error
     tools, options = tool_options(values, user, group)
     js, python, compilation = collect_inventories(Path(project.root), tools / 'python/current/bin/python3', options)
     dependencies = '### Dépendances du projet\n\n' + python
@@ -638,14 +660,15 @@ def refresh():
 
 
 def _main():
-    if len(sys.argv) not in (3, 4) or sys.argv[1] != '--copy-devops':
+    if len(sys.argv) not in (3, 4, 5) or sys.argv[1] != '--copy-devops':
         return 2
     content = sys.stdin.buffer.read(LIMIT + 1)
     if len(content) > LIMIT:
         return 2
-    expected = sys.argv[3] if len(sys.argv) == 4 and sys.argv[3] != '-' else None
+    expected = sys.argv[3] if len(sys.argv) >= 4 and sys.argv[3] != '-' else None
+    filename = sys.argv[4] if len(sys.argv) == 5 else 'DEVOPS.md'
     try:
-        return 0 if copy_devops(Path(sys.argv[2]), content, expected) else 3
+        return 0 if copy_devops(Path(sys.argv[2]), content, expected, filename) else 3
     except ValueError:
         return 4
 
