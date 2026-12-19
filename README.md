@@ -1,6 +1,6 @@
 # Codex Approval Bridge — CAB
 
-Version : 4.25.0
+Version : 4.25.2
 
 ## Composants
 
@@ -381,6 +381,13 @@ côté du chemin du projet. Une sélection vide applique la licence par défaut
 administrée dans CAB.
 
 ## Modèles
+
+Le relevé DEVOPS.md 0.9 du catalogue est le modèle général. Dans un projet,
+l’onglet **DEVOPS.md** affiche les dépendances propres au dépôt et compare le
+SHA-256 du modèle utilisé avec celui du modèle courant. Une régénération
+explicite conserve le texte situé hors du bloc géré par CAB. Les réglages
+LXC et PostgreSQL de test sont accessibles dans **Administration → DevOps**.
+
 
 La fiche **Licences** de l’espace Modèles ouvre le catalogue standard Forgejo.
 Le menu affiche une sous-page par catégorie. L’icône d’accueil ramène au

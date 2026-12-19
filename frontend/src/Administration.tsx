@@ -12,8 +12,8 @@ import {api,ApiError} from './api'
 import {InterfaceSettings} from './InterfaceSettings'
 import {CodexWebProjectAccess} from './CodexWebProjectAccess'
 
-type Section='agents'|'agent-administration'|'database'|'interface'|'projects'|'web-server'
-const pages=[['agents','Agents'],['database','Base de données'],['binaries','Binaires'],['export','Export'],['git','Git'],['interface','Interface'],['update','Mise à jour'],['projects','Projets'],['web-server','Serveur Web']] as const
+type Section='agents'|'agent-administration'|'database'|'devops'|'interface'|'projects'|'web-server'
+const pages=[['agents','Agents'],['database','Base de données'],['binaries','Binaires'],['devops','DevOps'],['export','Export'],['git','Git'],['interface','Interface'],['update','Mise à jour'],['projects','Projets'],['web-server','Serveur Web']] as const
 export function AdministrationShell({children}:{children:ReactNode}){
   const path=useRouterState({select:state=>state.location.pathname})
   return <div className="administration-layout administration-shell"><aside className="administration-sidebar"><h2>Administration</h2><nav aria-label="Administration">{pages.map(([id,label])=><Link key={id} to={`/administration/${id}`} activeOptions={{exact:true}} className={path===`/administration/${id}`?'selected':''}>{label}</Link>)}</nav></aside><div className="administration-content">{children}</div></div>
@@ -32,12 +32,14 @@ const fields:Record<Section,Field[]>={
   agents:[],
   'agent-administration':[],
   database:[{key:'database_host',label:'Hôte PostgreSQL'},{key:'database_port',label:'Port PostgreSQL',kind:'port'},{key:'database',label:'Nom de la base'},{key:'database_user',label:'Compte applicatif'},{key:'database_password',label:'Mot de passe applicatif',kind:'secret'},{key:'migrator_user',label:'Compte de migration'},{key:'migrator_password',label:'Mot de passe de migration',kind:'secret'},{key:'electric_user',label:'Compte de réplication Electric'},{key:'electric_password',label:'Mot de passe Electric',kind:'secret'}],
+  devops:[],
   interface:[],
   projects:[{key:'development_tools_root',label:'Chemin absolu des outils de développements'},{key:'projects_root',label:'Chemin absolu des projets',help:'Dossier existant utilisé pour les nouvelles créations.'},{key:'projects_user',label:'Compte POSIX'},{key:'projects_group',label:'Groupe POSIX'}],
   'web-server':[{key:'web_public_urls',label:'URLs des virtual hosts déclarés',kind:'list',help:'Une origine complète par ligne, par exemple https://cab.example.org. Aucun proxy ni certificat n’est créé.'},{key:'web_allowed_hosts',label:'Noms d’hôtes supplémentaires autorisés',kind:'list',help:'Un nom DNS ou une adresse IP par ligne. Les noms des URLs déclarées sont également autorisés.'},{key:'web_csrf_trusted_origins',label:'Origines CSRF de confiance',kind:'list',help:'Une origine http:// ou https:// par ligne, avec le port si nécessaire. La protection CSRF reste active.'},{key:'electric_port',label:'Port interne Electric',kind:'port'},{key:'electric_secret',label:'Secret interne Electric',kind:'secret'},{key:'logging',label:'Niveau de journalisation',kind:'logging'}],
 }
 export function ConfigurationAccess({login,section,selectedAgent,catalog}:{login:ReactNode;section:Section;selectedAgent?:string;catalog?:CatalogPage}){
   if(section==='projects')return <ProjectSettings login={login}/>
+  if(section==='devops')return <DevOpsSettings login={login}/>
   return <ServiceConfigurationAccess login={login} section={section} selectedAgent={selectedAgent} catalog={catalog}/>
 }
 function ServiceConfigurationAccess({login,section,selectedAgent,catalog}:{login:ReactNode;section:Section;selectedAgent?:string;catalog?:CatalogPage}){
@@ -51,6 +53,49 @@ function ServiceConfigurationAccess({login,section,selectedAgent,catalog}:{login
     {notice&&<p role="status">{notice}</p>}
     {initial.restart_required&&<p role="status" className="pending-configuration">Redémarrage nécessaire pour appliquer : {initial.pending_fields.map(key=>networkFields.find(field=>field.key===key)?.label??key).join(', ')}. La configuration active est conservée jusque-là.</p>}
     {section==='interface'?<InterfaceSettings/>:<SettingsForm key={section+initial.revision} initial={initial} fields={fields[section]} network={section==='web-server'} onSaved={()=>setNotice('Configuration enregistrée.')}/>}
+  </section>
+}
+
+const devopsSettings = 'administration/devops'
+const devopsGroups = [
+  {title:'Conteneur LXC', keys:['LXC_IP','LXC_USER','LXC_PASSWORD']},
+  {title:'PostgreSQL de test', keys:['PG_HOST','PG_PORT','PG_DATABASE','PG_USERNAME','PG_PASSWORD']},
+]
+type DevOpsConfiguration = {revision:string;configuration:Record<string,string>;secret_placeholder:string}
+
+function DevOpsSettings({login}:{login:ReactNode}){
+  const cache=useQueryClient()
+  const query=useQuery({queryKey:[devopsSettings],queryFn:()=>api<DevOpsConfiguration>(devopsSettings)})
+  const save=useMutation({
+    mutationFn:(value:{revision:string;configuration:Record<string,string>})=>api<DevOpsConfiguration>(devopsSettings,value),
+    onSuccess:value=>cache.setQueryData([devopsSettings],value),
+  })
+  if(query.isPending)return <p role="status">Chargement des réglages DevOps…</p>
+  if(query.error instanceof ApiError&&['authentication-required','administrator-required'].includes(query.error.code))return login
+  if(!query.data)return <p role="alert">Réglages DevOps indisponibles.</p>
+  const current=query.data
+  return <section className="administration">
+    <h1>DevOps</h1>
+    <form key={current.revision} className="settings-form" onSubmit={event=>{
+      event.preventDefault()
+      const values=new FormData(event.currentTarget)
+      save.mutate({revision:current.revision,configuration:Object.fromEntries(devopsGroups.flatMap(group=>
+        group.keys.map(key=>[key,String(values.get(key)??'')])) )})
+    }}>
+      <div className="project-settings-columns">
+        {devopsGroups.map(group=><fieldset key={group.title}>
+          <legend>{group.title}</legend>
+          {group.keys.map(key=><label key={key}>{key}
+            <input name={key} type={key.endsWith('_PASSWORD')?'password':'text'}
+              autoComplete={key.endsWith('_PASSWORD')?'new-password':'off'}
+              defaultValue={current.configuration[key]??''} disabled={save.isPending} />
+          </label>)}
+        </fieldset>)}
+      </div>
+      {save.isError&&<p role="alert">{save.error.message}</p>}
+      {save.isSuccess&&<p role="status">Réglages DevOps enregistrés.</p>}
+      <button type="submit" disabled={save.isPending}>{save.isPending?'Enregistrement…':'Enregistrer'}</button>
+    </form>
   </section>
 }
 

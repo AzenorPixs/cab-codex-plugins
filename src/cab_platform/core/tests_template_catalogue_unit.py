@@ -75,12 +75,12 @@ class TemplateCatalogueTests(unittest.TestCase):
                     editor.create_model(model)
         with transaction.atomic():
             ProjectTemplateCatalog.objects.update_or_create(name='license', defaults={'data': {}})
-            self.assertEqual(project_templates.template_catalogue()['devops.md']['version'], '0.8')
+            self.assertEqual(project_templates.template_catalogue()['devops.md']['version'], '0.9')
             self.assertFalse(ProjectTemplateCatalog.objects.filter(name='license').exists())
             root = project_templates.generated_devops_path()
-            devops_template.atomic_markdown(root, '# DEVOPS.md\nVersion : 0.8\n')
+            devops_template.atomic_markdown(root, '# DEVOPS.md\nVersion : 0.9\n')
             initial = project_templates.template_catalogue()['devops.md']['sha256']
-            devops_template.atomic_markdown(root, '# DEVOPS.md\nVersion : 0.8\n\nRelevé renouvelé.\n')
+            devops_template.atomic_markdown(root, '# DEVOPS.md\nVersion : 0.9\n\nRelevé renouvelé.\n')
             expected = sha256(root.read_bytes()).hexdigest()
             self.assertNotEqual(initial, expected)
             self.assertEqual(project_templates.template_catalogue()['devops.md']['sha256'], expected)
@@ -109,7 +109,7 @@ class TemplateCatalogueTests(unittest.TestCase):
     def test_atomic_generation_preserves_previous_content_on_invalid_replacement(self):
         path = project_templates.generated_devops_path()
         path.parent.mkdir(parents=True)
-        devops_template.atomic_markdown(path, '# DEVOPS.md\nVersion : 0.8\n')
+        devops_template.atomic_markdown(path, '# DEVOPS.md\nVersion : 0.9\n')
         raw = path.read_bytes()
         self.assertEqual(project_templates.template_revision('devops.md')['sha256'], sha256(raw).hexdigest())
         with self.assertRaises(ValueError):
@@ -124,16 +124,18 @@ class TemplateCatalogueTests(unittest.TestCase):
                 patch.object(devops_template, 'compose_binary', return_value=None), \
                 patch.object(devops_template, 'tpm_device', return_value=None), \
                 patch.object(devops_template, 'probe', return_value=''), \
-                patch.object(devops_template, 'postgresql_version', return_value='18.1'), \
-                patch.object(devops_template, 'collect_inventories',
-                             return_value=('### JavaScript\n', '### OpenCode\n', 'dépendances', 'compilation')) as load:
+                patch.object(devops_template, 'postgresql_server', return_value=('18.1', 'Socket Unix')), \
+                patch('cab_platform.devops_settings.settings',return_value={'values':{}}), \
+                patch('cab_platform.devops_probes.active_environment',return_value='Machine physique'), \
+                patch('cab_platform.devops_probes.docker_tpm', return_value='Indisponible'), \
+                patch.object(devops_template, 'collect_inventories') as load:
             content = devops_template.render(values, user, group, datetime(2026, 12, 18, tzinfo=timezone.utc))
-        self.assertEqual(content.splitlines()[1], 'Version : 0.8')
+        self.assertEqual(content.splitlines()[1], 'Version : 0.9')
         self.assertIn('Compte POSIX : devops', content)
         self.assertIn('Groupe POSIX : labdev', content)
         self.assertIn('PostgreSQL Serveur\n\n  * 18.1', content)
         self.assertIn('Mode headless : --headless', content)
-        self.assertEqual(load.call_args.args[1], self.root / 'tools/python/current/bin/python3')
+        load.assert_not_called()
 
     def test_manual_generation_and_automatic_schedule_share_the_same_revision(self):
         started = datetime(2026, 12, 18, tzinfo=timezone.utc)
@@ -143,7 +145,7 @@ class TemplateCatalogueTests(unittest.TestCase):
         with patch.object(paths, 'config', return_value=values), \
                 patch.object(projects, 'project_accounts', return_value=(None, None)), \
                 patch.object(devops_template, 'render',
-                             side_effect=lambda values, user, group, at: '# DEVOPS.md\nVersion : 0.8\n' + at.isoformat()), \
+                             side_effect=lambda values, user, group, at: '# DEVOPS.md\nVersion : 0.9\n' + at.isoformat()), \
                 patch.object(project_templates, 'publish_catalogue') as publish:
             initial = devops_template.regenerate(started, automatic=True)
             self.assertIsNone(devops_template.regenerate(started + timedelta(hours=1), automatic=True))
@@ -158,10 +160,10 @@ class TemplateCatalogueTests(unittest.TestCase):
         (self.templates / 'package.json').write_text('{"dependencies":{"example":"1.0.0"}}')
         (self.templates / 'pyproject.toml').write_text(
             '[project]\ndependencies = ["example==1.0.0"]\n[build-system]\nrequires = ["Cython"]\n')
-        javascript, opencode, python, compilation = devops_template.collect_inventories(
+        javascript, python, compilation = devops_template.collect_inventories(
             self.templates, Path(sys.executable), {})
         self.assertIn('example', javascript)
-        self.assertIn('OpenCode', opencode)
+        self.assertNotIn('OpenCode', javascript)
         self.assertIn('example', python)
         self.assertIn('Cython', compilation)
 

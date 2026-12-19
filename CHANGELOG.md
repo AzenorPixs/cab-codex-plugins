@@ -1,5 +1,13 @@
 # Historique des versions
 
+## 4.26.0 - 2026-12-19-12-40 - Publié
+
+    - 2026-12-19-12-40 - refine-devops-inventory-and-project-defaults
+        * Enregistrer le modèle DEVOPS.md 0.9 sur disque et comparer son empreinte avec celle utilisée par chaque projet.
+        * Détecter l’environnement CAB au démarrage et générer les rubriques TPM, Docker et LXC selon leur contexte.
+        * Gérer les paramètres de banc LXC et PostgreSQL dans l’administration DevOps et appliquer les valeurs admissibles aux projets.
+        * Présenter les outils et les dépendances JavaScript et Python dans le contexte du projet.
+
 ## 4.25.2 - 2026-12-19-10-42 - Publié
 
     - 2026-12-19-10-42 - unify-unstarted-publication-recovery

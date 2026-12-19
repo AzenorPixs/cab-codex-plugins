@@ -1,6 +1,6 @@
 # TECHNICAL.md — Codex Approval Bridge (CAB)
 
-Version : 4.25.0
+Version : 4.25.2
 
 ## Catalogue des modèles de projet
 
@@ -10,6 +10,18 @@ La projection Electric contient uniquement le nom et les données de la ligne.
 Le catalogue réconcilie les compteurs à partir des documents courants. La
 révision protège les deux overviews et l’édition des fiches contre les
 écritures concurrentes.
+
+Le modèle DEVOPS.md 0.9 est conservé dans le répertoire templates de l’état
+privé de CAB. Le démarrage écrit le contexte d’exécution dans l’état runtime.
+Chaque relevé personnalisé mémorise le SHA-256 du modèle lu et une empreinte
+de son bloc géré. CAB compare le SHA-256 de référence au modèle courant et
+demande une révision concordante lors d’une régénération explicite.
+
+Administration → DevOps conserve les paramètres de test dans un fichier
+d’état privé. Le provisionnement ajoute uniquement les clés manquantes sous
+l’identité du projet et utilise la préimage de project.env. Un secret par
+défaut est transféré seulement si la destination effective correspond aux
+réglages DevOps. Les sondes des bancs restent distinctes du relevé de l’hôte.
 
 CAB recense les fichiers Markdown et .gitignore à la racine du dossier
 distribué. Le catalogue des licences dispose de ses propres routes et de sa

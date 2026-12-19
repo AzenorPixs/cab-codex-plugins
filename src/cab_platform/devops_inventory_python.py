@@ -27,10 +27,13 @@ import re
 import site
 import sys
 
-root = Path(sys.argv[1])
+root = Path(sys.argv[1]).resolve()
 wanted = set(json.loads(sys.argv[2]))
-paths = sorted({str(Path(p).resolve()) for p in site.getsitepackages([str(root)])
-                if Path(p).is_dir()})
+python_dir = f"python{sys.version_info.major}.{sys.version_info.minor}"
+candidates = [Path(p) for p in site.getsitepackages([str(root)])]
+candidates.extend(root / lib / python_dir / "site-packages" for lib in ("lib", "lib64"))
+observed_paths = {path.resolve() for path in candidates if path.is_dir()}
+paths = sorted(str(path) for path in observed_paths if path.is_relative_to(root))
 if not paths:
     sys.exit(3)
 found = {}
@@ -259,8 +262,8 @@ def main():
             emit(label, value["version"], interpreter, environment, value["location"])
             continue
         if not global_available:
-            emit(label, "non vérifiable (Python DevOps absent)", "indisponible",
-                 "repli Python DevOps indisponible", "non observée")
+            emit(label, "non vérifiable dans les venv du projet", "indisponible",
+                 "venv du projet uniquement", "non observée")
             continue
         try:
             distribution = metadata.distribution(name)

@@ -392,3 +392,56 @@ export function TemplatePage({name}: {name: string}) {
       <p role="status">Chargement du modèle…</p>}
   </>
 }
+
+
+type ProjectDevopsDocument = {
+  status: 'current' | 'stale' | 'untracked' | 'modified' | 'missing' | 'model-unavailable'
+  content: string | null
+  sha256: string | null
+  reference_sha256: string | null
+  model_sha256: string | null
+  can_regenerate: boolean
+}
+
+const projectDevopsStatus = {
+  current: 'Le relevé utilise le modèle courant.',
+  stale: 'Le modèle général a changé depuis la génération du relevé.',
+  untracked: 'Ce relevé historique ne contient pas de référence au modèle.',
+  modified: 'Le bloc géré par CAB a été modifié dans le projet.',
+  missing: 'Le projet ne possède pas encore de DEVOPS.md.',
+  'model-unavailable': 'Le modèle général est indisponible.',
+}
+
+export function ProjectDevops({projectId}:{projectId:string}){
+  const cache=useQueryClient()
+  const endpoint='projects/'+encodeURIComponent(projectId)+'/devops'
+  const key=['project-devops',projectId]
+  const query=useQuery({queryKey:key,queryFn:()=>api<ProjectDevopsDocument>(endpoint),refetchInterval:15000})
+  const regenerate=useMutation({
+    mutationFn:(sha256:string|null)=>api<ProjectDevopsDocument>(endpoint+'/regenerate',{sha256}),
+    onSuccess:value=>cache.setQueryData(key,value),
+    onError:()=>{void cache.invalidateQueries({queryKey:key})},
+  })
+  if(query.isPending)return <p role="status">Chargement du relevé DEVOPS…</p>
+  if(!query.data)return <p role="alert">{query.error?.message}</p>
+  const current=query.data
+  const controls=current.can_regenerate&&current.status!=='modified'&&current.model_sha256&&<>
+    <button type="button" disabled={regenerate.isPending} onClick={()=>regenerate.mutate(current.sha256)}>
+      {regenerate.isPending?'Régénération…':'Régénérer'}
+    </button>
+    {regenerate.isSuccess&&<span role="status">DEVOPS.md du projet régénéré.</span>}
+    {regenerate.isError&&<span role="alert">{regenerate.error.message}</span>}
+  </>
+  return <section>
+    <p role="status">{projectDevopsStatus[current.status]}</p>
+    <dl>
+      {current.reference_sha256&&<><dt>SHA-256 du modèle utilisé</dt><dd><code>{current.reference_sha256}</code></dd></>}
+      {current.model_sha256&&<><dt>SHA-256 du modèle courant</dt><dd><code>{current.model_sha256}</code></dd></>}
+    </dl>
+    {current.content!==null?<ActionMarkdown key={current.sha256} code="DEVOPS.md" label="" version=""
+      content={current.content} sha256={current.sha256??''} readOnly busy={false}
+      error="" conflict={false} status="" onSave={()=>{}} onReload={()=>{void query.refetch()}}
+      template={{format:'markdown',home:null,documentAction:controls}} />:
+      <div className="action-buttons">{controls}</div>}
+  </section>
+}

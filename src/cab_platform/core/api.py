@@ -999,6 +999,24 @@ def save_administration_project_settings(request,body:ServiceConfiguration):
     from cab_platform.administration import save
     return save(body.revision,body.configuration,projects_only=True)
 
+@api.get('/administration/devops')
+def administration_devops(request):
+    principal(request, admin=True)
+    from cab_platform.devops_settings import settings_view
+    response = JsonResponse(settings_view())
+    response['Cache-Control'] = 'no-store'
+    return response
+
+
+@api.post('/administration/devops')
+def save_administration_devops(request, body: ServiceConfiguration):
+    principal(request, admin=True)
+    from cab_platform.devops_settings import save_settings
+    response = JsonResponse(save_settings(body.revision, body.configuration))
+    response['Cache-Control'] = 'no-store'
+    return response
+
+
 @api.get('/administration/project-default-license')
 def administration_project_default_license(request):
     principal(request, admin=True)
@@ -1574,6 +1592,50 @@ def project_effective_licences(request, project_id: str):
     if actor.role != 'admin':
         commands.scope(actor, project)
     response = JsonResponse({'licences': effective_project_licences((project.public_metadata or {}).get('values', {}))})
+    response['Cache-Control'] = 'no-store'
+    return response
+
+
+class ProjectDevopsRegeneration(Schema):
+    sha256: str | None
+
+
+def devops_project_for_request(request, project_id, *, admin=False):
+    from django.db.models import Q
+
+    actor = principal(request, admin=admin)
+    project = Project.objects.filter(Q(pk=project_id) | Q(identifier=project_id)).first()
+    commands.require(project is not None, 'project-not-authorized', 403)
+    if actor.role != 'admin':
+        commands.scope(actor, project)
+    commands.require(project.creation_state == 'READY', 'project-creation-needs-reconciliation', 409)
+    return actor, project
+
+
+@api.get('/projects/{project_id}/devops')
+def project_devops(request, project_id: str):
+    from cab_platform.devops_template import project_devops_info
+
+    actor, project = devops_project_for_request(request, project_id)
+    try:
+        report = project_devops_info(project)
+    except (OSError, ValueError, RuntimeError) as error:
+        raise commands.Refused('devops-project-document-unavailable', 503) from error
+    response = JsonResponse({**report, 'can_regenerate': actor.role == 'admin'})
+    response['Cache-Control'] = 'no-store'
+    return response
+
+
+@api.post('/projects/{project_id}/devops/regenerate')
+def regenerate_project_devops(request, project_id: str, body: ProjectDevopsRegeneration):
+    from cab_platform.devops_template import refresh_project_devops
+
+    _, project = devops_project_for_request(request, project_id, admin=True)
+    try:
+        report = refresh_project_devops(project, expected=body.sha256, regenerate=True)
+    except (OSError, ValueError, RuntimeError, DatabaseError) as error:
+        raise commands.Refused('devops-project-document-unavailable', 503) from error
+    response = JsonResponse({**report, 'can_regenerate': True})
     response['Cache-Control'] = 'no-store'
     return response
 

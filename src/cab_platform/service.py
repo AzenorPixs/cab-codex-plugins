@@ -266,6 +266,11 @@ def run(port=None):
         log.info('Inventaire des binaires : %s', 'conservé pour la mise à jour' if retained else 'réinitialisé')
     stop=threading.Event();reload_requested=threading.Event()
     signal.signal(signal.SIGTERM,lambda *_:stop.set());signal.signal(signal.SIGINT,lambda *_:stop.set());signal.signal(signal.SIGHUP,lambda *_:reload_requested.set())
+    from .devops_probes import initialize_environment
+    try:
+        initialize_environment()
+    except (OSError, ValueError, RuntimeError) as error:
+        log.warning('Observation de l’environnement CAB indisponible', extra={'code':type(error).__name__})
     from .component_recovery import ChildRecovery, api_ready, electric_ready, observe_daemon
     context=multiprocessing.get_context('spawn')
 

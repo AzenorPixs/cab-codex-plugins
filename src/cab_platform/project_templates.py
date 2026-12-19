@@ -34,7 +34,7 @@ TEMPLATE_FILES = {
     '.gitignore': '.gitignore',
 }
 DEVOPS = 'devops.md'
-DEVOPS_VERSION = '0.8'
+DEVOPS_VERSION = '0.9'
 TEMPLATE_MARKDOWN = re.compile(r'[A-Za-z0-9][A-Za-z0-9_.-]{0,119}\.md', re.IGNORECASE)
 PROJECT_DOCUMENTS = frozenset({'BUILD.md', 'DEVELOPMENT_MAP.md', 'PROJECT.md', 'README.md', 'TECHNICAL.md'})
 

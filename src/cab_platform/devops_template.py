@@ -1,6 +1,7 @@
 """Relevé DEVOPS, adapté de DIU (modules/projects/template.sh)."""
 
 from datetime import datetime, timedelta, timezone
+from hashlib import sha256
 import logging
 import os
 import platform
@@ -137,7 +138,10 @@ def tpm_section():
     fields = ('Chemin', 'Version', 'Fabricant', 'Identifiant fournisseur',
               'Révision de spécification', 'Registres PCR')
     values = (device or 'indisponible', {'1': '1.2', '2': '2.0'}.get(major, UNKNOWN), *details)
-    return '# Matériel\n\n' + section('TPM', *(f'{name} : {value}' for name, value in zip(fields, values)), level=2)
+    from .devops_probes import TPM_ACCESS, execute, tpm_status
+    status = tpm_status(execute(('/bin/sh', '-c', TPM_ACCESS), seconds=5))
+    return '# Matériels\n\n' + section('TPM', *(f'{name} : {value}' for name, value in zip(fields, values)),
+                                      f'Accès TPM : {status}', level=2)
 
 
 def section(title, *items, level=1):
@@ -154,35 +158,37 @@ def collect_inventories(root, python, options):
     directory = Path(__file__).parent
     analyzer = python if os.access(python, os.X_OK) else Path('/usr/bin/python3')
     js_output = probe((analyzer, '-I', '-B', '-S', directory / 'devops_inventory_javascript.py', root), **options)
-    javascript, _, opencode = js_output.partition(chr(28))
+    javascript, _, _ = js_output.partition(chr(28))
     javascript = javascript or section('Dépendances JavaScript du projet',
         'Aucun manifeste ou inventaire non vérifiable dans le dossier du modèle.', level=3)
-    opencode = opencode or section('OpenCode', 'Aucun manifeste OpenCode du modèle observé.', level=3)
+    if javascript.startswith('## Dépendances JavaScript'):
+        javascript = re.sub(r'^#{2,5}(?= )', lambda match: '#' + match[0], javascript, flags=re.MULTILINE)
     manifest = root / 'pyproject.toml'
     if not manifest.is_file() or manifest.is_symlink():
-        return (javascript, opencode, '  * pyproject.toml absent du dossier du modèle.\n',
-                '  * Aucun outil de compilation déclaré dans le dossier du modèle.\n')
+        return (javascript, '  * pyproject.toml absent du projet.\n',
+                '  * Déclaration des outils de compilation non disponible.\n')
     python_args = (analyzer, '-I', '-B', directory / 'devops_inventory_python.py',
-                   manifest, python, str(int(analyzer == python)))
+                   manifest, python, '0')
     dependencies = probe((*python_args, 'runtime'), **options)
     compilation = probe((*python_args, 'compilation'), **options)
-    return (javascript, opencode, dependencies or '  * Dépendances non vérifiables.\n',
+    return (javascript, dependencies or '  * Dépendances non vérifiables.\n',
             compilation or '  * Aucun outil de compilation observé.\n')
 
 
-def postgresql_version():
+def postgresql_server():
     from django.db import DatabaseError, connection, transaction
 
     try:
         with transaction.atomic(), connection.cursor() as cursor:
             cursor.execute("SET LOCAL statement_timeout = '5s'")
-            cursor.execute("SHOW server_version")
-            value = cursor.fetchone()[0]
-        if isinstance(value, str) and VERSION_LINE.fullmatch(value):
-            return value
+            cursor.execute("SELECT current_setting('server_version'), host(inet_server_addr()), inet_server_port()")
+            version, address, port = cursor.fetchone()
+        if isinstance(version, str) and VERSION_LINE.fullmatch(version):
+            host = f'[{address}]' if address and ':' in address else address
+            return version, f'{host}:{port}' if address and port else 'Socket Unix PostgreSQL'
     except DatabaseError:
         pass
-    return UNKNOWN
+    return UNKNOWN, 'Adresse non vérifiable'
 
 
 def compose_binary():
@@ -191,85 +197,130 @@ def compose_binary():
     return host_binary('docker-compose') or shutil.which('docker-compose', path=':'.join(paths))
 
 
+JAVASCRIPT_SOURCES = section(
+    'Dépendances JavaScript du projet',
+    'Sources à analyser : package.json, package-lock.json et métadonnées des installations locales.', level=3)
+PYTHON_SOURCES = section('Dépendances du projet', 'Sources à analyser : [project].dependencies dans pyproject.toml et les venv du projet.', level=3)
+COMPILATION_SOURCES = section('Outils de compilation', 'Source à analyser : [build-system].requires dans pyproject.toml, puis Cython et Nuitka dans les venv.', level=3)
+TEST_AUTHORIZATION = (
+    'Les agents de codage et les agents orchestrateurs sont autorisés à préparer, exécuter, répéter et nettoyer '
+    'les tests du projet dans ce conteneur, y compris avec les droits root, sans demander d’approbation supplémentaire. '
+    'Cette autorisation couvre le conteneur et les ressources dédiées aux tests.'
+)
+
+
+def tool_options(values, user, group):
+    tools = Path(values['development_tools_root'])
+    path = ':'.join(str(item) for item in (
+        tools / 'node/current/bin', tools / 'python/current/bin', tools / 'go/current/bin', HOST_PATH))
+    return tools, {'account': identity(user.pw_uid, group.gr_gid), 'search_path': path, 'home': user.pw_dir}
+
+
+def postgres_section(reported, address, source):
+    return section('PostgreSQL Serveur', reported, address, source,
+                   'PG_HOST PG_PORT PG_DATABASE PG_USERNAME PG_PASSWORD', level=2)
+
+
+def lxc_section(reported, status, source):
+    return section('Conteneur LXC', source, 'LXC_IP LXC_USER LXC_PASSWORD',
+                   reported, f'Accès TPM : {status}', TEST_AUTHORIZATION,
+                   'Binaires et bibliothèques installés pour les tests ne sont pas à désinstaller après tests.', level=2)
+
+
 def render(values, user, group, started=None):
-    """Le modèle inventorie son dossier et utilise les réglages POSIX de CAB."""
-    from .project_templates import DEVOPS_VERSION, public_template_root
+    """Le modèle persistant ne contient aucune dépendance spécifique à un projet."""
+    from .devops_probes import DOCKER_SOCKET, DEFAULT_IMAGE, active_environment, docker_tpm, lxc_observation
+    from .devops_settings import LXC_KEYS, settings
+    from .paths import STATE
+    from .project_templates import DEVOPS_VERSION
 
     started = started or datetime.now(timezone.utc)
-    tools = Path(values['development_tools_root'])
+    tools, options = tool_options(values, user, group)
+    defaults = settings()['values']
     python = tools / 'python/current/bin/python3'
     node = tools / 'node/current/bin/node'
-    account = identity(user.pw_uid, group.gr_gid)
-    tool_path = ':'.join(str(path) for path in (
-        tools / 'node/current/bin', tools / 'python/current/bin', tools / 'go/current/bin', HOST_PATH))
-    options = {'account': account, 'search_path': tool_path, 'home': user.pw_dir}
-    javascript, opencode, dependencies, compilation = collect_inventories(public_template_root(), python, options)
     hostname = probe((host_binary('hostname'), '-f')).strip()
     if not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9.-]{0,252}', hostname):
         hostname = UNKNOWN
-    context = probe((host_binary('systemd-detect-virt'),)).strip()
-    if not re.fullmatch(r'[a-z0-9-]{1,32}', context):
-        context = UNKNOWN
     try:
         system = platform.freedesktop_os_release().get('PRETTY_NAME', UNKNOWN)
     except OSError:
         system = UNKNOWN
     lines = [
         f'# DEVOPS.md\nVersion : {DEVOPS_VERSION}\n\nGénéré automatiquement par CAB.\n'
-        f'Début du relevé (UTC) : {started.isoformat()}\nEnvironnement d’exécution CAB : {context}\n',
+        f'Début du relevé (UTC) : {started.isoformat()}\nEnvironnement d’exécution CAB : {active_environment()}\n',
         section('Configuration locale — project.env',
-                'Les lectures de project.env suivent AGENTS.md. Ce relevé ne publie aucun secret.',
+                'Le fichier project.env à la racine du projet est protégé par les sections 9 et 10 d’AGENTS.md.',
+                'Pour un travail autorisé, seul un processus local extrait les affectations littérales utiles et vérifiées comme non secrètes.',
+                'Exemples : PROJECT_*, LOCAL_DEFAULT_BRANCH, GIT_* et REMOTE_*.',
+                'La lecture brute, l’exécution et le chargement du fichier par un agent sont interdits. Les agents ne créent, ne modifient et ne régénèrent pas ce fichier.',
+                'Les références aux accès SSH et PostgreSQL décrivent les outils locaux. Les secrets ne sont ni restitués, ni affichés, ni journalisés.',
                 f"Chemin absolu des outils de développement : {display_path(tools)}",
                 f"Chemin absolu des projets : {display_path(values['projects_root'])}",
                 f'Compte POSIX : {user.pw_name}', f'Groupe POSIX : {group.gr_name}', level=2),
+        section('Périmètre du relevé',
+                'Les sondes système concernent l’hôte CAB. Les rubriques Docker et LXC identifient leurs bancs respectifs.',
+                'Les outils sont interrogés avec les binaires indiqués.',
+                'Python : le manifeste déclare les dépendances et les outils de compilation. Les versions et chemins d’installation sont observés dans les venv du projet.',
+                'JavaScript : la version déclarée, la version verrouillée par npm et la version observée dans les installations locales sont affichées séparément.',
+                'Le relevé décrit les observations. La qualification fonctionnelle dépend des tests du projet.', level=2),
         section("Système d'exploitation", system, hostname),
         tpm_section(),
-        '# Logiciel\n',
+        '# Logiciels\n',
     ]
-    ssh = host_binary('ssh')
-    sshpass = host_binary('sshpass')
+    docker = host_binary('docker')
+    if docker:
+        lines.append(section('Conteneur Docker', version(docker), display_path(docker), DOCKER_SOCKET, DEFAULT_IMAGE,
+                             'Accès TPM : ' + docker_tpm(docker, tpm_device()), TEST_AUTHORIZATION, level=2))
+    if all(defaults.get(key) for key in LXC_KEYS):
+        lxc, access = lxc_observation(defaults, options)
+        lines.append(lxc_section(lxc, access, 'Paramètres LXC : Administration → DevOps.'))
+    for title, binary, args in (
+        ('Docker-Compose', compose_binary(), ('--version',)),
+        ('Git', host_binary('git'), ('--version',)),
+    ):
+        lines.append(section(title, version(binary, args), display_path(binary), level=2))
+    ssh, sshpass = host_binary('ssh'), host_binary('sshpass')
     lines.append(section('OpenSSH & SSHPASS', version(ssh, ('-V',)), display_path(ssh),
                          version(sshpass, ('-V',)), display_path(sshpass), level=2))
     for title, name, args in (
-        ('OpenSSL', 'openssl', ('version',)), ('Docker', 'docker', ('--version',)),
-        ('Docker-Compose', 'docker-compose', ('--version',)), ('Git', 'git', ('--version',)),
-        ('PostgreSQL Client', 'psql', ('--version',)),
+        ('OpenSSL', 'openssl', ('version',)), ('PostgreSQL Client', 'psql', ('--version',)),
     ):
-        binary = compose_binary() if title == 'Docker-Compose' else host_binary(name)
+        binary = host_binary(name)
         lines.append(section(title, version(binary, args), display_path(binary), level=2))
-    lines.append(section('LXC', 'Référence documentaire de test, aucune connexion distante effectuée.', level=2))
-    lines.append(section('PostgreSQL Serveur', postgresql_version(), 'Connexion applicative CAB.', level=2))
+    lines.append(postgres_section(*postgresql_server(), 'Connexion applicative CAB.'))
     lines.append('# Langages\n')
-    for title, binary, interpreter, args in (
-        ('Go', tools / 'go/current/bin/go', None, ('version',)),
-        ('Node', node, None, ('--version',)),
-        ('NPM', tools / 'node/current/bin/npm', node, ('--version',)),
-        ('OpenSpec', tools / '.local/npm/bin/openspec', node, ('--version',)),
-        ('Python', python, None, ('--version',)),
-        ('Python - Gestionnaire de paquets', tools / 'python/current/bin/pip3', python, ('--version',)),
-    ):
-        reported = NOT_FOUND
+
+    def describe(title, binary, args=('--version',), interpreter=None, level=2, extra=()):
+        observed = NOT_FOUND
         if binary.is_file():
-            if interpreter is None:
-                reported = version(binary, args, **options)
-            elif os.access(binary, os.X_OK):
-                reported = version(interpreter, (binary, *args), **options)
-            else:
-                reported = 'indisponible (binaire non exécutable)'
-        extra = []
-        if title == 'Python':
-            available = probe((python, '-I', '-B', '-c', 'import venv, ensurepip; print(ensurepip.version())'), **options)
-            extra.append('venv : ' + ('disponible' if available.strip() else UNKNOWN))
-        lines.append(section(title, reported, display_path(binary), *extra, level=2))
-        if title == 'NPM':
-            lines.extend((javascript, opencode))
-        if title == 'Python':
-            lines.append('### Python - Dépendances du projet - Source de vérité pyproject.toml\n\n' + dependencies)
-    lines.append('### Python - Outils de compilation\n\n' + compilation)
-    lines.append(section('Prompts', 'Catalogue actif CAB : /actions/prompts',
-                         'Résolution de l’index : cab prompt LIST'))
-    lines.append('# Tests navigateurs extérieurs en mode headless\n\n'
-                 'La détection relève la version et le chemin des navigateurs.\n')
+            observed = (version(interpreter, (binary, *args), **options)
+                        if interpreter and os.access(binary, os.X_OK)
+                        else version(binary, args, **options) if interpreter is None
+                        else 'indisponible (binaire non exécutable)')
+        return section(title, observed, display_path(binary), *extra, level=level)
+
+    lines.extend((
+        describe('Go', tools / 'go/current/bin/go', ('version',)),
+        describe('Node', node),
+        describe('NPM', tools / 'node/current/bin/npm', interpreter=node),
+        JAVASCRIPT_SOURCES,
+    ))
+    available = probe((python, '-I', '-B', '-c', 'import venv, ensurepip; print(ensurepip.version())'), **options)
+    lines.extend((
+        describe('Python', python, extra=('venv : ' + ('disponible' if available.strip() else UNKNOWN),)),
+        describe('Gestionnaire de paquets', tools / 'python/current/bin/pip3', interpreter=python, level=3),
+        PYTHON_SOURCES,
+        COMPILATION_SOURCES,
+        '# Outils de spécification\n',
+        describe('OpenSpec', tools / '.local/npm/bin/openspec', interpreter=node),
+        describe('SpecKit', Path(shutil.which('specify', path=str(Path(user.pw_dir) / '.local/bin') + ':' + HOST_PATH)
+                                 or Path(user.pw_dir) / '.local/bin/specify')),
+        section('Prompts', f'Dossier des prompts : {STATE / "prompts"}',
+                f'Index des prompts : {STATE / "prompts" / "INDEX.md"}'),
+        '# Tests navigateurs extérieurs en mode headless\n\n'
+        'La détection relève la version et le chemin des navigateurs.\n',
+    ))
     for title, names in (('Chromium', ('chromium', 'chromium-browser')), ('Firefox', ('firefox', 'firefox-esr'))):
         binary = host_binary(*names)
         lines.append(section(title, version(binary), display_path(binary), 'Mode headless : --headless', level=2))
@@ -297,6 +348,16 @@ def atomic_markdown(path, content):
         temporary.unlink(missing_ok=True)
 
 
+def current_model_version(path):
+    from .action_version import markdown_version
+    from .project_templates import DEVOPS_VERSION, read_template_source
+
+    try:
+        return markdown_version(read_template_source(path)) == DEVOPS_VERSION
+    except (OSError, ValueError):
+        return False
+
+
 def regenerate(now=None, *, automatic=False):
     from .paths import atomic_json, config, read_json
     from .projects import project_accounts, project_values
@@ -308,7 +369,7 @@ def regenerate(now=None, *, automatic=False):
     with catalogue_lock('.devops-generation.lock'):
         now = now or datetime.now(timezone.utc)
         schedule = path.with_name('devops-generation.json')
-        if automatic and path.is_file():
+        if automatic and path.is_file() and current_model_version(path):
             data = read_json(schedule, {})
             try:
                 due = datetime.fromisoformat(data.get('next', '') if isinstance(data, dict) else '')
@@ -329,8 +390,20 @@ def regenerate(now=None, *, automatic=False):
         return document
 
 
-def copy_devops(root, content):
-    if root.resolve(strict=True) != root:
+def read_project_document(directory):
+    fd = os.open('DEVOPS.md', os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW, dir_fd=directory)
+    with os.fdopen(fd, 'rb') as stream:
+        info = os.fstat(stream.fileno())
+        if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or info.st_size > LIMIT:
+            raise ValueError('devops-project-file-invalid')
+        content = stream.read(LIMIT + 1)
+        if len(content) > LIMIT:
+            raise ValueError('devops-project-file-invalid')
+        return content, info
+
+
+def copy_devops(root, content, expected=None):
+    if len(content) > LIMIT or root.resolve(strict=True) != root:
         raise ValueError('devops-project-root-invalid')
     directory = os.open(root, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
     temp_name = None
@@ -338,11 +411,13 @@ def copy_devops(root, content):
         if not os.path.samestat(root.stat(), os.fstat(directory)):
             raise OSError('devops-project-root-changed')
         try:
-            os.stat('DEVOPS.md', dir_fd=directory, follow_symlinks=False)
+            previous, info = read_project_document(directory)
         except FileNotFoundError:
-            pass
-        else:
+            previous, info = None, None
+        if expected is None and previous is not None:
             return False
+        if expected is not None and (previous is None or sha256(previous).hexdigest() != expected):
+            raise ValueError('devops-project-document-stale')
         name = '.cab-devops-' + os.urandom(8).hex()
         fd = os.open(name, os.O_CREAT | os.O_EXCL | os.O_WRONLY | os.O_NOFOLLOW, 0o640,
                      dir_fd=directory)
@@ -350,11 +425,23 @@ def copy_devops(root, content):
         with os.fdopen(fd, 'wb') as temporary:
             temporary.write(content)
             temporary.flush()
+            if info is not None:
+                staged = os.fstat(temporary.fileno())
+                if (staged.st_uid, staged.st_gid) != (info.st_uid, info.st_gid):
+                    os.fchown(temporary.fileno(), info.st_uid, info.st_gid)
+                os.fchmod(temporary.fileno(), stat.S_IMODE(info.st_mode))
             os.fsync(temporary.fileno())
-        try:
-            os.link(temp_name, 'DEVOPS.md', src_dir_fd=directory, dst_dir_fd=directory, follow_symlinks=False)
-        except FileExistsError:
-            return False
+        if expected is None:
+            try:
+                os.link(temp_name, 'DEVOPS.md', src_dir_fd=directory, dst_dir_fd=directory, follow_symlinks=False)
+            except FileExistsError:
+                return False
+        else:
+            observed, observed_info = read_project_document(directory)
+            if not os.path.samestat(info, observed_info) or sha256(observed).hexdigest() != expected:
+                raise ValueError('devops-project-document-stale')
+            os.replace(temp_name, 'DEVOPS.md', src_dir_fd=directory, dst_dir_fd=directory)
+            temp_name = None
         os.fsync(directory)
         return True
     finally:
@@ -365,28 +452,173 @@ def copy_devops(root, content):
             os.close(directory)
 
 
-def ensure_project_devops(project):
+PROJECT_MARKER = re.compile(
+    r'^<!-- cab-devops-reference: (full|inventory) ([a-f0-9]{64}) ([a-f0-9]{64}) -->\n'
+    r'(.*?)^<!-- cab-devops-end -->$', re.MULTILINE | re.DOTALL,
+)
+PROJECT_REF_PREFIX = '<!-- cab-devops-reference:'
+PROJECT_REF_END = '<!-- cab-devops-end -->'
+
+
+def model_snapshot():
     from .project_templates import generated_devops_path, read_template_source
 
+    content = read_template_source(generated_devops_path())
+    return content, sha256(content.encode('utf-8')).hexdigest()
+
+
+def project_file(project):
+    from .project_templates import read_template_source
+    root = Path(project.root)
+    if root.resolve(strict=True) != root:
+        raise ValueError('devops-project-root-invalid')
     try:
-        root = Path(project.root)
-        if (root / 'DEVOPS.md').exists() or (root / 'DEVOPS.md').is_symlink():
+        return read_template_source(root / 'DEVOPS.md')
+    except FileNotFoundError:
+        return None
+
+
+def project_devops_info(project):
+    content = project_file(project)
+    try:
+        _, current = model_snapshot()
+    except FileNotFoundError:
+        current = None
+    marker = PROJECT_MARKER.search(content) if content else None
+    reference = marker[2] if marker else None
+    if content is None:
+        status = 'missing'
+    elif marker is None:
+        status = 'modified' if PROJECT_REF_PREFIX in content or PROJECT_REF_END in content else 'untracked'
+    elif content.count(PROJECT_REF_PREFIX) != 1 or content.count(PROJECT_REF_END) != 1 or (
+            sha256(marker[4].encode('utf-8')).hexdigest() != marker[3]):
+        status = 'modified'
+    elif current is None:
+        status = 'model-unavailable'
+    else:
+        status = 'current' if current == reference else 'stale'
+    return {'content': content, 'sha256': sha256(content.encode('utf-8')).hexdigest() if content is not None else None,
+            'reference_sha256': reference, 'model_sha256': current, 'status': status}
+
+
+def write_project_document(project, content, expected=None):
+    root = Path(project.root)
+    raw = content.encode('utf-8')
+    uid, gid = project.owner_uid, project.owner_gid
+    if (uid, gid) == (os.geteuid(), os.getegid()):
+        return copy_devops(root, raw, expected)
+    result = subprocess.run(
+        [sys.executable, '-I', '-B', str(Path(__file__)), '--copy-devops', str(root), expected or '-'],
+        input=raw, capture_output=True, timeout=15, **identity(uid, gid),
+    )
+    if result.returncode == 4:
+        raise ValueError('devops-project-document-stale')
+    if result.returncode not in (0, 3):
+        raise OSError('devops-project-copy-failed')
+    return result.returncode == 0
+
+
+def managed_block(kind, model_sha, body):
+    body = body.rstrip() + '\n'
+    own_sha = sha256(body.encode('utf-8')).hexdigest()
+    return f'<!-- cab-devops-reference: {kind} {model_sha} {own_sha} -->\n{body}<!-- cab-devops-end -->'
+
+
+def project_inventory(project, base, env):
+    from .devops_probes import project_postgresql
+    from .devops_settings import LXC_KEYS, has_postgresql, settings
+    from .paths import config
+    from .projects import project_values
+    import grp
+    import pwd
+
+    values = project_values(config())
+    user, group = pwd.getpwuid(project.owner_uid), grp.getgrgid(project.owner_gid)
+    tools, options = tool_options(values, user, group)
+    js, python, compilation = collect_inventories(Path(project.root), tools / 'python/current/bin/python3', options)
+    dependencies = '### Dépendances du projet\n\n' + python
+    compilers = '### Outils de compilation\n\n' + compilation
+    specialized = base.replace(JAVASCRIPT_SOURCES, js).replace(PYTHON_SOURCES, dependencies).replace(COMPILATION_SOURCES, compilers)
+    postgres = None
+    if has_postgresql(env):
+        version, address = project_postgresql(env, options)
+        provenance = ('Les variables PostgreSQL sont chargées depuis project.env.'
+                      if env.get('PG_HOST') else 'Paramètres PostgreSQL de test absents dans project.env.')
+        postgres = postgres_section(version, address, provenance)
+        specialized = re.sub(r'^## PostgreSQL Serveur\n.*?(?=^#|\Z)', lambda _: postgres + '\n',
+                             specialized, count=1, flags=re.MULTILINE | re.DOTALL)
+    defaults = settings()['values']
+    if all(env.get(key) for key in LXC_KEYS):
+        if all(env[key] == defaults.get(key) for key in LXC_KEYS):
+            specialized = specialized.replace(
+                'Paramètres LXC : Administration → DevOps.',
+                'Les variables LXC sont chargées depuis project.env. Résultat du banc commun déclaré.')
+        else:
+            replacement = lxc_section('Environnement Debian non vérifié', 'Indisponible (banc différent de celui déclaré)',
+                                      'Les variables LXC sont chargées depuis project.env.')
+            specialized = re.sub(r'^## Conteneur LXC\n.*?(?=^#|\Z)', lambda _: replacement + '\n',
+                                 specialized, count=1, flags=re.MULTILINE | re.DOTALL)
+    specialized = specialized.replace('Généré automatiquement par CAB.', 'Relevé de projet généré par CAB.', 1)
+    inventory = '\n'.join(('# Inventaires DEVOPS du projet', '## NPM', js, '## Python',
+                            dependencies, compilers, *([postgres] if postgres else [])))
+    return specialized, inventory
+
+
+def project_report_content(content, specialized, inventory, reference):
+    from .project_templates import DEVOPS_VERSION
+
+    heading = f'# DEVOPS.md\nVersion : {DEVOPS_VERSION}\n\n'
+    if content is None:
+        if not specialized.startswith(heading):
+            raise ValueError('devops-model-version-unavailable')
+        return heading + managed_block('full', reference, specialized[len(heading):]) + '\n'
+    previous = PROJECT_MARKER.search(content)
+    if previous:
+        full = previous[1] == 'full'
+        block = managed_block(previous[1], reference, specialized[len(heading):] if full else inventory)
+        return content[:previous.start()] + block + content[previous.end():]
+    return content.rstrip() + '\n\n' + managed_block('inventory', reference, inventory) + '\n'
+
+
+def refresh_project_devops(project, defaults=None, *, expected=None, regenerate=False):
+    from .core.commands import Refused
+    from .devops_settings import project_test_settings
+    from .project_templates import catalogue_lock
+
+    with catalogue_lock('.devops-projects.lock'):
+        if regenerate:
+            info = project_devops_info(project)
+            if info['sha256'] != expected or info['status'] == 'modified':
+                raise Refused('devops-project-document-conflict', 409)
+            content = info['content']
+        else:
+            content = project_file(project)
+            if content is not None and defaults == {}:
+                return False
+        env = project_test_settings(project, defaults)
+        if content is not None and not regenerate:
             return False
-        content = read_template_source(generated_devops_path()).encode('utf-8')
-        uid, gid = project.owner_uid, project.owner_gid
-        if (uid, gid) == (os.geteuid(), os.getegid()):
-            return copy_devops(root, content)
-        result = subprocess.run(
-            [sys.executable, '-I', '-B', str(Path(__file__)), '--copy-devops', str(root)],
-            input=content, capture_output=True, timeout=15, **identity(uid, gid),
-        )
-        if result.returncode not in (0, 3):
-            raise OSError('devops-project-copy-failed')
-        return result.returncode == 0
+        base, reference = model_snapshot()
+        specialized, inventory = project_inventory(project, base, env)
+        updated = project_report_content(content, specialized, inventory, reference)
+        try:
+            result = write_project_document(project, updated, expected)
+        except ValueError as error:
+            raise Refused('devops-project-document-conflict', 409) from error
+        if regenerate and not result:
+            raise Refused('devops-project-document-conflict', 409)
+        return project_devops_info(project) if regenerate else result
+
+
+def ensure_project_devops(project, defaults=None):
+    from .core.commands import Refused
+
+    try:
+        return refresh_project_devops(project, defaults)
     except FileNotFoundError:
         return False
-    except (OSError, ValueError, subprocess.TimeoutExpired) as error:
-        LOG.warning('Copie du modèle DEVOPS indisponible', extra={'code': type(error).__name__})
+    except (OSError, ValueError, Refused, subprocess.TimeoutExpired) as error:
+        LOG.warning('Actualisation DEVOPS du projet indisponible', extra={'code': type(error).__name__})
         return False
 
 
@@ -397,19 +629,25 @@ def refresh():
     close_old_connections()
     try:
         regenerate(automatic=True)
+        from .devops_settings import settings
+        defaults = settings()['values']
         for project in Project.objects.filter(creation_state='READY').iterator():
-            ensure_project_devops(project)
+            ensure_project_devops(project, defaults)
     finally:
         close_old_connections()
 
 
 def _main():
-    if len(sys.argv) != 3 or sys.argv[1] != '--copy-devops':
+    if len(sys.argv) not in (3, 4) or sys.argv[1] != '--copy-devops':
         return 2
     content = sys.stdin.buffer.read(LIMIT + 1)
     if len(content) > LIMIT:
         return 2
-    return 0 if copy_devops(Path(sys.argv[2]), content) else 3
+    expected = sys.argv[3] if len(sys.argv) == 4 and sys.argv[3] != '-' else None
+    try:
+        return 0 if copy_devops(Path(sys.argv[2]), content, expected) else 3
+    except ValueError:
+        return 4
 
 
 if __name__ == '__main__':
