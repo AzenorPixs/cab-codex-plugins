@@ -1,6 +1,6 @@
 # DEVELOPMENT_MAP.md - Codex Approval Bridge
 
-Version : 4.27.1
+Version : 4.27.2
 
 
 ## Reprise de publication avant effet
@@ -164,6 +164,10 @@ Web existant. La publication Debian et l’activation suivent leurs reçus CAB.
 ## Migration Electric et requalification de clôture
 
 [fix-electric-migration-and-post-publication-evidence](openspec/changes/archive/2026-12-19-fix-electric-migration-and-post-publication-evidence/), code non attribué. Correctif commun des droits Electric et du contrôle en clôture.
+
+## Titre Python et documents volumineux des projets
+
+[fix-devops-python-heading-and-project-document-limit](openspec/changes/archive/2026-12-19-fix-devops-python-heading-and-project-document-limit/), code non attribué. Reprise ciblée du relevé et lecture de deux documents jusqu’à 2 Mio.
 
 ## Navigation et hiérarchie des modèles par projet
 

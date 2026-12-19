@@ -201,6 +201,7 @@ JAVASCRIPT_SOURCES = section(
     'Dépendances JavaScript du projet',
     'Sources à analyser : package.json, package-lock.json et métadonnées des installations locales.', level=3)
 PYTHON_SOURCES = section('Dépendances du projet', 'Sources à analyser : [project].dependencies dans pyproject.toml et les venv du projet.', level=3)
+LEGACY_COMPILATION_TITLE = '# Python - Outils de compilation'
 COMPILATION_SOURCES = section('Outils de compilation', 'Source à analyser : [build-system].requires dans pyproject.toml, puis Cython et Nuitka dans les venv.', level=3)
 TEST_AUTHORIZATION = (
     'Les agents de codage et les agents orchestrateurs sont autorisés à préparer, exécuter, répéter et nettoyer '
@@ -396,14 +397,14 @@ PROJECT_COPY_FILES = frozenset({
 })
 
 
-def read_project_document(directory, filename='DEVOPS.md'):
+def read_project_document(directory, filename='DEVOPS.md', *, limit=LIMIT):
     fd = os.open(filename, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW, dir_fd=directory)
     with os.fdopen(fd, 'rb') as stream:
         info = os.fstat(stream.fileno())
-        if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or info.st_size > LIMIT:
+        if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or info.st_size > limit:
             raise ValueError('devops-project-file-invalid')
-        content = stream.read(LIMIT + 1)
-        if len(content) > LIMIT:
+        content = stream.read(limit + 1)
+        if len(content) > limit:
             raise ValueError('devops-project-file-invalid')
         return content, info
 
@@ -498,6 +499,10 @@ def project_report_marker(content):
     return marker
 
 
+def has_legacy_compilation_title(marker):
+    return marker is not None and LEGACY_COMPILATION_TITLE in marker[4].splitlines()
+
+
 def project_devops_info(project):
     content = project_file(project)
     try:
@@ -518,7 +523,7 @@ def project_devops_info(project):
             reference = marker[2]
             if current is None:
                 status = 'model-unavailable'
-            elif marker[1] == 'inventory':
+            elif marker[1] == 'inventory' or has_legacy_compilation_title(marker):
                 status = 'legacy-layout'
             else:
                 status = 'current' if current == reference else 'stale'
@@ -576,6 +581,7 @@ def project_inventory(project, base, env):
     tools, options = tool_options(values, user, group)
     js, python, compilation = collect_inventories(Path(project.root), tools / 'python/current/bin/python3', options)
     dependencies = '### Dépendances du projet\n\n' + python
+    compilation = compilation.removeprefix(LEGACY_COMPILATION_TITLE + '\n\n')
     compilers = '### Outils de compilation\n\n' + compilation
     specialized = base.replace(JAVASCRIPT_SOURCES, js).replace(PYTHON_SOURCES, dependencies).replace(COMPILATION_SOURCES, compilers)
     postgres = None

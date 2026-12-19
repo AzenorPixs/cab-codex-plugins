@@ -1635,7 +1635,7 @@ def project_local_template(request, project_id: str, name: str):
     except (OSError, ValueError) as error:
         raise commands.Refused('template-unavailable', 503) from error
     commands.require(content is not None, 'template-not-found', 404)
-    response = JsonResponse({'content': content, 'sha256': digest(content)})
+    response = JsonResponse({'content': content, 'sha256': digest(content)}, json_dumps_params={'ensure_ascii': False})
     response['Cache-Control'] = 'no-store'
     return response
 

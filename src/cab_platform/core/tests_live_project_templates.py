@@ -130,6 +130,48 @@ class LiveProjectTemplatesTests(unittest.TestCase):
         self.assertEqual(rows['devops.md']['sha256'], sync.digest(on_disk))
         self.assertEqual(rows['devops.md']['reference_sha256'], reference)
 
+    def test_large_project_documents_use_the_same_limit_in_catalogue_and_reader(self):
+        content = 'é' * (sync.LARGE_PROJECT_DOCUMENT_LIMIT // 2)
+        names = {name.casefold(): name for name in ('DEVELOPMENT_MAP.md', 'TECHNICAL.md', 'README.md')}
+        for filename in names.values():
+            (self.root / filename).write_text(content, encoding='utf-8')
+        rows = sync.catalogue_rows(self.project, names, {})
+        self.assertEqual(set(rows), {'development_map.md', 'technical.md'})
+        for filename in ('DEVELOPMENT_MAP.md', 'TECHNICAL.md'):
+            self.assertEqual(sync.read_document(self.project, filename)[0], content)
+            self.assertEqual(rows[filename.casefold()]['sha256'], sync.digest(content))
+        (self.root / 'TECHNICAL.md').write_text(content + 'x', encoding='utf-8')
+        with self.assertRaises(ValueError):
+            sync.read_document(self.project, 'TECHNICAL.md')
+        self.assertNotIn('technical.md', sync.catalogue_rows(self.project, names, {}))
+        (self.root / 'TECHNICAL.md').unlink()
+        (self.root / 'TECHNICAL.md').symlink_to(self.root / 'DEVELOPMENT_MAP.md')
+        with self.assertRaises(OSError):
+            sync.read_document(self.project, 'TECHNICAL.md')
+        self.assertNotIn('technical.md', sync.catalogue_rows(self.project, names, {}))
+
+    def test_duplicate_compilation_title_is_reconciled_without_touching_notes(self):
+        base = '# DEVOPS.md\nVersion : 0.9\n\n# Langages\n\n## Python\n\n### Outils de compilation\n'
+        legacy = base + '\n# Python - Outils de compilation\n\n  * Cython\n'
+        updated = base + '\n  * Cython\n'
+        reference = sync.digest(base)
+        notes = '\n\n# Notes locales\n\n~~~\n# Python - Outils de compilation\nNote conservée.\n~~~\n'
+        initial = sync.devops.project_report_content(None, legacy, reference).rstrip('\n') + notes
+        (self.root / 'DEVOPS.md').write_text(initial, encoding='utf-8')
+        generic = {'content': base, 'sha256': reference}
+        tracking = {'cab_sha256': sync.digest(initial), 'reference_sha256': reference}
+        with patch.object(devops_settings, 'project_test_settings', return_value={}), \
+                patch.object(sync.devops, 'project_inventory', return_value=updated) as inventory:
+            tracking = sync.reconcile_devops(self.project, generic, initial, tracking, False)
+            on_disk = (self.root / 'DEVOPS.md').read_text(encoding='utf-8')
+            self.assertFalse(sync.devops.has_legacy_compilation_title(sync.devops.project_report_marker(on_disk)))
+            self.assertTrue(on_disk.endswith(notes))
+            self.assertEqual(tracking['cab_sha256'], sync.digest(on_disk))
+            self.assertEqual(sync.reconcile_devops(self.project, generic, on_disk, tracking, False), tracking)
+        inventory.assert_called_once()
+        backup = next((self.base / 'state').glob('project-template-revisions/*/DEVOPS.md/before-python-heading-fix'))
+        self.assertEqual(backup.read_text(encoding='utf-8'), initial)
+
     def test_background_watch_observes_atomic_replacements_and_inputs(self):
         watcher = self.enterContext(_watcher())
         watcher.projects = {'workspace': self.root}

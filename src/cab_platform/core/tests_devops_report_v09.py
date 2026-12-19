@@ -136,7 +136,8 @@ class DevopsReportTests(unittest.TestCase):
                 + report.JAVASCRIPT_SOURCES + '\n## Python\n\n'
                 + report.PYTHON_SOURCES + '\n' + report.COMPILATION_SOURCES)
         js = '### Dépendances JavaScript du projet\n\n#### app/package.json\n\n##### dependencies\n'
-        with patch.object(report, 'collect_inventories', return_value=(js, '  * Django\n', '  * Cython\n')), \
+        compilation = '# Python - Outils de compilation\n\n  * Cython\n'
+        with patch.object(report, 'collect_inventories', return_value=(js, '  * Django\n', compilation)), \
                 patch.object(defaults, 'settings', return_value={'values': {}}), \
                 patch.object(report, 'tool_options', return_value=(self.root, {})):
             specialized = report.project_inventory(self.project, base, {})
@@ -146,6 +147,7 @@ class DevopsReportTests(unittest.TestCase):
             '#### app/package.json', '##### dependencies', '## Python',
             '### Dépendances du projet', '### Outils de compilation',
         ])
+        self.assertIn('### Outils de compilation\n\n  * Cython', specialized)
 
     def test_an_ambiguous_marker_is_not_removed(self):
         body = '# DEVOPS.md\nVersion : 0.9\n\n# Langages\n'

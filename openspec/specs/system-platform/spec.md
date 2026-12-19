@@ -5282,6 +5282,13 @@ CAB MUST fournir un DEVOPS.md dérivé du modèle courant sous l’identité du 
 - **AND** CAB laisse un document au bloc ambigu intact et affiche son état de conflit
 - **AND** une réconciliation suivante conserve les notes et évite les doublons
 
+#### Scenario: Insérer les observations de compilation Python
+
+- **WHEN** le collecteur de compilation retourne son titre historique et les observations d’outils
+- **THEN** CAB insère les observations dans Langages → Python → Outils de compilation et conserve ce titre de rubrique unique
+- **AND** CAB reprend un bloc existant affecté même si son modèle de référence est inchangé
+- **AND** CAB sauvegarde le document précédent et conserve les notes locales
+
 ### Requirement: Paramètres DevOps des bancs et des bases de test
 
 CAB MUST proposer aux administrateurs les paramètres LXC et PostgreSQL de test dans Administration → DevOps. CAB MUST protéger les secrets et ajouter les seules affectations manquantes aux projets admissibles sous leur identité.
@@ -5312,6 +5319,12 @@ CAB MUST proposer Modèles à l’adresse `/projects/<PROJECT>/templates` et y p
 - **THEN** CAB ouvre une fiche dédiée dans la zone principale avec le parcours d’ouverture du catalogue générique et un moyen de revenir au tableau
 - **AND** la navigation des sections conserve les niveaux de titres Markdown y compris sous les manifestes JavaScript
 - **AND** le menu du projet propose l’accès Modèles et l’ancienne route DEVOPS renvoie à la fiche DEVOPS du projet
+
+#### Scenario: Ouvrir les documents volumineux du projet
+
+- **WHEN** un projet possède DEVELOPMENT_MAP.md ou TECHNICAL.md sous forme d’un fichier régulier UTF-8 d’au plus 2 Mio
+- **THEN** CAB l’inclut dans le catalogue et ouvre le contenu intégral sous la même limite
+- **AND** CAB conserve les contrôles d’accès et la protection contre les liens
 
 ### Requirement: Provisionnement et synchronisation des documents d’un projet
 

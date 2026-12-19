@@ -1,6 +1,6 @@
 # Codex Approval Bridge — CAB
 
-Version : 4.27.1
+Version : 4.27.2
 
 ## Composants
 
@@ -386,7 +386,8 @@ La mise à niveau conserve les données des catalogues et réconcilie la publica
 
 Dans **Projets → Modèles**, le tableau et les fiches lisent les fichiers
 du projet. Chaque nom ouvre une fiche dédiée. DEVOPS.md conserve les
-rubriques du modèle et les notes locales. Les révisions s’actualisent automatiquement. CAB crée les
+rubriques du modèle et les notes locales. Les révisions s’actualisent automatiquement. La cartographie et la fiche technique
+du projet sont consultables jusqu’à 2 Mio. CAB crée les
 squelettes manquants, synchronise AGENTS.md et .gitignore, filtre
 CODING_RULES.md d’après PROJECT_LANGUAGES et régénère DEVOPS.md après une
 modification du modèle, des entrées locales ou du relevé lui-même.

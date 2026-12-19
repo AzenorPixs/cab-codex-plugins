@@ -1,5 +1,11 @@
 # Historique des versions
 
+## 4.27.3 - 2026-12-19-16-55 - Publié
+
+    - 2026-12-19-16-55 - fix-devops-python-heading-and-project-document-limit
+        * Insérer les observations de compilation dans la rubrique Python et reprendre les relevés affectés avec leurs notes.
+        * Ouvrir DEVELOPMENT_MAP.md et TECHNICAL.md jusqu’à 2 Mio dans les modèles des projets.
+
 ## 4.27.2 - 2026-12-19-16-16 - Publié
 
     - 2026-12-19-16-16 - fix-project-template-navigation-and-devops-structure

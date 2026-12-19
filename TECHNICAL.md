@@ -1,6 +1,6 @@
 # TECHNICAL.md — Codex Approval Bridge (CAB)
 
-Version : 4.27.1
+Version : 4.27.2
 
 ## Catalogue des modèles de projet
 
@@ -36,6 +36,11 @@ détecte le format historique inventory même si les SHA-256 concordent, puis
 publie le modèle complet après sauvegarde. Le texte libre est conservé dans
 une section distincte afin que ses anciens titres n’interfèrent pas avec les
 onglets du relevé. Un bloc ambigu reste visible sous son empreinte actuelle.
+
+Le catalogue et la fiche des projets lisent DEVELOPMENT_MAP.md et
+TECHNICAL.md jusqu’à 2 Mio. La génération du relevé réconcilie les blocs
+contenant l’ancien titre Python de compilation même si l’empreinte du
+modèle est inchangée. Les notes restent hors du bloc généré.
 
 Administration → DevOps conserve les paramètres de test dans un fichier
 d’état privé. Le provisionnement ajoute uniquement les clés manquantes sous
