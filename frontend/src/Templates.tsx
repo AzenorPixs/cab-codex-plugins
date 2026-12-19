@@ -403,6 +403,14 @@ export function TemplatePage({name}: {name: string}) {
 }
 
 
+function ProjectTemplateHomeLink({routeId}: {routeId: string}) {
+  return <Link to="/projects/$projectId/templates" params={{projectId: routeId}}
+    activeOptions={{exact: true}} className="project-home-link"
+    aria-label="Retour aux modèles du projet" title="Retour aux modèles du projet">
+    <TemplateHomeIcon />
+  </Link>
+}
+
 export function ProjectTemplates({projectId, routeId, name}: {
   projectId: string; routeId: string; name?: string
 }) {
@@ -413,7 +421,7 @@ export function ProjectTemplates({projectId, routeId, name}: {
     refetchInterval: 15000, refetchIntervalInBackground: true,
   })
   const document = useQuery({
-    queryKey: ['local-project-template', projectId, name], enabled: Boolean(name),
+    queryKey: ['local-project-template', projectId, name], enabled: Boolean(name && name !== 'devops.md'),
     queryFn: () => api<{content: string; sha256: string}>(endpoint + '/' + encodeURIComponent(name ?? '')),
   })
   useEffect(() => {
@@ -426,9 +434,27 @@ export function ProjectTemplates({projectId, routeId, name}: {
     const unsubscribe = shape.subscribe(() => {
       void cache.invalidateQueries({queryKey: ['local-project-templates', projectId]})
       void cache.invalidateQueries({queryKey: ['local-project-template', projectId]})
+      void cache.invalidateQueries({queryKey: ['project-devops', projectId]})
     })
     return () => { unsubscribe(); controller.abort() }
   }, [cache, projectId])
+  const home = <ProjectTemplateHomeLink routeId={routeId} />
+  if (name === 'devops.md') return <ProjectDevops projectId={projectId} home={home} />
+  if (name) {
+    const row = catalogue.data?.models[name]
+    const label = row?.label ?? (name === '.gitignore' ? name : name.toUpperCase())
+    if (document.data) return <ActionMarkdown key={name}
+      label="" code={label} version={row?.version ?? ''} content={document.data.content}
+      sha256={document.data.sha256} readOnly busy={false} error="" conflict={false} status=""
+      onSave={() => {}} onReload={() => { void document.refetch() }}
+      template={{format: name === '.gitignore' ? 'gitignore' : 'markdown', home}} />
+    return <>
+      <nav className="project-tabs" aria-label="Navigation des modèles">{home}</nav>
+      <h1>{label}</h1>
+      {document.error ? <p role="alert">{document.error.message}</p> :
+        <p role="status">Chargement du document…</p>}
+    </>
+  }
   return <>
     <h1>Modèles du projet</h1>
     {catalogue.error && <p role="alert">{catalogue.error.message}</p>}
@@ -436,19 +462,11 @@ export function ProjectTemplates({projectId, routeId, name}: {
     <TemplateTable label="Catalogue des modèles du projet" models={catalogue.data?.models}
       nameCell={page => <Link className="text-button" to="/projects/$projectId/templates/$name"
         params={{projectId: routeId, name: page.path}}>{page.label}</Link>} />
-    {name && (document.data ? <ActionMarkdown key={name}
-      label={catalogue.data?.models[name]?.label ?? name} code={catalogue.data?.models[name]?.label ?? name}
-      version={catalogue.data?.models[name]?.version ?? ''} content={document.data.content}
-      sha256={document.data.sha256} readOnly busy={false} error="" conflict={false} status=""
-      onSave={() => {}} onReload={() => { void document.refetch() }}
-      template={{format: name === '.gitignore' ? 'gitignore' : 'markdown', home: null}} />
-      : document.error ? <p role="alert">{document.error.message}</p>
-      : <p role="status">Chargement du document…</p>)}
   </>
 }
 
 type ProjectDevopsDocument = {
-  status: 'current' | 'stale' | 'untracked' | 'modified' | 'missing' | 'model-unavailable'
+  status: 'current' | 'stale' | 'legacy-layout' | 'untracked' | 'modified' | 'missing' | 'model-unavailable'
   content: string | null
   sha256: string | null
   reference_sha256: string | null
@@ -459,24 +477,30 @@ type ProjectDevopsDocument = {
 const projectDevopsStatus = {
   current: 'Le relevé utilise le modèle courant.',
   stale: 'Le modèle général a changé depuis la génération du relevé.',
+  'legacy-layout': 'Le relevé utilise une ancienne structure.',
   untracked: 'Ce relevé historique ne contient pas de référence au modèle.',
   modified: 'Le bloc géré par CAB a été modifié dans le projet.',
   missing: 'Le projet ne possède pas encore de DEVOPS.md.',
   'model-unavailable': 'Le modèle général est indisponible.',
 }
 
-export function ProjectDevops({projectId}:{projectId:string}){
+function ProjectDevops({projectId, home}: {projectId: string; home: ReactNode}) {
   const cache=useQueryClient()
   const endpoint='projects/'+encodeURIComponent(projectId)+'/devops'
   const key=['project-devops',projectId]
-  const query=useQuery({queryKey:key,queryFn:()=>api<ProjectDevopsDocument>(endpoint),refetchInterval:15000})
+  const query=useQuery({queryKey:key,queryFn:()=>api<ProjectDevopsDocument>(endpoint),
+    refetchInterval:15000,refetchIntervalInBackground:true})
   const regenerate=useMutation({
     mutationFn:(sha256:string|null)=>api<ProjectDevopsDocument>(endpoint+'/regenerate',{sha256}),
-    onSuccess:value=>cache.setQueryData(key,value),
+    onSuccess:value=>{
+      cache.setQueryData(key,value)
+      void cache.invalidateQueries({queryKey:['local-project-templates',projectId]})
+    },
     onError:()=>{void cache.invalidateQueries({queryKey:key})},
   })
-  if(query.isPending)return <p role="status">Chargement du relevé DEVOPS…</p>
-  if(!query.data)return <p role="alert">{query.error?.message}</p>
+  const navigation = <nav className="project-tabs" aria-label="Navigation des modèles">{home}</nav>
+  if(query.isPending)return <>{navigation}<p role="status">Chargement du relevé DEVOPS…</p></>
+  if(!query.data)return <>{navigation}<p role="alert">{query.error?.message}</p></>
   const current=query.data
   const controls=current.can_regenerate&&current.status!=='modified'&&current.model_sha256&&<>
     <button type="button" disabled={regenerate.isPending} onClick={()=>regenerate.mutate(current.sha256)}>
@@ -494,7 +518,7 @@ export function ProjectDevops({projectId}:{projectId:string}){
     {current.content!==null?<ActionMarkdown key={current.sha256} code="DEVOPS.md" label="" version=""
       content={current.content} sha256={current.sha256??''} readOnly busy={false}
       error="" conflict={false} status="" onSave={()=>{}} onReload={()=>{void query.refetch()}}
-      template={{format:'markdown',home:null,documentAction:controls}} />:
-      <div className="action-buttons">{controls}</div>}
+      template={{format:'markdown',home,documentAction:controls}} />:
+      <>{navigation}<div className="action-buttons">{controls}</div></>}
   </section>
 }

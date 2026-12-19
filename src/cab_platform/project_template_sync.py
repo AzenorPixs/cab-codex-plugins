@@ -114,9 +114,11 @@ def reconcile_devops(project, document, previous, tracked, local_changed):
     if not document:
         return tracked
     current = digest(previous) if previous is not None else None
+    marker = devops.project_report_marker(previous)
+    legacy = previous is not None and (marker is None or marker[1] == 'inventory')
     changed_externally = previous is not None and tracked.get('cab_sha256') not in (None, current)
     local_changed = local_changed or tracked.get('pending_inventory', False)
-    if (previous is not None and tracked.get('cab_sha256') == current
+    if (previous is not None and not legacy and tracked.get('cab_sha256') == current
             and tracked.get('reference_sha256') == document['sha256'] and not local_changed):
         return tracked
     if GitFileReservation.objects.filter(project=project, path='DEVOPS.md', active=True).exists():
@@ -125,19 +127,9 @@ def reconcile_devops(project, document, previous, tracked, local_changed):
 
     base, reference = document['content'], document['sha256']
     env = project_test_settings(project)
-    specialized, inventory = devops.project_inventory(project, base, env)
-    # Conserver les parties hors du bloc CAB. Un remplacement intégral externe
-    # repart du modèle après sauvegarde de la révision écrite par l'autre outil.
-    render_base = previous
-    if previous is not None:
-        marker = devops.PROJECT_MARKER.search(previous)
-        malformed = (previous.count(devops.PROJECT_REF_PREFIX) != int(bool(marker))
-                     or previous.count(devops.PROJECT_REF_END) != int(bool(marker)))
-        if malformed or (changed_externally and not marker):
-            render_base = None
-    result = devops.project_report_content(render_base, specialized, inventory, reference)
-    if not write_document(project, 'DEVOPS.md', result, previous,
-                          preserve=changed_externally or (previous is not None and render_base is None)):
+    specialized = devops.project_inventory(project, base, env)
+    result = devops.project_report_content(previous, specialized, reference)
+    if not write_document(project, 'DEVOPS.md', result, previous, preserve=changed_externally or legacy):
         return {**tracked, 'pending_inventory': True} if local_changed else tracked
     return {'cab_sha256': digest(result), 'reference_sha256': reference}
 
@@ -218,6 +210,9 @@ def reconcile_project(project_id, documents, *, local_changed=False):
 @transaction.atomic
 def regenerate_project_devops(project_id, expected):
     project = Project.objects.select_for_update().get(pk=project_id)
+    current = devops.project_devops_info(project)
+    if current['sha256'] == expected and current['status'] in ('legacy-layout', 'untracked'):
+        preserve_revision(project, 'DEVOPS.md', current['content'])
     report = devops.refresh_project_devops(project, expected=expected, regenerate=True)
     publish_project_catalogue(project, {'cab_sha256': report['sha256'],
                                         'reference_sha256': report['reference_sha256']})

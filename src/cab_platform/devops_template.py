@@ -486,25 +486,42 @@ def project_file(project):
         return None
 
 
+def project_report_marker(content):
+    """Lire le bloc CAB uniquement si ses délimiteurs et son empreinte concordent."""
+    if content is None:
+        return None
+    marker = PROJECT_MARKER.search(content)
+    count = int(marker is not None)
+    if (content.count(PROJECT_REF_PREFIX) != count or content.count(PROJECT_REF_END) != count
+            or marker and sha256(marker[4].encode('utf-8')).hexdigest() != marker[3]):
+        raise ValueError('devops-project-document-conflict')
+    return marker
+
+
 def project_devops_info(project):
     content = project_file(project)
     try:
         _, current = model_snapshot()
     except FileNotFoundError:
         current = None
-    marker = PROJECT_MARKER.search(content) if content else None
-    reference = marker[2] if marker else None
-    if content is None:
-        status = 'missing'
-    elif marker is None:
-        status = 'modified' if PROJECT_REF_PREFIX in content or PROJECT_REF_END in content else 'untracked'
-    elif content.count(PROJECT_REF_PREFIX) != 1 or content.count(PROJECT_REF_END) != 1 or (
-            sha256(marker[4].encode('utf-8')).hexdigest() != marker[3]):
+    reference = None
+    try:
+        marker = project_report_marker(content)
+    except ValueError:
         status = 'modified'
-    elif current is None:
-        status = 'model-unavailable'
     else:
-        status = 'current' if current == reference else 'stale'
+        if content is None:
+            status = 'missing'
+        elif marker is None:
+            status = 'untracked'
+        else:
+            reference = marker[2]
+            if current is None:
+                status = 'model-unavailable'
+            elif marker[1] == 'inventory':
+                status = 'legacy-layout'
+            else:
+                status = 'current' if current == reference else 'stale'
     return {'content': content, 'sha256': sha256(content.encode('utf-8')).hexdigest() if content is not None else None,
             'reference_sha256': reference, 'model_sha256': current, 'status': status}
 
@@ -581,25 +598,38 @@ def project_inventory(project, base, env):
             specialized = re.sub(r'^## Conteneur LXC\n.*?(?=^#|\Z)', lambda _: replacement + '\n',
                                  specialized, count=1, flags=re.MULTILINE | re.DOTALL)
     specialized = specialized.replace('Généré automatiquement par CAB.', 'Relevé de projet généré par CAB.', 1)
-    inventory = '\n'.join(('# Inventaires DEVOPS du projet', '## NPM', js, '## Python',
-                            dependencies, compilers, *([postgres] if postgres else [])))
-    return specialized, inventory
+    return specialized
 
 
-def project_report_content(content, specialized, inventory, reference):
+LOCAL_NOTES = '\n\n# Notes locales\n\n'
+
+
+def project_report_content(content, specialized, reference):
     from .project_templates import DEVOPS_VERSION
 
     heading = f'# DEVOPS.md\nVersion : {DEVOPS_VERSION}\n\n'
-    if content is None:
-        if not specialized.startswith(heading):
-            raise ValueError('devops-model-version-unavailable')
-        return heading + managed_block('full', reference, specialized[len(heading):]) + '\n'
-    previous = PROJECT_MARKER.search(content)
-    if previous:
-        full = previous[1] == 'full'
-        block = managed_block(previous[1], reference, specialized[len(heading):] if full else inventory)
-        return content[:previous.start()] + block + content[previous.end():]
-    return content.rstrip() + '\n\n' + managed_block('inventory', reference, inventory) + '\n'
+    if not specialized.startswith(heading):
+        raise ValueError('devops-model-version-unavailable')
+    generated = heading + managed_block('full', reference, specialized[len(heading):])
+    marker = project_report_marker(content)
+    if marker:
+        introduction, suffix = content[:marker.start()], content[marker.end():]
+        if marker[1] == 'full' and introduction == heading:
+            if not suffix.strip() or suffix.startswith(LOCAL_NOTES):
+                return generated + suffix
+        if introduction == heading:
+            introduction = ''
+        notes = introduction + suffix
+    else:
+        notes = content or ''
+    if not notes.strip():
+        return generated + '\n'
+    # Conserver les octets du texte libre sans donner à ses anciens titres
+    # la structure du nouveau rapport. La clôture est plus longue que son contenu.
+    width = max((len(run) for run in re.findall(r'~+', notes)), default=0) + 1
+    fence = '~' * max(3, width)
+    end = '' if notes.endswith('\n') else '\n'
+    return generated + LOCAL_NOTES + fence + '\n' + notes + end + fence + '\n'
 
 
 def refresh_project_devops(project, defaults=None, *, expected=None, regenerate=False):
@@ -621,8 +651,8 @@ def refresh_project_devops(project, defaults=None, *, expected=None, regenerate=
         if content is not None and not regenerate:
             return False
         base, reference = model_snapshot()
-        specialized, inventory = project_inventory(project, base, env)
-        updated = project_report_content(content, specialized, inventory, reference)
+        specialized = project_inventory(project, base, env)
+        updated = project_report_content(content, specialized, reference)
         try:
             result = write_project_document(project, updated, expected)
         except ValueError as error:

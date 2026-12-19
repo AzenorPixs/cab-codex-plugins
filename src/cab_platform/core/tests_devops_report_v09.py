@@ -103,7 +103,7 @@ class DevopsReportTests(unittest.TestCase):
         base='# DEVOPS.md\nVersion : 0.9\n\n# Modèle général\n'
         template.write_text(base)
         _, digest=report.model_snapshot()
-        content=report.project_report_content(None,base+'## Inventaire projet\n','Inventaire',digest)
+        content=report.project_report_content(None,base+'## Inventaire projet\n',digest)
         self.assertTrue(report.copy_devops(self.root,content.encode()))
         self.assertFalse(report.copy_devops(self.root,b'new'))
         self.assertEqual(report.project_devops_info(self.project)['status'],'current')
@@ -112,7 +112,7 @@ class DevopsReportTests(unittest.TestCase):
         path=self.root/'DEVOPS.md'
         path.write_text(content+'\nNotes du projet.\n')
         _, new_digest=report.model_snapshot()
-        revised=report.project_report_content(path.read_text(),template.read_text(),'Inventaire',new_digest)
+        revised=report.project_report_content(path.read_text(),template.read_text(),new_digest)
         expected=sha256(path.read_bytes()).hexdigest()
         self.assertTrue(report.copy_devops(self.root,revised.encode(),expected))
         self.assertIn('Notes du projet.',path.read_text())
@@ -122,12 +122,37 @@ class DevopsReportTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             report.copy_devops(self.root,b'overwrite',expected)
 
-    def test_historical_document_is_enriched_without_rewriting_its_text(self):
-        legacy='# Historique\n\nUne section écrite dans le projet.\n'
-        result=report.project_report_content(legacy,'', '# Inventaires gérés', 'a'*64)
-        self.assertTrue(result.startswith(legacy))
-        self.assertIn('cab-devops-reference: inventory '+('a'*64),result)
-        self.assertIn('# Inventaires gérés',result)
+    def test_historical_document_keeps_exact_notes_and_a_single_complete_block(self):
+        base = '# DEVOPS.md\nVersion : 0.9\n\n# Matériels\n\n# Langages\n'
+        legacy = '# Historique\n\nUne section écrite dans le projet.\n~~~~\n'
+        result = report.project_report_content(legacy, base, 'a'*64)
+        self.assertTrue(result.startswith('# DEVOPS.md\nVersion : 0.9\n'))
+        self.assertIn('cab-devops-reference: full '+('a'*64), result)
+        self.assertIn('# Notes locales\n\n~~~~~\n' + legacy + '~~~~~\n', result)
+        self.assertEqual(report.project_report_content(result, base, 'a'*64), result)
+
+    def test_project_inventories_keep_the_model_parents(self):
+        base = ('# DEVOPS.md\nVersion : 0.9\n\n# Langages\n\n## NPM\n\n'
+                + report.JAVASCRIPT_SOURCES + '\n## Python\n\n'
+                + report.PYTHON_SOURCES + '\n' + report.COMPILATION_SOURCES)
+        js = '### Dépendances JavaScript du projet\n\n#### app/package.json\n\n##### dependencies\n'
+        with patch.object(report, 'collect_inventories', return_value=(js, '  * Django\n', '  * Cython\n')), \
+                patch.object(defaults, 'settings', return_value={'values': {}}), \
+                patch.object(report, 'tool_options', return_value=(self.root, {})):
+            specialized = report.project_inventory(self.project, base, {})
+        titles = [line for line in specialized.splitlines() if line.startswith('#')]
+        self.assertEqual(titles, [
+            '# DEVOPS.md', '# Langages', '## NPM', '### Dépendances JavaScript du projet',
+            '#### app/package.json', '##### dependencies', '## Python',
+            '### Dépendances du projet', '### Outils de compilation',
+        ])
+
+    def test_an_ambiguous_marker_is_not_removed(self):
+        body = '# DEVOPS.md\nVersion : 0.9\n\n# Langages\n'
+        prior = report.project_report_content(None, body, 'a'*64)
+        conflict = prior.replace('# Langages', '# Langages modifié')
+        with self.assertRaisesRegex(ValueError, 'devops-project-document-conflict'):
+            report.project_report_content(conflict, body, 'a'*64)
 
     def test_docker_and_lxc_tpm_outcomes_are_independent(self):
         with patch.object(probes.Path,'exists',return_value=True), \

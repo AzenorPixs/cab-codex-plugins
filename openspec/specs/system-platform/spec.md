@@ -5274,6 +5274,14 @@ CAB MUST fournir un DEVOPS.md dérivé du modèle courant sous l’identité du 
 - **THEN** CAB expose son empreinte et la référence générique effectivement utilisée
 - **AND** CAB distingue un document historique et en préserve le contenu lorsqu’il ajoute son bloc géré
 
+#### Scenario: Restaurer la hiérarchie d’un relevé existant
+
+- **WHEN** CAB crée un relevé ou réconcilie un relevé historique ou en mode inventory
+- **THEN** le relevé reprend la hiérarchie complète du modèle générique et insère les inventaires JavaScript et Python sous leurs rubriques parentes
+- **AND** CAB sauvegarde l’ancien document, conserve le texte libre dans Notes locales et publie le nouveau SHA-256
+- **AND** CAB laisse un document au bloc ambigu intact et affiche son état de conflit
+- **AND** une réconciliation suivante conserve les notes et évite les doublons
+
 ### Requirement: Paramètres DevOps des bancs et des bases de test
 
 CAB MUST proposer aux administrateurs les paramètres LXC et PostgreSQL de test dans Administration → DevOps. CAB MUST protéger les secrets et ajouter les seules affectations manquantes aux projets admissibles sous leur identité.
@@ -5297,6 +5305,13 @@ CAB MUST proposer Modèles à l’adresse `/projects/<PROJECT>/templates` et y p
 - **THEN** la ligne est ajoutée, mise à jour ou retirée sans rechargement et son empreinte porte sur les octets du projet
 - **AND** un fichier quasi vide reste ouvrable et les licences restent exclues
 - **AND** Electric transmet uniquement les métadonnées du projet autorisé
+
+#### Scenario: Ouvrir une fiche de modèle du projet
+
+- **WHEN** le lecteur clique sur le nom d’un modèle du projet
+- **THEN** CAB ouvre une fiche dédiée dans la zone principale avec le parcours d’ouverture du catalogue générique et un moyen de revenir au tableau
+- **AND** la navigation des sections conserve les niveaux de titres Markdown y compris sous les manifestes JavaScript
+- **AND** le menu du projet propose l’accès Modèles et l’ancienne route DEVOPS renvoie à la fiche DEVOPS du projet
 
 ### Requirement: Provisionnement et synchronisation des documents d’un projet
 

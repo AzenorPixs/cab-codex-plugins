@@ -21,7 +21,7 @@ function markdownSections(content: string) {
       } else if (delimiter && (delimiter[1][0] === '~' || !delimiter[2].includes('`'))) {
         fence = delimiter[1]
       } else {
-        const heading = /^ {0,3}(#{1,4})[ \t]+(.+)$/.exec(line.trimEnd())
+        const heading = /^ {0,3}(#{1,6})[ \t]+(.+)$/.exec(line.trimEnd())
         if (heading) {
           previous.end = offset
           if (previous.level === 0 && content.slice(0, offset).trim()) roots.push(previous)

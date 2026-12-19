@@ -76,7 +76,7 @@ class LiveProjectTemplatesTests(unittest.TestCase):
         generic = {'content': base, 'sha256': sync.digest(base)}
         previous = {'cab_sha256': sync.digest('dernière écriture CAB'), 'reference_sha256': generic['sha256']}
         with patch.object(devops_settings, 'project_test_settings', return_value={}), \
-                patch.object(sync.devops, 'project_inventory', return_value=(base+'Inventaire\n', 'Inventaire')) as inventory:
+                patch.object(sync.devops, 'project_inventory', return_value=base+'Inventaire\n') as inventory:
             tracking = sync.reconcile_devops(self.project, generic, external, previous, False)
             on_disk = path.read_text()
             self.assertIn('Inventaire', on_disk)
@@ -90,13 +90,13 @@ class LiveProjectTemplatesTests(unittest.TestCase):
     def test_model_change_and_local_inputs_preserve_free_content(self):
         base = '# DEVOPS.md\nVersion : 0.9\n\n# Initial\n'
         old_sha = sync.digest(base)
-        initial = sync.devops.project_report_content(None, base, '', old_sha) + '\nNotes du projet\n'
+        initial = sync.devops.project_report_content(None, base, old_sha) + '\nNotes du projet\n'
         (self.root / 'DEVOPS.md').write_text(initial)
         updated = base.replace('Initial', 'Actualisé')
         generic = {'content': updated, 'sha256': sync.digest(updated)}
         with patch.object(devops_settings, 'project_test_settings', return_value={}), \
                 patch.object(sync.devops, 'project_inventory', side_effect=[
-                    (updated+'Première sonde\n', ''), (updated+'Nouvelle sonde\n', '')]):
+                    updated+'Première sonde\n', updated+'Nouvelle sonde\n']):
             tracking = sync.reconcile_devops(self.project, generic, initial,
                                             {'cab_sha256': sync.digest(initial), 'reference_sha256': old_sha}, False)
             report = (self.root / 'DEVOPS.md').read_text()
@@ -105,6 +105,30 @@ class LiveProjectTemplatesTests(unittest.TestCase):
         self.assertIn('Notes du projet', report)
         self.assertIn('Nouvelle sonde', report)
         self.assertEqual(tracking['cab_sha256'], sync.digest(report))
+
+    def test_legacy_layout_is_converted_even_when_both_hashes_match(self):
+        path = self.root / 'DEVOPS.md'
+        base = '# DEVOPS.md\nVersion : 0.9\n\n# Matériels\n\n# Langages\n'
+        reference = sync.digest(base)
+        legacy = ('# Texte local\n\nConserver mon document.\n\n'
+                  + sync.devops.managed_block('inventory', reference, '# Inventaires obsolètes') + '\n')
+        path.write_text(legacy)
+        previous = {'cab_sha256': sync.digest(legacy), 'reference_sha256': reference}
+        generic = {'content': base, 'sha256': reference}
+        with patch.object(devops_settings, 'project_test_settings', return_value={}), \
+                patch.object(sync.devops, 'project_inventory', return_value=base) as inventory:
+            tracking = sync.reconcile_devops(self.project, generic, legacy, previous, False)
+            on_disk = path.read_text()
+            self.assertIn('# Matériels\n', on_disk)
+            self.assertIn('# Notes locales\n\n~~~\n# Texte local', on_disk)
+            self.assertNotIn('Inventaires obsolètes', on_disk)
+            self.assertEqual(sync.reconcile_devops(self.project, generic, on_disk, tracking, False), tracking)
+        inventory.assert_called_once()
+        backup = next((self.base / 'state').glob('project-template-revisions/*/DEVOPS.md/previous'))
+        self.assertEqual(backup.read_text(), legacy)
+        rows = sync.catalogue_rows(self.project, {'devops.md': 'DEVOPS.md'}, tracking)
+        self.assertEqual(rows['devops.md']['sha256'], sync.digest(on_disk))
+        self.assertEqual(rows['devops.md']['reference_sha256'], reference)
 
     def test_background_watch_observes_atomic_replacements_and_inputs(self):
         watcher = self.enterContext(_watcher())

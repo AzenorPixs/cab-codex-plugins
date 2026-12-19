@@ -1,5 +1,12 @@
 # Historique des versions
 
+## 4.27.2 - 2026-12-19-16-16 - Publié
+
+    - 2026-12-19-16-16 - fix-project-template-navigation-and-devops-structure
+        * Ouvrir les documents du catalogue projet dans leur fiche dédiée.
+        * Retirer l’entrée DEVOPS.md du menu projet et rediriger l’ancien lien vers Modèles.
+        * Restaurer les niveaux des relevés DEVOPS et conserver les notes locales pendant la reprise.
+
 ## 4.27.1 - 2026-12-19-15-26 - Publié
 
     - 2026-12-19-15-26 - fix-electric-migration-and-post-publication-evidence

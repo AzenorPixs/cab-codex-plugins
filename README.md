@@ -1,6 +1,6 @@
 # Codex Approval Bridge — CAB
 
-Version : 4.27.0
+Version : 4.27.1
 
 ## Composants
 
@@ -385,7 +385,8 @@ administrée dans CAB.
 La mise à niveau conserve les données des catalogues et réconcilie la publication Electric après les migrations.
 
 Dans **Projets → Modèles**, le tableau et les fiches lisent les fichiers
-du projet. Les révisions s’actualisent automatiquement. CAB crée les
+du projet. Chaque nom ouvre une fiche dédiée. DEVOPS.md conserve les
+rubriques du modèle et les notes locales. Les révisions s’actualisent automatiquement. CAB crée les
 squelettes manquants, synchronise AGENTS.md et .gitignore, filtre
 CODING_RULES.md d’après PROJECT_LANGUAGES et régénère DEVOPS.md après une
 modification du modèle, des entrées locales ou du relevé lui-même.

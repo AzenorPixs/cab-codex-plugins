@@ -1,6 +1,6 @@
 # TECHNICAL.md — Codex Approval Bridge (CAB)
 
-Version : 4.27.0
+Version : 4.27.1
 
 ## Catalogue des modèles de projet
 
@@ -29,6 +29,13 @@ externe de DEVOPS.md est comparée à l’empreinte persistée, sauvegardée pui
 réconciliée par écriture conditionnelle sous l’identité du projet. Les
 révisions locales remplacées sont conservées dans l’état privé du service.
 La réconciliation restaure la projection après un redémarrage.
+
+Le catalogue de projet ouvre une fiche dédiée avec le visualiseur générique.
+L’ancienne route DEVOPS renvoie à cette fiche. À la réconciliation, CAB
+détecte le format historique inventory même si les SHA-256 concordent, puis
+publie le modèle complet après sauvegarde. Le texte libre est conservé dans
+une section distincte afin que ses anciens titres n’interfèrent pas avec les
+onglets du relevé. Un bloc ambigu reste visible sous son empreinte actuelle.
 
 Administration → DevOps conserve les paramètres de test dans un fichier
 d’état privé. Le provisionnement ajoute uniquement les clés manquantes sous
