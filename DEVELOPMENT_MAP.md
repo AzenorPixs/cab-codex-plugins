@@ -1,6 +1,11 @@
 # DEVELOPMENT_MAP.md - Codex Approval Bridge
 
-Version : 4.25.0
+Version : 4.25.1
+
+
+## Reprise de publication avant effet
+
+[unify-unstarted-publication-recovery](openspec/changes/archive/2026-12-19-unify-unstarted-publication-recovery/), code non attribué. La reprise avant effet et les preuves du changelog sont qualifiées en atelier. La livraison et l’activation suivent les reçus CAB.
 
 ## Inventaire statistique et métadonnées des sessions
 

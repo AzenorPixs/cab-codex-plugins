@@ -45,6 +45,28 @@ def resume_stage(admitted, observed, inventory_unchanged):
     return 11 if inventory_unchanged else 10
 
 
+def cleanup_inventory_unchanged(run, cleanup, observed, entry):
+    from .publication_changelog import PATH, validate_index
+
+    if not cleanup or not cleanup.get('available') or not observed.get('available'):
+        return False
+    if observed['digest'] == cleanup['digest']:
+        return True
+    journal = entry.get('changelog', {})
+    if journal.get('state') != 'COMPLETED':
+        return False
+    before, after = cleanup.get('entries'), observed.get('entries')
+    if not isinstance(before, list) or not isinstance(after, list):
+        return False
+    if ([row for row in before if row['path'] != PATH]
+            != [row for row in after if row['path'] != PATH]):
+        return False
+    try:
+        return bool(journal.get('sha256')) and validate_index(run, journal) == journal['sha256']
+    except (c.Refused, OSError, ValueError):
+        return False
+
+
 def publication_interruption_receipt(current, reference):
     from .core.models import ChangeStageIteration
 
@@ -145,7 +167,7 @@ def before_effect_snapshot(current, *, original_state=None):
               'unstarted-delivery-step-dispatched')
     project = current.project
     reservations = Lease.objects.filter(run__project=project, state='HELD')
-    if late:
+    if late or current.concurrent and plan.get('project_version_after_commit') is True:
         from .stage_reservations import project_version_resource
 
         reservations = reservations.exclude(run=run, stage_attempt=step['attempt'],
@@ -216,7 +238,7 @@ def before_effect_snapshot(current, *, original_state=None):
         c.require(delivery._index_digest(current.git_index.index_path, project.owner_uid) == index_digest,
                   'unstarted-delivery-index-divergent')
     cleanup = run.configuration[KEY].get('active', {}).get('10', {}).get('cab', {}).get('inventory')
-    inventory_unchanged = cleanup is not None and inventory(run).get('digest') == cleanup.get('digest')
+    inventory_unchanged = cleanup_inventory_unchanged(run, cleanup, inventory(run), step)
     worker = Event.objects.filter(run=run, kind=WORKER_INTERRUPTED, data__delivery_id=current.pk,
                                   data__executor=current.executor, data__plan_digest=c.digest(plan),
                                   created__gte=current.created).last()
@@ -297,17 +319,8 @@ def dispatch_before_effect(actor, data):
         return receipt
 
 
-def reuse_reconciled_changelog(run, previous, plan):
-    from .publication_changelog import validate_index
-
-    receipt = previous.get('cab', {}).get('before_effect_reconciliation')
-    old = previous.get('changelog', {})
-    if not receipt or receipt.get('resume_stage') != 11 or old.get('state') != 'COMPLETED':
-        return plan
-
-    c.require(old.get('basis') == plan.get('basis')
-              and old.get('history_commit') == plan.get('history_commit'),
-              'unstarted-delivery-changelog-divergent')
+def reconciled_delivery_proof(run, previous):
+    receipt = previous['cab']['before_effect_reconciliation']
     row = GitDelivery.objects.select_for_update().filter(pk=receipt.get('delivery_id'), run=run).first()
     c.require(row is not None and row.state == 'FAILED'
               and row.plan.get('before_effect_reconciliation') == receipt
@@ -319,6 +332,47 @@ def reuse_reconciled_changelog(run, previous, plan):
     c.require(proof.get('attempt') == previous.get('attempt') and proof.get('ready') is True
               and c.digest(proof) == receipt.get('proof_digest'),
               'unstarted-delivery-retry-divergent')
+    return row, proof
+
+
+def verify_expired_changelog_return(run, previous, stage, expired):
+    from .publication_changelog import PATH, validate_index
+    from .stage_reservations import held_resources, write_snapshot
+    from .core.models import GitFileReservation
+
+    receipt = previous.get('cab', {}).get('before_effect_reconciliation', {})
+    journal = previous.get('changelog', {})
+    if (previous['stage'] != 11 or stage not in (7, 10) or stage != receipt.get('resume_stage')
+            or set(expired) != {PATH} or journal.get('state') != 'COMPLETED'):
+        return False
+    row, proof = reconciled_delivery_proof(run, previous)
+    steps = list(row.steps.order_by('pk').values('key', 'state', 'receipt'))
+    c.require((unstarted_steps(steps) or missing_preparation_failure(row, steps))
+              and not row.commit_oid and not row.tag_oid and row.git_index.state == 'OPEN'
+              and c.no_pending(run) and not held_resources(run, previous['attempt']).exists()
+              and not GitFileReservation.objects.filter(project=run.project, path=PATH, active=True).exists(),
+              'unstarted-delivery-effects-protected')
+    observed = write_snapshot(run, row.git_index, PATH)
+    c.require(observed == expired[PATH] and observed['head'] == proof.get('head')
+              and observed['index_sha256'] == proof.get('index_sha256')
+              and c.revision(run) == proof.get('source_revision')
+              and validate_index(run, journal) == journal.get('sha256'),
+              'unstarted-delivery-changelog-divergent')
+    return True
+
+
+def reuse_reconciled_changelog(run, previous, plan):
+    from .publication_changelog import validate_index
+
+    receipt = previous.get('cab', {}).get('before_effect_reconciliation')
+    old = previous.get('changelog', {})
+    if not receipt or receipt.get('resume_stage') != 11 or old.get('state') != 'COMPLETED':
+        return plan
+
+    c.require(old.get('basis') == plan.get('basis')
+              and old.get('history_commit') == plan.get('history_commit'),
+              'unstarted-delivery-changelog-divergent')
+    row, _ = reconciled_delivery_proof(run, previous)
     c.require(validate_index(run, old) == old.get('sha256'), 'unstarted-delivery-changelog-divergent')
     observed = before_effect_snapshot(row, original_state=receipt['original_state'])
     c.require(c.digest(observed) == receipt['proof_digest'], 'unstarted-delivery-retry-divergent')

@@ -437,6 +437,11 @@ def check_retry(run, previous, stage, restart, plan, *, recovered=None):
     approved = approved_expired_advance(run, previous, stage, plan)
     if approved is not None:
         return approved
+    from .publication_changelog import PATH
+    from .undispatched_delivery_recovery import verify_expired_changelog_return
+
+    if PATH not in plan['write_paths'] and verify_expired_changelog_return(run, previous, stage, current_proof):
+        return None
     c.require(restart and stage == previous['stage'], 'stage-write-retry-required', 409,
               details={'paths': sorted(current_proof)})
     c.require(c.no_pending(run), 'stage-reservation-effects-unresolved')

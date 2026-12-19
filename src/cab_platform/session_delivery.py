@@ -2240,6 +2240,33 @@ def resume_project_version(actor, data):
         return _delivery_view(row)
 
 
+def _retry_initial_delivery_transaction(action, delivery_id):
+    from time import sleep
+    from django.db import OperationalError
+
+    for delay in (0.05, 0.1, 0.2, None):
+        try:
+            return action(delivery_id)
+        except OperationalError as error:
+            sqlstate = getattr(error, 'sqlstate', None) or getattr(error.__cause__, 'sqlstate', None)
+            if sqlstate != '40P01' or delay is None:
+                raise
+            sleep(delay)
+
+
+def _claim_delivery_worker(delivery_id):
+    from django.db import transaction
+    from .core.models import GitDelivery
+
+    with transaction.atomic():
+        delivery = GitDelivery.objects.select_for_update(of=('self',)).select_related('run__actor', 'project').get(pk=delivery_id)
+        if delivery.state != 'PENDING':
+            return None
+        delivery.state = 'RUNNING'
+        delivery.save(update_fields=['state', 'updated'])
+        return delivery
+
+
 def _delivery_worker(delivery_id):
     """Exécute chaque effet au plus une fois ; UNKNOWN est conservé."""
     import logging
@@ -2249,12 +2276,10 @@ def _delivery_worker(delivery_id):
     log=logging.getLogger('cab.delivery')
     close_old_connections()
     try:
-        with transaction.atomic():
-            delivery=GitDelivery.objects.select_for_update(of=('self',)).select_related('run__actor','project').get(pk=delivery_id)
-            if delivery.state!='PENDING':
-                return
-            delivery.state='RUNNING';delivery.save(update_fields=['state','updated'])
-        _publish_delivery(delivery_id)
+        delivery = _retry_initial_delivery_transaction(_claim_delivery_worker, delivery_id)
+        if delivery is None:
+            return
+        _retry_initial_delivery_transaction(_publish_delivery, delivery_id)
         plan=delivery.plan;version=delivery.version;project=delivery.project;run=delivery.run
         if plan.get('debian_release_recovery'):
             from .core.debian_release_recovery import KEY, worker_input

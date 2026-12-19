@@ -1,5 +1,12 @@
 # Historique des versions
 
+## 4.25.2 - 2026-12-19-10-42 - Publié
+
+    - 2026-12-19-10-42 - unify-unstarted-publication-recovery
+        * Réutiliser le changelog attesté pour la reprise du même reçu avant tout effet.
+        * Permettre le retour qualifié malgré un bail de changelog expiré et protéger toute divergence.
+        * Retenter de façon bornée les transactions PostgreSQL initiales après un interblocage.
+
 ## 4.25.1 - 2026-12-18-22-50 - Publié
 
     - 2026-12-18-22-50 - fix-devops-regeneration-feedback

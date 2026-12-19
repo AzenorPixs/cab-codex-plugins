@@ -457,6 +457,24 @@ CAB MUST conserver le prévol et le reçu original d’une admission incertaine.
 - **AND** après trois reprises, une admission encore incertaine reste protégée
 - **AND** les mises à jour d’état du connecteur gardent un verrou d’écriture compatible avec les contrôles de clés étrangères
 
+#### Scenario: Inventaire avec changelog attesté
+
+- **WHEN** la réconciliation avant effet observe que le seul écart d’inventaire est le changelog attesté de la tentative
+- **THEN** CAB MUST pouvoir reprendre la publication sur le même reçu après vérification de ses octets et de son index
+- **AND** CAB MUST conserver la qualification applicable et la preuve originale
+
+#### Scenario: Changelog expiré et retour nécessaire
+
+- **WHEN** la réconciliation prouvée avant effet exige un retour à Nettoyage ou Vérifications et que le seul bail d’écriture expiré concerne ce changelog
+- **THEN** CAB MUST autoriser le passage prescrit après relecture de la preuve, de la révision, du HEAD et de l’index sous verrou
+- **AND** CAB MUST refuser l’écart d’empreinte, la réservation concurrente ou un effet non réconcilié
+
+#### Scenario: Interblocage avant la première étape du worker
+
+- **WHEN** PostgreSQL annule la transaction de prise en charge ou de projection initiale avec le code 40P01
+- **THEN** CAB MAY retenter uniquement ce travail de base de données, jusqu’à trois fois avec attente croissante
+- **AND** l’échec après la frontière de cette transaction MUST conserver le parcours de réconciliation du reçu
+
 ### Requirement: Pictogramme de passage indéterminé
 
 Dans les tableaux des douze onglets d’étape, CAB MUST accompagner le libellé « Indéterminé » d’un point d’interrogation dans un rond bleu.
