@@ -503,6 +503,19 @@ def has_legacy_compilation_title(marker):
     return marker is not None and LEGACY_COMPILATION_TITLE in marker[4].splitlines()
 
 
+def project_report_heading():
+    from .project_templates import DEVOPS_VERSION
+
+    return f'# DEVOPS.md\nVersion : {DEVOPS_VERSION}\n\n'
+
+
+def has_current_project_layout(content, marker):
+    return (marker is not None and marker[1] == 'full'
+            and not has_legacy_compilation_title(marker)
+            and content[:marker.start()] == project_report_heading()
+            and content[marker.end():] == '\n')
+
+
 def project_devops_info(project):
     content = project_file(project)
     try:
@@ -523,7 +536,7 @@ def project_devops_info(project):
             reference = marker[2]
             if current is None:
                 status = 'model-unavailable'
-            elif marker[1] == 'inventory' or has_legacy_compilation_title(marker):
+            elif not has_current_project_layout(content, marker):
                 status = 'legacy-layout'
             else:
                 status = 'current' if current == reference else 'stale'
@@ -607,35 +620,19 @@ def project_inventory(project, base, env):
     return specialized
 
 
-LOCAL_NOTES = '\n\n# Notes locales\n\n'
-
-
-def project_report_content(content, specialized, reference):
-    from .project_templates import DEVOPS_VERSION
-
-    heading = f'# DEVOPS.md\nVersion : {DEVOPS_VERSION}\n\n'
+def project_report_content(specialized, reference):
+    heading = project_report_heading()
     if not specialized.startswith(heading):
         raise ValueError('devops-model-version-unavailable')
-    generated = heading + managed_block('full', reference, specialized[len(heading):])
-    marker = project_report_marker(content)
-    if marker:
-        introduction, suffix = content[:marker.start()], content[marker.end():]
-        if marker[1] == 'full' and introduction == heading:
-            if not suffix.strip() or suffix.startswith(LOCAL_NOTES):
-                return generated + suffix
-        if introduction == heading:
-            introduction = ''
-        notes = introduction + suffix
-    else:
-        notes = content or ''
-    if not notes.strip():
-        return generated + '\n'
-    # Conserver les octets du texte libre sans donner à ses anciens titres
-    # la structure du nouveau rapport. La clôture est plus longue que son contenu.
-    width = max((len(run) for run in re.findall(r'~+', notes)), default=0) + 1
-    fence = '~' * max(3, width)
-    end = '' if notes.endswith('\n') else '\n'
-    return generated + LOCAL_NOTES + fence + '\n' + notes + end + fence + '\n'
+    return heading + managed_block('full', reference, specialized[len(heading):]) + '\n'
+
+
+def generate_project_report(project, base, reference, defaults=None):
+    """Enrichir l’instantané générique avec les observations du projet."""
+    from .devops_settings import project_test_settings
+
+    env = project_test_settings(project, defaults)
+    return project_report_content(project_inventory(project, base, env), reference)
 
 
 def refresh_project_devops(project, defaults=None, *, expected=None, regenerate=False):
@@ -644,21 +641,17 @@ def refresh_project_devops(project, defaults=None, *, expected=None, regenerate=
     from .project_templates import catalogue_lock
 
     with catalogue_lock('.devops-projects.lock'):
+        content = project_file(project)
         if regenerate:
-            info = project_devops_info(project)
-            if info['sha256'] != expected or info['status'] == 'modified':
+            current = sha256(content.encode('utf-8')).hexdigest() if content is not None else None
+            if current != expected:
                 raise Refused('devops-project-document-conflict', 409)
-            content = info['content']
-        else:
-            content = project_file(project)
-            if content is not None and defaults == {}:
-                return False
-        env = project_test_settings(project, defaults)
-        if content is not None and not regenerate:
+        elif content is not None:
+            if defaults != {}:
+                project_test_settings(project, defaults)
             return False
         base, reference = model_snapshot()
-        specialized = project_inventory(project, base, env)
-        updated = project_report_content(content, specialized, reference)
+        updated = generate_project_report(project, base, reference, defaults)
         try:
             result = write_project_document(project, updated, expected)
         except ValueError as error:

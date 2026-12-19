@@ -5240,7 +5240,7 @@ CAB MUST générer le modèle DEVOPS.md version 0.9 dans son dossier de modèles
 
 ### Requirement: Copies documentaires des projets
 
-CAB MUST fournir un DEVOPS.md dérivé du modèle courant sous l’identité du projet. Les squelettes BUILD.md, DEVELOPMENT_MAP.md, PROJECT.md, README.md et TECHNICAL.md MUST rester sans version de modèle. Une écriture prise en charge par CAB de ces squelettes édités MUST inscrire PROJECT_VERSION lorsqu’il est disponible.
+CAB MUST reconstruire DEVOPS.md sous l’identité du projet, en prenant le modèle général courant puis en l’enrichissant avec les données propres au projet. La génération n’ajoute ni Notes locales, ni historique, ni sauvegarde. Les squelettes BUILD.md, DEVELOPMENT_MAP.md, PROJECT.md, README.md et TECHNICAL.md MUST rester sans version de modèle. Une écriture prise en charge par CAB de ces squelettes édités MUST inscrire PROJECT_VERSION lorsqu’il est disponible.
 
 #### Scenario: Copier le relevé manquant
 
@@ -5259,35 +5259,41 @@ CAB MUST fournir un DEVOPS.md dérivé du modèle courant sous l’identité du 
 - **THEN** CAB régénère sans intervention les relevés des projets concernés
 - **AND** CAB analyse les manifestes, verrous et métadonnées locales JavaScript et Python sous l’identité du projet
 - **AND** le modèle générique documente les entrées de ces inventaires
-- **AND** CAB conserve l’introduction locale et les passages libres autour du bloc géré
+- **AND** CAB génère uniquement le modèle courant enrichi par ses collecteurs
 
 #### Scenario: Détecter une modification locale ou externe de DEVOPS.md
 
 - **WHEN** un éditeur ou un outil externe, tel que DIU, modifie le DEVOPS.md d’un projet
 - **THEN** CAB compare l’empreinte sur disque à la dernière empreinte qu’il a écrite et stockée dans la table PostgreSQL des projets
-- **AND** CAB conserve la révision externe et régénère le relevé sur l’événement avec contrôle de concurrence
+- **AND** CAB régénère le relevé sur l’événement avec contrôle de concurrence et remplacement atomique en cas de succès
 - **AND** CAB enregistre l’empreinte du résultat, la diffuse via Electric et évite une nouvelle régénération sur son propre événement
 
 #### Scenario: Comparer la référence sans écraser un relevé
 
 - **WHEN** la fiche du projet est consultée pendant la réconciliation
 - **THEN** CAB expose son empreinte et la référence générique effectivement utilisée
-- **AND** CAB distingue un document historique et en préserve le contenu lorsqu’il ajoute son bloc géré
+- **AND** la consultation conserve le fichier courant jusqu’à un remplacement vérifié
 
 #### Scenario: Restaurer la hiérarchie d’un relevé existant
 
 - **WHEN** CAB crée un relevé ou réconcilie un relevé historique ou en mode inventory
 - **THEN** le relevé reprend la hiérarchie complète du modèle générique et insère les inventaires JavaScript et Python sous leurs rubriques parentes
-- **AND** CAB sauvegarde l’ancien document, conserve le texte libre dans Notes locales et publie le nouveau SHA-256
-- **AND** CAB laisse un document au bloc ambigu intact et affiche son état de conflit
-- **AND** une réconciliation suivante conserve les notes et évite les doublons
+- **AND** CAB remplace aussi les relevés qui contiennent Notes locales, même si les empreintes antérieures étaient cohérentes
+- **AND** une modification concurrente ou un échec du générateur laisse le fichier courant en place
+- **AND** une réconciliation suivante évite une nouvelle écriture si le document et son empreinte sont déjà à jour
 
 #### Scenario: Insérer les observations de compilation Python
 
 - **WHEN** le collecteur de compilation retourne son titre historique et les observations d’outils
 - **THEN** CAB insère les observations dans Langages → Python → Outils de compilation et conserve ce titre de rubrique unique
 - **AND** CAB reprend un bloc existant affecté même si son modèle de référence est inchangé
-- **AND** CAB sauvegarde le document précédent et conserve les notes locales
+- **AND** CAB publie l’empreinte du résultat sous la même règle de génération neuve
+
+#### Scenario: Régénérer manuellement depuis le modèle courant
+
+- **WHEN** un administrateur demande la régénération avec l’empreinte actuelle
+- **THEN** CAB construit et publie un document neuf avec le même générateur que la reprise automatique
+- **AND** CAB rejette une demande fondée sur une empreinte dépassée
 
 ### Requirement: Paramètres DevOps des bancs et des bases de test
 

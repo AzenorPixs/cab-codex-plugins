@@ -22,6 +22,7 @@ if not settings.configured:
 
 from cab_platform import administration, devops_probes as probes, devops_settings as defaults
 from cab_platform import devops_template as report, project_templates as templates
+from cab_platform.core.commands import Refused
 
 
 class DevopsReportTests(unittest.TestCase):
@@ -97,13 +98,13 @@ class DevopsReportTests(unittest.TestCase):
         docker.assert_not_called()
         lxc.assert_not_called()
 
-    def test_project_hash_tracks_exact_model_and_preserves_local_notes(self):
+    def test_project_hash_tracks_exact_model(self):
         template=templates.generated_devops_path()
         template.parent.mkdir(parents=True)
         base='# DEVOPS.md\nVersion : 0.9\n\n# Modèle général\n'
         template.write_text(base)
         _, digest=report.model_snapshot()
-        content=report.project_report_content(None,base+'## Inventaire projet\n',digest)
+        content=report.project_report_content(base+'## Inventaire projet\n',digest)
         self.assertTrue(report.copy_devops(self.root,content.encode()))
         self.assertFalse(report.copy_devops(self.root,b'new'))
         self.assertEqual(report.project_devops_info(self.project)['status'],'current')
@@ -112,24 +113,34 @@ class DevopsReportTests(unittest.TestCase):
         path=self.root/'DEVOPS.md'
         path.write_text(content+'\nNotes du projet.\n')
         _, new_digest=report.model_snapshot()
-        revised=report.project_report_content(path.read_text(),template.read_text(),new_digest)
+        revised=report.project_report_content(template.read_text(),new_digest)
         expected=sha256(path.read_bytes()).hexdigest()
         self.assertTrue(report.copy_devops(self.root,revised.encode(),expected))
-        self.assertIn('Notes du projet.',path.read_text())
+        self.assertNotIn('Notes du projet.',path.read_text())
         self.assertEqual(report.project_devops_info(self.project)['reference_sha256'],new_digest)
         path.write_text(path.read_text().replace('Nouvelle révision','Changement manuel'))
         self.assertEqual(report.project_devops_info(self.project)['status'],'modified')
         with self.assertRaises(ValueError):
             report.copy_devops(self.root,b'overwrite',expected)
 
-    def test_historical_document_keeps_exact_notes_and_a_single_complete_block(self):
-        base = '# DEVOPS.md\nVersion : 0.9\n\n# Matériels\n\n# Langages\n'
-        legacy = '# Historique\n\nUne section écrite dans le projet.\n~~~~\n'
-        result = report.project_report_content(legacy, base, 'a'*64)
-        self.assertTrue(result.startswith('# DEVOPS.md\nVersion : 0.9\n'))
-        self.assertIn('cab-devops-reference: full '+('a'*64), result)
-        self.assertIn('# Notes locales\n\n~~~~~\n' + legacy + '~~~~~\n', result)
-        self.assertEqual(report.project_report_content(result, base, 'a'*64), result)
+    def test_manual_generation_replaces_historical_content_and_is_reproducible(self):
+        template = templates.generated_devops_path()
+        template.parent.mkdir(parents=True)
+        base = '# DEVOPS.md\nVersion : 0.9\n\n# Matériels\n'
+        template.write_text(base)
+        path = self.root / 'DEVOPS.md'
+        path.write_text('# Historique\n\n# Notes locales\nUne ancienne note.\n')
+        expected = sha256(path.read_bytes()).hexdigest()
+        specialized = base + '\n## TPM\n\n  * Accès constaté\n'
+        with patch.object(defaults, 'project_test_settings', return_value={}), \
+                patch.object(report, 'project_inventory', return_value=specialized):
+            first = report.refresh_project_devops(self.project, expected=expected, regenerate=True)
+            second = report.refresh_project_devops(self.project, expected=first['sha256'], regenerate=True)
+        self.assertIn('Accès constaté', first['content'])
+        self.assertNotIn('Notes locales', first['content'])
+        self.assertNotIn('ancienne note', first['content'])
+        self.assertEqual(second, first)
+        self.assertEqual(first['status'], 'current')
 
     def test_project_inventories_keep_the_model_parents(self):
         base = ('# DEVOPS.md\nVersion : 0.9\n\n# Langages\n\n## NPM\n\n'
@@ -149,12 +160,31 @@ class DevopsReportTests(unittest.TestCase):
         ])
         self.assertIn('### Outils de compilation\n\n  * Cython', specialized)
 
-    def test_an_ambiguous_marker_is_not_removed(self):
-        body = '# DEVOPS.md\nVersion : 0.9\n\n# Langages\n'
-        prior = report.project_report_content(None, body, 'a'*64)
-        conflict = prior.replace('# Langages', '# Langages modifié')
-        with self.assertRaisesRegex(ValueError, 'devops-project-document-conflict'):
-            report.project_report_content(conflict, body, 'a'*64)
+    def test_manual_generation_rejects_an_edit_during_collection(self):
+        template = templates.generated_devops_path()
+        template.parent.mkdir(parents=True)
+        base = '# DEVOPS.md\nVersion : 0.9\n\n# Langages\n'
+        template.write_text(base)
+        path = self.root / 'DEVOPS.md'
+        prior = report.project_report_content(base, 'a'*64)
+        path.write_text(prior)
+        current = sha256(path.read_bytes()).hexdigest()
+        modified = prior.replace('# Langages', '# Langages modifié')
+
+        def collect(*_args):
+            path.write_text(modified)
+            return base
+
+        with patch.object(defaults, 'project_test_settings', return_value={}), \
+                patch.object(report, 'project_inventory', side_effect=collect):
+            with self.assertRaisesRegex(Refused, 'devops-project-document-conflict'):
+                report.refresh_project_devops(self.project, expected=current, regenerate=True)
+            self.assertEqual(path.read_text(), modified)
+            self.assertEqual(report.project_devops_info(self.project)['status'], 'modified')
+            replacement = report.refresh_project_devops(
+                self.project, expected=sha256(path.read_bytes()).hexdigest(), regenerate=True)
+        self.assertNotIn('modifié', replacement['content'])
+        self.assertEqual(replacement['status'], 'current')
 
     def test_docker_and_lxc_tpm_outcomes_are_independent(self):
         with patch.object(probes.Path,'exists',return_value=True), \

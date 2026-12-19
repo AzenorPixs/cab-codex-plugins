@@ -1,6 +1,6 @@
 # TECHNICAL.md — Codex Approval Bridge (CAB)
 
-Version : 4.27.2
+Version : 4.27.3
 
 ## Catalogue des modèles de projet
 
@@ -22,25 +22,22 @@ le dernier SHA-256 DEVOPS.md écrit par CAB sont enregistrés dans
 `project_template_projection` filtrée par projet. Elle exclut le texte des
 documents et les variables de publication.
 
-Le service observe les répertoires de projet avec inotify. Les événements
-sur les entrées des inventaires déclenchent un recalcul local et un changement
-du modèle générique déclenche le recalcul des projets concernés. Une écriture
-externe de DEVOPS.md est comparée à l’empreinte persistée, sauvegardée puis
-réconciliée par écriture conditionnelle sous l’identité du projet. Les
-révisions locales remplacées sont conservées dans l’état privé du service.
-La réconciliation restaure la projection après un redémarrage.
+Le service observe les répertoires de projet avec inotify. Un changement
+du modèle, d’une entrée d’inventaire ou du relevé local déclenche une
+réconciliation. CAB construit le document à partir du modèle général courant
+et des observations du projet. Le fichier précédent fournit l’empreinte de
+préimage pour le remplacement atomique sous l’identité du projet.
+Le relevé généré n’a ni Notes locales, ni historique, ni sauvegarde.
 
-Le catalogue de projet ouvre une fiche dédiée avec le visualiseur générique.
-L’ancienne route DEVOPS renvoie à cette fiche. À la réconciliation, CAB
-détecte le format historique inventory même si les SHA-256 concordent, puis
-publie le modèle complet après sauvegarde. Le texte libre est conservé dans
-une section distincte afin que ses anciens titres n’interfèrent pas avec les
-onglets du relevé. Un bloc ambigu reste visible sous son empreinte actuelle.
+Le catalogue ouvre une fiche dédiée. L’ancienne route DEVOPS renvoie à cette
+fiche. CAB reprend un relevé historique, modifié ou complété hors de son
+bloc, même si les empreintes antérieures concordent. Un échec ou une écriture
+concurrente laisse le fichier courant en place. La réconciliation restaure
+la projection après un redémarrage.
 
 Le catalogue et la fiche des projets lisent DEVELOPMENT_MAP.md et
-TECHNICAL.md jusqu’à 2 Mio. La génération du relevé réconcilie les blocs
-contenant l’ancien titre Python de compilation même si l’empreinte du
-modèle est inchangée. Les notes restent hors du bloc généré.
+TECHNICAL.md jusqu’à 2 Mio. La génération insère les observations des outils
+de compilation dans leur rubrique Python.
 
 Administration → DevOps conserve les paramètres de test dans un fichier
 d’état privé. Le provisionnement ajoute uniquement les clés manquantes sous

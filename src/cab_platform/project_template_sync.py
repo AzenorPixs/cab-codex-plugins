@@ -23,7 +23,6 @@ STARTERS = {
 MANAGED = {'AGENTS.md', 'CODING_RULES.md', 'DEVOPS.md', '.gitignore'}
 LARGE_PROJECT_DOCUMENTS = frozenset({'DEVELOPMENT_MAP.md', 'TECHNICAL.md'})
 LARGE_PROJECT_DOCUMENT_LIMIT = 2 * 1024 * 1024
-COMPILATION_BACKUP = 'before-python-heading-fix'
 CODING_HEADINGS = {
     'Bash et Shell': 'bash',
     'Python': 'python',
@@ -97,10 +96,10 @@ def render_coding_rules(document, languages):
     return ''.join(result).rstrip() + '\n'
 
 
-def preserve_revision(project, filename, content, *, revision='previous'):
+def preserve_revision(project, filename, content):
     identity = sha256(project.pk.encode()).hexdigest()
     directory = private_dir(STATE / 'project-template-revisions' / identity / filename)
-    devops.atomic_markdown(directory / revision, content)
+    devops.atomic_markdown(directory / 'previous', content)
 
 
 def write_document(project, filename, desired, previous, *, preserve=False):
@@ -118,25 +117,20 @@ def reconcile_devops(project, document, previous, tracked, local_changed):
     if not document:
         return tracked
     current = digest(previous) if previous is not None else None
-    marker = devops.project_report_marker(previous)
-    bad_heading = devops.has_legacy_compilation_title(marker)
-    legacy = previous is not None and (marker is None or marker[1] == 'inventory')
-    changed_externally = previous is not None and tracked.get('cab_sha256') not in (None, current)
+    try:
+        marker = devops.project_report_marker(previous)
+    except ValueError:
+        marker = None
     local_changed = local_changed or tracked.get('pending_inventory', False)
-    if (previous is not None and not legacy and not bad_heading and tracked.get('cab_sha256') == current
+    if (devops.has_current_project_layout(previous, marker) and tracked.get('cab_sha256') == current
             and tracked.get('reference_sha256') == document['sha256'] and not local_changed):
         return tracked
     if GitFileReservation.objects.filter(project=project, path='DEVOPS.md', active=True).exists():
         return {**tracked, 'pending_inventory': True} if local_changed else tracked
-    from .devops_settings import project_test_settings
 
-    base, reference = document['content'], document['sha256']
-    env = project_test_settings(project)
-    specialized = devops.project_inventory(project, base, env)
-    result = devops.project_report_content(previous, specialized, reference)
-    if bad_heading:
-        preserve_revision(project, 'DEVOPS.md', previous, revision=COMPILATION_BACKUP)
-    if not write_document(project, 'DEVOPS.md', result, previous, preserve=changed_externally or legacy):
+    reference = document['sha256']
+    result = devops.generate_project_report(project, document['content'], reference)
+    if not write_document(project, 'DEVOPS.md', result, previous):
         return {**tracked, 'pending_inventory': True} if local_changed else tracked
     return {'cab_sha256': digest(result), 'reference_sha256': reference}
 
@@ -217,13 +211,8 @@ def reconcile_project(project_id, documents, *, local_changed=False):
 @transaction.atomic
 def regenerate_project_devops(project_id, expected):
     project = Project.objects.select_for_update().get(pk=project_id)
-    current = devops.project_devops_info(project)
-    if current['sha256'] == expected and current['status'] in ('legacy-layout', 'untracked'):
-        content = current['content']
-        if devops.has_legacy_compilation_title(devops.project_report_marker(content)):
-            preserve_revision(project, 'DEVOPS.md', content, revision=COMPILATION_BACKUP)
-        else:
-            preserve_revision(project, 'DEVOPS.md', content)
+    if GitFileReservation.objects.filter(project=project, path='DEVOPS.md', active=True).exists():
+        raise Refused('devops-project-document-conflict', 409)
     report = devops.refresh_project_devops(project, expected=expected, regenerate=True)
     publish_project_catalogue(project, {'cab_sha256': report['sha256'],
                                         'reference_sha256': report['reference_sha256']})

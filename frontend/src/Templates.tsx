@@ -502,7 +502,7 @@ function ProjectDevops({projectId, home}: {projectId: string; home: ReactNode}) 
   if(query.isPending)return <>{navigation}<p role="status">Chargement du relevé DEVOPS…</p></>
   if(!query.data)return <>{navigation}<p role="alert">{query.error?.message}</p></>
   const current=query.data
-  const controls=current.can_regenerate&&current.status!=='modified'&&current.model_sha256&&<>
+  const controls=current.can_regenerate&&current.model_sha256&&<>
     <button type="button" disabled={regenerate.isPending} onClick={()=>regenerate.mutate(current.sha256)}>
       {regenerate.isPending?'Régénération…':'Régénérer'}
     </button>

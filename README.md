@@ -1,6 +1,6 @@
 # Codex Approval Bridge — CAB
 
-Version : 4.27.2
+Version : 4.27.3
 
 ## Composants
 
@@ -385,17 +385,16 @@ administrée dans CAB.
 La mise à niveau conserve les données des catalogues et réconcilie la publication Electric après les migrations.
 
 Dans **Projets → Modèles**, le tableau et les fiches lisent les fichiers
-du projet. Chaque nom ouvre une fiche dédiée. DEVOPS.md conserve les
-rubriques du modèle et les notes locales. Les révisions s’actualisent automatiquement. La cartographie et la fiche technique
-du projet sont consultables jusqu’à 2 Mio. CAB crée les
-squelettes manquants, synchronise AGENTS.md et .gitignore, filtre
-CODING_RULES.md d’après PROJECT_LANGUAGES et régénère DEVOPS.md après une
-modification du modèle, des entrées locales ou du relevé lui-même.
+du projet. Chaque nom ouvre une fiche dédiée. La cartographie et la fiche
+technique sont consultables jusqu’à 2 Mio. CAB crée les squelettes manquants,
+synchronise AGENTS.md et .gitignore et filtre CODING_RULES.md d’après
+PROJECT_LANGUAGES.
 
-Le relevé DEVOPS.md 0.9 du catalogue est le modèle général. Dans un projet,
-l’onglet **DEVOPS.md** affiche les dépendances propres au dépôt et compare le
-SHA-256 du modèle utilisé avec celui du modèle courant. Une régénération
-explicite conserve le texte situé hors du bloc géré par CAB. Les réglages
+Le relevé DEVOPS.md 0.9 du catalogue est le modèle général. À chaque
+régénération, CAB reconstruit le relevé du projet depuis ce modèle et ses
+données locales. La fiche DEVOPS.md affiche le SHA-256 du modèle utilisé.
+La génération ne crée ni notes reportées, ni historique, ni sauvegarde.
+Les réglages
 LXC et PostgreSQL de test sont accessibles dans **Administration → DevOps**.
 
 

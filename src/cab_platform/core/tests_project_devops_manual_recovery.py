@@ -27,21 +27,22 @@ class ManualDevopsRecoveryTests(unittest.TestCase):
         self.enterContext(patch.object(sync, 'preserve_revision', self.actions.backup))
         self.enterContext(patch.object(sync, 'publish_project_catalogue', self.actions.publish))
         self.enterContext(patch.object(sync.devops, 'refresh_project_devops', self.actions.regenerate))
-        self.status = self.enterContext(patch.object(sync.devops, 'project_devops_info'))
+        reservations = self.enterContext(patch.object(sync.GitFileReservation.objects, 'filter'))
+        self.reserved = reservations.return_value.exists
+        self.reserved.return_value = False
         self.refresh = sync.regenerate_project_devops.__wrapped__
 
-    def test_backup_precedes_conversion_of_the_requested_revision(self):
-        self.status.return_value = {'status': 'legacy-layout', 'sha256': 'before', 'content': 'Notes exactes'}
+    def test_regeneration_publishes_only_the_current_revision(self):
         self.actions.regenerate.return_value = {'sha256': 'after', 'reference_sha256': 'model'}
 
         self.refresh('project', 'before')
 
-        self.assertEqual(self.actions.mock_calls[0].args, (self.project, 'DEVOPS.md', 'Notes exactes'))
-        self.assertEqual([call[0] for call in self.actions.mock_calls], ['backup', 'regenerate', 'publish'])
+        self.actions.regenerate.assert_called_once_with(self.project, expected='before', regenerate=True)
+        self.assertEqual([call[0] for call in self.actions.mock_calls], ['regenerate', 'publish'])
         self.actions.publish.assert_called_once_with(self.project, {'cab_sha256': 'after', 'reference_sha256': 'model'})
+        self.actions.backup.assert_not_called()
 
-    def test_a_stale_request_does_not_replace_the_backup(self):
-        self.status.return_value = {'status': 'legacy-layout', 'sha256': 'external', 'content': 'Nouvelle édition'}
+    def test_a_stale_request_does_not_publish_or_create_a_backup(self):
         self.actions.regenerate.side_effect = Refused('devops-project-document-conflict', 409)
 
         with self.assertRaisesRegex(Refused, 'devops-project-document-conflict'):
@@ -49,3 +50,9 @@ class ManualDevopsRecoveryTests(unittest.TestCase):
 
         self.actions.backup.assert_not_called()
         self.actions.publish.assert_not_called()
+
+    def test_a_reserved_document_is_protected(self):
+        self.reserved.return_value = True
+        with self.assertRaisesRegex(Refused, 'devops-project-document-conflict'):
+            self.refresh('project', 'before')
+        self.actions.regenerate.assert_not_called()

@@ -1,5 +1,12 @@
 # Historique des versions
 
+## 4.27.4 - 2026-12-19-18-04 - Publié
+
+    - 2026-12-19-18-04 - rebuild-project-devops-from-current-model
+        * Reconstruire chaque DEVOPS.md de projet à partir du modèle général courant et des collecteurs locaux.
+        * Reprendre les anciens relevés sans reporter leurs notes ni créer de sauvegarde.
+        * Publier l’empreinte du relevé courant et protéger les écritures concurrentes.
+
 ## 4.27.3 - 2026-12-19-16-55 - Publié
 
     - 2026-12-19-16-55 - fix-devops-python-heading-and-project-document-limit
