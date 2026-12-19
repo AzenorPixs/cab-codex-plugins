@@ -710,6 +710,9 @@ def _validate(actor, data):
         missing=[item for item in dossier(run,plan)['missing'] if item!='stage:12:agent-validation-required']
         if missing:
             return {'validated':False,'stage':12,'missing':missing,'reports':reports(run)}
+    if name == 'closure':
+        from .closure_requalification import clean
+        clean(run, current)
     old=ChangeStageIteration.objects.filter(run=run,stage__key=name,parent__isnull=True,
             asynchronous=False,ended_at__isnull=True).first()
     if old and name=='implementation' and run.actor.agent in ('codex','codex-cli','opencode'):

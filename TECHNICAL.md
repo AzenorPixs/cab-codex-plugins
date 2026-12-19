@@ -1,8 +1,10 @@
 # TECHNICAL.md — Codex Approval Bridge (CAB)
 
-Version : 4.26.0
+Version : 4.27.0
 
 ## Catalogue des modèles de projet
+
+Le migrateur PostgreSQL prépare la projection. L’installateur habilité réconcilie la publication Electric après la migration. Les reprises de preuve en clôture vérifient les entrées contre le commit livré et utilisent un atelier en lecture seule sur les sources.
 
 Les métadonnées calculées sont conservées dans `project_templates` et
 projetées dans `project_template_catalog` dans la même transaction.

@@ -23,7 +23,9 @@ AGENT_ACTIONS = {
                 'requalifier': 'Contrôles après retrait en file'},
     'statistics': {'rapport': 'Rapport statistique contrôlé'},
     'publication': {'publication': 'Publication contrôlée', 'artefact': 'Artefact contrôlé'},
-    'closure': {'dossier': 'Dossier de clôture contrôlé'},
+    'closure': {'dossier': 'Dossier de clôture contrôlé',
+                'preparer-cloture': 'Atelier de requalification préparé en clôture',
+                'requalifier-cloture': 'Contrôle de clôture remis en file'},
 }
 
 # Clé, libellé et étape fixe. None désigne le passage actif au moment du reçu.
@@ -373,6 +375,11 @@ def _declare(actor,data):
     if action == 'requalifier':
         from .stage_protocol import requalify_retirement
         receipt['operations'] = requalify_retirement(run, current['attempt'])
+    if action in ('preparer-cloture', 'requalifier-cloture'):
+        from . import closure_requalification
+        result = (closure_requalification.prepare(run) if action == 'preparer-cloture'
+                  else closure_requalification.admit(run, current['attempt'], key))
+        receipt.update(result)
     if action == 'inventaire':
         report = current.get('cab', {})
         inventory = report.get('inventory', {})
@@ -415,6 +422,10 @@ def _declare(actor,data):
         result.update(source_revision=receipt['source_revision'], workshop=receipt['workshop'])
     if action == 'requalifier':
         result['operations'] = receipt['operations']
+    if action in ('preparer-cloture', 'requalifier-cloture'):
+        result.update({name: receipt[name] for name in
+                       ('source_revision', 'delivery_id', 'commit', 'rules', 'workshop', 'operations')
+                       if name in receipt})
     c.event(run,'stage-action-declared',{'request_id':key,'fingerprint':fingerprint,'result':result})
     return result
 

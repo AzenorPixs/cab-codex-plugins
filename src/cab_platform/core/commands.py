@@ -482,7 +482,7 @@ def docker_operation_profile(run, request):
 
 
 @transaction.atomic
-def start_operation(actor,data,*,host_authorized=False,cleanup_qualification=False):
+def start_operation(actor,data,*,host_authorized=False,cleanup_qualification=False,closure_qualification=False):
     require(host_authorized or 'host_authorization' not in data,'host-authorization-required',403)
     native=data.get('kind')=='native'
     r=run_scope(actor,data['run_id'],data['project_id'],lock=True,owner=not native)
@@ -510,7 +510,11 @@ def start_operation(actor,data,*,host_authorized=False,cleanup_qualification=Fal
     cleanup = cleanup_passage(r)
     cleanup_verification = (cleanup_qualification and data['kind'] in ('local', 'external')
                             and data.get('phase') == 'verification' and not data.get('write_paths'))
-    require(cleanup is None or (r.stage == 10 and not cleanup.get('validated')
+    post_delivery_verification = (closure_qualification and r.stage == 12
+                                  and cleanup is not None and cleanup.get('validated')
+                                  and data['kind'] == 'local' and data.get('phase') == 'verification'
+                                  and not data.get('write_paths') and not resources)
+    require(cleanup is None or post_delivery_verification or (r.stage == 10 and not cleanup.get('validated')
             and (cleanup_verification or data['kind'] == 'external' and data.get('phase') in BANK_PHASES)),
             'cleanup-operation-not-allowed')
     if r.configuration.get('archive_revalidation') and not native:

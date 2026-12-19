@@ -1,6 +1,6 @@
 # DEVELOPMENT_MAP.md - Codex Approval Bridge
 
-Version : 4.26.0
+Version : 4.27.0
 
 
 ## Reprise de publication avant effet
@@ -160,6 +160,10 @@ Web existant. La publication Debian et l’activation suivent leurs reçus CAB.
 ## Qualification TED du runtime sans migration
 
 [`allow-ted-runtime-without-postgresql-migration`](openspec/changes/archive/2026-12-15-allow-ted-runtime-without-postgresql-migration/), code non attribué. Ce change traite la bascule et la restauration sur le même schéma PostgreSQL. Son activation est un prérequis du RUN Export.
+
+## Migration Electric et requalification de clôture
+
+[fix-electric-migration-and-post-publication-evidence](openspec/changes/archive/2026-12-19-fix-electric-migration-and-post-publication-evidence/), code non attribué. Correctif commun des droits Electric et du contrôle en clôture.
 
 ## Catalogue vivant des modèles par projet
 

@@ -1,3 +1,5 @@
+Version : 4.27.0
+
 La migration `0039_ccab_incident_table` renomme la table des incidents en `ccab`. Elle conserve les identifiants, relations, preuves, claims et résolutions. Sauvegarder avant migration et vérifier l’empreinte canonique complète du registre avant/après à une frontière coordonnée.
 
 Un reçu PARTIAL dont le commit est FAILED avant références peut être inspecté
@@ -1948,6 +1950,8 @@ terminal et déplace son tag de version sans v. La clôture attend les reçus.
 Pour 3.2.17, les releases DIU restent différées sur choix explicite du développeur.
 
 ## Référentiels et modèles du paquet Debian
+
+La configuration Debian applique le schéma avec le rôle de migration avant de réconcilier la publication Electric avec le rôle habilité. Une reprise conserve la migration déjà appliquée.
 
 Le manifeste installe aussi `integrations/templates/` dans
 `/usr/share/cab/templates/`. Le catalogue standard de Forgejo 16.0.2 est conservé

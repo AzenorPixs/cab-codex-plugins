@@ -1,5 +1,12 @@
 # Historique des versions
 
+## 4.27.1 - 2026-12-19-15-26 - Publié
+
+    - 2026-12-19-15-26 - fix-electric-migration-and-post-publication-evidence
+        * Réconcilier la publication Electric avec le rôle habilité après la migration du schéma PostgreSQL.
+        * Requalifier en clôture un contrôle local sur les entrées de la livraison acquise, sans réémettre le commit ni le tag.
+        * Comparer les entrées des contrôles de contenu selon leurs octets, leur lisibilité et leur caractère exécutable.
+
 ## 4.27.0 - 2026-12-19-13-58 - Publié
 
     - 2026-12-19-13-58 - add-live-project-template-catalog

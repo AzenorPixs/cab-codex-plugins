@@ -127,7 +127,16 @@ def view(run,plan=None):
     if finalizing:result['missing']=sorted(set(result['missing'])|set(plan.missing))
     pending=list(run.operation_set.exclude(state__in=c.TERMINAL).values('request_id','state'))
     from cab_platform.closure_git import view as terminal_view
-    return {**result,'terminal_git':terminal_view(run),'next_actions':next_actions(result['missing'],plan.policy),'pending_operations':pending,'check_revisions':plan.check_revisions,'phase':'FINALIZING' if finalizing else 'REVIEW' if result['missing']==['reserved-review-required'] and run.state=='REVIEW_PENDING' else 'WAITING' if result['missing'] else 'READY','policy_digest':plan.digest,'nature':plan.policy.get('nature')}
+    actions = next_actions(result['missing'], plan.policy)
+    if run.stage == 12 and run.configuration.get('cleanup_at_stage_10'):
+        local_rules = {rule['id'] for rule in plan.policy['checks'] if rule.get('inputs') and rule['executor'] == 'local'}
+        for action in actions:
+            if action.get('rule_id') in local_rules and action.get('command') == 'operation.start':
+                action.update(command='run.stage.action', preparation='preparer-cloture',
+                              action='requalifier-cloture',
+                              requires=['livraison et commit vérifiés', 'entrées conformes au commit'])
+                action.pop('alternative', None)
+    return {**result,'terminal_git':terminal_view(run),'next_actions':actions,'pending_operations':pending,'check_revisions':plan.check_revisions,'phase':'FINALIZING' if finalizing else 'REVIEW' if result['missing']==['reserved-review-required'] and run.state=='REVIEW_PENDING' else 'WAITING' if result['missing'] else 'READY','policy_digest':plan.digest,'nature':plan.policy.get('nature')}
 
 def prepare_review(run,plan,result):
     tests=[]

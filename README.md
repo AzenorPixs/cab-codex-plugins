@@ -1,6 +1,6 @@
 # Codex Approval Bridge — CAB
 
-Version : 4.26.0
+Version : 4.27.0
 
 ## Composants
 
@@ -381,6 +381,8 @@ côté du chemin du projet. Une sélection vide applique la licence par défaut
 administrée dans CAB.
 
 ## Modèles
+
+La mise à niveau conserve les données des catalogues et réconcilie la publication Electric après les migrations.
 
 Dans **Projets → Modèles**, le tableau et les fiches lisent les fichiers
 du projet. Les révisions s’actualisent automatiquement. CAB crée les

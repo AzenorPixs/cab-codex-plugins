@@ -10,9 +10,7 @@ def enable_projection(apps, schema_editor):
         cursor.execute("SELECT 1 FROM pg_roles WHERE rolname='cab_electric'")
         if cursor.fetchone():
             cursor.execute("GRANT SELECT (project_id, data) ON project_template_projection TO cab_electric")
-        cursor.execute("SELECT 1 FROM pg_publication WHERE pubname='electric_publication_default' AND NOT puballtables")
-        if cursor.fetchone():
-            cursor.execute("ALTER PUBLICATION electric_publication_default ADD TABLE project_template_projection")
+        # L’installateur réconcilie la publication avec son autorité PostgreSQL.
 
 
 class Migration(migrations.Migration):

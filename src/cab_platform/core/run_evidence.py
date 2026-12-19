@@ -241,7 +241,15 @@ def check_input_revision(run, check):
             file = c.safe_path(root, actual)
             if not file.is_file() or file.stat().st_size > 64 * 1024 * 1024:
                 return None
-            entries.append([name, file.stat().st_mode & 0o777, sha256(file.read_bytes()).hexdigest()])
+            mode = file.stat().st_mode & 0o777
+            if check.get('input_mode') == 'readable-content':
+                import os
+                from cab_platform.os_access import accessible
+
+                if not accessible(file, run.project.owner_uid, os.R_OK):
+                    return None
+                mode &= 0o111
+            entries.append([name, mode, sha256(file.read_bytes()).hexdigest()])
     except (OSError, ValueError, c.Refused):
         return None
     return c.digest([__version__, entries])
