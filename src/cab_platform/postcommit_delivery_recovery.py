@@ -171,7 +171,47 @@ def verify_interruption(current, observed, *, cleanup_lock=False):
               'postcommit-interruption-unproven')
 
 
-def verify_steps(current, steps):
+def attested_forge_steps(current, steps):
+    """Sépare les envois déjà vérifiés des destinations encore vierges sous NV."""
+    plan = current.plan
+    if not (plan.get('git_only') and plan.get('preserve_version') and not current.tag_oid):
+        return ()
+    completed = set()
+    forges = {'forge:' + target['name']: target for target in plan['forges']}
+    expected = {*forges, *('verify:' + target['name'] for target in plan['forges'])}
+    c.require(expected <= steps.keys(), 'postcommit-steps-divergent')
+    for key, target in forges.items():
+        step = steps[key]
+        if step['state'] != 'COMPLETED':
+            continue
+        receipt = step['receipt']
+        c.require(receipt.get('commit') == current.commit_oid
+                  and receipt.get('branch') == target['branch']
+                  and receipt.get('previous') == (target['remote'] or None)
+                  and receipt.get('tag') is None and receipt.get('tag_oid') is None
+                  and receipt.get('verified') is True, 'postcommit-forge-receipt-divergent')
+        completed.add(key)
+
+    if not completed:
+        return ()
+    c.require(not GitDeliveryReservation.objects.filter(
+        delivery=current, step__in=forges.keys() - completed,
+    ).exists(), 'postcommit-downstream-dispatched')
+    verified = set()
+    for key, target in forges.items():
+        verify_key = 'verify:' + target['name']
+        check = steps[verify_key]
+        if check['state'] != 'COMPLETED':
+            continue
+        receipt = check['receipt']
+        c.require(completed == forges.keys() and receipt.get('commit') == current.commit_oid
+                  and receipt.get('branch') == target['branch'] and receipt.get('tag') is None
+                  and receipt.get('verified') is True, 'postcommit-forge-receipt-divergent')
+        verified.add(verify_key)
+    return tuple(sorted(completed | verified))
+
+
+def verify_steps(current, steps, *, completed=()):
     preserved = current.plan.get('preserve_version') is True
     version_after_commit = current.plan.get('project_version_after_commit') is True
     full = current.plan.get('full_publication_worktree') is True
@@ -180,6 +220,8 @@ def verify_steps(current, steps):
     c.require(set(by_key) == set(delivery._delivery_keys(current.plan)) and local <= by_key.keys(),
               'postcommit-steps-divergent')
     for key, step in by_key.items():
+        if key in completed:
+            continue
         expected = ('SKIPPED' if preserved and key in ('version', 'version-projection')
                     or full and version_after_commit and not delivery.uses_prepared_version(current.plan)
                     and key == 'version-projection'
@@ -707,7 +749,10 @@ def snapshot(current):
             verify_interruption(current, interruption.data)
             boundary = {'interruption_id': interruption.pk, 'interruption_digest': c.digest(interruption.data)}
     steps = list(current.steps.order_by('pk').values('key', 'state', 'receipt'))
-    commit = verify_steps(current, steps)
+    completed = attested_forge_steps(current, {step['key']: step for step in steps})
+    commit = verify_steps(current, steps, completed=completed)
+    if completed:
+        boundary['completed_git_steps'] = list(completed)
     effect = GitSessionEffect.objects.filter(
         run=run, request_id=f'delivery-{current.pk}-commit', git_index_id=current.git_index_id,
         state='COMPLETED',
@@ -757,7 +802,7 @@ def snapshot(current):
     }
 
 
-def observe_forges(current):
+def observe_forges(current, completed=()):
     plan = current.plan
     preserved = plan.get('preserve_version') is True
     observed = delivery.delivery_preflight(
@@ -769,7 +814,9 @@ def observe_forges(current):
     c.require(all(item.get('tag_snapshot') for item in plan['forges']) if preserved else True,
               'postcommit-forge-references-divergent')
     selected = lambda values: [{key: forge[key] for key in fields} for forge in values]
-    c.require(selected(observed['forges']) == selected(plan['forges']),
+    expected = [{**target, 'remote': current.commit_oid}
+                if 'forge:' + target['name'] in completed else target for target in plan['forges']]
+    c.require(selected(observed['forges']) == selected(expected),
               'postcommit-forge-references-divergent')
     return observed
 
@@ -811,7 +858,7 @@ def dispatch(actor, data):
 
     try:
         before = snapshot(current)
-        forges = observe_forges(current)
+        forges = observe_forges(current, before.get('completed_git_steps', ()))
     except c.Refused:
         if not inspect:
             prior = _prior(current, request_id, fingerprint)
@@ -851,7 +898,8 @@ def dispatch(actor, data):
             'commit_replayed': False,
             **{name: before[name] for name in ('interruption_id', 'projection_boundary', 'cleanup_boundary',
                                               'versioned_cleanup_boundary', 'publication_workspace_boundary',
-                                              'cleanup_lock_boundary', 'interrupted_worktree_boundary') if name in before},
+                                              'cleanup_lock_boundary', 'interrupted_worktree_boundary',
+                                              'completed_git_steps') if name in before},
         }
         resumed = PRESERVED_RESUMED if current.plan.get('preserve_version') else RESUMED
         if 'versioned_projection_boundary' in before:
@@ -868,6 +916,8 @@ def dispatch(actor, data):
         current.plan = {**current.plan, 'resume_committed': True}
         if 'cleanup_lock_boundary' in before:
             current.plan['verified_cleanup_lock_resume'] = request_id
+        if 'completed_git_steps' in before:
+            current.plan['verified_git_progress'] = before['completed_git_steps']
         if 'projection_boundary' in before:
             current.plan['resume_worktree_projection'] = before['projection_boundary']
         if 'publication_ref' in current.plan:
@@ -878,24 +928,31 @@ def dispatch(actor, data):
 
 
 def recover_versioned_projections():
-    """Examine seulement les blocages de projection versionnée avant effet aval."""
+    """Réconcilie les preuves postcommit locales et les envois Git attestés."""
     actor = Actor.objects.filter(pk='system-admin', active=True, uid=0, role='admin').first()
     if actor is None:
         return
+    from django.db.models import Q
+
     candidates = GitDelivery.objects.filter(
+        Q(plan__workspace_projection__state='PENDING',
+          plan__worktree_cleanup__reason='git-alignment-projection-unconfirmed',
+          plan__project_version_after_commit=True)
+        | Q(plan__recover_attested_forges=True, steps__key__startswith='forge:', steps__state='COMPLETED'),
         state='UNKNOWN', run__state__in=('WORKING', 'FINALIZATION_PENDING'), run__suspension='',
-        plan__workspace_projection__state='PENDING',
-        plan__worktree_cleanup__reason='git-alignment-projection-unconfirmed',
-        plan__project_version_after_commit=True,
-    ).select_related('run', 'project', 'git_index').order_by('updated', 'pk')
+    ).select_related('run', 'project', 'git_index').distinct().order_by('updated', 'pk')
     for current in candidates.iterator():
-        if not versioned_projection_candidate(current):
+        git_progress = current.plan.get('recover_attested_forges') is True
+        if not (git_progress or versioned_projection_candidate(current)):
             continue
+        kind = 'git-progress' if git_progress else 'versioned-projection'
         request = {'project_id': current.project_id, 'run_id': current.run.run_id, 'delivery_id': current.pk}
         try:
             preview = dispatch(actor, {**request, 'action': ACTIONS[0]})
+            identity = (f'{current.pk}-{preview["proof"]["steps_digest"][:16]}'
+                        if git_progress else str(current.pk))
             dispatch(actor, {
-                **request, 'action': ACTIONS[1], 'request_id': f'auto-versioned-projection-{current.pk}',
+                **request, 'action': ACTIONS[1], 'request_id': f'auto-{kind}-{identity}',
                 'expected_digest': preview['expected_digest'],
                 'authorization': 'Politique CAB de reprise automatique sur projection Git attestée.',
             })
@@ -903,18 +960,17 @@ def recover_versioned_projections():
             diagnostic = {'delivery_id': current.pk, 'reason': getattr(error, 'code', type(error).__name__)}
             if isinstance(error, c.Refused) and error.details and 'path' in error.details:
                 diagnostic['path'] = error.details['path']
-            last = Event.objects.filter(run=current.run, kind='versioned-projection-recovery-protected',
+            event_kind = kind + '-recovery-protected'
+            last = Event.objects.filter(run=current.run, kind=event_kind,
                                         data__delivery_id=current.pk).order_by('-pk').first()
             if last is None or last.data != diagnostic:
-                c.event(current.run, 'versioned-projection-recovery-protected', diagnostic)
+                c.event(current.run, event_kind, diagnostic)
 
     # Une admission durable peut survivre à la chute du superviseur avant son
     # callback. Le worker réclame PENDING sous verrou avant toute exécution.
-    from django.db.models import Q
-
     admitted = GitDelivery.objects.filter(
         Q(plan__has_key='verified_local_projection_resume') | Q(plan__has_key='verified_cleanup_lock_resume')
-        | Q(plan__has_key='verified_interrupted_worktree_retirement'),
+        | Q(plan__has_key='verified_interrupted_worktree_retirement') | Q(plan__has_key='verified_git_progress'),
         state='PENDING', run__state__in=('WORKING', 'FINALIZATION_PENDING'), run__suspension='',
         plan__resume_committed=True,
     )

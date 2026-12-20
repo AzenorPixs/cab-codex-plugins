@@ -1544,7 +1544,7 @@ def _observed_delivery_step(step):
     return delivery
 
 
-def _set_step(delivery_id, key, state, receipt=None):
+def _record_step(delivery_id, key, state, receipt):
     from django.db import transaction
     from .core.models import GitDeliveryStep
     from .delivery_reservations import claim, release_step
@@ -1562,10 +1562,20 @@ def _set_step(delivery_id, key, state, receipt=None):
         from .stage_substeps import delivery_step
         linked=delivery_step(_observed_delivery_step(step),key,state,step.receipt)
         if linked:step.stage_iteration=linked;step.save(update_fields=['stage_iteration'])
-    _publish_delivery(delivery_id)
 
 
-def _update_step_receipt(delivery_id,key,receipt):
+def _set_step(delivery_id, key, state, receipt=None):
+    # La projection peut échouer après le commit de la transition. Les deux
+    # transactions sont reprises séparément, sans repasser par l'envoi Git.
+    _retry_initial_delivery_transaction(_record_step, delivery_id, key, state, receipt)
+    _retry_initial_delivery_transaction(_publish_delivery, delivery_id)
+
+
+def _update_step_receipt(delivery_id, key, receipt):
+    _retry_initial_delivery_transaction(_record_step_dispatch, delivery_id, key, receipt)
+
+
+def _record_step_dispatch(delivery_id, key, receipt):
     from django.db import transaction
     from .core.models import GitDeliveryStep
     from .delivery_reservations import record_dispatch
@@ -1600,7 +1610,7 @@ def _start_reserved_step(delivery, key):
             row.state = 'PENDING'
             row.save(update_fields=['plan', 'state', 'updated'])
             event(row.run, 'delivery-resource-waiting', {'step': key, 'blocked_by': error.details})
-        _publish_delivery(delivery.pk)
+        _retry_initial_delivery_transaction(_publish_delivery, delivery.pk)
         return False
     return True
 
@@ -1836,6 +1846,8 @@ def start_delivery(actor, run, version, connector_id, *, complete=False, stage_a
                                  publishes_artifacts(plan))
     if behavior['git_only']:
         require(plan['forges'], 'session-delivery-publication-missing', 409)
+        if preserve:
+            plan['recover_attested_forges'] = True
     plan['evidence_producer']=(policy.data.get('evidence_producer') if policy else None) or ensure_delivery_producer(project)
     plan['package_identity']=package_proof_required(plan,contract.policy['requirements'])
     from .core.models import EvidenceProducer
@@ -2302,6 +2314,14 @@ def _delivery_worker(delivery_id):
             receipt = delivery.steps.get(key='commit', state='COMPLETED').receipt
             require(delivery.commit_oid and receipt.get('commit') == delivery.commit_oid,
                     'session-delivery-commit-proof-divergent', 409)
+            if progress := plan.get('verified_git_progress'):
+                from .postcommit_delivery_recovery import attested_forge_steps, observe_forges, verify_steps
+
+                steps = {step['key']: step for step in delivery.steps.values('key', 'state', 'receipt')}
+                attested = attested_forge_steps(delivery, steps)
+                verify_steps(delivery, list(steps.values()), completed=attested)
+                require(set(progress) <= set(attested), 'postcommit-forge-receipt-divergent')
+                observe_forges(delivery, attested)
             if boundary := plan.get('resume_worktree_projection'):
                 from .postcommit_delivery_recovery import finish_projection
 

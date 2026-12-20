@@ -1,5 +1,11 @@
 # Historique des versions
 
+## 4.27.7 - 2026-12-20-13-23 - Publié
+
+    - 2026-12-20-13-23 - resume-attested-partial-git-publication
+        * Reprendre une publication Git interrompue en conservant les envois déjà vérifiés et en attestant séparément les références de chaque forge.
+        * Retenter les transactions locales de suivi après deadlock sans redispatcher les effets Git.
+
     - 2026-12-20-12-41 - trigger-project-posix-reconciliation
         * Réactualiser les droits POSIX immédiatement depuis Administration → Projets avec la politique enregistrée et le suivi de la passe.
         * Tirer une heure de réconciliation par jour UTC et conserver le créneau après redémarrage.

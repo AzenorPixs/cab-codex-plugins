@@ -1561,7 +1561,7 @@ ainsi que la provenance de chaque écriture indexée ou restante.
 
 ### Requirement: Reprise d’une publication Git sans tag sur commit attesté
 
-CAB MUST proposer un aperçu d’une livraison Git sous NV interrompue après son commit et avant tout envoi attesté. Il MUST vérifier le commit, l’index, le reçu d’interruption ou la preuve de projection locale retenue, les dispenses de version ainsi que les branches et tags des forges sur le plan d’origine.
+CAB MUST proposer un aperçu d’une livraison Git sous NV interrompue après son commit, y compris si certaines forges ont déjà confirmé l’envoi. Il MUST vérifier le commit, l’index, le reçu d’interruption ou la preuve de projection locale retenue, les dispenses de version ainsi que les branches et tags des forges sur le plan d’origine.
 
 #### Scenario: Effet aval vierge sur un reçu interrompu
 
@@ -1588,6 +1588,18 @@ CAB MUST proposer un aperçu d’une livraison Git sous NV interrompue après so
 - **THEN** CAB MUST pouvoir terminer le retrait et poursuivre le même reçu après revérification des preuves et des forges
 - **AND** CAB MUST préserver le worktree et refuser le retrait si un octet étranger à ces rapports diverge
 - **AND** CAB MUST conserver les observations terminales et rattacher les effets restants à un nouveau passage corrélé au même reçu
+
+#### Scenario: Une partie des forges a confirmé l’envoi
+
+- **GIVEN** le commit est attesté et les seules étapes d’envoi déjà exécutées disposent de reçus terminaux vérifiés
+- **WHEN** le worker est interrompu et les branches et tags concordent avec l’état attendu pour chaque forge
+- **THEN** CAB MUST continuer depuis le même reçu et envoyer le commit uniquement aux forges dont l’envoi reste à effectuer
+- **AND** CAB MUST préserver les reçus d’envoi et de vérification déjà acquis et conserver la version et les tags.
+
+#### Scenario: Deadlock pendant une écriture du suivi de publication
+
+- **WHEN** PostgreSQL interrompt une transaction locale de suivi d’une étape de forge
+- **THEN** CAB MUST reprendre de façon bornée cette écriture ou cette projection et MUST NOT redispatcher l’envoi ou le commit.
 
 ### Requirement: Inventaire statistique indépendant des métadonnées de session
 

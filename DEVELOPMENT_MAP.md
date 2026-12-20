@@ -2583,6 +2583,8 @@ publication Git et l’activation du catalogue sur l’hôte suivent leurs preuv
 
 ## Reprise après projection du worktree
 
+[resume-attested-partial-git-publication](openspec/changes/archive/2026-12-20-resume-attested-partial-git-publication/), code non attribué. Reprise d’une publication Git NV après confirmation d’une partie des forges, avec retries de projection bornés.
+
 [recover-interrupted-scoped-worktree-retirement](openspec/changes/archive/2026-12-20-recover-interrupted-scoped-worktree-retirement/), code non attribué. Reprise bornée du retrait après deadlock et rapprochement du même reçu avant effets de forge.
 
 `recover-postcommit-worktree-projection` — code non attribué.
