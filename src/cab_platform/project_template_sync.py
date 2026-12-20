@@ -20,6 +20,7 @@ LOG = logging.getLogger(__name__)
 STARTERS = {
     'BUILD.md', 'DEVELOPMENT_MAP.md', 'PROJECT.md', 'README.md', 'TECHNICAL.md',
 }
+OPTIONAL_SYNC = frozenset({'AGENTS.md', '.gitignore'})
 MANAGED = {'AGENTS.md', 'CODING_RULES.md', 'DEVOPS.md', '.gitignore'}
 LARGE_PROJECT_DOCUMENTS = frozenset({'DEVELOPMENT_MAP.md', 'TECHNICAL.md'})
 LARGE_PROJECT_DOCUMENT_LIMIT = 2 * 1024 * 1024
@@ -78,6 +79,35 @@ def render_agents(content, project):
     replacement = f'Projet : `{name}`. Racine : `{root}`.'
     return re.sub(r'^Projet\s*:.*?Racine\s*:.*$', lambda _: replacement, content,
                   count=1, flags=re.MULTILINE)
+
+
+def effective_model(project, filename, content):
+    return render_agents(content, project) if filename == 'AGENTS.md' else content
+
+
+def synchronization_enabled(project, filename):
+    return project.template_hashes.get('synchronization', {}).get(filename, True)
+
+
+def project_model_content(project, filename):
+    try:
+        revision = generic.template_revision(filename.casefold())
+    except FileNotFoundError:
+        return None
+    return effective_model(project, filename, revision['content'])
+
+
+def template_document(project, filename, *, editable=False):
+    content, _ = read_document(project, filename)
+    document = {'content': content, 'sha256': digest(content) if content is not None else None}
+    if filename in OPTIONAL_SYNC:
+        model = project_model_content(project, filename)
+        document.update(synchronization=synchronization_enabled(project, filename),
+                        model_sha256=digest(model) if model is not None else None,
+                        editable=editable)
+    elif content is None:
+        raise Refused('template-not-found', 404)
+    return document
 
 
 def render_coding_rules(document, languages):
@@ -143,6 +173,8 @@ def catalogue_rows(project, names, references):
         except (OSError, ValueError):
             continue
         if text is None:
+            if filename in OPTIONAL_SYNC:
+                rows[key] = {'label': filename, 'synchronization': synchronization_enabled(project, filename)}
             continue
         row = {
             'label': filename, 'sha256': digest(text), 'version': generic.model_version(key, text),
@@ -150,6 +182,8 @@ def catalogue_rows(project, names, references):
             'token_count': (len(text.encode('utf-8')) + 3) // 4,
             'updated': datetime.fromtimestamp(info.st_mtime, timezone.utc).isoformat(),
         }
+        if filename in OPTIONAL_SYNC:
+            row['synchronization'] = synchronization_enabled(project, filename)
         if key == generic.DEVOPS and references.get('reference_sha256'):
             row['reference_sha256'] = references['reference_sha256']
         rows[key] = row
@@ -158,7 +192,9 @@ def catalogue_rows(project, names, references):
 
 def publish_project_catalogue(project, devops_reference):
     rows = catalogue_rows(project, generic_names(), devops_reference)
-    state = {'files': {name: row['sha256'] for name, row in rows.items()}, 'devops': devops_reference}
+    state = {**project.template_hashes,
+             'files': {name: row['sha256'] for name, row in rows.items() if 'sha256' in row},
+             'devops': devops_reference}
     if project.template_hashes != state:
         project.template_hashes = state
         project.save(update_fields=['template_hashes'])
@@ -177,6 +213,8 @@ def reconcile_project(project_id, documents, *, local_changed=False):
     metadata = read_metadata(project.root, keys=(LANGUAGES,))
     languages = metadata['values'].get(LANGUAGES, '')
     for filename in sorted(STARTERS | (MANAGED - {'DEVOPS.md'})):
+        if not synchronization_enabled(project, filename):
+            continue
         key = filename.casefold()
         template = documents.get(key)
         if not template:
@@ -187,9 +225,7 @@ def reconcile_project(project_id, documents, *, local_changed=False):
             continue
         if filename in STARTERS and previous is not None:
             continue
-        desired = template['content']
-        if filename == 'AGENTS.md':
-            desired = render_agents(desired, project)
+        desired = effective_model(project, filename, template['content'])
         if filename == 'CODING_RULES.md':
             if metadata['state'] not in ('ready', 'missing'):
                 continue
@@ -206,6 +242,71 @@ def reconcile_project(project_id, documents, *, local_changed=False):
         LOG.warning('Régénération DEVOPS du projet différée', extra={'code': type(error).__name__})
         reference = {**tracked, 'pending_inventory': True} if local_changed else tracked
     return publish_project_catalogue(project, reference)
+
+
+def requested_revision(project, filename, expected):
+    if filename not in OPTIONAL_SYNC:
+        raise Refused('template-not-found', 404)
+    previous, _ = read_document(project, filename)
+    if (digest(previous) if previous is not None else None) != expected:
+        raise Refused('template-conflict', 409)
+    return previous
+
+
+def write_local_revision(project, filename, content, previous):
+    try:
+        written = write_document(project, filename, content, previous)
+    except ValueError as error:
+        if str(error) != 'devops-project-document-stale':
+            raise
+        raise Refused('template-conflict', 409) from error
+    if not written:
+        raise Refused('template-conflict', 409)
+
+
+@transaction.atomic
+def save_project_template(project_id, filename, expected, content):
+    project = Project.objects.select_for_update().get(pk=project_id, creation_state='READY')
+    previous = requested_revision(project, filename, expected)
+    if synchronization_enabled(project, filename):
+        raise Refused('template-synchronization-enabled', 409)
+    content = content.replace('\r\n', '\n').replace('\r', '\n')
+    try:
+        raw = content.encode('utf-8')
+    except UnicodeError as error:
+        raise Refused('template-content-invalid', 400) from error
+    if len(raw) > devops.LIMIT or '\x00' in content:
+        raise Refused('template-content-invalid', 400)
+    write_local_revision(project, filename, content, previous)
+    publish_project_catalogue(project, project.template_hashes.get('devops', {}))
+    return template_document(project, filename, editable=True)
+
+
+@transaction.atomic
+def set_project_template_sync(project_id, filename, expected, enabled, model_sha256, confirmed):
+    project = Project.objects.select_for_update().get(pk=project_id, creation_state='READY')
+    previous = requested_revision(project, filename, expected)
+    if enabled == synchronization_enabled(project, filename):
+        return template_document(project, filename, editable=True)
+    if enabled:
+        with generic.catalogue_lock():
+            model = project_model_content(project, filename)
+            if model is None:
+                raise Refused('template-unavailable', 503)
+            if digest(model) != model_sha256:
+                raise Refused('template-conflict', 409)
+            if previous is not None and previous != model and not confirmed:
+                raise Refused('template-synchronization-confirmation-required', 409)
+            write_local_revision(project, filename, model, previous)
+    preferences = project.template_hashes.get('synchronization', {}).copy()
+    if enabled:
+        preferences.pop(filename, None)
+    else:
+        preferences[filename] = False
+    project.template_hashes = {**project.template_hashes, 'synchronization': preferences}
+    project.save(update_fields=['template_hashes'])
+    publish_project_catalogue(project, project.template_hashes.get('devops', {}))
+    return template_document(project, filename, editable=True)
 
 
 @transaction.atomic

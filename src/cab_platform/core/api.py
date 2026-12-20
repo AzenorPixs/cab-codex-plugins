@@ -4,6 +4,7 @@ import json
 import secrets
 from decimal import Decimal
 from pathlib import Path
+from subprocess import TimeoutExpired
 from typing import Annotated,Any,Literal
 from uuid import UUID
 from django.contrib.auth import authenticate,login,logout
@@ -1643,21 +1644,57 @@ def project_local_templates(request, project_id: str):
     return response
 
 
+class ProjectLocalTemplateEdit(Schema):
+    sha256: Annotated[str, Field(pattern=r'^[a-f0-9]{64}$')] | None
+    content: str
+
+
+class ProjectLocalTemplateSync(Schema):
+    sha256: Annotated[str, Field(pattern=r'^[a-f0-9]{64}$')] | None
+    enabled: StrictBool
+    model_sha256: Annotated[str, Field(pattern=r'^[a-f0-9]{64}$')] | None = None
+    confirmed: StrictBool = False
+
+
 @api.get('/projects/{project_id}/templates/{name}')
 def project_local_template(request, project_id: str, name: str):
-    from cab_platform.project_template_sync import digest, generic_names, read_document
+    from cab_platform.project_template_sync import generic_names, template_document
 
-    _, project = devops_project_for_request(request, project_id)
+    actor, project = devops_project_for_request(request, project_id)
     filename = generic_names().get(name)
     commands.require(filename is not None, 'template-not-found', 404)
+    return project_template_document_response(template_document, project, filename,
+                                              editable=actor.role == 'admin')
+
+
+def project_template_document_response(operation, *args, **kwargs):
     try:
-        content, _ = read_document(project, filename)
-    except (OSError, ValueError) as error:
+        document = operation(*args, **kwargs)
+    except Project.DoesNotExist as error:
+        raise commands.Refused('project-creation-needs-reconciliation', 409) from error
+    except (OSError, ValueError, TimeoutExpired, DatabaseError) as error:
         raise commands.Refused('template-unavailable', 503) from error
-    commands.require(content is not None, 'template-not-found', 404)
-    response = JsonResponse({'content': content, 'sha256': digest(content)}, json_dumps_params={'ensure_ascii': False})
+    response = JsonResponse(document, json_dumps_params={'ensure_ascii': False})
     response['Cache-Control'] = 'no-store'
     return response
+
+
+@api.post('/projects/{project_id}/templates/{name}')
+def edit_project_local_template(request, project_id: str, name: str, body: ProjectLocalTemplateEdit):
+    from cab_platform.project_template_sync import generic_names, save_project_template
+
+    _, project = devops_project_for_request(request, project_id, admin=True)
+    return project_template_document_response(save_project_template, project.pk, generic_names().get(name),
+                                              body.sha256, body.content)
+
+
+@api.post('/projects/{project_id}/templates/{name}/synchronization')
+def synchronize_project_local_template(request, project_id: str, name: str, body: ProjectLocalTemplateSync):
+    from cab_platform.project_template_sync import generic_names, set_project_template_sync
+
+    _, project = devops_project_for_request(request, project_id, admin=True)
+    return project_template_document_response(set_project_template_sync, project.pk, generic_names().get(name),
+                                              body.sha256, body.enabled, body.model_sha256, body.confirmed)
 
 
 @api.get('/projects/{project_id}/devops')

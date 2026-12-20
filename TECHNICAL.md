@@ -1,6 +1,6 @@
 # TECHNICAL.md — Codex Approval Bridge (CAB)
 
-Version : 4.27.6
+Version : 4.27.8
 
 ## Catalogue des modèles de projet
 
@@ -21,6 +21,13 @@ le dernier SHA-256 DEVOPS.md écrit par CAB sont enregistrés dans
 `projects.template_hashes`. La transaction alimente la projection Electric
 `project_template_projection` filtrée par projet. Elle exclut le texte des
 documents et les variables de publication.
+
+La préférence de synchronisation d’AGENTS.md et de .gitignore est enregistrée
+par fichier dans `projects.template_hashes` et diffusée par la projection
+Electric du projet. En mode local, le réconciliateur ignore le fichier.
+Le serveur vérifie la révision sur disque avant l’écriture et vérifie aussi
+le SHA-256 du modèle général effectif avant une remise en synchronisation.
+La confirmation d’un remplacement divergent n’ajoute pas de sauvegarde.
 
 Le service observe les répertoires de projet avec inotify. Un changement
 du modèle, d’une entrée d’inventaire ou du relevé local déclenche une

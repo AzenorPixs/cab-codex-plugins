@@ -60,7 +60,7 @@ export function ActionMarkdown({code, label, version, sha256, content, readOnly,
   code: string; label: string; version: string; sha256: string; content: string; readOnly: boolean
   busy: boolean; error: string; conflict: boolean; status: string
   onSave: (draft: MarkdownDraft) => void; onReload: () => void
-  template?: {format: 'markdown' | 'gitignore'; home: ReactNode; publication?: PublicationFields; documentAction?: ReactNode}
+  template?: {format: 'markdown' | 'gitignore'; home: ReactNode; publication?: PublicationFields; documentAction?: ReactNode; showDisabledSave?: boolean}
 }) {
   const [base, setBase] = useState<{content: string; sha256: string; version: string}>()
   const [changes, setChanges] = useState<Record<number, {end: number; text: string}>>({})
@@ -168,8 +168,8 @@ export function ActionMarkdown({code, label, version, sha256, content, readOnly,
           onChange={event => editPublication(publicationLanguage, event.target.value)} />
       </label>}
     </div> : sectionEditor}
-    {!readOnly && <footer className="action-buttons">
-      <button type="button" disabled={(!updates.length && !publicationDirty) || busy} onClick={() => {
+    {(!readOnly || template?.showDisabledSave) && <footer className="action-buttons">
+      <button type="button" disabled={readOnly || (!updates.length && !publicationDirty) || busy} onClick={() => {
         if (template && base) onSave({content: markdown, sha256: base.sha256, version, publicationVariables})
         else setConfirm(true)
       }}>{saveLabel}</button>

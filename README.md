@@ -1,6 +1,6 @@
 # Codex Approval Bridge — CAB
 
-Version : 4.27.6
+Version : 4.27.8
 
 ## Composants
 
@@ -403,8 +403,12 @@ La mise à niveau conserve les données des catalogues et réconcilie la publica
 Dans **Projets → Modèles**, le tableau et les fiches lisent les fichiers
 du projet. Chaque nom ouvre une fiche dédiée. La cartographie et la fiche
 technique sont consultables jusqu’à 2 Mio. CAB crée les squelettes manquants,
-synchronise AGENTS.md et .gitignore et filtre CODING_RULES.md d’après
-PROJECT_LANGUAGES.
+filtre CODING_RULES.md d’après PROJECT_LANGUAGES et synchronise AGENTS.md et
+.gitignore avec le modèle général par défaut. Un administrateur peut passer
+l’interrupteur de chaque fiche à 0 pour modifier et enregistrer le fichier
+local. Remettre l’interrupteur à 1 réactive la synchronisation après
+confirmation si le fichier diverge du modèle général effectif. La confirmation
+remplace définitivement les modifications locales.
 
 Le relevé DEVOPS.md 0.9 du catalogue est le modèle général. À chaque
 régénération, CAB reconstruit le relevé du projet depuis ce modèle et ses

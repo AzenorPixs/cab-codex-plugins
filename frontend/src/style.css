@@ -617,6 +617,7 @@ header .brand {
 .action-panel pre {max-height: 28rem; max-width: 100%; white-space: pre-wrap; overflow-wrap: anywhere}
 .action-panel summary {cursor: pointer; overflow-wrap: anywhere}
 .action-buttons {display: flex; flex-wrap: wrap; gap: .5rem}
+.project-template-sync {display: flex; align-items: center; gap: .5rem; margin-inline-start: auto}
 .action-code {font: inherit; text-decoration: underline}
 
 .action-status-buttons {display: flex; align-items: center; gap: .35rem}

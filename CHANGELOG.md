@@ -1,5 +1,9 @@
 # Historique des versions
 
+    - 2026-12-20-15-33 - allow-project-template-customization
+        * Permettre l’édition locale d’AGENTS.md et de .gitignore depuis les fiches projet.
+        * Demander confirmation avant de remplacer une révision locale divergente par le modèle général.
+
 ## 4.27.8 - 2026-12-20-14-24 - Publié
 
     - 2026-12-20-14-24 - clean-orphaned-private-worktree-on-run-deletion

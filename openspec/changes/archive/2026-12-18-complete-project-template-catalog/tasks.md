@@ -15,3 +15,8 @@ Repères techniques provisoires. Code de lot non attribué.
 - `templates-s7-browser-01` : Chromium et Firefox sur le tableau, le lien latéral Licences, la fiche DEVOPS et la fiche PROJECT en accès direct. L’API du navigateur est simulée dans l’atelier.
 - `templates-s7-postgresql-01` : huit tests sur PostgreSQL 17 isolé, stockage du SHA-256, exclusion de la ligne historique Licence, création sans recouvrement, déclenchements et version de la copie documentaire.
 - La diffusion utilise la projection Electric existante. La publication des sources et l’activation du service se vérifient sur leurs reçus respectifs.
+
+## Reprise partielle
+
+[allow-project-template-customization](../2026-12-20-allow-project-template-customization/) reprend ce périmètre. Couverture et ouverture des deux entrées reprises pour le parcours personnalisé. L’inventaire complet et la génération DEVOPS restent documentés ici.
+Les tâches et preuves ci-dessus conservent leur état historique.

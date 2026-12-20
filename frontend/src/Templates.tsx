@@ -411,6 +411,98 @@ function ProjectTemplateHomeLink({routeId}: {routeId: string}) {
   </Link>
 }
 
+type ProjectTemplateDocument = {
+  content: string | null; sha256: string | null
+  synchronization?: boolean; model_sha256?: string | null; editable?: boolean
+}
+
+type TemplateSyncRevision = Pick<ProjectTemplateDocument, 'sha256' | 'model_sha256'>
+
+function ProjectTemplateEditor({current, endpoint, queryKey, catalogueQueryKey, home, label, version, format, reload}: {
+  current: ProjectTemplateDocument; endpoint: string; queryKey: string[]; catalogueQueryKey: string[]
+  home: ReactNode; label: string; version: string; format: 'markdown' | 'gitignore'
+  reload: () => Promise<ProjectTemplateDocument | undefined>
+}) {
+  const cache = useQueryClient()
+  const [editorRevision, setEditorRevision] = useState(0)
+  const [confirmation, setConfirmation] = useState<TemplateSyncRevision>()
+  const [status, setStatus] = useState('')
+  const enabled = current.synchronization === true
+  const labelSync = 'Synchronisation avec le Modèle générales'
+  const updateDocument = (value: ProjectTemplateDocument) => {
+    cache.setQueryData(queryKey, value)
+    setEditorRevision(revision => revision + 1)
+    void cache.invalidateQueries({queryKey: catalogueQueryKey})
+  }
+  const save = useMutation({
+    mutationFn: ({content, sha256}: MarkdownDraft) =>
+      api<ProjectTemplateDocument>(endpoint, {content, sha256: sha256 || null}),
+    onSuccess: value => {
+      updateDocument(value)
+      setStatus('Modèle enregistré.')
+    },
+  })
+  const synchronize = useMutation({
+    mutationFn: async ({next, revision}: {next: boolean; revision?: TemplateSyncRevision}) => {
+      const observed = next ? revision ?? await reload() : current
+      if (!observed || (next && !observed.model_sha256)) {
+        throw new Error('Le modèle général est indisponible.')
+      }
+      const {sha256, model_sha256} = observed
+      if (next && !revision && sha256 && sha256 !== model_sha256) {
+        return {confirmation: {sha256, model_sha256}}
+      }
+      const document = await api<ProjectTemplateDocument>(endpoint + '/synchronization',
+        {enabled: next, sha256, model_sha256, confirmed: Boolean(revision)})
+      return {document}
+    },
+    onSuccess: result => {
+      setConfirmation(result.confirmation)
+      if (result.document) {
+        updateDocument(result.document)
+        setStatus('')
+      }
+    },
+    onError: () => {
+      setConfirmation(undefined)
+      void cache.invalidateQueries({queryKey})
+    },
+  })
+  const busy = save.isPending || synchronize.isPending
+  const conflict = save.error instanceof ApiError && save.error.code === 'template-conflict'
+  const syncConflict = synchronize.error instanceof ApiError && synchronize.error.code === 'template-conflict'
+  const error = conflict ? 'Le fichier a changé sur disque. Votre brouillon est toujours affiché.' :
+    (save.error?.message ?? '')
+  const syncError = syncConflict ? 'Le fichier ou le modèle général a changé. Vérifiez la révision avant de réessayer.' :
+    synchronize.error?.message
+  const synchronizationControl = <div className="project-template-sync">
+    <span>{labelSync}</span>
+    <button type="button" className="forge-activation-switch" role="switch" aria-label={labelSync}
+      aria-checked={enabled} disabled={!current.editable || busy}
+      onClick={() => synchronize.mutate({next: !enabled})}>
+      <span aria-hidden="true">0</span><span aria-hidden="true">1</span>
+    </button>
+  </div>
+  return <>
+    {syncError && <p role="alert">{syncError}</p>}
+    <ActionMarkdown key={editorRevision} label="" code={label} version={version}
+      content={current.content ?? ''} sha256={current.sha256 ?? ''}
+      readOnly={!current.editable || enabled} busy={busy} error={error} conflict={conflict} status={status}
+      onSave={draft => {setStatus(''); save.mutate(draft)}}
+      onReload={() => {save.reset(); void cache.invalidateQueries({queryKey})}}
+      template={{format, home, documentAction: synchronizationControl, showDisabledSave: true}} />
+    {confirmation && <ActionOverview title="Réactiver la synchronisation" busy={busy} error=""
+      submitLabel="Réactiver la synchronisation" onCancel={() => setConfirmation(undefined)}
+      onConfirm={event => {
+        event.preventDefault()
+        synchronize.mutate({next: true, revision: confirmation})
+      }}>
+      <p>Les modifications propres à ce projet dans {label} seront définitivement perdues.
+        Le modèle général remplacera le fichier actuel.</p>
+    </ActionOverview>}
+  </>
+}
+
 export function ProjectTemplates({projectId, routeId, name}: {
   projectId: string; routeId: string; name?: string
 }) {
@@ -420,9 +512,10 @@ export function ProjectTemplates({projectId, routeId, name}: {
     queryKey: ['local-project-templates', projectId], queryFn: () => api<TemplateCatalogue>(endpoint),
     refetchInterval: 15000, refetchIntervalInBackground: true,
   })
+  const documentKey = ['local-project-template', projectId, name ?? '']
   const document = useQuery({
-    queryKey: ['local-project-template', projectId, name], enabled: Boolean(name && name !== 'devops.md'),
-    queryFn: () => api<{content: string; sha256: string}>(endpoint + '/' + encodeURIComponent(name ?? '')),
+    queryKey: documentKey, enabled: Boolean(name && name !== 'devops.md'),
+    queryFn: () => api<ProjectTemplateDocument>(endpoint + '/' + encodeURIComponent(name ?? '')),
   })
   useEffect(() => {
     const controller = new AbortController()
@@ -443,9 +536,16 @@ export function ProjectTemplates({projectId, routeId, name}: {
   if (name) {
     const row = catalogue.data?.models[name]
     const label = row?.label ?? (name === '.gitignore' ? name : name.toUpperCase())
+    if (document.data && typeof document.data.synchronization === 'boolean') {
+      return <ProjectTemplateEditor key={name} current={document.data}
+        endpoint={endpoint + '/' + encodeURIComponent(name)} queryKey={documentKey}
+        catalogueQueryKey={['local-project-templates', projectId]} home={home}
+        label={label} version={row?.version ?? ''} format={name === '.gitignore' ? 'gitignore' : 'markdown'}
+        reload={async () => (await document.refetch({throwOnError: true})).data} />
+    }
     if (document.data) return <ActionMarkdown key={name}
-      label="" code={label} version={row?.version ?? ''} content={document.data.content}
-      sha256={document.data.sha256} readOnly busy={false} error="" conflict={false} status=""
+      label="" code={label} version={row?.version ?? ''} content={document.data.content ?? ''}
+      sha256={document.data.sha256 ?? ''} readOnly busy={false} error="" conflict={false} status=""
       onSave={() => {}} onReload={() => { void document.refetch() }}
       template={{format: name === '.gitignore' ? 'gitignore' : 'markdown', home}} />
     return <>

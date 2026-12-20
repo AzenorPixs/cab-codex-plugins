@@ -16,3 +16,8 @@ La publication Git de la branche avec NV suit son reçu CAB après archivage.
 ## Sous-lot
 
 Code non attribué — catalogue des huit modèles de projet.
+
+## Reprise partielle
+
+[allow-project-template-customization](../2026-12-20-allow-project-template-customization/) reprend ce périmètre. Contrôles du catalogue et des empreintes repris pour le parcours des deux modèles locaux. Le catalogue général et ses overviews restent documentés ici.
+Les tâches et preuves ci-dessus conservent leur état historique.

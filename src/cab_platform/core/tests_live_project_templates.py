@@ -1,5 +1,5 @@
 """Contrôles des documents locaux et du signal de réconciliation."""
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 import pwd
 from pathlib import Path
 from types import SimpleNamespace
@@ -30,7 +30,8 @@ class LiveProjectTemplatesTests(unittest.TestCase):
         self.root = self.base / 'workspace'
         self.root.mkdir()
         self.project = SimpleNamespace(pk='workspace', name='Atelier', root=str(self.root),
-                                       owner_uid=os.geteuid(), owner_gid=os.getegid(), identifier='lab')
+                                       owner_uid=os.geteuid(), owner_gid=os.getegid(), identifier='lab',
+                                       template_hashes={}, save=Mock())
         self.enterContext(patch.object(sync, 'STATE', self.base / 'state'))
         held = self.enterContext(patch.object(sync.GitFileReservation.objects, 'filter'))
         held.return_value.exists.return_value = False
@@ -206,6 +207,76 @@ class LiveProjectTemplatesTests(unittest.TestCase):
         (self.root / 'pyproject.toml').write_text('[project]\n')
         watcher.read_events(2)
         self.assertEqual(watcher.pending, {'workspace': (2.25, True)})
+
+    def test_project_local_templates_are_independent_and_bookkeeping_preserves_mode(self):
+        ignore = self.root / '.gitignore'
+        agents = self.root / 'AGENTS.md'
+        ignore.write_text('local\n')
+        agents.write_text('# Old AGENTS\n')
+        self.assertTrue(sync.synchronization_enabled(self.project, ignore.name))
+        self.project.template_hashes['synchronization'] = {ignore.name: False}
+        revision = {'content': '# AGENTS\nProjet : ' + '`' + 'Template' + chr(96)
+                    + '. Racine : ' + '`' + '/tmp/template' + '`' + '.\n'}
+        documents = {'agents.md': revision, '.gitignore': {'content': 'new generic\n'}}
+        with patch.object(sync.Project.objects, 'select_for_update') as manager, \
+                patch.object(sync, 'read_metadata', return_value={'state': 'missing', 'values': {}}), \
+                patch.object(sync, 'generic_names', return_value={'.gitignore': ignore.name}), \
+                patch.object(sync.ProjectTemplateProjection.objects, 'get_or_create',
+                             return_value=(None, True)) as projection:
+            manager.return_value.filter.return_value.first.return_value = self.project
+            sync.reconcile_project.__wrapped__(self.project.pk, documents)
+            ignore.unlink()
+            rows = sync.reconcile_project.__wrapped__(self.project.pk, documents)
+        self.assertFalse(ignore.exists())
+        self.assertEqual(agents.read_text(), sync.render_agents(revision['content'], self.project))
+        self.assertEqual(self.project.template_hashes['synchronization'], {ignore.name: False})
+        self.assertEqual(rows[ignore.name], {'label': ignore.name, 'synchronization': False})
+        self.assertEqual(projection.call_args.kwargs['defaults']['data'], rows)
+
+    def test_local_edit_and_return_to_general_model_require_current_revisions(self):
+        change_mode = sync.set_project_template_sync.__wrapped__
+        save_local = sync.save_project_template.__wrapped__
+        for filename, model in (
+            ('.gitignore', 'generic\n'),
+            ('AGENTS.md', '# AGENTS\nProjet : ' + '`' + 'Template' + chr(96)
+             + '. Racine : ' + '`' + '/tmp/template' + '`' + '.\n'),
+        ):
+            with self.subTest(filename=filename), \
+                    patch.object(sync.Project.objects, 'select_for_update') as manager, \
+                    patch.object(sync.generic, 'template_revision', return_value={'content': model}), \
+                    patch.object(sync.generic, 'catalogue_lock', return_value=nullcontext()), \
+                    patch.object(sync, 'publish_project_catalogue'):
+                manager.return_value.get.return_value = self.project
+                path = self.root / filename
+                effective = sync.effective_model(self.project, filename, model)
+                original = sync.digest(effective)
+                path.write_text(effective)
+                with self.assertRaisesRegex(sync.Refused, 'template-synchronization-enabled'):
+                    save_local(self.project.pk, filename, original, 'local\n')
+                change_mode(self.project.pk, filename, original, False, None, False)
+                result = save_local(self.project.pk, filename, original, 'local\r\n')
+                current = result['sha256']
+                self.assertEqual(path.read_text(), 'local\n')
+                with self.assertRaisesRegex(sync.Refused, 'template-conflict'):
+                    save_local(self.project.pk, filename, original, 'stale\n')
+                with self.assertRaisesRegex(sync.Refused, 'template-synchronization-confirmation-required'):
+                    change_mode(self.project.pk, filename, current, True, original, False)
+                with self.assertRaisesRegex(sync.Refused, 'template-conflict'):
+                    change_mode(self.project.pk, filename, current, True, sync.digest('old model'), True)
+                with self.assertRaisesRegex(sync.Refused, 'template-conflict'):
+                    change_mode(self.project.pk, filename, original, True, original, True)
+                self.assertEqual(path.read_text(), 'local\n')
+                self.assertFalse(sync.synchronization_enabled(self.project, filename))
+                with patch.object(sync.GitFileReservation.objects, 'filter') as held:
+                    held.return_value.exists.return_value = True
+                    with self.assertRaisesRegex(sync.Refused, 'template-conflict'):
+                        change_mode(self.project.pk, filename, current, True, original, True)
+                change_mode(self.project.pk, filename, current, True, original, True)
+                self.assertEqual(path.read_text(), effective)
+                self.assertTrue(sync.synchronization_enabled(self.project, filename))
+                change_mode(self.project.pk, filename, original, False, None, False)
+                change_mode(self.project.pk, filename, original, True, original, False)
+                self.assertFalse((self.base / 'state' / 'project-template-revisions').exists())
 
     def test_all_hashes_are_saved_to_project_before_projection(self):
         project = SimpleNamespace(pk=self.project.pk, template_hashes={}, save=Mock())
