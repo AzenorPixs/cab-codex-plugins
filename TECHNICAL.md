@@ -270,7 +270,9 @@ d’ignorer les lignes déjà purgées pendant que le flux Electric se met à jo
 
 ## Architecture CAB 3.2.8
 
-La version déclarée dans la configuration CAB est projetée dans PostgreSQL et diffusée par Electric pour le bandeau Web. Les réglages d’Administration → Projets sont projetés dans la ligne `projects` de la table `administration`. Leur flux Electric est réservé aux administrateurs et utilise une révision de la configuration effective. La politique POSIX enregistrée combine la veille inotify, l'observation des index Git et une réconciliation récursive quotidienne. Les traversées sont dédupliquées et bornées par l’identité du point de montage. Le service surveille le JSON canonique et reprend la projection après un échec.
+La version déclarée dans la configuration CAB est projetée dans PostgreSQL et diffusée par Electric pour le bandeau Web. Les réglages d’Administration → Projets sont projetés dans la ligne `projects` de la table `administration`. Leur flux Electric est réservé aux administrateurs et utilise une révision de la configuration effective. La politique POSIX enregistrée combine la veille inotify, l'observation des index Git et une réconciliation récursive quotidienne.
+Le créneau UTC est tiré une fois par jour et persisté. Les demandes manuelles
+et automatiques utilisent le même état d’exécution et le même parcours. Les traversées sont dédupliquées et bornées par l’identité du point de montage. Le service surveille le JSON canonique et reprend la projection après un échec.
 
 Une autorisation administrative locale `finalization.host_check` permet de vérifier sur l'hôte une commande déjà cadrée dans un RUN direct. L'identité du propriétaire, l'empreinte de politique, les protections et un reçu explicite sont conservés ; l'exécution ordinaire reste isolée.
 

@@ -380,7 +380,11 @@ WTFPL en base, puis conserve le choix enregistré par l’administrateur.
 
 L’enregistrement des réglages POSIX active la maintenance des deux chemins
 explicitement configurés. CAB applique le compte, le groupe et le mode au fil
-des événements et effectue une passe quotidienne. Si les deux chemins sont
+des événements et effectue une passe quotidienne à une heure aléatoire
+tirée chaque jour UTC. **Réactualiser les droits POSIX**, à côté
+d’**Enregistrer**, lance immédiatement la même passe avec les réglages
+enregistrés. Lorsqu’une passe est en cours, le formulaire en affiche l’état.
+Si les deux chemins sont
 imbriqués, la passe part du chemin englobant. Les extensions configurées ont
 priorité, suivies du mode de l’index Git puis du bit d’exécution observé pour
 les fichiers non suivis. Les anciennes installations affichent les défauts

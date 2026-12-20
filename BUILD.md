@@ -230,8 +230,10 @@ cet amendement. La même demande relit le reçu initial.
 L’installation du paquet conserve le JSON existant. Les quatre réglages
 apparaissent avec leurs valeurs par défaut. La veille ne modifie les
 arborescences qu’après l’enregistrement de cette politique sur les racines
-explicitement configurées. La réconciliation est quotidienne selon la date
-UTC. Les métadonnées Git, les ressources privées protégées, les liens et
+explicitement configurées. Le créneau aléatoire de la réconciliation quotidienne
+est conservé par date UTC dans l’état privé de CAB. Le bouton de
+réactualisation rejoint la passe en cours ou lance immédiatement une passe
+avec la politique enregistrée. Les métadonnées Git, les ressources privées protégées, les liens et
 les montages imbriqués restent exclus.
 
 ### Adaptateur TED avec migration PostgreSQL

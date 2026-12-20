@@ -5390,3 +5390,17 @@ CAB MUST appliquer le compte, le groupe et le mode de la politique POSIX enregis
 
 - **WHEN** CAB charge une installation dont les nouveaux réglages sont encore absents du JSON
 - **THEN** les défauts MUST être affichés et CAB MUST attendre l’enregistrement de la politique avant toute opération de maintenance.
+
+#### Scenario: Réactualisation à la demande
+
+- **WHEN** un administrateur choisit « Réactualiser les droits POSIX » à côté d’« Enregistrer »
+- **THEN** CAB MUST demander l’exécution immédiate d’une passe avec la politique déjà enregistrée et afficher son état et son résultat.
+- **AND** CAB MUST rattacher une demande simultanée à la passe déjà en attente ou en cours.
+- **AND** CAB MUST refuser l’exécution si la politique n’est pas enregistrée ou si le demandeur n’est pas administrateur.
+
+#### Scenario: Heure de la passe automatique
+
+- **WHEN** une nouvelle journée UTC commence avec une politique enregistrée
+- **THEN** CAB MUST tirer et conserver un créneau aléatoire de cette journée, et lancer la passe au premier contrôle à compter de ce créneau.
+- **AND** CAB MUST conserver le créneau et la preuve de passage après redémarrage.
+- **AND** une passe manuelle terminée avant le créneau automatique MUST préserver la passe quotidienne. Une même passe MUST pouvoir satisfaire les deux demandes lorsque le créneau est déjà atteint.

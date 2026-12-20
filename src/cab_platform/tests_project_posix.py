@@ -1,5 +1,6 @@
 """Recette des réglages et du moteur de maintenance POSIX."""
 from contextlib import nullcontext
+from dataclasses import replace
 from datetime import datetime, timezone
 import os
 from pathlib import Path
@@ -25,6 +26,7 @@ if not settings.configured:
     django.setup()
 
 from cab_platform import administration, project_posix as posix, projects
+from cab_platform.core.commands import Refused
 
 
 class ProjectPosixSettingsTests(unittest.TestCase):
@@ -188,24 +190,78 @@ class ProjectPosixRuntimeTests(unittest.TestCase):
         self.watcher.index_changes()
         self.assertEqual(self.permissions(tracked), 0o0750)
 
-    def test_daily_pass_survives_restart_and_runs_on_the_next_utc_date(self):
-        def start(day):
+    def isolated_maintenance(self):
+        self.enterContext(patch('cab_platform.paths.STATE', self.base))
+        self.enterContext(patch.object(administration, 'configuration_lock', side_effect=nullcontext))
+        self.enterContext(patch.object(posix, 'configured_policy', return_value=self.policy))
+
+    def test_daily_random_slot_survives_restart_and_is_redrawn_next_day(self):
+        self.isolated_maintenance()
+        draw = self.enterContext(patch.object(posix, 'randbelow', side_effect=[12 * 3600, 2 * 3600]))
+
+        def start(day, hour):
             stop = Event()
             watcher = Mock(policy=self.policy, paths=set(self.policy.roots),
                            rescan=False, errors=set())
             watcher.read_events.side_effect = lambda _timeout: stop.set()
-            with patch('cab_platform.paths.CONFIG', self.base / 'settings.json'), \
-                 patch('cab_platform.paths.STATE', self.base), \
-                 patch.object(posix, 'policy_from_config', return_value=self.policy), \
-                 patch.object(posix, 'Watcher', return_value=watcher), \
+            with patch.object(posix, 'Watcher', return_value=watcher), \
                  patch.object(posix, 'datetime') as clock:
-                clock.now.return_value = datetime(2026, 12, day, 3, 0, tzinfo=timezone.utc)
+                clock.now.return_value = datetime(2026, 12, day, hour, 0, tzinfo=timezone.utc)
                 posix.run(stop)
             return watcher
 
-        start(20).reconcile.assert_called_once_with(True)
-        start(20).reconcile.assert_called_once_with(False)
-        start(21).reconcile.assert_called_once_with(True)
+        start(20, 3).reconcile.assert_called_once_with(False)
+        start(20, 6).reconcile.assert_called_once_with(False)
+        start(20, 12).reconcile.assert_called_once_with(True)
+        start(20, 15).reconcile.assert_called_once_with(False)
+        start(21, 3).reconcile.assert_called_once_with(True)
+        self.assertEqual(draw.call_count, 2)
+
+    def test_manual_request_runs_before_slot_and_preserves_daily_pass(self):
+        self.isolated_maintenance()
+        self.enterContext(patch.object(posix, 'randbelow', return_value=12 * 3600))
+        manual_id = '16ef5280-ae80-4c8f-a476-f48a3ab2fd90'
+        another_id = 'd90bf525-c660-4d4a-8fb0-2ea74ff02a84'
+        now = datetime(2026, 12, 20, 7, tzinfo=timezone.utc)
+        path = self.fixture(self.repo / 'launch.sh', 0o600)
+        queued = posix.request_refresh(manual_id)['job']
+        self.assertEqual(queued['state'], 'queued')
+        self.assertEqual(posix.request_refresh(another_id)['job'], queued)
+        job = posix.claim_pass(self.policy, now)
+        self.assertEqual(job['request_id'], manual_id)
+        self.assertEqual(job['state'], 'running')
+        self.assertIsNone(job['daily'])
+        self.assertEqual(posix.claim_pass(self.policy, now), job)
+        self.watcher.reconcile(repair=True)
+        posix.finish_pass(job, partial=False)
+        self.assertEqual(posix.refresh_status()['job']['state'], 'completed')
+        self.assertEqual(posix.request_refresh(manual_id)['job']['state'], 'completed')
+        self.assertEqual(self.permissions(path), 0o770)
+        self.assertIsNone(posix.claim_pass(self.policy, now))
+        self.assertEqual(posix.claim_pass(self.policy, now.replace(hour=12))['origin'], 'automatic')
+
+    def test_manual_request_joins_automatic_pass_in_progress(self):
+        self.isolated_maintenance()
+        self.enterContext(patch.object(posix, 'randbelow', return_value=0))
+        now = datetime(2026, 12, 20, 0, tzinfo=timezone.utc)
+        job = posix.claim_pass(self.policy, now)
+        request_id = 'd90bf525-c660-4d4a-8fb0-2ea74ff02a84'
+        self.assertEqual(posix.request_refresh(request_id)['job']['request_id'], job['request_id'])
+        posix.finish_pass(job, partial=True)
+        self.assertEqual(posix.refresh_status()['job']['state'], 'partial')
+        self.assertIsNone(posix.claim_pass(self.policy, now))
+
+    def test_requires_saved_policy_and_refuses_a_stale_queued_policy(self):
+        self.isolated_maintenance()
+        self.enterContext(patch.object(posix, 'randbelow', return_value=86400 - 1))
+        request_id = 'd90bf525-c660-4d4a-8fb0-2ea74ff02a84'
+        with patch.object(posix, 'configured_policy', return_value=None):
+            with self.assertRaisesRegex(Refused, 'projects-posix-policy-required'):
+                posix.request_refresh(request_id)
+        posix.request_refresh(request_id)
+        changed = replace(self.policy, directory_mode=0o2750)
+        self.assertIsNone(posix.claim_pass(changed, datetime(2026, 12, 20, 12, tzinfo=timezone.utc)))
+        self.assertEqual(posix.refresh_status()['job']['state'], 'superseded')
 
     def test_conflicted_index_entries_have_no_mode(self):
         entries = posix.index_entries(

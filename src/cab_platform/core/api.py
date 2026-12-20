@@ -999,6 +999,26 @@ def save_administration_project_settings(request,body:ServiceConfiguration):
     from cab_platform.administration import save
     return save(body.revision,body.configuration,projects_only=True)
 
+class ProjectPosixRefresh(Schema):
+    request_id: str
+
+
+@api.get('/administration/project-settings/posix-refresh')
+def administration_project_posix_refresh(request):
+    principal(request, admin=True)
+    from cab_platform.project_posix import refresh_status
+
+    return refresh_status()
+
+
+@api.post('/administration/project-settings/posix-refresh')
+def request_administration_project_posix_refresh(request, body: ProjectPosixRefresh):
+    principal(request, admin=True)
+    from cab_platform.project_posix import request_refresh
+
+    return request_refresh(body.request_id)
+
+
 @api.get('/administration/devops')
 def administration_devops(request):
     principal(request, admin=True)

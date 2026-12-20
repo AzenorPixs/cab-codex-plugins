@@ -9,10 +9,12 @@ import os
 from pathlib import Path
 import re
 import select
+from secrets import randbelow
 import stat
 import struct
 import subprocess
 import time
+from uuid import UUID, uuid4
 
 LOG = logging.getLogger(__name__)
 DEFAULTS = {
@@ -407,20 +409,111 @@ def daily_key(policy, now):
     return {'date': now.date().isoformat(), 'policy': policy.identity()}
 
 
-def run(stop):
-    from .core.commands import Refused
-    from .paths import CONFIG, STATE, atomic_json, read_json
+ACTIVE_PASSES = {'queued', 'running'}
+
+
+def maintenance_state():
+    from .paths import STATE, read_json
 
     journal = STATE / 'project-posix-maintenance.json'
+    return journal, read_json(journal, {})
+
+
+def configured_policy():
+    from .paths import config
+
+    return policy_from_config(config())
+
+
+def refresh_view(policy, state):
+    job = state.get('job')
+    public_job = {key: job[key] for key in ('request_id', 'state', 'origin')} if job else None
+    return {'available': policy is not None, 'job': public_job}
+
+
+def refresh_status():
+    return refresh_view(configured_policy(), maintenance_state()[1])
+
+
+def request_refresh(request_id):
+    from .administration import configuration_lock
+    from .core.commands import Refused, require
+    from .paths import atomic_json
+
+    try:
+        request_id = str(UUID(request_id))
+    except (ValueError, TypeError, AttributeError):
+        raise Refused('projects-posix-request-invalid', 400) from None
+    with configuration_lock():
+        policy = configured_policy()
+        require(policy is not None, 'projects-posix-policy-required', 409)
+        journal, state = maintenance_state()
+        job = state.get('job')
+        if not job or (job['state'] not in ACTIVE_PASSES and job['request_id'] != request_id):
+            job = {'request_id': request_id, 'state': 'queued', 'origin': 'manual',
+                   'policy': policy.identity(), 'daily': None}
+            state = {**state, 'job': job}
+            atomic_json(journal, state)
+        return refresh_view(policy, state)
+
+
+def claim_pass(policy, now):
+    from .administration import configuration_lock
+    from .paths import atomic_json
+
+    with configuration_lock():
+        journal, previous = maintenance_state()
+        state = dict(previous)
+        job = state.get('job')
+        active = job is not None and job['state'] in ACTIVE_PASSES
+        if active and (policy is None or job['policy'] != policy.identity()):
+            state['job'] = {**job, 'state': 'superseded'}
+            active = False
+        if policy is not None:
+            key = daily_key(policy, now)
+            slot = state.get('schedule', {})
+            if slot.get('date') != key['date']:
+                slot = {'date': key['date'], 'second': randbelow(86400)}
+                state['schedule'] = slot
+            elapsed = now.hour * 3600 + now.minute * 60 + now.second
+            due = elapsed >= slot['second'] and any(state.get(field) != value for field, value in key.items())
+            if active or due:
+                if not active:
+                    job = {'request_id': str(uuid4()), 'origin': 'automatic',
+                           'policy': policy.identity(), 'daily': None}
+                state['job'] = {**job, 'state': 'running', 'daily': key if due else job['daily']}
+                atomic_json(journal, state)
+                return state['job']
+        if previous != state:
+            atomic_json(journal, state)
+    return None
+
+
+def finish_pass(job, *, partial):
+    from .administration import configuration_lock
+    from .paths import atomic_json
+
+    with configuration_lock():
+        journal, state = maintenance_state()
+        if state.get('job') != job:
+            return
+        if job['daily'] is not None:
+            state.update(job['daily'])
+        state['job'] = {**job, 'state': 'partial' if partial else 'completed'}
+        atomic_json(journal, state)
+
+
+def run(stop):
+    from .core.commands import Refused
+
     watcher = None
     next_tick = 0
-    applied = read_json(journal, {})
     try:
         while not stop.is_set():
             if time.monotonic() >= next_tick:
                 next_tick = time.monotonic() + 1
                 try:
-                    policy = policy_from_config(read_json(CONFIG, {}))
+                    policy = configured_policy()
                 except (OSError, ValueError, Refused, TypeError) as error:
                     LOG.warning('project POSIX policy unavailable', extra={'code': type(error).__name__})
                     policy = None
@@ -430,20 +523,17 @@ def run(stop):
                 created = watcher is None and policy is not None
                 if created:
                     watcher = Watcher(policy, stop)
+                job = claim_pass(policy, datetime.now(timezone.utc))
                 if watcher is not None:
-                    key = daily_key(policy, datetime.now(timezone.utc))
-                    due = key != applied
                     missing_root = any(root not in watcher.paths and root.is_dir() for root in policy.roots)
-                    if created or due or watcher.rescan or missing_root:
-                        repair = due or watcher.rescan or (missing_root and not created)
+                    watcher.index_changes()
+                    if created or job or watcher.rescan or missing_root:
+                        repair = bool(job) or watcher.rescan or (missing_root and not created)
                         watcher.rescan = False
-                        watcher.index_changes()
                         watcher.reconcile(repair)
-                        if due and not stop.is_set():
-                            atomic_json(journal, key)
-                            applied = key
-                    else:
-                        watcher.index_changes()
+                        if job and not stop.is_set():
+                            unavailable = any(root not in watcher.paths for root in policy.roots)
+                            finish_pass(job, partial=bool(watcher.errors) or unavailable)
                     if watcher.errors:
                         LOG.warning('project POSIX entries unavailable',
                                     extra={'code': ','.join(map(str, sorted(watcher.errors)))})

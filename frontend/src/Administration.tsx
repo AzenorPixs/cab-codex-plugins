@@ -1,3 +1,4 @@
+import {newRequestId} from './requestId'
 import {filterTableRows,TableFiller,TableNavigation,tablePage,useTableSearch} from './TableNavigation'
 import {CompletionCatalog} from './AgentCatalogLive'
 import {AgentCatalog,AgentNavigation,type CatalogPage} from './AgentCatalog'
@@ -116,6 +117,17 @@ function DevOpsSettings({login}:{login:ReactNode}){
 type ProjectConfiguration={revision:string;configuration:Record<string,string>}
 const projectSettingsPath='administration/project-settings'
 const projectSettingsKey=[projectSettingsPath]
+const posixRefreshPath=projectSettingsPath+'/posix-refresh'
+const posixRefreshKey=[posixRefreshPath]
+type PosixRefreshState='queued'|'running'|'completed'|'partial'|'superseded'
+type PosixRefresh={available:boolean;job:{request_id:string;state:PosixRefreshState;origin:'manual'|'automatic'}|null}
+const posixRefreshMessages:Record<PosixRefreshState,string>={
+  queued:'Réactualisation POSIX demandée.',
+  running:'Réactualisation POSIX en cours…',
+  completed:'Réactualisation POSIX terminée.',
+  partial:'Passe POSIX terminée avec des entrées indisponibles.',
+  superseded:'Les réglages POSIX ont changé avant la passe. Relancez la réactualisation.',
+}
 
 function ProjectSettings({login}:{login:ReactNode}){
   const client=useQueryClient()
@@ -123,6 +135,16 @@ function ProjectSettings({login}:{login:ReactNode}){
   const [notice,setNotice]=useState('')
   const query=useQuery({queryKey:projectSettingsKey,queryFn:()=>api<ProjectConfiguration>(projectSettingsPath),networkMode:'always'})
   const ready=Boolean(query.data)
+  const refreshStatus=useQuery({queryKey:posixRefreshKey,queryFn:()=>api<PosixRefresh>(posixRefreshPath),
+    enabled:ready,networkMode:'always',refetchInterval:2000})
+  const refresh=useMutation({
+    networkMode:'always',
+    mutationFn:()=>api<PosixRefresh>(posixRefreshPath,{request_id:newRequestId()}),
+    onSuccess:value=>client.setQueryData(posixRefreshKey,value),
+    onSettled:()=>client.invalidateQueries({queryKey:posixRefreshKey}),
+  })
+  const refreshState=refreshStatus.data?.job?.state
+  const refreshing=refresh.isPending||refreshState==='queued'||refreshState==='running'
   useEffect(()=>{
     if(!ready)return
     const controller=new AbortController()
@@ -148,6 +170,7 @@ function ProjectSettings({login}:{login:ReactNode}){
     onSuccess:value=>{
       client.setQueryData(projectSettingsKey,value)
       client.invalidateQueries({queryKey:['projects-settings']})
+      client.invalidateQueries({queryKey:posixRefreshKey})
       setDraft(undefined)
       setNotice('Configuration enregistrée.')
     },
@@ -177,7 +200,15 @@ function ProjectSettings({login}:{login:ReactNode}){
       </div>
       {stale&&<p role="alert">Les réglages ont changé pendant la saisie. <button type="button" onClick={()=>{setDraft(undefined);save.reset()}}>Afficher les valeurs actuelles</button></p>}
       {saveError&&!stale&&<p role="alert">{saveError}</p>}
-      <button disabled={save.isPending||stale} type="submit">{save.isPending?'Enregistrement…':'Enregistrer'}</button>
+      <div className="form-actions">
+        <button disabled={save.isPending||stale} type="submit">{save.isPending?'Enregistrement…':'Enregistrer'}</button>
+        <button type="button" className="secondary-button"
+          disabled={save.isPending||Boolean(draft)||refreshing||!refreshStatus.data?.available}
+          onClick={()=>refresh.mutate()}>Réactualiser les droits POSIX</button>
+      </div>
+      {refresh.isError ? <p role="alert">{refresh.error instanceof ApiError&&refresh.error.code==='projects-posix-policy-required'
+        ? 'Enregistrez les réglages POSIX avant de lancer une réactualisation.' : refresh.error.message}</p>
+        : refreshState&&<p role="status">{posixRefreshMessages[refreshState]}</p>}
     </form>}
     {current && <ProjectDefaultLicenseSettings/>}
     <CodexWebProjectAccess/>

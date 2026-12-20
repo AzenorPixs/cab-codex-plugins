@@ -1,5 +1,9 @@
 # Historique des versions
 
+    - 2026-12-20-12-41 - trigger-project-posix-reconciliation
+        * Réactualiser les droits POSIX immédiatement depuis Administration → Projets avec la politique enregistrée et le suivi de la passe.
+        * Tirer une heure de réconciliation par jour UTC et conserver le créneau après redémarrage.
+
     - 2026-12-20-12-12 - recover-interrupted-scoped-worktree-retirement
         * Retenter le nettoyage Git après un deadlock PostgreSQL sans rejouer le commit.
         * Rapprocher un retrait de worktree déjà effectué sur preuves avant de reprendre les seuls envois Git du même reçu.
