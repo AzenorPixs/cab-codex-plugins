@@ -277,7 +277,7 @@ export function SessionActions({projectId,runId,evaluation}:{projectId:string;ru
     </dialog>
   </div>
 }
-type DeletePreview={allowed:boolean;allowed_without_closure:boolean;reasons:string[];deletion_digest:string;shared:{kind:string;label:string;preserved:boolean;runs:{project:string;run_id:string}[]}[]}
+type DeletePreview={allowed:boolean;allowed_without_closure:boolean;reasons:string[];deletion_digest:string;private_git?:{state:string;branch?:string};shared:{kind:string;label:string;preserved:boolean;runs:{project:string;run_id:string}[]}[]}
 export function SessionTrash({projectId,runId}:{projectId:string;runId:string}){
   const client=useQueryClient();const dialog=useRef<HTMLDialogElement>(null);const request=useRef(newRequestId())
   const [preview,setPreview]=useState<DeletePreview>();const [pending,setPending]=useState(false);const [error,setError]=useState('');const [confirmed,setConfirmed]=useState(false);const [sharedConfirmed,setSharedConfirmed]=useState(false)
@@ -312,7 +312,9 @@ export function SessionTrash({projectId,runId}:{projectId:string;runId:string}){
       <h2>Suppression définitive</h2>
       <p><strong>{runId}</strong></p>
       <p className="deletion-warning">Attention : cette action est irréversible. La session et ses données propres seront supprimées de CAB.</p>
-      <p>Le projet, ses fichiers et les ressources partagées seront conservés.</p>
+      <p>Les fichiers du dépôt principal et les ressources partagées seront conservés.</p>
+      {preview?.private_git?.state==='eligible'&&<p>La branche privée <code>{preview.private_git.branch}</code> et sa copie de travail seront retirées après vérification.</p>}
+      {preview?.private_git?.state==='preserved'&&<p>La copie Git privée est protégée et sera conservée.</p>}
       {preview?.reasons.map(reason=><p role="alert" key={reason}>{reasonText(reason)}</p>)}
       {!!preview?.shared.length&&<section className="shared-warning">
         <h3>Attention : ressources CAB partagées</h3>

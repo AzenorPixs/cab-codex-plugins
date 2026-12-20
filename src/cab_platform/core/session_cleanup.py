@@ -1,4 +1,5 @@
 """Retrait observé des anciens composants et suppression explicite du seul RUN."""
+from functools import partial
 import os
 from pathlib import Path
 import pwd
@@ -117,6 +118,7 @@ def delete_stage_history(run):
 
 def deletion_preview(actor,data,lock=False,*,cleanup_terminal=False):
     from .run_lifecycle import scoped,guard,terminal_proof
+    from .session_git_cleanup import preview as private_git_preview
     run=scoped(actor,data,lock=lock);shared=[];reasons=[]
     if lock and run.coding_session_id:
         CodingSession.objects.select_for_update().get(pk=run.coding_session_id)
@@ -183,16 +185,29 @@ def deletion_preview(actor,data,lock=False,*,cleanup_terminal=False):
             'allowed_without_closure':not reasons and closure_reason is not None and run.mode in ('direct','piloted'),
             'reasons':sorted(set(reasons + ([closure_reason] if closure_reason else []))),
             'shared':shared,'counts':counts,'files_deleted':False}
+    if not reasons:
+        result['private_git'] = private_git_preview(run)
     result['deletion_digest']=c.digest(result);return result
 
 
+def delete(actor, data, *, cleanup_terminal=False):
+    from .session_git_cleanup import receipt
+
+    event = _delete(actor, data, cleanup_terminal=cleanup_terminal)
+    if event.data.get('private_git', {}).get('state') == 'eligible':
+        event.refresh_from_db(fields=['data'])
+    return receipt(event)
+
+
 @transaction.atomic
-def delete(actor,data,*,cleanup_terminal=False):
+def _delete(actor,data,*,cleanup_terminal=False):
+    from .session_git_cleanup import settle
+
     key=c.identifier(data['request_id']);c.require(data.get('confirm_irreversible') is True,'session-delete-confirmation-required',400)
     previous=Event.objects.filter(project_id=data['project_id'],kind='session-deleted',data__request_id=key).first()
     if previous:
         c.require((actor.role=='admin' or previous.data['actor']==actor.pk) and previous.data['receipt']['run_id']==data['run_id'] and previous.data['input_digest']==c.digest(data),'session-delete-request-conflict')
-        return previous.data['receipt']
+        return previous
     preview=deletion_preview(actor,data,lock=True,cleanup_terminal=cleanup_terminal)
     c.require(preview['deletion_digest']==data.get('expected_deletion_digest'),'session-delete-preview-stale')
     without_closure = preview['allowed_without_closure'] and data.get('confirm_without_closure') is True
@@ -215,8 +230,14 @@ def delete(actor,data,*,cleanup_terminal=False):
     removed_sid=False
     if sid and not Run.objects.filter(coding_session_id=sid).exists() and not MeasurementPeriod.objects.filter(session_id=sid).exists():CodingSession.objects.filter(pk=sid).delete();removed_sid=True
     receipt={'request_id':key,'run_id':data['run_id'],'deleted':True,'deleted_at':timezone.now().isoformat(),'coding_session_deleted':removed_sid,'shared_resources_preserved':True,'files_deleted':False,'closure_bypassed':without_closure}
-    Event.objects.create(project=project,kind='session-deleted',data={'request_id':key,'input_digest':c.digest(data),'actor':actor.pk,'receipt':receipt,'terminal_identity':terminal_identity})
-    return receipt
+    private_git = preview.get('private_git', {'state': 'absent'})
+    event = Event.objects.create(project=project, kind='session-deleted', data={
+        'request_id': key, 'input_digest': c.digest(data), 'actor': actor.pk, 'receipt': receipt,
+        'terminal_identity': terminal_identity, 'private_git': private_git,
+    })
+    if private_git['state'] == 'eligible':
+        transaction.on_commit(partial(settle, project.pk, key), robust=True)
+    return event
 
 
 def legacy_run_deleted(project_id, run_id, session_id, change, generation, mode):

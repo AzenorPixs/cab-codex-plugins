@@ -1,6 +1,6 @@
 # DEVELOPMENT_MAP.md - Codex Approval Bridge
 
-Version : 4.27.6
+Version : 4.27.7
 
 
 ## Reprise de publication avant effet
@@ -2582,6 +2582,8 @@ publication Git et l’activation du catalogue sur l’hôte suivent leurs preuv
 [Variables de publication de CODING_RULES.md](openspec/changes/archive/2026-12-14-configure-coding-rules-publication-variables/), code non attribué. Change archivé le 14 décembre 2026 après qualification TED Web et PostgreSQL. La publication Git suit son reçu CAB.
 
 ## Reprise après projection du worktree
+
+[clean-orphaned-private-worktree-on-run-deletion](openspec/changes/archive/2026-12-20-clean-orphaned-private-worktree-on-run-deletion/), code non attribué. Retrait sur preuves du worktree privé lors de la suppression d’un RUN, avec reprise à partir du reçu.
 
 [resume-attested-partial-git-publication](openspec/changes/archive/2026-12-20-resume-attested-partial-git-publication/), code non attribué. Reprise d’une publication Git NV après confirmation d’une partie des forges, avec retries de projection bornés.
 

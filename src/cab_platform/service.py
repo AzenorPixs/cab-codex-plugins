@@ -111,9 +111,11 @@ def background_closure(historical=False):
     from django.db import close_old_connections
     from .core.run_lifecycle import sweep
     from .core.operation_recovery import sweep as recover_stopped
+    from .core.session_git_cleanup import recover_pending as recover_deleted_worktrees
     try:
         if not historical:
             recover_stopped()
+            recover_deleted_worktrees()
         sweep(historical=historical)
     finally:close_old_connections()
 

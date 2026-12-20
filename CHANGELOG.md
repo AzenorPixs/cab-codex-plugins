@@ -1,5 +1,11 @@
 # Historique des versions
 
+## 4.27.8 - 2026-12-20-14-24 - Publié
+
+    - 2026-12-20-14-24 - clean-orphaned-private-worktree-on-run-deletion
+        * Prévisualiser et retirer la branche et le worktree privés propres, intégrés et orphelins après la suppression d’un RUN.
+        * Reprendre le nettoyage sur son reçu sans toucher aux autres RUNs, au SID partagé ni aux preuves Git.
+
 ## 4.27.7 - 2026-12-20-13-23 - Publié
 
     - 2026-12-20-13-23 - resume-attested-partial-git-publication
