@@ -1594,10 +1594,15 @@ def unissued_web_preparation(record, slot):
     return slot, c.digest(intent)
 
 
+def renewed_web_candidate(run):
+    from .workshops import workshop
+
+    return workshop(run, testing=True) / (ted_package.CANDIDATE + '-refresh-' + uuid.uuid4().hex)
+
+
 def amend_web_preflight(run, record, args):
     from .resource_reservations import resource_guard
     from .stage_reservations import deployment_keys, require_uses
-    from .workshops import workshop
 
     c.require(set(args) <= {'request_id', 'digest', 'files', 'stateful'}
               and {'request_id', 'digest', 'files'} <= set(args)
@@ -1638,7 +1643,7 @@ def amend_web_preflight(run, record, args):
     deployment = {'profile': ted_web.PROFILE, 'files': sorted(set(record['files']) | set(files))}
     if stateful:
         deployment['stateful'] = True
-    candidate = workshop(run, testing=True) / (ted_package.CANDIDATE + '-amend-' + uuid.uuid4().hex)
+    candidate = renewed_web_candidate(run)
     updated = qualify_web(run, deployment, candidate_path=candidate, previous_files=record['files'])
     c.require(all(updated[key] == record[key] for key in
                   ('root', 'version', 'marker_digest', 'web_baseline', 'web_baseline_checks'))
@@ -1658,7 +1663,6 @@ def amend_web_preflight(run, record, args):
 def refresh_web_preflight(run, record, args):
     from .session_delivery import delivery_version_order
     from .version_skill import publication_only
-    from .workshops import workshop
 
     c.require(live_contract(run) and publication_only(run), 'ted-rebase-protected')
     previous = deployment_digest(record)
@@ -1704,7 +1708,7 @@ def refresh_web_preflight(run, record, args):
     deployment = {'profile': ted_web.PROFILE, 'files': sorted(set(record['files']) | set(extra))}
     if 'stateful_baseline' in record:
         deployment['stateful'] = True
-    candidate = workshop(run, testing=True) / (ted_package.CANDIDATE + '-refresh-' + uuid.uuid4().hex)
+    candidate = renewed_web_candidate(run)
     try:
         updated = qualify_web(run, deployment, candidate_path=candidate)
     except OSError as error:

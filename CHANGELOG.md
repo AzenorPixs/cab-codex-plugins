@@ -1,5 +1,11 @@
 # Historique des versions
 
+## 4.27.6 - 2026-12-20-10-45 - Publié
+
+    - 2026-12-20-10-45 - qualify-amended-ted-web-candidate
+        * Réutiliser le format de candidat privé déjà accepté par l’atelier lorsque CAB complète un prévol Web TED.
+        * Vérifier le format du chemin dans les régressions d’amendement, sans élargir le confinement.
+
 ## 4.27.5 - 2026-12-20-10-33 - Publié
 
     - 2026-12-20-10-33 - amend-unused-ted-web-preflight

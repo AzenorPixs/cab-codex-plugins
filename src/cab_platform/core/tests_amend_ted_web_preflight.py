@@ -61,6 +61,9 @@ class AmendTedWebPreflightTests(unittest.TestCase):
 
     def qualify_candidate(self, _run, deployment, **kwargs):
         self.assertEqual(kwargs['previous_files'], self.record['files'])
+        candidate = kwargs['candidate_path']
+        self.assertEqual(candidate.parent, Path('/private/test/workshop'))
+        self.assertRegex(candidate.name, r'^ted-package-refresh-[a-f0-9]{32}$')
         updated = deepcopy(self.record)
         for path in deployment['files']:
             updated['files'].setdefault(path, {'baseline': 'new-source', 'current': 'new-source'})
