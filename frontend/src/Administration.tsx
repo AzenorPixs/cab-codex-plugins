@@ -28,17 +28,27 @@ const networkFields:Field[]=[
   {key:'web_listen_host',label:'Adresse d’écoute',required:true,help:'Saisir * pour toutes les interfaces ou une adresse IP locale, par exemple 127.0.0.1.'},
   {key:'web_listen_port',label:'Port TCP',kind:'port',required:true,min:1,max:65535},
 ]
+const projectSettingsColumns: Field[][] = [
+  [
+    {key:'development_tools_root',label:'Chemin absolu des outils de développements'},
+    {key:'projects_root',label:'Chemin absolu des projets'},
+    {key:'projects_directory_mode',label:'Droits POSIX des dossiers',pattern:'[0-7]{4}'},
+    {key:'projects_file_mode',label:'Droits POSIX des fichiers non exécutables',pattern:'[0-7]{4}'},
+  ],
+  [
+    {key:'projects_user',label:'Compte POSIX'},
+    {key:'projects_group',label:'Groupe POSIX'},
+    {key:'projects_executable_mode',label:'Droits POSIX des fichiers exécutables',pattern:'[0-7]{4}'},
+    {key:'projects_executable_extensions',label:'Extensions de fichiers exécutables',required:false,help:'Extensions séparées par une virgule. Elles imposent le mode 0770.'},
+  ],
+]
 const fields:Record<Section,Field[]>={
   agents:[],
   'agent-administration':[],
   database:[{key:'database_host',label:'Hôte PostgreSQL'},{key:'database_port',label:'Port PostgreSQL',kind:'port'},{key:'database',label:'Nom de la base'},{key:'database_user',label:'Compte applicatif'},{key:'database_password',label:'Mot de passe applicatif',kind:'secret'},{key:'migrator_user',label:'Compte de migration'},{key:'migrator_password',label:'Mot de passe de migration',kind:'secret'},{key:'electric_user',label:'Compte de réplication Electric'},{key:'electric_password',label:'Mot de passe Electric',kind:'secret'}],
   devops:[],
   interface:[],
-  projects:[{key:'development_tools_root',label:'Chemin absolu des outils de développements'},{key:'projects_root',label:'Chemin absolu des projets',help:'Dossier existant utilisé pour les nouvelles créations.'},{key:'projects_user',label:'Compte POSIX'},{key:'projects_group',label:'Groupe POSIX'},
-    {key:'projects_directory_mode',label:'Droits POSIX des dossiers',pattern:'[0-7]{4}'},
-    {key:'projects_executable_mode',label:'Droits POSIX des fichiers exécutables',pattern:'[0-7]{4}'},
-    {key:'projects_file_mode',label:'Droits POSIX des fichiers non exécutables',pattern:'[0-7]{4}'},
-    {key:'projects_executable_extensions',label:'Extensions de fichiers exécutables',required:false,help:'Extensions séparées par une virgule. Elles imposent le mode 0770.'}],
+  projects:projectSettingsColumns.flat(),
   'web-server':[{key:'web_public_urls',label:'URLs des virtual hosts déclarés',kind:'list',help:'Une origine complète par ligne, par exemple https://cab.example.org. Aucun proxy ni certificat n’est créé.'},{key:'web_allowed_hosts',label:'Noms d’hôtes supplémentaires autorisés',kind:'list',help:'Un nom DNS ou une adresse IP par ligne. Les noms des URLs déclarées sont également autorisés.'},{key:'web_csrf_trusted_origins',label:'Origines CSRF de confiance',kind:'list',help:'Une origine http:// ou https:// par ligne, avec le port si nécessaire. La protection CSRF reste active.'},{key:'electric_port',label:'Port interne Electric',kind:'port'},{key:'electric_secret',label:'Secret interne Electric',kind:'secret'},{key:'logging',label:'Niveau de journalisation',kind:'logging'}],
 }
 export function ConfigurationAccess({login,section,selectedAgent,catalog}:{login:ReactNode;section:Section;selectedAgent?:string;catalog?:CatalogPage}){
@@ -162,9 +172,8 @@ function ProjectSettings({login}:{login:ReactNode}){
     {!current&&<p role={query.isError?'alert':'status'}>{query.isError?'Réglages des projets indisponibles.':'Chargement de la configuration…'}</p>}
     {notice&&<p role="status">{notice}</p>}
     {current&&<form className="settings-form" onSubmit={event=>{event.preventDefault();if(!stale)save.mutate(current)}}>
-      <div className="project-settings-columns">
-        <div>{fields.projects.slice(0, 2).map(renderField)}<p className="configuration-help">L’enregistrement applique la politique POSIX aux racines configurées.</p></div>
-        <div>{fields.projects.slice(2).map(renderField)}</div>
+      <div className="project-settings-columns project-posix-settings">
+        {projectSettingsColumns.map(column => <div key={column[0].key}>{column.map(renderField)}</div>)}
       </div>
       {stale&&<p role="alert">Les réglages ont changé pendant la saisie. <button type="button" onClick={()=>{setDraft(undefined);save.reset()}}>Afficher les valeurs actuelles</button></p>}
       {saveError&&!stale&&<p role="alert">{saveError}</p>}

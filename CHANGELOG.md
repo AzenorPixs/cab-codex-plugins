@@ -1,5 +1,9 @@
 # Historique des versions
 
+    - 2026-12-20-11-37 - align-posix-project-settings-columns
+        * Répartir les réglages POSIX sur les deux colonnes et supprimer les deux textes accolés aux chemins.
+        * Conserver le mode par défaut 2770 pour les dossiers.
+
     - 2026-12-20-11-22 - maintain-project-root-posix-permissions
         * Administrer les modes des dossiers, des fichiers exécutables et des autres fichiers ainsi que les extensions prioritaires .sh,.bash.
         * Maintenir les attributs POSIX en temps réel selon les extensions, l’index Git ou le mode observé, avec une passe quotidienne dédupliquée.

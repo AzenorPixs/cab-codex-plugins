@@ -368,9 +368,10 @@ authentification pour accéder aux dossiers d’état protégés.
 
 ## Administration des projets
 
-Dans **Administration → Projets**, les chemins et la licence par défaut
-figurent à gauche. Le compte, le groupe, les droits POSIX et les extensions
-exécutables figurent à droite. Les droits par défaut sont `2770` pour les
+Dans **Administration → Projets**, les chemins, les droits des dossiers et
+ceux des fichiers non exécutables figurent à gauche. Le compte, le groupe,
+les droits des fichiers exécutables et les extensions figurent à droite.
+Les droits par défaut sont `2770` pour les
 dossiers, `0770` pour les fichiers exécutables et `0660` pour les autres.
 La liste par défaut `.sh,.bash` force le mode `0770`. Sur un écran
 étroit, les réglages s’empilent. Le menu **Licence par défaut** propose

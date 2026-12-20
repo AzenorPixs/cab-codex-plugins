@@ -214,7 +214,7 @@ Les chemins et identités POSIX des projets MUST provenir de `/etc/cab/cab.json`
 #### Scenario: Champs et valeurs par défaut
 
 - **WHEN** un administrateur ouvre Administration → Projets
-- **THEN** CAB MUST afficher les chemins à gauche et le compte, le groupe, les droits des dossiers, des fichiers exécutables, des fichiers non exécutables et les extensions à droite.
+- **THEN** CAB MUST afficher à gauche les chemins des outils et des projets, les droits des dossiers puis ceux des fichiers non exécutables, et à droite le compte, le groupe, les droits des fichiers exécutables puis les extensions.
 - **AND** les colonnes MUST s’empiler lorsque la zone de contenu est étroite et les associations de comptes MUST suivre les réglages.
 - **AND** les valeurs de repli des chemins et des identités restent `/root`, `/root/projects`, `root` et `root`.
 - **AND** les valeurs par défaut des quatre nouveaux réglages MUST être `2770`, `0770`, `0660` et `.sh,.bash`.

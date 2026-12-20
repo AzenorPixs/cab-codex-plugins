@@ -746,3 +746,7 @@ header .brand {
 .project-settings-columns > * {
   min-width: 0;
 }
+
+.project-posix-settings {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
+}
