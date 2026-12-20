@@ -1,6 +1,6 @@
 # DEVELOPMENT_MAP.md - Codex Approval Bridge
 
-Version : 4.27.5
+Version : 4.27.6
 
 
 ## Reprise de publication avant effet
@@ -103,6 +103,8 @@ et conservation des préimages locales attestées. Le reçu historique 519 sert 
 code non attribué. Reprise des effets attestés des RUN Licences et Licence par
 défaut, attente limitée aux ressources dépendantes et conservation des preuves
 de qualification. Publication et activation suivent leurs reçus CAB.
+
+[maintain-project-root-posix-permissions](openspec/changes/archive/2026-12-20-maintain-project-root-posix-permissions/), code non attribué. Administration des modes POSIX, veille et réconciliation quotidienne des racines explicitement configurées.
 
 [qualify-amended-ted-web-candidate](openspec/changes/archive/2026-12-20-qualify-amended-ted-web-candidate/), code non attribué. Qualification du candidat amendé dans l’atelier avec le format de renouvellement existant.
 

@@ -11,6 +11,7 @@ import uuid
 from django.db import transaction
 from django.db.models import Q
 from .paths import config
+from . import project_posix
 from .core.commands import require,Refused
 from .core.models import Project
 
@@ -21,14 +22,20 @@ PROJECT_DEFAULTS={
     'projects_root': '/root/projects',
     'projects_user': 'root',
     'projects_group': 'root',
+    **project_posix.DEFAULTS,
 }
 
 def project_values(cfg: dict) -> dict[str, str]:
     values={key:cfg.get(key,default) for key,default in PROJECT_DEFAULTS.items()}
-    require(all(isinstance(value,str) and value.strip() and len(value)<=4096
-                and not any(character in value for character in '\0\n\r') for value in values.values()),
+    require(all(isinstance(value,str) and (value.strip() or key=='projects_executable_extensions') and len(value)<=4096
+                and not any(character in value for character in '\0\n\r') for key,value in values.items()),
             'projects-settings-required',400)
-    require(Path(values['development_tools_root']).is_absolute(),'development-tools-root-invalid',400)
+    tools=Path(values['development_tools_root'])
+    require(tools.is_absolute() and tools!=Path('/'),'development-tools-root-invalid',400)
+    try:
+        values.update(project_posix.settings(values))
+    except ValueError as error:
+        raise Refused(str(error),400) from None
     root=Path(values['projects_root'])
     require(root.is_absolute() and root!=Path('/'),'projects-root-invalid',400)
     return values

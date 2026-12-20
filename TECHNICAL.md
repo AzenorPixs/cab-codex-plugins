@@ -1,6 +1,6 @@
 # TECHNICAL.md — Codex Approval Bridge (CAB)
 
-Version : 4.27.3
+Version : 4.27.6
 
 ## Catalogue des modèles de projet
 
@@ -270,7 +270,7 @@ d’ignorer les lignes déjà purgées pendant que le flux Electric se met à jo
 
 ## Architecture CAB 3.2.8
 
-La version déclarée dans la configuration CAB est projetée dans PostgreSQL et diffusée par Electric pour le bandeau Web. Les quatre réglages d’Administration → Projets sont projetés dans la ligne `projects` de la table `administration`. Leur flux Electric est réservé aux administrateurs et utilise une révision calculée sur ces quatre valeurs. Le service surveille le JSON canonique et reprend la projection après un échec.
+La version déclarée dans la configuration CAB est projetée dans PostgreSQL et diffusée par Electric pour le bandeau Web. Les réglages d’Administration → Projets sont projetés dans la ligne `projects` de la table `administration`. Leur flux Electric est réservé aux administrateurs et utilise une révision de la configuration effective. La politique POSIX enregistrée combine la veille inotify, l'observation des index Git et une réconciliation récursive quotidienne. Les traversées sont dédupliquées et bornées par l’identité du point de montage. Le service surveille le JSON canonique et reprend la projection après un échec.
 
 Une autorisation administrative locale `finalization.host_check` permet de vérifier sur l'hôte une commande déjà cadrée dans un RUN direct. L'identité du propriétaire, l'empreinte de politique, les protections et un reçu explicite sont conservés ; l'exécution ordinaire reste isolée.
 
@@ -282,7 +282,8 @@ La table PostgreSQL `agents` conserve les identités, libellés et ordre des age
 Le contrôle MCP utilise d'abord l'API native de l'instance réellement raccordée,
 avec reçu durable et blocage des effets indécis. Codex CLI a un profil distinct ;
 les versions CLI GitHub et Desktop ChatGPT/APT sont séparées. CAB utilise les
-accès OS effectifs sans imposer ni normaliser les modes POSIX existants.
+accès OS effectifs pour ses propres ressources. Le mainteneur POSIX intervient
+dans les racines administrées avec une politique explicitement enregistrée.
 Voir docs/platform-operations.md pour la première adoption des sockets.
 
 FinalizationPlan.check_revisions versionne les contrôles ; les preuves CAB

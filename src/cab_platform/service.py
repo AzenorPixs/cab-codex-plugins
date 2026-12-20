@@ -316,6 +316,7 @@ def run(port=None):
     agent_config_future=None;next_agent_config=0
     forge_version_future=None;next_forge_version=0
     git_monitor_thread=None;next_git_monitor=0
+    project_posix_thread=None;next_project_posix=0
     cab_version_signature=None;next_cab_version=0;next_cab_version_refresh=0;next_process_inventory=0
     project_settings_signature=None;next_project_settings_refresh=0
     from .core.models import Operation,Maintenance
@@ -418,6 +419,12 @@ def run(port=None):
                 from .git_monitor import run as run_git_monitor
                 git_monitor_thread=threading.Thread(target=run_git_monitor,args=(stop,),name='cab-git-watch',daemon=True)
                 git_monitor_thread.start();next_git_monitor=time.monotonic()+10
+            if (project_posix_thread is None or not project_posix_thread.is_alive()) and time.monotonic()>=next_project_posix:
+                from .project_posix import run as watch_project_posix
+                project_posix_thread = threading.Thread(target=watch_project_posix, args=(stop,),
+                                                        name='cab-project-posix', daemon=True)
+                project_posix_thread.start()
+                next_project_posix = time.monotonic() + 10
             if agents_future is not None and agents_future.done():
                 try:agents_future.result()
                 except Exception as error:log.warning('agent observation unavailable',extra={'code':type(error).__name__})
@@ -562,6 +569,7 @@ def run(port=None):
     finally:
         stop.set()
         if git_monitor_thread is not None:git_monitor_thread.join(timeout=30)
+        if project_posix_thread is not None:project_posix_thread.join(timeout=15)
         postgres_thread.join(timeout=10)
         forge_version_pool.shutdown(wait=True,cancel_futures=True)
         agent_config_pool.shutdown(wait=True,cancel_futures=True)

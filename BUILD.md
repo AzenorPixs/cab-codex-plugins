@@ -1,4 +1,4 @@
-Version : 4.27.4
+Version : 4.27.6
 
 La migration `0039_ccab_incident_table` renomme la table des incidents en `ccab`. Elle conserve les identifiants, relations, preuves, claims et résolutions. Sauvegarder avant migration et vérifier l’empreinte canonique complète du registre avant/après à une frontière coordonnée.
 
@@ -224,6 +224,15 @@ CAB vérifie les réservations, la version, les préimages et le déploiement
 observé. Le cadrage existant autorise cette opération sans nouvel accord.
 Une édition, une préparation de bascule ou un effet indéterminé interdit
 cet amendement. La même demande relit le reçu initial.
+
+### Maintenance POSIX des projets
+
+L’installation du paquet conserve le JSON existant. Les quatre réglages
+apparaissent avec leurs valeurs par défaut. La veille ne modifie les
+arborescences qu’après l’enregistrement de cette politique sur les racines
+explicitement configurées. La réconciliation est quotidienne selon la date
+UTC. Les métadonnées Git, les ressources privées protégées, les liens et
+les montages imbriqués restent exclus.
 
 ### Adaptateur TED avec migration PostgreSQL
 

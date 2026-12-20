@@ -148,6 +148,8 @@ def save(expected,changes,*,projects_only=False):
             candidate[key]=value
         if PROJECT_SETTINGS & set(changes):
             project_settings(candidate,allow_missing_default=True)
+            normalized = project_values(candidate)
+            candidate.update({key: normalized[key] for key in PROJECT_SETTINGS & changes.keys()})
         changed=sorted(key for key in EDITABLE if candidate.get(key)!=current.get(key))
         if changed:
             require(config()==current,'configuration-revision-stale')

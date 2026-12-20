@@ -1,5 +1,9 @@
 # Historique des versions
 
+    - 2026-12-20-11-22 - maintain-project-root-posix-permissions
+        * Administrer les modes des dossiers, des fichiers exécutables et des autres fichiers ainsi que les extensions prioritaires .sh,.bash.
+        * Maintenir les attributs POSIX en temps réel selon les extensions, l’index Git ou le mode observé, avec une passe quotidienne dédupliquée.
+
 ## 4.27.6 - 2026-12-20-10-45 - Publié
 
     - 2026-12-20-10-45 - qualify-amended-ted-web-candidate

@@ -1,6 +1,6 @@
 # Codex Approval Bridge — CAB
 
-Version : 4.27.3
+Version : 4.27.6
 
 ## Composants
 
@@ -369,10 +369,21 @@ authentification pour accéder aux dossiers d’état protégés.
 ## Administration des projets
 
 Dans **Administration → Projets**, les chemins et la licence par défaut
-figurent à gauche, le compte et le groupe POSIX à droite. Sur un écran
+figurent à gauche. Le compte, le groupe, les droits POSIX et les extensions
+exécutables figurent à droite. Les droits par défaut sont `2770` pour les
+dossiers, `0770` pour les fichiers exécutables et `0660` pour les autres.
+La liste par défaut `.sh,.bash` force le mode `0770`. Sur un écran
 étroit, les réglages s’empilent. Le menu **Licence par défaut** propose
 toutes les licences du catalogue. CAB initialise la préférence globale à
 WTFPL en base, puis conserve le choix enregistré par l’administrateur.
+
+L’enregistrement des réglages POSIX active la maintenance des deux chemins
+explicitement configurés. CAB applique le compte, le groupe et le mode au fil
+des événements et effectue une passe quotidienne. Si les deux chemins sont
+imbriqués, la passe part du chemin englobant. Les extensions configurées ont
+priorité, suivies du mode de l’index Git puis du bit d’exécution observé pour
+les fichiers non suivis. Les anciennes installations affichent les défauts
+jusqu’au premier enregistrement de la politique.
 
 Dans le bloc **Configuration** d’un projet, **Licence** figure après **État**.
 Chaque licence ouvre son texte dans l’overview pleine page du catalogue.
