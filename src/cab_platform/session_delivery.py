@@ -2240,13 +2240,13 @@ def resume_project_version(actor, data):
         return _delivery_view(row)
 
 
-def _retry_initial_delivery_transaction(action, delivery_id):
+def _retry_initial_delivery_transaction(action, delivery_id, *args, **kwargs):
     from time import sleep
     from django.db import OperationalError
 
     for delay in (0.05, 0.1, 0.2, None):
         try:
-            return action(delivery_id)
+            return action(delivery_id, *args, **kwargs)
         except OperationalError as error:
             sqlstate = getattr(error, 'sqlstate', None) or getattr(error.__cause__, 'sqlstate', None)
             if sqlstate != '40P01' or delay is None:
@@ -2563,8 +2563,8 @@ def _continue_after_commit(delivery_id,receipt):
                 event(run, 'git-worktree-projection-observed', projection)
     from .branch_alignment import complete_publication_cleanup
 
-    if not complete_publication_cleanup(
-            delivery_id, receipt['commit'],
+    if not _retry_initial_delivery_transaction(
+            complete_publication_cleanup, delivery_id, receipt['commit'],
             retention='archive-retirement-forge-proof-required' if deferred_projection else None):
         return
     if plan.get('full_publication_worktree') and not _complete_full_publication_cleanup(delivery_id, receipt['commit']):

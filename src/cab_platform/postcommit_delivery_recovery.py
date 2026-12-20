@@ -1,5 +1,6 @@
 '''Continuation administrative après commit et avant tout effet aval.'''
 
+from copy import copy
 import hashlib
 import os
 from pathlib import Path
@@ -570,6 +571,74 @@ def resume_observation(current, request_id):
     return resumed
 
 
+def interrupted_worktree_candidate(current):
+    plan = current.plan
+    return (current.state == 'UNKNOWN' and plan.get('scope') == 'change'
+            and not plan.get('full_publication_worktree') and bool(current.commit_oid)
+            and plan.get('worktree_cleanup', {}).get('state') == 'RUNNING'
+            and plan.get('workspace_projection', {}).get('state') == 'SYNCHRONIZED')
+
+
+def interrupted_worktree_boundary(current, interruption):
+    from .branch_alignment import SESSION_REF, _shared_workspace, _worktrees, local_heads
+    from .git_workspaces import KEY, projection_for_delivery
+
+    c.require(interruption.data.get('sqlstate') == '40P01', 'postcommit-cleanup-interruption-unproven')
+    verify_interruption(current, interruption.data)
+    run = current.run
+    workspace = run.configuration.get(KEY, {})
+    cleanup = current.plan['worktree_cleanup']
+    projection = current.plan['workspace_projection']
+    commit = current.commit_oid
+    root, branch = workspace.get('root'), workspace.get('branch', '')
+    ref = 'refs/heads/' + branch
+    c.require(root and Path(root).is_absolute() and SESSION_REF.fullmatch(ref)
+              and workspace.get('state') not in ('RETIRED', 'TRANSFERRED')
+              and workspace.get('target') == current.plan['git']['branch']
+              and cleanup == {'state': 'RUNNING', 'worktree': root, 'branch': branch, 'commit': commit}
+              and not _shared_workspace(run, branch), 'postcommit-cleanup-worktree-divergent')
+    c.require(Event.objects.filter(run=run, kind='git-worktree-projection-observed',
+                                  data=projection, created__gte=current.created,
+                                  created__lte=interruption.created).exists()
+              and Event.objects.filter(run=run, kind='run-progress', data__delivery_id=current.pk,
+                                       data__phase='CLEANUP', created__gte=current.created,
+                                       created__lte=interruption.created).exists(),
+              'postcommit-cleanup-provenance-unavailable')
+    c.require(not GitDeliveryReservation.objects.filter(delivery=current).exclude(step__in=LOCAL_STEPS).exists(),
+              'postcommit-downstream-dispatched')
+    options, env = context(current.project)
+    trees = _worktrees(current.project, options, env)
+    c.require(not os.path.lexists(root) and root not in trees
+              and not any(tree.get('branch') == ref for tree in trees.values())
+              and ref not in local_heads(current.project, options, env, trees=trees),
+              'postcommit-cleanup-retirement-incomplete')
+    observed = projection_for_delivery(current)
+    c.require(observed.get('state') == projection.get('state') == 'SYNCHRONIZED'
+              and observed.get('head') == observed.get('commit') == projection.get('commit') == commit,
+              'postcommit-cleanup-projection-divergent')
+    retired = {**workspace, 'state': 'RETIRED', 'commit': commit, 'retirement': current.pk}
+    source = copy(run)
+    source.configuration = {**run.configuration, KEY: retired}
+    c.require(c.revision(source) == current.plan['source_revision'],
+              'postcommit-cleanup-source-divergent')
+    return {'interruption_id': interruption.pk, 'interruption_digest': c.digest(interruption.data),
+            'workspace_digest': c.digest(workspace), 'cleanup_digest': c.digest(cleanup),
+            'projection_digest': c.digest(projection), 'retired': retired}
+
+
+def attest_interrupted_worktree(current, boundary):
+    from .branch_alignment import _record_cleanup
+    from .git_workspaces import KEY
+
+    run = current.run
+    run.configuration = {**run.configuration, KEY: boundary['retired']}
+    run.save(update_fields=['configuration', 'updated'])
+    cleanup = {**current.plan['worktree_cleanup'], 'state': 'COMPLETED', 'reconciled': True}
+    current.plan = {**current.plan, 'worktree_cleanup': cleanup,
+                    'verified_interrupted_worktree_retirement': boundary}
+    _record_cleanup(current, 'COMPLETED', cleanup)
+
+
 def snapshot(current):
     run = current.run
     c.working(run)
@@ -583,7 +652,8 @@ def snapshot(current):
     versioned_cleanup = (not preserved and current.state == 'PARTIAL'
                          and plan.get('project_version_after_commit') is True and bool(current.tag_oid))
     cleanup_lock = cleanup_lock_candidate(current)
-    supported = cleanup_lock or full_cleanup or ((plan.get('git_only') is True and not plan.get('project_version_after_commit')
+    interrupted_retirement = interrupted_worktree_candidate(current)
+    supported = interrupted_retirement or cleanup_lock or full_cleanup or ((plan.get('git_only') is True and not plan.get('project_version_after_commit')
                   and not current.tag_oid) if preserved else
                  (versioned_projection or versioned_cleanup or current.concurrent and plan.get('project_version_after_commit') is True
                   and current.tag_oid))
@@ -599,12 +669,13 @@ def snapshot(current):
               and stage.get('reference') and stage['reference'] == current.plan.get('publication_ref')
               and stage.get('version') == current.version and stage.get('scope') == current.plan.get('scope'),
               'postcommit-stage-divergent')
-    if preserved or versioned_cleanup or full_cleanup or cleanup_lock:
+    if preserved or versioned_cleanup or full_cleanup or cleanup_lock or interrupted_retirement:
         from .core.models import Lease, Operation
         from .requested_effects import pending
-        c.require((full_cleanup or versioned_cleanup or cleanup_lock
+        c.require((full_cleanup or versioned_cleanup or cleanup_lock or interrupted_retirement
                    or stage.get('preserve_version') is True and stage.get('git_only') is True)
-                  and (full_cleanup or cleanup_lock or c.revision(run) == plan.get('source_revision')
+                  and (full_cleanup or cleanup_lock or interrupted_retirement
+                       or c.revision(run) == plan.get('source_revision')
                        or retired_projection(current))
                   and not Operation.objects.filter(run=run).exclude(state__in=c.TERMINAL).exists()
                   and not Lease.objects.filter(run=run, state='HELD', operation__isnull=False).exists()
@@ -628,7 +699,9 @@ def snapshot(current):
             run=run, kind=WORKER_INTERRUPTED, data__delivery_id=current.pk, created__gte=current.created,
         ).last()
         c.require(interruption is not None, 'postcommit-interruption-unproven')
-        if cleanup_lock:
+        if interrupted_retirement:
+            boundary = {'interrupted_worktree_boundary': interrupted_worktree_boundary(current, interruption)}
+        elif cleanup_lock:
             boundary = {'cleanup_lock_boundary': cleanup_lock_boundary(current, interruption)}
         else:
             verify_interruption(current, interruption.data)
@@ -770,13 +843,15 @@ def dispatch(actor, data):
                             'verified_local_projection_resume': request_id}
             c.require(c.revision(current.run) == current.plan.get('source_revision'),
                       'postcommit-local-projection-source-divergent')
+        if 'interrupted_worktree_boundary' in before:
+            attest_interrupted_worktree(current, before['interrupted_worktree_boundary'])
         receipt = {
             'delivery_id': current.pk, 'request_id': request_id, 'original_state': current.state,
             'commit': current.commit_oid, 'tag_oid': current.tag_oid, 'expected_digest': expected,
             'commit_replayed': False,
             **{name: before[name] for name in ('interruption_id', 'projection_boundary', 'cleanup_boundary',
                                               'versioned_cleanup_boundary', 'publication_workspace_boundary',
-                                              'cleanup_lock_boundary') if name in before},
+                                              'cleanup_lock_boundary', 'interrupted_worktree_boundary') if name in before},
         }
         resumed = PRESERVED_RESUMED if current.plan.get('preserve_version') else RESUMED
         if 'versioned_projection_boundary' in before:
@@ -838,7 +913,8 @@ def recover_versioned_projections():
     from django.db.models import Q
 
     admitted = GitDelivery.objects.filter(
-        Q(plan__has_key='verified_local_projection_resume') | Q(plan__has_key='verified_cleanup_lock_resume'),
+        Q(plan__has_key='verified_local_projection_resume') | Q(plan__has_key='verified_cleanup_lock_resume')
+        | Q(plan__has_key='verified_interrupted_worktree_retirement'),
         state='PENDING', run__state__in=('WORKING', 'FINALIZATION_PENDING'), run__suspension='',
         plan__resume_committed=True,
     )

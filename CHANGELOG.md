@@ -1,5 +1,9 @@
 # Historique des versions
 
+    - 2026-12-20-12-12 - recover-interrupted-scoped-worktree-retirement
+        * Retenter le nettoyage Git après un deadlock PostgreSQL sans rejouer le commit.
+        * Rapprocher un retrait de worktree déjà effectué sur preuves avant de reprendre les seuls envois Git du même reçu.
+
     - 2026-12-20-11-37 - align-posix-project-settings-columns
         * Répartir les réglages POSIX sur les deux colonnes et supprimer les deux textes accolés aux chemins.
         * Conserver le mode par défaut 2770 pour les dossiers.

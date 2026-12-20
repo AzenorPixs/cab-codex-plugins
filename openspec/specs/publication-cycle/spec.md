@@ -1699,6 +1699,19 @@ Pour un RUN avec worktree de codage et change archivé, ainsi que pour un nouvea
 - **THEN** CAB MUST attendre la vérification du retrait complet de son worktree avant tout envoi Git ou toute fabrication ou publication d’artefact de ce candidat
 - **AND** CAB MUST reprendre les effets autorisés depuis le commit attesté sur le même reçu.
 
+#### Scenario: Deadlock pendant le retrait postcommit
+
+- **WHEN** une erreur PostgreSQL transitoire interrompt le retrait d’un worktree après l’intégration attestée
+- **THEN** CAB MUST reprendre le seul nettoyage de façon bornée et vérifier les ressources éventuellement déjà retirées.
+
+#### Scenario: Retrait effectué avant la perte du reçu local
+
+- **GIVEN** la projection locale, le commit et l’intention de retrait sont attestés, le worktree et ses références propres sont absents et aucun effet aval n’a été dispatché
+- **WHEN** l’interruption est confirmée et les références locales et distantes concordent
+- **THEN** CAB MUST réconcilier la preuve de retrait du même reçu et reprendre uniquement les étapes de publication restantes
+- **AND** CAB MUST conserver le commit, la version, les tags et les reçus antérieurs
+- **AND** toute divergence ou tout effet aval incertain MUST bloquer la reprise.
+
 ### Requirement: Réutilisation des résultats par entrées qualifiées
 
 Un contrôle local MAY déclarer ses entrées dans le périmètre du RUN. CAB MUST vérifier ces entrées avant d’enregistrer la preuve et lorsque la preuve est réutilisée. Une recette inchangée dont les entrées concordent MUST rester utilisable après une édition documentaire ou une relocalisation autorisée. Un changement de commande, d’entrée ou de preuve MUST rendre nécessaire une nouvelle qualification.
