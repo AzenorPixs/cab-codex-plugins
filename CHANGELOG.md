@@ -1,5 +1,11 @@
 # Historique des versions
 
+## 4.27.5 - 2026-12-20-10-33 - Publié
+
+    - 2026-12-20-10-33 - amend-unused-ted-web-preflight
+        * Compléter un prévol Web TED inutilisé avec les fichiers déjà cadrés, y compris le runtime, à version identique et sans nouvel accord.
+        * Vérifier les préimages et la cible active, conserver les protections et restituer le reçu de la même demande.
+
 ## 4.27.4 - 2026-12-19-18-04 - Publié
 
     - 2026-12-19-18-04 - rebuild-project-devops-from-current-model

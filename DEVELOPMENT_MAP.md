@@ -1,6 +1,6 @@
 # DEVELOPMENT_MAP.md - Codex Approval Bridge
 
-Version : 4.27.3
+Version : 4.27.4
 
 
 ## Reprise de publication avant effet
@@ -103,6 +103,8 @@ et conservation des préimages locales attestées. Le reçu historique 519 sert 
 code non attribué. Reprise des effets attestés des RUN Licences et Licence par
 défaut, attente limitée aux ressources dépendantes et conservation des preuves
 de qualification. Publication et activation suivent leurs reçus CAB.
+
+[amend-unused-ted-web-preflight](openspec/changes/archive/2026-12-20-amend-unused-ted-web-preflight/), code non attribué. Amendement avant effet, à version égale, d’un prévol Web TED dans le cadrage existant. Incident CCAB-CAB-TED-PREFLIGHT-SCOPE-20261220-01.
 
 [admit-refreshed-ted-preflight-candidate](openspec/changes/archive/2026-12-15-admit-refreshed-ted-preflight-candidate/), code non attribué. Admission du candidat renouvelé dans l’atelier avec montage en lecture seule et refus des chemins divergents.
 

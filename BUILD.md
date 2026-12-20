@@ -1,4 +1,4 @@
-Version : 4.27.0
+Version : 4.27.4
 
 La migration `0039_ccab_incident_table` renomme la table des incidents en `ccab`. Elle conserve les identifiants, relations, preuves, claims et résolutions. Sauvegarder avant migration et vérifier l’empreinte canonique complète du registre avant/après à une frontière coordonnée.
 
@@ -213,6 +213,17 @@ les empreintes au montage puis au report et place le lot dans la même révision
 réversible que les ressources Web. Le répertoire interne du lot est exclu du
 service HTTP des fichiers statiques. Les API du portail conservent leurs
 contrôles d’accès.
+
+### Compléter un prévol Web TED avant effet
+
+Au prévol, l’autorité du RUN peut appeler `ted_host` avec l’action
+`amend_preflight`, l’empreinte `digest` du prévol courant, un `request_id`
+stable et les nouveaux chemins cadrés dans `files`. Le paramètre
+`stateful=true` permet d’inclure un contrôleur vérifié pour le runtime.
+CAB vérifie les réservations, la version, les préimages et le déploiement
+observé. Le cadrage existant autorise cette opération sans nouvel accord.
+Une édition, une préparation de bascule ou un effet indéterminé interdit
+cet amendement. La même demande relit le reçu initial.
 
 ### Adaptateur TED avec migration PostgreSQL
 

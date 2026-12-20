@@ -626,7 +626,7 @@ def build_web_reference(run, descriptor, base, candidate):
     return ted_web.inventory(reference_build, owner=run.actor.uid)
 
 
-def qualify_web(run, request, *, retry=False, candidate_path=None):
+def qualify_web(run, request, *, retry=False, candidate_path=None, previous_files=None):
     from .resource_reservations import overlaps
     from .stage_reservations import deployment_conflict
     from .workshops import workshop
@@ -692,7 +692,11 @@ def qualify_web(run, request, *, retry=False, candidate_path=None):
         c.require(copy['editable'] and initial['editable'], 'ted-rights-unavailable', 403)
         c.require(initial['digest'] == copy['digest'], 'ted-baseline-divergent')
         record['files'][item] = {'deployed': relative, 'baseline': copy['digest'], 'current': copy['digest']}
-        atomic_json(backup_path(run, item), {'text': copy['text']})
+        previous = (previous_files or {}).get(item)
+        if previous is None:
+            atomic_json(backup_path(run, item), {'text': copy['text']})
+        else:
+            c.require(previous['baseline'] == copy['digest'], 'ted-source-drift:' + item)
     return record
 
 
@@ -1280,6 +1284,9 @@ def _command(actor, run, action, args):
     record = state(run)
     if action == 'status':
         return view(record, run)
+    if action == 'amend_preflight':
+        c.require(authority(actor, run), 'ted-preflight-protected', 403)
+        return amend_web_preflight(run, record, args)
     c.working(run)
     c.require(c.no_pending(run), 'ted-effects-protected')
     resource_guard()
@@ -1585,6 +1592,67 @@ def unissued_web_preparation(record, slot):
               and ted_web.revision(slot / 'resources') == intent.get('candidate'),
               'ted-rebase-protected')
     return slot, c.digest(intent)
+
+
+def amend_web_preflight(run, record, args):
+    from .resource_reservations import resource_guard
+    from .stage_reservations import deployment_keys, require_uses
+    from .workshops import workshop
+
+    c.require(set(args) <= {'request_id', 'digest', 'files', 'stateful'}
+              and {'request_id', 'digest', 'files'} <= set(args)
+              and type(args.get('stateful', False)) is bool, 'ted-web-amend-invalid', 400)
+    request_id = c.identifier(args['request_id'])
+    intent = c.digest(args)
+    receipt = Event.objects.filter(run=run, kind='ted-web-preflight-amended',
+                                   data__request_id=request_id).first()
+    if receipt is not None:
+        c.require(receipt.data['intent'] == intent, 'ted-web-amend-request-conflict')
+        return receipt.data['receipt']
+
+    c.working(run)
+    c.require(live_contract(run) and record.get('profile') == ted_web.PROFILE
+              and record.get('state') == 'ACTIVE' and run.stage == 1
+              and c.no_pending(run) and not work_started(run), 'ted-web-amend-protected')
+    previous_digest = deployment_digest(record)
+    c.require(args['digest'] == previous_digest, 'ted-web-amend-stale')
+    files = args['files']
+    c.require(isinstance(files, list) and len(files) <= 64
+              and all(isinstance(item, str) and framed(run, item) for item in files)
+              and len(files) == len(set(files)), 'ted-source-outside-framing', 403)
+    had_controller = 'stateful_baseline' in record
+    stateful = args.get('stateful', had_controller)
+    c.require((not had_controller or stateful)
+              and (set(files) - record['files'].keys() or stateful != had_controller),
+              'ted-web-amend-no-extension', 400)
+
+    resource_guard()
+    require_uses(run, resources=deployment_keys(record))
+    c.require(record['web_active'] == record['web_baseline']
+              and record.get('stateful_current') == record.get('stateful_baseline')
+              and not record.get('live_proof') and not record.get('template_assets')
+              and all(item['current'] == item['baseline'] for item in record['files'].values())
+              and not os.path.lexists(web_slot(run, record)), 'ted-web-amend-protected')
+
+    inspect_deployment(run, record)
+    deployment = {'profile': ted_web.PROFILE, 'files': sorted(set(record['files']) | set(files))}
+    if stateful:
+        deployment['stateful'] = True
+    candidate = workshop(run, testing=True) / (ted_package.CANDIDATE + '-amend-' + uuid.uuid4().hex)
+    updated = qualify_web(run, deployment, candidate_path=candidate, previous_files=record['files'])
+    c.require(all(updated[key] == record[key] for key in
+                  ('root', 'version', 'marker_digest', 'web_baseline', 'web_baseline_checks'))
+              and all(updated['consumer'][key] == record['consumer'][key] for key in ('name', 'origin'))
+              and (not had_controller or updated['stateful_baseline'] == record['stateful_baseline']),
+              'ted-web-amend-baseline-divergent')
+
+    result = view(updated, run)
+    save(run, updated)
+    c.event(run, 'ted-web-preflight-amended', {
+        'request_id': request_id, 'intent': intent, 'previous_digest': previous_digest,
+        'previous': record, 'receipt': result,
+    })
+    return result
 
 
 def refresh_web_preflight(run, record, args):
