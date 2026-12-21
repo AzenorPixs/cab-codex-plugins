@@ -1,5 +1,11 @@
 # Historique des versions
 
+## 4.27.10 - 2026-12-21-11-34 - Publié
+
+    - 2026-12-21-11-34 - restore-project-template-links-and-ted-closure
+        * Ouvrir directement les fiches du catalogue de modèles d’un projet.
+        * Reconnaître la preuve TED d’un RUN publié depuis les événements et les octets du commit d’origine.
+
     - 2026-12-21-11-13 - edit-project-starter-templates
         * Éditer BUILD.md, PROJECT.md, TECHNICAL.md et README.md depuis les fiches du projet.
         * Enregistrer la version et l’empreinte locales avec protection des révisions concurrentes.

@@ -22,6 +22,11 @@ le dernier SHA-256 DEVOPS.md écrit par CAB sont enregistrés dans
 `project_template_projection` filtrée par projet. Elle exclut le texte des
 documents et les variables de publication.
 
+Le serveur accepte les chemins projet du catalogue pour le chargement direct
+de l’interface. Les API restent responsables des droits de consultation et
+d’édition. À la clôture, le producteur natif ted-host rapproche les événements
+de recette, revue et report avec le reçu Git et les octets du commit d’origine.
+
 La préférence de synchronisation d’AGENTS.md et de .gitignore est enregistrée
 par fichier dans `projects.template_hashes` et diffusée par la projection
 Electric du projet. En mode local, le réconciliateur ignore le fichier.

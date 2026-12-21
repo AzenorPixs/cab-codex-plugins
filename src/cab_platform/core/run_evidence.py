@@ -349,6 +349,123 @@ def attest(actor,data):
     row=store(run,'producer:'+producer.pk,data['evidence_id'],payload)
     return {'evidence_id':row.pk,'digest':row.digest,'source':row.source}
 
+TED_REPORT_SOURCE = 'cab-ted'
+
+
+def ted_report_rule(rule):
+    return rule.get('producer') == 'ted-host' and rule.get('kind') == 'verification'
+
+
+def reported_ted_events(run, record):
+    from cab_platform.ted_host import deployment_digest, live_consumer, live_options, live_revision
+    from cab_platform.ted_live_evidence import DIGEST
+
+    proof = record.get('live_proof', {})
+    consumer = live_consumer(record)
+    c.require(record.get('state') == 'REPORTED' and record.get('review') == deployment_digest(record)
+              and proof.get('digest') == live_revision(record)
+              and proof.get('consumer') == consumer.name
+              and proof.get('deployment_root') == consumer.deployment_root
+              and record.get('live_checks') and proof.get('checks') == record['live_checks']
+              and proof.get('components') == live_options(record).get('components')
+              and DIGEST.fullmatch(proof['digest']), 'ted-finalization-proof-divergent')
+
+    reviewed = {**record, 'state': 'REVIEWED'}
+    active = {**record, 'state': 'ACTIVE'}
+    del active['review']
+    events = Event.objects.filter(run=run, data__test_target='active-host')
+    report = events.filter(kind='ted-report', data__state='REPORTED',
+                           data__digest=c.digest(record), data__actor=run.actor_id).order_by('-pk').first()
+    c.require(report is not None, 'ted-finalization-report-missing')
+    review = events.filter(kind='ted-review', data__state='REVIEWED', data__digest=c.digest(reviewed),
+                           pk__lt=report.pk).order_by('-pk').first()
+    c.require(review is not None, 'ted-finalization-review-missing')
+    live = events.filter(kind='ted-live_check', data__state='ACTIVE', data__digest=c.digest(active),
+                         pk__lt=review.pk).order_by('-pk').first()
+    c.require(live is not None, 'ted-finalization-live-check-missing')
+
+    tests = Operation.objects.filter(
+        run=run, request__generation=run.generation, state='COMPLETED', receipt__exit_code=0,
+        request__phase__in=('test', 'verification'), request__ted_environment=record['review'],
+        receipt__ted_environment=record['review'], updated__lte=report.created,
+    ).order_by('pk')
+    test = next((item for item in tests if item.receipt_digest == c.digest(item.receipt)), None)
+    c.require(test is not None, 'ted-finalization-test-missing')
+    return {'report_event': report.pk, 'review_event': review.pk, 'live_event': live.pk,
+            'test_operation': test.pk, 'test_receipt_digest': test.receipt_digest,
+            'report_digest': c.digest(record), 'ted_revision': record['review']}
+
+
+def verify_reported_ted_commit(delivery, record):
+    from hashlib import sha256
+    from pathlib import PurePosixPath
+    from cab_platform.git_commit_remove import OID, context
+    from cab_platform.session_delivery import _git
+
+    commit = delivery.commit_oid
+    c.require(OID.fullmatch(commit or ''), 'ted-finalization-commit-missing')
+    project = delivery.project
+    options, env = context(project)
+    for name, item in record['files'].items():
+        if item['baseline'] == item['current']:
+            continue
+        path = PurePosixPath(name)
+        c.require(path.parts and str(path) == name and not path.is_absolute()
+                  and not any(part in ('..', '.') or part in c.PROTECTED for part in path.parts)
+                  and not c.SECRET.search(name), 'ted-finalization-source-unsafe')
+        result = _git(project, options, env, 'cat-file', 'blob', f'{commit}:{name}')
+        c.require(result.returncode == 0 and sha256(result.stdout).hexdigest() == item['current'],
+                  'ted-finalization-commit-divergent')
+
+
+def capture_reported_ted(plan):
+    from cab_platform.git_workspaces import source_projection_delivery
+    from cab_platform.ted_host import selected, state
+
+    rules = [rule for rule in plan.policy['requirements'] if ted_report_rule(rule)]
+    run = plan.run
+    if not rules or not selected(run):
+        return
+    record = state(run)
+    if record.get('state') != 'REPORTED':
+        return
+    publication = run.configuration.get('stage_protocol', {}).get('active', {}).get('11', {})
+    delivery = source_projection_delivery(run)
+    if not publication.get('validated') or delivery is None:
+        return
+    revision = delivery.plan.get('source_revision')
+    if not revision or revision != publication.get('cab', {}).get('source_revision'):
+        return
+    keys = {rule['id']: c.digest([rule['id'], delivery.pk, c.digest(record)]) for rule in rules}
+    existing = set(RunEvidence.objects.filter(run=run, source=TED_REPORT_SOURCE,
+                                           evidence_id__in=keys.values()).values_list('evidence_id', flat=True))
+    if len(existing) == len(keys):
+        return
+    try:
+        witness = reported_ted_events(run, record)
+        verify_reported_ted_commit(delivery, record)
+    except (KeyError, OSError, TypeError, ValueError, c.Refused):
+        return
+    for rule in rules:
+        store(run, TED_REPORT_SOURCE, keys[rule['id']], {
+            'rule_id': rule['id'], 'kind': 'verification', 'result': 'passed',
+            'source_revision': revision, 'scope': identity(run),
+            'delivery_id': delivery.pk, 'commit': delivery.commit_oid, **witness,
+        })
+
+
+def recorded_ted_proof_current(run, payload):
+    from cab_platform.git_workspaces import source_projection_delivery
+    from cab_platform.ted_host import state
+
+    record = state(run)
+    delivery = source_projection_delivery(run)
+    return (record.get('state') == 'REPORTED' and payload.get('report_digest') == c.digest(record)
+            and delivery is not None and payload.get('delivery_id') == delivery.pk
+            and payload.get('commit') == delivery.commit_oid
+            and payload.get('source_revision') == delivery.plan.get('source_revision'))
+
+
 def capture_update(plan):
     policy=plan.policy
     if not policy.get('update_request_id'):return

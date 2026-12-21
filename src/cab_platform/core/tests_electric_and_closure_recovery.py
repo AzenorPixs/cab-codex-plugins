@@ -281,3 +281,99 @@ class BlockedWorktreeClosureTests(unittest.TestCase):
             self.assertEqual(run_closure.close_normal(Mock(), data), receipt)
             stats.assert_called_once()
             audit.assert_called_once_with(self.run, 'run-closed', receipt)
+
+
+class ReportedTedEvidenceTests(unittest.TestCase):
+    def setUp(self):
+        self.run = SimpleNamespace(pk=11, project_id='project', run_id='run', session_id='session',
+                                   actor_id='owner', change='change', generation=1)
+        self.record = {
+            'profile': 'active-web', 'root': '/var/lib/example/web', 'state': 'REPORTED',
+            'version': '1.2.3', 'marker_digest': '1' * 64, 'web_active': '2' * 64,
+            'consumer': {'origin': 'http://127.0.0.1:8080', 'witness_path': '/revision',
+                         'name': 'example', 'deployment_root': '/var/lib/example/web'},
+            'web_adapter': {},
+            'live_checks': {'/': '3' * 64},
+            'files': {'frontend/src/item.ts': {'baseline': '4' * 64, 'current': '5' * 64}},
+        }
+        from cab_platform.ted_host import deployment_digest
+        self.record['review'] = deployment_digest(self.record)
+        self.record['live_proof'] = {
+            'consumer': 'example', 'incarnation': 'instance', 'deployment_root': '/var/lib/example/web',
+            'digest': self.record['web_active'], 'checks': self.record['live_checks'],
+        }
+
+    def test_proof_uses_ordered_server_events_and_a_real_test_receipt(self):
+        report, review, live = (SimpleNamespace(pk=pk, created=pk) for pk in (16, 15, 14))
+        payload = {'exit_code': 0, 'ted_environment': self.record['review']}
+        op = SimpleNamespace(pk=13, receipt=payload, receipt_digest=commands.digest(payload))
+        with patch.object(run_evidence.Event.objects, 'filter') as events, \
+                patch.object(run_evidence.Operation.objects, 'filter') as operations:
+            found = events.return_value.filter.return_value.order_by.return_value
+            found.first.side_effect = [report, review, live]
+            operations.return_value.order_by.return_value = [op]
+            proof = run_evidence.reported_ted_events(self.run, self.record)
+            self.assertEqual(proof['report_event'], report.pk)
+            self.assertEqual(proof['review_event'], review.pk)
+            self.assertEqual(proof['live_event'], live.pk)
+            self.assertEqual(proof['test_receipt_digest'], op.receipt_digest)
+            self.assertEqual(operations.call_args.kwargs['updated__lte'], report.created)
+            self.assertEqual(operations.call_args.kwargs['request__generation'], self.run.generation)
+            found.first.side_effect = [report, None]
+            with self.assertRaisesRegex(commands.Refused, 'ted-finalization-review-missing'):
+                run_evidence.reported_ted_events(self.run, self.record)
+            found.first.side_effect = [report, review, live]
+            operations.return_value.order_by.return_value = [
+                SimpleNamespace(pk=13, receipt=payload, receipt_digest='foreign'),
+            ]
+            with self.assertRaisesRegex(commands.Refused, 'ted-finalization-test-missing'):
+                run_evidence.reported_ted_events(self.run, self.record)
+
+    def test_verify_commit_binds_changed_sources_and_refuses_unsafe_paths(self):
+        import hashlib
+        delivery = SimpleNamespace(commit_oid='b' * 40, project=object())
+        source = 'frontend/src/item.ts'
+        self.record['files'][source]['current'] = hashlib.sha256(b'published').hexdigest()
+        with patch('cab_platform.git_commit_remove.context', return_value=(None, {})), \
+                patch('cab_platform.session_delivery._git') as git:
+            git.return_value = SimpleNamespace(returncode=0, stdout=b'published')
+            run_evidence.verify_reported_ted_commit(delivery, self.record)
+            self.assertEqual(git.call_args.args[-1], delivery.commit_oid + ':' + source)
+            git.return_value.stdout = b'other'
+            with self.assertRaisesRegex(commands.Refused, 'ted-finalization-commit-divergent'):
+                run_evidence.verify_reported_ted_commit(delivery, self.record)
+            self.record['files']['../outside.md'] = self.record['files'].pop(source)
+            with self.assertRaisesRegex(commands.Refused, 'ted-finalization-source-unsafe'):
+                run_evidence.verify_reported_ted_commit(delivery, self.record)
+
+    def test_capture_is_idempotent_and_preserves_delivery_identity(self):
+        self.run.configuration = {'stage_protocol': {'active': {'11': {
+            'validated': True, 'cab': {'source_revision': 'a' * 64},
+        }}}}
+        plan = SimpleNamespace(run=self.run, policy={'requirements': [
+            {'id': 'ted-live', 'producer': 'ted-host', 'kind': 'verification'},
+        ]})
+        delivery = SimpleNamespace(pk=33, commit_oid='b' * 40, plan={'source_revision': 'a' * 64})
+        with patch('cab_platform.git_workspaces.source_projection_delivery', return_value=delivery), \
+                patch('cab_platform.ted_host.selected', return_value=True), \
+                patch('cab_platform.ted_host.state', return_value=self.record), \
+                patch.object(run_evidence.RunEvidence.objects, 'filter') as existing, \
+                patch.object(run_evidence, 'reported_ted_events',
+                             return_value={'report_digest': commands.digest(self.record)}) as witness, \
+                patch.object(run_evidence, 'verify_reported_ted_commit') as verify, \
+                patch.object(run_evidence, 'store') as store:
+            ids = existing.return_value.values_list
+            ids.return_value = []
+            run_evidence.capture_reported_ted(plan)
+            _, source, key, payload = store.call_args.args
+            self.assertEqual(source, run_evidence.TED_REPORT_SOURCE)
+            self.assertEqual(payload['delivery_id'], delivery.pk)
+            self.assertEqual(payload['commit'], delivery.commit_oid)
+            self.assertTrue(run_evidence.recorded_ted_proof_current(self.run, payload))
+            ids.return_value = [key]
+            run_evidence.capture_reported_ted(plan)
+            witness.assert_called_once()
+            verify.assert_called_once()
+            store.assert_called_once()
+            delivery.commit_oid = 'c' * 40
+            self.assertFalse(run_evidence.recorded_ted_proof_current(self.run, payload))

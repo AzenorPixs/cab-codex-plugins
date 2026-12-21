@@ -57,7 +57,13 @@ def dossier(run,plan,*,allow_terminal_git=False):
         source='cab-operation' if 'argv' in rule else 'cab-update' if rule['producer']=='cab-update' else 'producer:'+rule['producer']
         if 'argv' not in rule and rule['kind']=='publication' and recovered:
             source = REUSED_DELIVERY
-        row=run.finalization_evidence.filter(source=source,payload__rule_id=rule['id']).exclude(pk__in=evidence.contested_evidence_ids(run)).order_by('-pk').first()
+        available = run.finalization_evidence.filter(payload__rule_id=rule['id']).exclude(
+            pk__in=evidence.contested_evidence_ids(run),
+        ).order_by('-pk')
+        row = available.filter(source=source).first()
+        if row is None and evidence.ted_report_rule(rule):
+            source = evidence.TED_REPORT_SOURCE
+            row = available.filter(source=source).first()
         reason=None
         if row is None:reason='missing'
         elif row.digest!=c.digest(row.payload):reason='integrity'
@@ -81,6 +87,9 @@ def dossier(run,plan,*,allow_terminal_git=False):
         elif source=='cab-operation':
             op=Operation.objects.filter(pk=row.payload.get('operation_id'),run=run).first()
             if not op or op.request.get('argv')!=rule['argv'] or op.state!='COMPLETED' or op.receipt.get('exit_code')!=0 or op.receipt_digest!=row.payload.get('receipt_digest') or row.payload.get('source_after')!=op.source_revision:reason='receipt-stale'
+        elif source==evidence.TED_REPORT_SOURCE:
+            if not evidence.ted_report_rule(rule) or not evidence.recorded_ted_proof_current(run, row.payload):
+                reason='ted-report-divergent'
         elif source.startswith('producer:'):
             producer=EvidenceProducer.objects.filter(pk=rule['producer'],project=run.project,active=True,actor__active=True,actor__role='collector').first()
             if not producer or rule['kind'] not in producer.kinds:reason='producer-inactive'
@@ -167,6 +176,7 @@ def process(run_id):
                 if run.state=='WORKING' and not run.suspension:run.state='FINALIZATION_PENDING';run.save(update_fields=['state','updated']);c.event(run,'finalization-waiting',{'missing':['finalization-contract-required']})
         return
     evidence.capture_update(plan)
+    evidence.capture_reported_ted(plan)
     from cab_platform.stage_protocol import enabled as staged_protocol
     if run.configuration.get('cycle_profile')=='publication-12-v1' and not staged_protocol(run):
         from cab_platform.publication_boundary import frozen,prepare

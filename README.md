@@ -404,7 +404,8 @@ administrée dans CAB.
 La mise à niveau conserve les données des catalogues et réconcilie la publication Electric après les migrations.
 
 Dans **Projets → Modèles**, le tableau et les fiches lisent les fichiers
-du projet. Chaque nom ouvre une fiche dédiée. La cartographie et la fiche
+du projet. Chaque nom ouvre une fiche dédiée qui peut être ouverte directement
+par son URL. La cartographie et la fiche
 technique sont consultables jusqu’à 2 Mio. CAB crée les squelettes manquants,
 filtre CODING_RULES.md d’après PROJECT_LANGUAGES et synchronise AGENTS.md et
 .gitignore avec le modèle général par défaut. Un administrateur peut passer

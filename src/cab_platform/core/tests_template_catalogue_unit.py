@@ -67,6 +67,19 @@ class TemplateCatalogueTests(unittest.TestCase):
         self.assertFalse(project_templates.template_route('templates/licences/extra.md'))
         self.assertEqual(project_templates.license_names(), ['WTFPL'])
 
+    def test_direct_project_template_routes_use_the_catalogue_shell(self):
+        for project in ('cab', 'OpenIAM', 'a' * 64):
+            for filename in ('build.md', 'project.md', 'technical.md', 'readme.md', '.gitignore'):
+                with self.subTest(project=project, filename=filename):
+                    path = f'projects/{project}/templates/{filename}'
+                    self.assertTrue(project_templates.template_route(path))
+                    self.assertTrue(project_templates.template_route(path + '/'))
+        for path in ('projects/../templates/build.md', 'projects/cab/templates/x.css',
+                     'projects/cab/templates/nested/readme.md', 'projects/cab/build.md',
+                     'api/v1/projects/cab/templates/build.md'):
+            with self.subTest(path=path):
+                self.assertFalse(project_templates.template_route(path))
+
     def test_generated_projection_replaces_legacy_licence_and_tracks_sha256(self):
         tables = set(connection.introspection.table_names())
         for model in (ProjectTemplate, ProjectTemplateCatalog):

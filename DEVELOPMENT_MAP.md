@@ -192,6 +192,10 @@ Web existant. La publication Debian et l’activation suivent leurs reçus CAB.
 
 [fix-project-template-navigation-and-devops-structure](openspec/changes/archive/2026-12-19-fix-project-template-navigation-and-devops-structure/), code non attribué. Fiches dédiées et reprise des relevés DEVOPS existants.
 
+## Accès directs des fiches et clôture TED
+
+[restore-project-template-links-and-ted-closure](openspec/changes/archive/2026-12-21-restore-project-template-links-and-ted-closure/), code non attribué. Routage des fiches projet et reconnaissance du report TED dans la clôture du RUN déjà publié.
+
 ## Édition des documents du catalogue projet
 
 [edit-project-starter-templates](openspec/changes/archive/2026-12-21-edit-project-starter-templates/), code non attribué. Édition administrateur de quatre documents locaux. Recette sur 11 projets avant le report TED.

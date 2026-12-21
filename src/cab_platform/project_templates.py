@@ -117,8 +117,9 @@ def distributed_templates():
 
 
 def template_route(path):
-    name = path.removesuffix('/').removeprefix('templates/')
-    return path.startswith('templates/') and (
+    directory, _, name = path.removesuffix('/').rpartition('/')
+    project_template = re.fullmatch(r'projects/[A-Za-z0-9][A-Za-z0-9_.:-]{0,199}/templates', directory)
+    return (directory == 'templates' or project_template is not None) and (
         name == DEVOPS or name == '.gitignore' or bool(TEMPLATE_MARKDOWN.fullmatch(name)))
 
 
