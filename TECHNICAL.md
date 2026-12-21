@@ -2976,6 +2976,14 @@ L’aperçu capture les références distantes, y compris les empreintes des tag
 La reprise réutilise le worker post-commit du même reçu après contrôle sous
 verrou de l’empreinte attendue.
 
+### Rapports d’une clôture bloquée dans un worktree
+
+CAB résout le change actif et ses rapports par l’identité du worktree
+privé du RUN. Il conserve le chemin relatif, l’identité et les empreintes
+dans le reçu de clôture. L’écriture sous l’identité du projet vérifie ses
+préimages et conserve les rapports existants. La clôture privée ne publie
+aucun rapport ni commit dans le dépôt canonique.
+
 ### Réconciliation des écritures expirées dans un worktree
 
 Avant qualification, CAB peut réadmettre les réservations expirées d’un

@@ -89,6 +89,11 @@ les reçus CICDF et CABU.
 
 [exclude-closed-session-indexes-from-full-delivery](openspec/changes/archive/2026-12-09-exclude-closed-session-indexes-from-full-delivery/), code non attribué. Les index isolés des RUN clôturés sont conservés dans le registre et exclus d’une nouvelle livraison intégrale.
 
+## Clôture bloquée dans un worktree privé
+
+[close-blocked-private-worktree-runs](openspec/changes/archive/2026-12-21-close-blocked-private-worktree-runs/), code non attribué.
+Écriture et vérification des rapports depuis la source privée attestée. Incident CCAB-CAB-BLOCKED-WORKTREE-PATH-20261221.
+
 ## Réconciliation des worktrees avant Vérifications
 
 [`fix-publication-closure-projection-call`](openspec/changes/archive/2026-12-16-fix-publication-closure-projection-call/),

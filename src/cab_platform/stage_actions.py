@@ -454,11 +454,11 @@ def mandates_validated(run, attempt):
 
 def blocker_proof(run, relative, *, since=None):
     from datetime import datetime, timezone as utc
-    from pathlib import Path
+    from cab_platform.git_workspaces import source_root
     from cab_platform.statistics_documents import read_source, sha
     base=f'openspec/changes/{run.change}/'
     c.require(relative in (base+'BLOCKERS.md',base+'BLOCKER.md'),'stage-blocker-path-invalid',400)
-    root=Path(run.project.root)
+    root=source_root(run)
     path=c.safe_path(root,relative,exists=False)
     try:
         raw,info=read_source(root,path,1024*1024)

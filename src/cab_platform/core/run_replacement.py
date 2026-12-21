@@ -176,7 +176,12 @@ def expired_write_recovery_plan(run):
     c.require(audit is not None, 'stage-write-recovery-receipt-missing')
     active = active_change(run)
     blocker = closure.get('blockers', {})
-    root = Path(run.project.root)
+    from cab_platform.git_workspaces import source_root, view as worktree_view
+    root = source_root(run)
+    if closure.get('source'):
+        workspace = worktree_view(run)
+        c.require(closure['source'] == {'root': str(root), 'identity': workspace.get('identity')},
+                  'stage-write-recovery-source-divergent')
     path = active/'BLOCKERS.md'
     c.require(active.is_dir() and blocker.get('path') == str(path.relative_to(root)),
               'stage-write-recovery-source-divergent')

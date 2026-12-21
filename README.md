@@ -179,6 +179,9 @@ individuellement ou par lot, sans attendre les autres.
 La coordination ciblée avec le correcteur désigné est autorisée même entre
 projets ; elle ne transmet que les preuves nécessaires et ne modifie pas les mandats.
 
+Pour un RUN arrêté sur un blocage avec un worktree privé, CAB conserve
+le bilan et le rapport statistique dans le change de ce worktree.
+
 La clôture autorisée d’un change nettoie ses sessions puis ses données
 opérationnelles, en conservant les pairs et les rapports métier requis.
 Un RUN en cours est refusé au nettoyage. Une pause ou un incident technique

@@ -14,6 +14,104 @@ def blocker_document(run,dependencies):
             + ''.join(f'- {item.strip()}\n' for item in dependencies))
 
 
+
+def blocked_worktree_intent(data):
+    return commands.digest([data['receipt_id'], data.get('dependencies')])
+
+
+def blocked_worktree_receipt(run, data):
+    previous = run.review.get('closure')
+    if previous is None:
+        return None
+    commands.require(
+        previous.get('receipt_id') == data['receipt_id']
+        and previous.get('branch') == data.get('branch') == 'BLOQUÉ'
+        and previous.get('intent_digest') == blocked_worktree_intent(data),
+        'closure-receipt-conflict',
+    )
+    return previous
+
+
+def close_blocked_worktree(actor, candidate, data):
+    from cab_platform import git_workspaces, stage_reservations
+    from cab_platform.statistics_documents import read_source
+    from cab_platform.ted_host import state as ted_state
+    from . import statistics_service
+    from .measurements import end_if_open
+    from .models import GitFileReservation
+    from .run_lifecycle import active_change, guard
+
+    request_id = commands.identifier(data['receipt_id'])
+    intent = blocked_worktree_intent(data)
+    scope = {'run_id': candidate.run_id, 'project_id': candidate.project_id}
+    with transaction.atomic():
+        candidate = commands.run_scope(actor, **scope, lock=True)
+        if previous := blocked_worktree_receipt(candidate, data):
+            return previous
+        guard(candidate, allow_measurement=True)
+        commands.require(not candidate.suspension and candidate.state in
+                         ('WORKING', 'FINALIZATION_PENDING', 'REVIEW_PENDING', 'ACCEPTED', 'BLOCKING'),
+                         'run-not-working')
+        commands.require(ted_state(candidate).get('state') in (None, 'REFUSED', 'RESTORED'),
+                         'closure-effects-protected')
+        workspace = git_workspaces.view(candidate)
+        commands.require(workspace['state'] == 'PREPARED', 'git-worktree-identity-changed')
+        source = {'root': workspace['root'], 'identity': workspace['identity']}
+        root = Path(source['root'])
+        active = active_change(candidate)
+        commands.require(active.is_dir(), 'blockers-active-change-required')
+        blocker = (active / 'BLOCKERS.md').relative_to(root).as_posix()
+        report = (active / 'STATISTICS.md').relative_to(root).as_posix()
+        for relative in (blocker, report):
+            commands.safe_path(root, relative, exists=False)
+        foreign = GitFileReservation.objects.filter(
+            project=candidate.project, path__in=(blocker, report), active=True,
+        ).exclude(git_index__session_id=candidate.coding_session_id)
+        commands.require(not foreign.exists(), 'closure-document-reserved')
+        dependencies = data.get('dependencies')
+        if 'dependencies' in data:
+            content = blocker_document(candidate, dependencies)
+        else:
+            commands.require((root / blocker).is_file(), 'blockers-proof-required')
+            raw, _ = read_source(root, root / blocker, 1024 * 1024)
+            dependencies = [line[2:] for line in raw.decode().splitlines() if line.startswith('- ')]
+            content = None
+        entry = stage_reservations.current(candidate)
+        if stage_reservations.enabled(candidate) and entry.get('reservations', {}).get('write_paths'):
+            commands.require(not stage_reservations.expiry_only(dependencies), 'stage-write-retry-required')
+        pending = candidate.configuration.get('blocked_closure')
+        commands.require(not pending or pending == intent, 'closure-receipt-conflict')
+        candidate.configuration = {**candidate.configuration, 'blocked_closure': intent}
+        candidate.state = 'BLOCKING'
+        candidate.save(update_fields=['configuration', 'state', 'updated'])
+
+    end_if_open(actor, candidate)
+    result = statistics_service.sync_blocked_worktree(candidate, 'CLOSE-' + request_id, source, blocker, report, content)
+    commands.require(result['state'] == 'COMPLETED', 'closure-statistics-job-unconfirmed')
+    with transaction.atomic():
+        current = commands.run_scope(actor, **scope, lock=True)
+        if previous := blocked_worktree_receipt(current, data):
+            return previous
+        guard(current)
+        workspace = git_workspaces.view(current)
+        commands.require(current.state == 'BLOCKING' and workspace['state'] == 'PREPARED'
+                         and workspace['root'] == source['root'] and workspace['identity'] == source['identity']
+                         and active_change(current) == (root / blocker).parent,
+                         'blockers-active-change-required')
+        proofs = result['result']['private_reports']
+        for relative in (blocker, report):
+            raw, _ = read_source(root, root / relative)
+            commands.require(hashlib.sha256(raw).hexdigest() == proofs[relative], 'closure-report-stale')
+        receipt = {'receipt_id': request_id, 'branch': 'BLOQUÉ', 'intent_digest': intent, 'source': source,
+                   'report': report, 'sha256': proofs[report], 'terminal_git': None,
+                   'blockers': {'path': blocker, 'sha256': proofs[blocker]}}
+        current.review['closure'] = receipt
+        current.state = 'BLOCKED'
+        current.save(update_fields=['review', 'state', 'updated'])
+        commands.event(current, 'run-closed', receipt)
+        return receipt
+
+
 def close_normal(actor,data,*,automatic=False):
     from .measurements import end_if_open
     from .run_lifecycle import active_change,archive_state,guard
@@ -24,6 +122,12 @@ def close_normal(actor,data,*,automatic=False):
         from .run_lifecycle import normal_valid
         normal_valid(candidate)
     previous=candidate.review.get('closure')
+    if previous and previous.get('intent_digest'):
+        return blocked_worktree_receipt(candidate, data)
+    if data.get('branch') == 'BLOQUÉ':
+        from cab_platform.git_workspaces import source_root
+        if source_root(candidate) != Path(candidate.project.root):
+            return close_blocked_worktree(actor, candidate, data)
     if previous and previous.get('receipt_id')==data.get('receipt_id'):
         commands.require(previous.get('branch')==data.get('branch'),'closure-receipt-conflict')
         if previous['branch']=='TERMINÉ':archive_state(candidate)

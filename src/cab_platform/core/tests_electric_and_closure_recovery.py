@@ -129,3 +129,155 @@ class ClosureControlTests(unittest.TestCase):
             with self.assertRaisesRegex(commands.Refused, 'closure-requalification-effects-protected'):
                 closure.clean(self.run, {'cab': {'operations': [51]}})
         cleanup.assert_not_called()
+
+
+class BlockedWorktreeClosureTests(unittest.TestCase):
+    def setUp(self):
+        self.base = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.private = self.base / '.git' / 'cab-change-worktrees' / 'private'
+        self.active = self.private / 'openspec' / 'changes' / 'example'
+        self.active.mkdir(parents=True)
+        self.blocker = 'openspec/changes/example/BLOCKERS.md'
+        self.report = 'openspec/changes/example/STATISTICS.md'
+        self.source = {'root': str(self.private), 'identity': {'device': 1, 'inode': 2}}
+        self.run = SimpleNamespace(
+            project=SimpleNamespace(root=str(self.base)), project_id='project', run_id='run',
+            change='example', change_record=Mock(), review={},
+        )
+
+    def test_private_reports_use_the_worktree_and_keep_the_same_job(self):
+        from contextlib import contextmanager
+        from hashlib import sha256
+        from cab_platform import sgs_engine, statistics_io
+        from cab_platform.core import statistics_service
+
+        private_project = SimpleNamespace(root=str(self.private))
+        job = SimpleNamespace(result={}, state='COMPLETED', save=Mock())
+
+        @contextmanager
+        def guarded(_project, _action, _request):
+            yield job, None
+
+        def write(_job, path, text, *, private_project):
+            self.assertEqual(private_project.root, str(self.private))
+            return statistics_io.publish({
+                'root': private_project.root, 'path': str(path), 'content': text,
+                'expected': None, 'uid': os.getuid(), 'gid': os.getgid(),
+            })['sha256']
+
+        with patch('cab_platform.git_workspaces.source_project', return_value=private_project), \
+                patch('cab_platform.git_workspaces.view', return_value={'state': 'PREPARED', **self.source}), \
+                patch.object(statistics_service, 'guarded', side_effect=guarded), \
+                patch.object(statistics_service, 'evidence_for_change', return_value=sgs_engine.blank()), \
+                patch.object(statistics_service, 'write', side_effect=write) as writer, \
+                patch('cab_platform.stage_actions.blocker_observer'):
+            result = statistics_service.sync_blocked_worktree(
+                self.run, 'request', self.source, self.blocker, self.report, '# Blocage\n',
+            )
+        self.assertEqual(writer.call_count, 2)
+        self.assertFalse((self.base / self.blocker).exists())
+        self.assertFalse((self.base / self.report).exists())
+        self.assertEqual(result['result']['private_reports'], {
+            relative: sha256((self.private / relative).read_bytes()).hexdigest()
+            for relative in (self.blocker, self.report)
+        })
+
+        @contextmanager
+        def recorded(_project, _action, _request):
+            yield None, job
+
+        with patch('cab_platform.git_workspaces.source_project', return_value=private_project), \
+                patch('cab_platform.git_workspaces.view', return_value={'state': 'PREPARED', **self.source}), \
+                patch.object(statistics_service, 'guarded', side_effect=recorded), \
+                patch.object(statistics_service, 'write') as writer:
+            self.assertEqual(statistics_service.sync_blocked_worktree(
+                self.run, 'request', self.source, self.blocker, self.report, '# Blocage\n',
+            ), result)
+        writer.assert_not_called()
+
+    def test_private_report_refuses_an_unsafe_target_or_changed_identity(self):
+        from cab_platform.core import statistics_service
+
+        (self.active / 'BLOCKERS.md').symlink_to(self.base / 'other')
+        private_project = SimpleNamespace(root=str(self.private))
+        with patch('cab_platform.git_workspaces.source_project', return_value=private_project), \
+                patch('cab_platform.git_workspaces.view', return_value={'state': 'PREPARED', **self.source}), \
+                patch.object(statistics_service, 'guarded') as guarded:
+            with self.assertRaisesRegex(commands.Refused, 'path-unsafe'):
+                statistics_service.sync_blocked_worktree(
+                    self.run, 'request', self.source, self.blocker, self.report, 'Blocage',
+                )
+            with self.assertRaisesRegex(commands.Refused, 'git-worktree-identity-changed'):
+                statistics_service.sync_blocked_worktree(
+                    self.run, 'request', {**self.source, 'identity': {}}, self.blocker, self.report, 'Blocage',
+                )
+        guarded.assert_not_called()
+
+    def test_blocker_proof_reads_canonical_or_private_under_the_effective_root(self):
+        from cab_platform.stage_actions import blocker_proof
+
+        for root in (self.base, self.private):
+            with self.subTest(root=root):
+                path = root / self.blocker
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(f'{root.name}\n')
+                with patch('cab_platform.git_workspaces.source_root', return_value=root):
+                    self.assertEqual(blocker_proof(self.run, self.blocker), {
+                        'path': self.blocker,
+                        'sha256': __import__('hashlib').sha256(path.read_bytes()).hexdigest(),
+                    })
+
+    def test_same_receipt_reuses_only_the_same_intention(self):
+        from cab_platform.core.run_closure import blocked_worktree_intent, blocked_worktree_receipt
+
+        data = {'branch': 'BLOQUÉ', 'receipt_id': 'request', 'dependencies': ['Cause']}
+        receipt = {**data, 'intent_digest': blocked_worktree_intent(data)}
+        self.run.review['closure'] = receipt
+        self.assertIs(blocked_worktree_receipt(self.run, data), receipt)
+        for divergent in ({'dependencies': ['Autre cause']}, {'branch': 'TERMINÉ'}, {'receipt_id': 'autre'}):
+            with self.subTest(divergent=divergent), self.assertRaisesRegex(commands.Refused, 'closure-receipt-conflict'):
+                blocked_worktree_receipt(self.run, {**data, **divergent})
+
+    def test_close_reaches_blocked_only_with_reports_from_the_verified_worktree(self):
+        from contextlib import nullcontext
+        from hashlib import sha256
+        from cab_platform.core import run_closure
+
+        self.run.state = 'WORKING'
+        self.run.configuration = {}
+        self.run.suspension = ''
+        self.run.coding_session_id = 'session'
+        self.run.save = Mock()
+        proofs = {}
+        for relative in (self.blocker, self.report):
+            raw = b'# Report\n'
+            (self.private / relative).write_bytes(raw)
+            proofs[relative] = sha256(raw).hexdigest()
+        data = {'branch': 'BLOQUÉ', 'receipt_id': 'request', 'dependencies': ['Cause'],
+                'project_id': 'project', 'run_id': 'run'}
+        with patch.object(run_closure.transaction, 'atomic', side_effect=nullcontext), \
+                patch.object(commands, 'run_scope', return_value=self.run), \
+                patch.object(commands, 'event') as audit, \
+                patch('cab_platform.git_workspaces.source_root', return_value=self.private), \
+                patch('cab_platform.git_workspaces.view', return_value={'state': 'PREPARED', **self.source}), \
+                patch('cab_platform.core.run_lifecycle.guard'), \
+                patch('cab_platform.core.measurements.end_if_open'), \
+                patch('cab_platform.stage_reservations.current', return_value={}), \
+                patch('cab_platform.core.models.GitFileReservation.objects.filter') as held, \
+                patch('cab_platform.core.statistics_service.sync_blocked_worktree',
+                      return_value={'state': 'COMPLETED', 'result': {'private_reports': proofs}}) as stats:
+            held.return_value.exclude.return_value.exists.return_value = False
+            self.run.configuration['ted'] = {'state': 'RESTORE_PENDING'}
+            with self.assertRaisesRegex(commands.Refused, 'closure-effects-protected'):
+                run_closure.close_normal(Mock(), data)
+            self.assertEqual(self.run.state, 'WORKING')
+            stats.assert_not_called()
+            self.run.configuration['ted'] = {'state': 'RESTORED'}
+            receipt = run_closure.close_normal(Mock(), data)
+            self.assertEqual(receipt['source'], self.source)
+            self.assertEqual(receipt['report'], self.report)
+            self.assertEqual(receipt['blockers'], {'path': self.blocker, 'sha256': proofs[self.blocker]})
+            self.assertEqual(self.run.state, 'BLOCKED')
+            self.assertEqual(run_closure.close_normal(Mock(), data), receipt)
+            stats.assert_called_once()
+            audit.assert_called_once_with(self.run, 'run-closed', receipt)

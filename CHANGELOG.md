@@ -1,5 +1,11 @@
 # Historique des versions
 
+## 4.27.9 - 2026-12-21-10-08 - Publié
+
+    - 2026-12-21-10-08 - close-blocked-private-worktree-runs
+        * Produire et vérifier les rapports de clôture bloquée dans le worktree privé du RUN.
+        * Conserver les protections de chemin, les reçus et le dépôt canonique pendant la clôture.
+
     - 2026-12-20-15-33 - allow-project-template-customization
         * Permettre l’édition locale d’AGENTS.md et de .gitignore depuis les fiches projet.
         * Demander confirmation avant de remplacer une révision locale divergente par le modèle général.

@@ -305,24 +305,27 @@ def guarded(project,action,request_id,lock_observed=None):
         StatisticsLock.objects.filter(project=project,owner=job).update(owner=None)
     finally:ACTIVE.discard(job.pk)
 
-def write(job,path,content):
+def write(job,path,content,*,private_project=None):
     with connection.cursor() as cursor:cursor.execute('SELECT pg_advisory_lock(%s,%s)',[7348501,7348502])
-    try:return _write_locked(job,path,content)
+    try:return _write_locked(job,path,content,private_project=private_project)
     finally:
         with connection.cursor() as cursor:cursor.execute('SELECT pg_advisory_unlock(%s,%s)',[7348501,7348502])
 
 
-def _write_locked(job,path,content):
+def _write_locked(job,path,content,*,private_project=None):
     snapshot=SNAPSHOT.get()
     if snapshot and snapshot.get('run_pk'):
         current=Run.objects.get(pk=snapshot['run_pk']).configuration.get('publication_boundary',{})
         commands.require(current.get('state')=='FROZEN' and current.get('generation')==snapshot['generation'],'statistics-snapshot-superseded')
-    project=job.project;root=Path(project.root);path=Path(path);expected=file_hash(project,path);desired=documents.sha(content.encode())
+    project=private_project or job.project;root=Path(project.root);path=Path(path);expected=file_hash(project,path);desired=documents.sha(content.encode())
     if expected==desired:
-        stage_document(job,path,desired);return desired
+        if private_project is None:
+            stage_document(job,path,desired)
+        return desired
     relative=str(path.relative_to(root))
-    pending={'path':relative,'sha256':desired,'state':'PENDING'}
-    job.result={**job.result,'indexed_documents':{**job.result.get('indexed_documents',{}),relative:pending}}
+    if private_project is None:
+        pending={'path':relative,'sha256':desired,'state':'PENDING'}
+        job.result={**job.result,'indexed_documents':{**job.result.get('indexed_documents',{}),relative:pending}}
     job.expected={**job.expected,str(path):{'before':expected,'after':desired}};job.save(update_fields=['expected','result','updated'])
     if path==root/'STATISTICS.md':
         job.result={**job.result,'global_index':{'path':'STATISTICS.md','sha256':desired,'state':'PENDING'}};job.save(update_fields=['result','updated'])
@@ -340,7 +343,8 @@ def _write_locked(job,path,content):
         if result.get('error') in {'statistics-local-conflict','statistics-target-invalid','statistics-target-unsafe'}:raise commands.Refused(result['error'])
         commands.require(process.returncode==0 and result.get('ok') and result['result']['sha256']==desired,'statistics-publication-unconfirmed')
         commands.require(file_hash(project,path)==desired,'statistics-publication-divergent')
-        stage_document(job,path,desired)
+        if private_project is None:
+            stage_document(job,path,desired)
         return desired
     finally:
         if process.poll() is None:process.kill();process.communicate()
@@ -587,6 +591,45 @@ def sync(project,request_id=None,generate=None,full=False,automatic=False,*,cano
             state.last_full_sync=timezone.now();state.next_full_sync=state.last_full_sync+timedelta(seconds=43200+secrets.randbelow(43201));state.save(update_fields=['last_full_sync','next_full_sync'])
         job.result={**job.result,'changes':Change.objects.filter(project=project).count(),'reports':StatisticsDocument.objects.filter(source__change__project=project,status='ready',source__present=True).count(),'global_sha256':state.sha256,'coverage_complete':state.coverage_complete}
     return {'job_id':job.pk,'state':'COMPLETED','result':job.result}
+
+def sync_blocked_worktree(run, request_id, source, blocker, report, content):
+    from cab_platform.git_workspaces import source_project, view
+    from cab_platform.stage_actions import blocker_observer
+
+    project = source_project(run)
+    root = Path(project.root)
+    workspace = view(run)
+    commands.require(workspace['state'] == 'PREPARED' and root == Path(source['root'])
+                     and workspace['identity'] == source['identity'], 'git-worktree-identity-changed')
+    prefix = f'openspec/changes/{run.change}/'
+    commands.require((blocker, report) == (prefix + 'BLOCKERS.md', prefix + 'STATISTICS.md'),
+                     'statistics-target-invalid')
+    blocker_path = commands.safe_path(root, blocker, exists=False)
+    report_path = commands.safe_path(root, report, exists=False)
+    with guarded(run.project, 'blocked-worktree', request_id) as (job, previous):
+        if previous:
+            return {'state': previous.state, 'result': previous.result}
+        try:
+            raw, _ = documents.read_source(root, blocker_path, 1024 * 1024)
+            commands.require(raw.strip(), 'blockers-proof-required')
+            blocker_sha = documents.sha(raw)
+        except FileNotFoundError:
+            commands.require(content is not None, 'blockers-proof-required')
+            started = timezone.now()
+            blocker_sha = write(job, blocker_path, content, private_project=project)
+            blocker_observer(run, request_id)(blocker, blocker_sha, started, timezone.now())
+        try:
+            raw, _ = documents.read_source(root, report_path)
+            commands.require(raw.strip(), 'closure-statistics-job-unconfirmed')
+            report_sha = documents.sha(raw)
+        except FileNotFoundError:
+            contribution = evidence_for_change(run.change_record)
+            text, _ = documents.render(run.change, 'working', contribution)
+            report_sha = write(job, report_path, documents.stamped(text, 'change'), private_project=project)
+        job.result = {'private_reports': {blocker: blocker_sha, report: report_sha}, **job.result}
+        job.save(update_fields=['result', 'updated'])
+    return {'state': 'COMPLETED', 'result': job.result}
+
 
 def read_change(actor,data):
     project=Project.objects.get(pk=data['project_id']);commands.scope(actor,project);change=Change.objects.filter(project=project,identifier=data['change']).first()
