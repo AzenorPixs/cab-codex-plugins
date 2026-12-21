@@ -705,26 +705,92 @@ def web_slot(run, record):
     return ted_web.slot(Path(record['root']), identity)
 
 
-def managed_stateful_plan(run, identity, edited, declaration):
+def stateful_plan_resources(run, edited_paths, declaration):
     from .ted_stateful_plan import MIGRATION_NAME, MIGRATION_PATH, name, validate_operations
 
-    scoped_ted_authority(run, privileged=True)
-    migrations = {source for source in edited if source.startswith(MIGRATION_PATH)}
-    if migrations:
-        c.require(set(declaration) == {'migration', 'operations'}
-                  and name(declaration['migration'], MIGRATION_NAME)
-                  and migrations == {MIGRATION_PATH + declaration['migration'] + '.py'},
-                  'ted-stateful-plan-invalid', 400)
-        operations = validate_operations(declaration['operations'])
-        resources = set(run.mandate.get('resources') or ())
-        c.require(all('postgresql:ted:' + entry['table'] in resources for entry in operations),
-                  'ted-stateful-plan-outside-framing', 403)
-    else:
+    migrations = {source for source in edited_paths if source.startswith(MIGRATION_PATH)}
+    if not migrations:
         c.require(not declaration, 'ted-stateful-plan-invalid', 400)
-        operations = []
+        return [], set()
+    c.require(set(declaration) == {'migration', 'operations'}
+              and name(declaration['migration'], MIGRATION_NAME)
+              and migrations == {MIGRATION_PATH + declaration['migration'] + '.py'},
+              'ted-stateful-plan-invalid', 400)
+    operations = validate_operations(declaration['operations'])
+    resources = {'postgresql:ted:' + entry['table'] for entry in operations}
+    return operations, resources - set(run.mandate.get('resources') or ())
+
+
+def require_stateful_plan_resources(missing):
+    c.require(not missing, 'ted-stateful-plan-outside-framing', 403, details={
+        'missing_resources': sorted(missing),
+        'action': 'amend_postgresql_resources',
+    })
+
+
+def managed_stateful_plan(run, identity, edited, declaration):
+    scoped_ted_authority(run, privileged=True)
+    operations, missing = stateful_plan_resources(run, edited, declaration)
+    require_stateful_plan_resources(missing)
     return {'identity': identity, 'files': {source: item['sha256'] for source, item in edited.items()},
             'migration': declaration.get('migration'), 'operations': operations}
 
+
+def amend_postgresql_resources(run, record, args):
+    from .core.models import GitDelivery, GitSessionEffect
+    from .core.run_lifecycle import guard
+    from .publication_boundary import frozen
+
+    c.require(set(args) == {'request_id', 'digest', 'plan', 'authorization'}
+              and isinstance(args['plan'], dict)
+              and isinstance(args['authorization'], str)
+              and 20 <= len(args['authorization'].strip()) <= 4000,
+              'ted-resource-amend-fields-invalid', 400)
+    request_id = c.identifier(args['request_id'])
+    fingerprint = c.digest(args)
+    prior = Event.objects.filter(run=run, kind='ted-postgresql-resources-amended',
+                                 data__request_id=request_id).first()
+    if prior is not None:
+        c.require(prior.data['fingerprint'] == fingerprint, 'ted-resource-amend-request-conflict')
+        return prior.data['receipt']
+    c.working(run)
+    scoped_ted_authority(run, privileged=True)
+    c.require(args['digest'] == deployment_digest(record), 'ted-resource-amend-stale')
+    c.require(live_contract(run) and record.get('state') == 'ACTIVE'
+              and record.get('profile') == ted_web.PROFILE
+              and record.get('web_adapter', {}).get('stateful', {}).get('adapter') == 'cab-postgresql'
+              and 'stateful_baseline' in record
+              and record['stateful_current'] == record['stateful_baseline']
+              and record['web_active'] == record['web_baseline']
+              and not record.get('web_built') and not record.get('live_proof')
+              and 1 <= run.stage < 7 and not work_started(run)
+              and not run.finalization_evidence.exists() and not run.review and not run.suspension
+              and not run.mandate.get('native_frozen_at') and not frozen(run)
+              and not GitDelivery.objects.filter(run=run).exists()
+              and not GitSessionEffect.objects.filter(run=run).exists(),
+              'ted-resource-amend-protected')
+    guard(run, allow_measurement=True, allow_held_resources=True)
+    slot = web_slot(run, record)
+    if os.path.lexists(slot):
+        unissued_web_preparation(record, slot)
+    inspect_deployment(run, record)
+    edited = {path for path, file in record['files'].items() if file['baseline'] != file['current']}
+    _, missing = stateful_plan_resources(run, edited, args['plan'])
+    c.require(missing, 'ted-resource-amend-no-extension')
+    before = run.mandate['framing_digest']
+    resources = sorted(missing)
+    run.mandate = {**run.mandate, 'resources': [*(run.mandate.get('resources') or ()), *resources]}
+    run.mandate['framing_digest'] = c.digest({'previous': before, 'resources': resources,
+                                             'intent': fingerprint})
+    run.save(update_fields=['mandate', 'updated'])
+    receipt = {'state': 'AMENDED', 'request_id': request_id, 'run_id': run.run_id,
+               'resources_added': resources, 'previous_framing_digest': before,
+               'framing_digest': run.mandate['framing_digest'], 'deployment_digest': args['digest']}
+    c.event(run, 'ted-postgresql-resources-amended', {
+        'request_id': request_id, 'fingerprint': fingerprint,
+        'authorization': args['authorization'], 'receipt': receipt,
+    })
+    return receipt
 
 def build_web_active(run, record, declaration):
     from .execution import build_active_web
@@ -734,6 +800,10 @@ def build_web_active(run, record, declaration):
     source = Path(record['web_source'])
     source_revision = web_build_revision(record)
     require_matching_versions(run, record)
+    if 'stateful_baseline' in record and record['web_active'] == record['web_baseline']:
+        edited = {path for path, file in record['files'].items() if file['baseline'] != file['current']}
+        _, missing = stateful_plan_resources(run, edited, declaration)
+        require_stateful_plan_resources(missing)
     if slot.exists():
         inspect_files(run, record)
         ted_web.trusted(slot)
@@ -1287,6 +1357,10 @@ def _command(actor, run, action, args):
     if action == 'amend_preflight':
         c.require(authority(actor, run), 'ted-preflight-protected', 403)
         return amend_web_preflight(run, record, args)
+    if action == 'amend_postgresql_resources':
+        c.require(authority(actor, run) and actor.pk == run.actor_id, 'ted-resource-amend-protected', 403)
+        resource_guard()
+        return amend_postgresql_resources(run, record, args)
     c.working(run)
     c.require(c.no_pending(run), 'ted-effects-protected')
     resource_guard()

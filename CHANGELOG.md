@@ -1,5 +1,11 @@
 # Historique des versions
 
+## 4.27.12 - 2026-12-21-14-33 - Publié
+
+    - 2026-12-21-14-33 - amend-ted-postgresql-resource-framing
+        * Compléter le cadrage PostgreSQL d’un RUN TED avant application de sa migration sur le même candidat.
+        * Conserver les protections des opérations émises ou incertaines et restituer le reçu d’une demande identique.
+
     - 2026-12-21-13-38 - wrap-interface-tabs
         * Répartir les onglets sur plusieurs rangées dès que la largeur du panneau est insuffisante.
 

@@ -144,3 +144,115 @@ class AmendTedWebPreflightTests(unittest.TestCase):
         with self.assertRaisesRegex(Refused, 'ted-web-amend-baseline-divergent'):
             self.amend()
         self.save.assert_not_called()
+
+
+class TedPostgresqlResourceAmendmentTests(unittest.TestCase):
+    def setUp(self):
+        self.migration = '0095_inventory'
+        self.path = 'src/cab_platform/core/migrations/' + self.migration + '.py'
+        completed = Mock()
+        completed.exists.return_value = False
+        self.run = SimpleNamespace(
+            run_id='run-existing', stage=6, mandate={'framing_digest': 'framing', 'resources': ['browser:test']},
+            review={}, suspension='', configuration={}, finalization_evidence=completed, save=Mock(),
+        )
+        self.record = {
+            'state': 'ACTIVE', 'profile': ted_host.ted_web.PROFILE,
+            'web_adapter': {'stateful': {'adapter': 'cab-postgresql', 'managed': True}},
+            'web_baseline': 'web', 'web_active': 'web',
+            'stateful_baseline': {'schema': 'schema'}, 'stateful_current': {'schema': 'schema'},
+            'files': {self.path: {'baseline': None, 'current': 'migration'}},
+        }
+        self.operation = {'kind': 'create-table', 'table': 'devops', 'columns': {'id': 'text'},
+                          'primary_key': 'id', 'electric': False}
+        self.args = {'request_id': 'resource-amend-01', 'digest': 'candidate',
+                     'authorization': 'Validation explicite du développeur pour ce plan',
+                     'plan': {'migration': self.migration, 'operations': [self.operation]}}
+        self.prior = self.patch('cab_platform.ted_host.Event.objects.filter').return_value.first
+        self.prior.return_value = None
+        self.patch('cab_platform.ted_host.c.working')
+        self.patch('cab_platform.ted_host.scoped_ted_authority')
+        self.patch('cab_platform.ted_host.deployment_digest', return_value='candidate')
+        self.patch('cab_platform.ted_host.live_contract', return_value=True)
+        self.started = self.patch('cab_platform.ted_host.work_started', return_value=False)
+        self.patch('cab_platform.core.models.GitDelivery.objects.filter', return_value=completed)
+        self.patch('cab_platform.core.models.GitSessionEffect.objects.filter', return_value=completed)
+        self.guard = self.patch('cab_platform.core.run_lifecycle.guard')
+        self.patch('cab_platform.ted_host.web_slot', return_value=Path('/unused/slot'))
+        self.slot_exists = self.patch('cab_platform.ted_host.os.path.lexists', return_value=False)
+        self.patch('cab_platform.ted_host.inspect_deployment')
+        self.event = self.patch('cab_platform.ted_host.c.event')
+
+    def patch(self, target, **kwargs):
+        patcher = patch(target, **kwargs)
+        self.addCleanup(patcher.stop)
+        return patcher.start()
+
+    def amend(self):
+        return ted_host.amend_postgresql_resources(self.run, self.record, self.args)
+
+    def test_create_table_preserves_candidate_and_replays_committed_receipt(self):
+        baseline = deepcopy(self.record)
+        receipt = self.amend()
+        event = self.event.call_args.args[2]
+        self.prior.return_value = SimpleNamespace(data=event)
+        self.assertEqual(self.amend(), receipt)
+        self.assertEqual(self.record, baseline)
+        self.assertEqual(self.run.mandate['resources'], ['browser:test', 'postgresql:ted:devops'])
+        self.assertEqual(receipt['previous_framing_digest'], 'framing')
+        self.assertEqual(receipt['deployment_digest'], 'candidate')
+        self.run.save.assert_called_once()
+        self.event.assert_called_once()
+        self.args['authorization'] = 'Autre autorisation explicite du développeur'
+        with self.assertRaisesRegex(Refused, 'ted-resource-amend-request-conflict'):
+            self.amend()
+
+    def test_add_columns_to_another_table_with_unissued_preparation(self):
+        self.args['plan']['operations'] = [
+            {'kind': 'add-columns', 'table': 'inventory', 'columns': {'source': 'text'}, 'electric': True},
+        ]
+        self.slot_exists.return_value = True
+        verify = self.patch('cab_platform.ted_host.unissued_web_preparation')
+        self.assertEqual(self.amend()['resources_added'], ['postgresql:ted:inventory'])
+        verify.assert_called_once_with(self.record, Path('/unused/slot'))
+
+    def test_scope_and_effect_protections_do_not_modify_the_run(self):
+        self.args['digest'] = 'obsolete'
+        with self.assertRaisesRegex(Refused, 'ted-resource-amend-stale'):
+            self.amend()
+        self.args['digest'] = 'candidate'
+        self.args['plan']['migration'] = '0096_outside'
+        with self.assertRaisesRegex(Refused, 'ted-stateful-plan-invalid'):
+            self.amend()
+        self.args['plan']['migration'] = self.migration
+        self.started.return_value = True
+        with self.assertRaisesRegex(Refused, 'ted-resource-amend-protected'):
+            self.amend()
+        self.started.return_value = False
+        self.guard.side_effect = Refused('closure-effects-protected')
+        with self.assertRaisesRegex(Refused, 'closure-effects-protected'):
+            self.amend()
+        self.run.save.assert_not_called()
+        self.event.assert_not_called()
+
+    def test_build_rejects_missing_resource_before_preparation(self):
+        self.record.update(root='/installed/web', web_source='/private/candidate')
+        self.patch('cab_platform.ted_host.web_build_revision', return_value='candidate')
+        self.patch('cab_platform.ted_host.require_matching_versions')
+        build = self.patch('cab_platform.execution.build_active_web')
+        with self.assertRaisesRegex(Refused, 'ted-stateful-plan-outside-framing') as rejected:
+            ted_host.build_web_active(self.run, self.record, self.args['plan'])
+        self.assertEqual(rejected.exception.details['missing_resources'], ['postgresql:ted:devops'])
+        build.assert_not_called()
+
+    def test_unverified_preparation_cannot_amend_framing(self):
+        self.slot_exists.return_value = True
+        self.patch('cab_platform.ted_host.unissued_web_preparation',
+                   side_effect=Refused('ted-rebase-protected'))
+        with self.assertRaisesRegex(Refused, 'ted-rebase-protected'):
+            self.amend()
+        self.run.save.assert_not_called()
+
+
+if __name__ == '__main__':
+    unittest.main(verbosity=2)

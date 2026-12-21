@@ -1,4 +1,4 @@
-Version : 4.27.6
+Version : 4.27.11
 
 La migration `0039_ccab_incident_table` renomme la table des incidents en `ccab`. Elle conserve les identifiants, relations, preuves, claims et résolutions. Sauvegarder avant migration et vérifier l’empreinte canonique complète du registre avant/après à une frontière coordonnée.
 
@@ -282,6 +282,17 @@ bloque l’inverse. Pour une projection dédiée, la table métier conserve sa
 configuration de publication et ses droits.
 Les adaptateurs externes enregistrés continuent à utiliser leur définition
 et leur contrat propres.
+
+Avec l’adaptateur `cab-postgresql`, le précontrôle signale les clés
+`postgresql:ted:<table>` manquantes avant de préparer la bascule. Pour un
+candidat déjà édité, le propriétaire natif du RUN peut appeler
+`ted_host` avec l’action `amend_postgresql_resources` et les arguments
+`request_id`, `digest` (empreinte TED), `plan` (migration et opérations)
+et `authorization` (référence de l’accord explicite). CAB déduit les clés
+du plan et conserve le candidat. Une demande identique restitue son reçu.
+Toute application émise ou opération incertaine protège le cadrage.
+Après l’amendement, réserver la ressource dans l’étape de travail puis
+construire le même candidat avec le plan vérifié.
 
 La migration `0088_change_pins` ajoute `change_pin_projection`. Le plan TED
 de l’épinglage accorde la lecture à Electric et ajoute la table à
