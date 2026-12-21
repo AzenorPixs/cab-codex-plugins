@@ -89,6 +89,10 @@ les reçus CICDF et CABU.
 
 [exclude-closed-session-indexes-from-full-delivery](openspec/changes/archive/2026-12-09-exclude-closed-session-indexes-from-full-delivery/), code non attribué. Les index isolés des RUN clôturés sont conservés dans le registre et exclus d’une nouvelle livraison intégrale.
 
+## Reprise d’une livraison CICD après commit
+
+[resume-cicd-after-postcommit-deadlock](openspec/changes/archive/2026-12-21-resume-cicd-after-postcommit-deadlock/), code non attribué. Reprise soumise aux preuves du commit, du deadlock et de l’absence de dispatch aval. Livraison 561 comme cas déclarant.
+
 ## Clôture bloquée dans un worktree privé
 
 [close-blocked-private-worktree-runs](openspec/changes/archive/2026-12-21-close-blocked-private-worktree-runs/), code non attribué.

@@ -2987,6 +2987,13 @@ L’aperçu capture les références distantes, y compris les empreintes des tag
 La reprise réutilise le worker post-commit du même reçu après contrôle sous
 verrou de l’empreinte attendue.
 
+### Reprise d’une livraison CICD après commit
+
+Le même reçu peut reprendre après un interblocage PostgreSQL attesté
+si le commit, le tag, la version du projet et les références distantes
+concordent. Une réservation aval, même libérée, indique un dispatch
+et suspend ce parcours de reprise.
+
 ### Rapports d’une clôture bloquée dans un worktree
 
 CAB résout le change actif et ses rapports par l’identité du worktree

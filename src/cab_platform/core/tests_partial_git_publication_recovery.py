@@ -135,3 +135,54 @@ class GitProgressTransactionTests(unittest.TestCase):
             session_delivery._update_step_receipt(42, 'forge:GITHUB', {'commit': 'head'})
         self.assertEqual(record.call_count, 2)
         self.assertEqual(record.call_args_list[0], record.call_args_list[1])
+
+
+class ScopedCicdInterruptionTests(unittest.TestCase):
+    def setUp(self):
+        self.plan = {
+            'scope': 'change', 'worktree_version': True, 'project_version_after_commit': True,
+            'git_only': False, 'forges': [], 'debian': True, 'docker': False,
+        }
+        self.receipt = SimpleNamespace(
+            pk=42, state='UNKNOWN', concurrent=False, plan=self.plan,
+            commit_oid='a' * 40, tag_oid='b' * 40, version='4.27.9', executor={'pid': 5},
+        )
+        self.event = {
+            'delivery_id': self.receipt.pk, 'code': 'OperationalError', 'sqlstate': '40P01',
+            'active_steps': [], 'executor': self.receipt.executor,
+            'plan_digest': recovery.c.digest(self.plan),
+        }
+
+    def test_scoped_versioned_receipt_is_a_candidate(self):
+        self.assertTrue(recovery.scoped_cicd_interruption_candidate(self.receipt))
+        for field, value in (('scope', 'project'), ('git_only', True), ('preserve_version', True),
+                             ('worktree_version', False), ('worktree_cleanup', {'state': 'RUNNING'})):
+            with self.subTest(field=field):
+                other = SimpleNamespace(**vars(self.receipt))
+                other.plan = {**self.plan, field: value}
+                self.assertFalse(recovery.scoped_cicd_interruption_candidate(other))
+
+    def test_requires_matching_deadlock_without_any_downstream_reservation(self):
+        with patch.object(recovery.GitDeliveryReservation.objects, 'filter') as held:
+            past = held.return_value.exclude.return_value
+            past.exists.return_value = False
+            recovery.verify_scoped_cicd_interruption(self.receipt, self.event)
+            held.assert_called_with(delivery=self.receipt)
+            held.return_value.exclude.assert_called_with(step__in=recovery.LOCAL_STEPS)
+            for divergent in ({'sqlstate': '0A000'}, {'active_steps': ['build:debian']}, {'plan_digest': 'stale'}):
+                with self.subTest(divergent=divergent), self.assertRaisesRegex(Refused, 'postcommit-interruption-unproven'):
+                    recovery.verify_scoped_cicd_interruption(self.receipt, {**self.event, **divergent})
+            past.exists.return_value = True
+            with self.assertRaisesRegex(Refused, 'postcommit-downstream-dispatched'):
+                recovery.verify_scoped_cicd_interruption(self.receipt, self.event)
+
+    def test_requires_all_local_receipts_and_unissued_build(self):
+        steps = {key: {'key': key, 'state': 'COMPLETED' if key in recovery.LOCAL_STEPS else 'PENDING',
+                       'receipt': {}} for key in session_delivery._delivery_keys(self.plan)}
+        steps['commit']['receipt'] = {'state': 'COMPLETED', 'commit': self.receipt.commit_oid,
+                                      'tag': self.receipt.version, 'tag_oid': self.receipt.tag_oid}
+        steps['project-version']['receipt'] = {'version': self.receipt.version, 'verified': True}
+        self.assertEqual(recovery.verify_steps(self.receipt, list(steps.values())), steps['commit']['receipt'])
+        steps['build:debian']['state'] = 'UNKNOWN'
+        with self.assertRaisesRegex(Refused, 'postcommit-downstream-dispatched'):
+            recovery.verify_steps(self.receipt, list(steps.values()))

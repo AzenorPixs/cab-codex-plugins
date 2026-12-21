@@ -147,6 +147,23 @@ def resume_final_retirement(run, proof, request_id):
             'request_id':request_id}
 
 
+def scoped_cicd_interruption_candidate(current):
+    plan = current.plan
+    return (current.state == 'UNKNOWN' and not current.concurrent
+            and plan.get('scope') == 'change' and plan.get('worktree_version') is True
+            and plan.get('project_version_after_commit') is True
+            and not plan.get('git_only') and not plan.get('preserve_version')
+            and not plan.get('full_publication_worktree') and bool(current.tag_oid)
+            and not plan.get('worktree_cleanup') and not plan.get('workspace_projection'))
+
+
+def verify_scoped_cicd_interruption(current, observed):
+    verify_interruption(current, observed)
+    c.require(not GitDeliveryReservation.objects.filter(delivery=current).exclude(
+        step__in=LOCAL_STEPS,
+    ).exists(), 'postcommit-downstream-dispatched')
+
+
 def cleanup_lock_candidate(current):
     plan = current.plan
     return (current.state == 'UNKNOWN' and not current.concurrent
@@ -695,7 +712,8 @@ def snapshot(current):
                          and plan.get('project_version_after_commit') is True and bool(current.tag_oid))
     cleanup_lock = cleanup_lock_candidate(current)
     interrupted_retirement = interrupted_worktree_candidate(current)
-    supported = interrupted_retirement or cleanup_lock or full_cleanup or ((plan.get('git_only') is True and not plan.get('project_version_after_commit')
+    scoped_cicd_interruption = scoped_cicd_interruption_candidate(current)
+    supported = scoped_cicd_interruption or interrupted_retirement or cleanup_lock or full_cleanup or ((plan.get('git_only') is True and not plan.get('project_version_after_commit')
                   and not current.tag_oid) if preserved else
                  (versioned_projection or versioned_cleanup or current.concurrent and plan.get('project_version_after_commit') is True
                   and current.tag_oid))
@@ -711,10 +729,12 @@ def snapshot(current):
               and stage.get('reference') and stage['reference'] == current.plan.get('publication_ref')
               and stage.get('version') == current.version and stage.get('scope') == current.plan.get('scope'),
               'postcommit-stage-divergent')
-    if preserved or versioned_cleanup or full_cleanup or cleanup_lock or interrupted_retirement:
+    if preserved or versioned_cleanup or full_cleanup or cleanup_lock or interrupted_retirement or scoped_cicd_interruption:
         from .core.models import Lease, Operation
         from .requested_effects import pending
         c.require((full_cleanup or versioned_cleanup or cleanup_lock or interrupted_retirement
+                   or scoped_cicd_interruption and stage.get('git_only') is False
+                   and stage.get('preserve_version') is False and stage.get('project_version_after_commit') is True
                    or stage.get('preserve_version') is True and stage.get('git_only') is True)
                   and (full_cleanup or cleanup_lock or interrupted_retirement
                        or c.revision(run) == plan.get('source_revision')
@@ -746,7 +766,10 @@ def snapshot(current):
         elif cleanup_lock:
             boundary = {'cleanup_lock_boundary': cleanup_lock_boundary(current, interruption)}
         else:
-            verify_interruption(current, interruption.data)
+            if scoped_cicd_interruption:
+                verify_scoped_cicd_interruption(current, interruption.data)
+            else:
+                verify_interruption(current, interruption.data)
             boundary = {'interruption_id': interruption.pk, 'interruption_digest': c.digest(interruption.data)}
     steps = list(current.steps.order_by('pk').values('key', 'state', 'receipt'))
     completed = attested_forge_steps(current, {step['key']: step for step in steps})

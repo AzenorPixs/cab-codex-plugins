@@ -1,5 +1,11 @@
 # Historique des versions
 
+## 4.27.11 - 2026-12-21-12-45 - Publié
+
+    - 2026-12-21-12-45 - resume-cicd-after-postcommit-deadlock
+        * Reprendre le même reçu CICD de portée change après un interblocage PostgreSQL attesté après commit.
+        * Vérifier les références et l’absence de dispatch en aval avant de reprendre sans rejouer le commit.
+
 ## 4.27.10 - 2026-12-21-11-34 - Publié
 
     - 2026-12-21-11-34 - restore-project-template-links-and-ted-closure
