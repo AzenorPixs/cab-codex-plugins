@@ -1,5 +1,9 @@
 # Historique des versions
 
+    - 2026-12-21-15-05 - add-devops-system-inventory
+        * Ajouter Système et Paquet dans DevOps avec les entrées APT, Github et Flatpak.
+        * Conserver les relevés système dans PostgreSQL et afficher l’indisponibilité d’une source avec son dernier relevé.
+
 ## 4.27.12 - 2026-12-21-14-33 - Publié
 
     - 2026-12-21-14-33 - amend-ted-postgresql-resource-framing

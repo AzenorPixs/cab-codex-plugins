@@ -1,6 +1,6 @@
 # DEVELOPMENT_MAP.md - Codex Approval Bridge
 
-Version : 4.27.11
+Version : 4.27.12
 
 
 ## Reprise de publication avant effet
@@ -235,6 +235,8 @@ Web existant. La publication Debian et l’activation suivent leurs reçus CAB.
 [add-template-navigation](openspec/changes/archive/2026-12-03-add-template-navigation/), code non attribué. Les vérifications du 3 décembre 2026 couvrent les huit fiches, le lecteur des quatre modèles embarqués, Chromium, Firefox et les routes Django. La publication et l’activation suivent les reçus CAB.
 
 ## Navigation DevOps
+
+[add-devops-system-inventory](openspec/changes/archive/2026-12-21-add-devops-system-inventory/), code non attribué. Menu Système et onglets Paquet, relevés PostgreSQL et diagnostic d’indisponibilité. Le RUN déclarant a repris l’opération TED sur CAB 4.27.12. La qualification Web et PostgreSQL est attestée. La collecte Github locale reste indisponible avec le préfixe de version OpenCode observé.
 
 [add-devops-navigation](openspec/changes/archive/2026-12-02-add-devops-navigation/), code non attribué.
 La qualification du 2 décembre 2026 couvre la barre principale, la disposition Projets, les rubriques et les sous-pages Langages dans Chromium et Firefox. La publication et l’activation suivent les reçus CAB.

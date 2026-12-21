@@ -1,6 +1,6 @@
 # Codex Approval Bridge — CAB
 
-Version : 4.27.9
+Version : 4.27.12
 
 ## Composants
 
@@ -80,6 +80,14 @@ Pour une image historique qui n’a pas de reçu de build CAB, l’historique
 Buildx peut établir le lien avec le moteur Docker embarqué si le résultat
 porte le digest exact de l’index et que l’invocation du moteur est restée
 la même depuis le build. Une version actuelle sans ce lien est insuffisante.
+
+### Paquets système dans DevOps
+
+Dans **DevOps → Système → Paquet**, les onglets APT, Github et Flatpak
+affichent les relevés locaux du serveur. CAB conserve ces relevés dans la
+table PostgreSQL `devops`. Si une collecte échoue, l’onglet affiche
+l’indisponibilité de la source et conserve le dernier relevé réussi.
+Flatpak utilise la route `/devops/flatpak/packages/flatpak`.
 
 ### Changelog des sources
 

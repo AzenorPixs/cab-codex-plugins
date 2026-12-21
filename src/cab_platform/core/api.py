@@ -1634,6 +1634,24 @@ def devops_project_for_request(request, project_id, *, admin=False):
     return actor, project
 
 
+@api.get('/devops/system/packages/{category}')
+def devops_system_packages(request, category: str):
+    from cab_platform.devops_system import SOURCES
+    from .models import DevOpsInventory
+
+    principal(request)
+    commands.require(category in SOURCES, 'devops-package-category-not-found', 404)
+    row = DevOpsInventory.objects.filter(category=category).first()
+    response = JsonResponse({
+        'source': row.source if row and row.source else SOURCES[category],
+        'items': row.inventory if row else None,
+        'collected_at': row.collected_at if row else None,
+        'unavailable': bool(row and row.unavailable),
+    })
+    response['Cache-Control'] = 'no-store'
+    return response
+
+
 @api.get('/projects/{project_id}/templates')
 def project_local_templates(request, project_id: str):
     from .models import ProjectTemplateProjection

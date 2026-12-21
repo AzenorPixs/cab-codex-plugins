@@ -315,6 +315,8 @@ def run(port=None):
     agents_future=None;next_agents=0
     catalog_future=None;next_catalog=0
     devops_future=None;next_devops=0
+    devops_system_future = None
+    next_devops_system = 0
     agent_config_future=None;next_agent_config=0
     forge_version_future=None;next_forge_version=0
     git_monitor_thread=None;next_git_monitor=0
@@ -341,6 +343,7 @@ def run(port=None):
     catalog_pool=concurrent.futures.ThreadPoolExecutor(max_workers=1,thread_name_prefix='cab-agent-catalog')
     devops_pool=concurrent.futures.ThreadPoolExecutor(max_workers=1,thread_name_prefix='cab-devops-template')
     from .devops_template import refresh as refresh_devops_template
+    from .devops_system import refresh as refresh_devops_system
     from .project_template_watch import run as watch_project_templates
     templates_thread = threading.Thread(target=watch_project_templates, args=(stop,),
                                         name='cab-project-templates', daemon=True)
@@ -390,6 +393,14 @@ def run(port=None):
                 next_devops=time.monotonic()+60
             if devops_future is None and time.monotonic()>=next_devops:
                 devops_future=devops_pool.submit(refresh_devops_template)
+            if devops_system_future is not None and devops_system_future.done():
+                try:devops_system_future.result()
+                except (DatabaseError, OSError, RuntimeError, ValueError) as error:
+                    log.warning('Collecte des paquets indisponible', extra={'code':type(error).__name__})
+                devops_system_future = None
+                next_devops_system = time.monotonic() + 300
+            if devops_system_future is None and time.monotonic() >= next_devops_system:
+                devops_system_future = devops_pool.submit(refresh_devops_system)
             if catalog_future is not None and catalog_future.done():
                 try:catalog_future.result()
                 except Exception as error:log.warning('agent catalog unavailable',extra={'code':type(error).__name__})

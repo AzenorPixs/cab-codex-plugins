@@ -1,6 +1,6 @@
 import {TemplatesLayout, TemplatesHome, TemplatePage, ProjectTemplates, TemplateLicenses, LicenseCatalogueLayout, licenseCategories} from './Templates'
 import {ActionsPage, ExportActions} from './Actions'
-import {DevOpsLayout,DevOpsLanguages,DevOpsSection,devOpsSections,devOpsLanguages} from './DevOps'
+import {DevOpsLayout,DevOpsLanguages,DevOpsSection,DevOpsSystem,DevOpsPackagesLayout,DevOpsPackage,devOpsSections,devOpsLanguages} from './DevOps'
 import {filterTableRows,TableFiller,TableNavigation,tablePage,useTableSearch} from './TableNavigation'
 import {agentCatalogPages} from './AgentCatalog'
 import {useEffect,useRef,useState,type FormEvent} from 'react'
@@ -244,9 +244,28 @@ const devOpsLanguagesHomeRoute=createRoute({getParentRoute:()=>devOpsLanguagesRo
 const devOpsLanguageRoutes=devOpsLanguages.map(([path,label])=>createRoute({
   getParentRoute:()=>devOpsLanguagesRoute,path,component:()=> <h1>{label}</h1>,
 }))
+const devOpsSystemRoute=createRoute({getParentRoute:()=>devOpsRoute,path:'system',component:Outlet})
+const devOpsSystemHomeRoute=createRoute({getParentRoute:()=>devOpsSystemRoute,path:'/',component:DevOpsSystem})
+const devOpsPackagesRoute=createRoute({getParentRoute:()=>devOpsSystemRoute,path:'packages',component:DevOpsPackagesLayout})
+const devOpsPackagesHomeRoute=createRoute({getParentRoute:()=>devOpsPackagesRoute,path:'/',component:()=> <h1>Paquet</h1>})
+const devOpsAptRoute=createRoute({getParentRoute:()=>devOpsPackagesRoute,path:'apt',component:()=> <DevOpsPackage category="apt" label="APT"/>})
+const devOpsGithubRoute=createRoute({getParentRoute:()=>devOpsPackagesRoute,path:'github',component:()=> <DevOpsPackage category="github" label="Github"/>})
+const devOpsFlatpakLayoutRoute=createRoute({getParentRoute:()=>devOpsRoute,path:'flatpak',component:DevOpsPackagesLayout})
+const devOpsFlatpakIndexRoute=createRoute({
+  getParentRoute:()=>devOpsFlatpakLayoutRoute,path:'/',
+  beforeLoad:()=>{throw redirect({to:'/devops/flatpak/packages/flatpak'})},
+})
+const devOpsFlatpakRoute=createRoute({
+  getParentRoute:()=>devOpsFlatpakLayoutRoute,path:'packages/flatpak',
+  component:()=> <DevOpsPackage category="flatpak" label="Flatpak"/>,
+})
 const devOpsTree=devOpsRoute.addChildren([
   devOpsHomeRoute,
   ...devOpsSectionRoutes,
+  devOpsSystemRoute.addChildren([devOpsSystemHomeRoute,
+    devOpsPackagesRoute.addChildren([devOpsPackagesHomeRoute,devOpsAptRoute,devOpsGithubRoute]),
+  ]),
+  devOpsFlatpakLayoutRoute.addChildren([devOpsFlatpakIndexRoute,devOpsFlatpakRoute]),
   devOpsLanguagesRoute.addChildren([devOpsLanguagesHomeRoute,...devOpsLanguageRoutes]),
 ])
 const templatesRoute=createRoute({getParentRoute:()=>rootRoute,path:'/templates',component:()=> <Gate><TemplatesLayout/></Gate>})

@@ -1183,6 +1183,18 @@ class ProjectTemplateCatalog(models.Model):
         db_table = 'project_template_catalog'
 
 
+class DevOpsInventory(models.Model):
+    category = models.TextField(primary_key=True)
+    source = models.TextField(null=True)
+    inventory = models.JSONField(null=True)
+    collected_at = models.DateTimeField(null=True)
+    attempted_at = models.DateTimeField(null=True)
+    unavailable = models.BooleanField(null=True)
+
+    class Meta:
+        db_table = 'devops'
+
+
 class License(models.Model):
     name = models.TextField(primary_key=True)
     category = models.TextField(null=True)
