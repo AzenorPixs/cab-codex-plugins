@@ -1,6 +1,6 @@
 # DEVELOPMENT_MAP.md - Codex Approval Bridge
 
-Version : 4.27.9
+Version : 4.27.11
 
 
 ## Reprise de publication avant effet
@@ -217,6 +217,8 @@ Web existant. La publication Debian et l’activation suivent leurs reçus CAB.
 [refine-devops-inventory-and-project-defaults](openspec/changes/archive/2026-12-19-refine-devops-inventory-and-project-defaults/), code non attribué. Relevés 0.9, provenance du modèle et paramètres de bancs.
 
 ## Navigation Modèles
+
+[wrap-interface-tabs](openspec/changes/archive/2026-12-21-wrap-interface-tabs/), code non attribué. Retour à la ligne des onglets du lecteur et de la navigation. La fiche `.gitignore` a été validée sur le portail actif CAB 4.27.11. Chromium a contrôlé la disposition de quatre familles de barres avec la feuille CSS servie par le portail. Change archivé le 21 décembre 2026 après validation OpenSpec stricte (reçu CAB 3207). La publication suit le reçu Git.
 
 [fix-devops-regeneration-feedback](openspec/changes/archive/2026-12-18-fix-devops-regeneration-feedback/), code non attribué. Confirmation et actualisation du hash en arrière-plan qualifiées dans Chromium. Publication et activation suivent leurs reçus CAB.
 

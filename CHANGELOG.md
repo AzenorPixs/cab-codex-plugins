@@ -1,5 +1,8 @@
 # Historique des versions
 
+    - 2026-12-21-13-38 - wrap-interface-tabs
+        * Répartir les onglets sur plusieurs rangées dès que la largeur du panneau est insuffisante.
+
 ## 4.27.11 - 2026-12-21-12-45 - Publié
 
     - 2026-12-21-12-45 - resume-cicd-after-postcommit-deadlock

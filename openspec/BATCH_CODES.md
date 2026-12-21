@@ -1,5 +1,7 @@
 # Registre des codes de lot — Codex Approval Bridge
 
+[wrap-interface-tabs](changes/archive/2026-12-21-wrap-interface-tabs/), code non attribué. Change archivé.
+
 [protect-statistics-discovery-from-session-metadata](changes/archive/2026-12-14-protect-statistics-discovery-from-session-metadata/), code non attribué. Change archivé.
 
 [recover-interrupted-git-publication-after-commit](changes/archive/2026-12-14-recover-interrupted-git-publication-after-commit/), code non attribué. Change archivé.

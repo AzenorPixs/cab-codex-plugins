@@ -408,6 +408,7 @@ Accueil, Mandats et Prompts dans cet ordre. Le menu latéral MUST présenter Cor
 - **WHEN** le développeur ouvre la fiche d’un mandat ou d’un prompt
 - **THEN** le code et le libellé apparaissent ensemble dans un titre de taille réduite et Version, Mots et Tokens figurent sur une ligne dédiée sans séparateur initial
 - **AND** les titres ATX de niveaux 1 à 4 sont présentés par rangées d’onglets hiérarchiques de largeur homogène, avec les titres longs abrégés à environ douze caractères et visibles en entier au survol
+- **AND** les onglets de chaque niveau occupent plusieurs rangées si la largeur du panneau est insuffisante
 - **AND** l’éditeur de section affiche la ligne du titre Markdown source, exploite l’espace disponible et garde la commande d’enregistrement visible
 - **AND** le bouton « Ouvrir » suivi du code de l’action précède les onglets
 - **AND** l’éditeur intégral occupe l’espace disponible, permet le défilement vertical si nécessaire et présente Modifier et Annuler en bas

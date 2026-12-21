@@ -140,6 +140,7 @@ CAB MUST lire les modèles du dossier distribué et le document DEVOPS.md géné
 - **WHEN** l’utilisateur ouvre `/templates/.gitignore`
 - **THEN** les titres des blocs de commentaires génèrent les onglets
 - **AND** le panneau affiche le bloc de commentaires du titre source, suivi des motifs d’exclusion correspondants
+- **AND** les onglets occupent plusieurs rangées si la largeur du panneau est insuffisante
 
 #### Scenario: Enregistrer un exemple de projet
 - **WHEN** un administrateur enregistre une modification depuis les sections ou la vue intégrale
@@ -1922,6 +1923,11 @@ L’interface CAB MUST adapter ses pages, sa navigation et ses fenêtres à la l
 #### Scenario: Contenu et opérations préservés
 - **WHEN** la présentation change selon la taille de l’écran
 - **THEN** CAB conserve les mêmes données, les mises à jour en direct et les mêmes actions métier.
+
+#### Scenario: Barres d’onglets sur plusieurs rangées
+- **WHEN** les onglets d’un tableau, d’un lecteur ou d’une navigation dépassent la largeur disponible de leur panneau
+- **THEN** les onglets passent à la ligne dans leur ordre initial, sur autant de rangées que nécessaire, sans défilement horizontal de la barre
+- **AND** les onglets restent sélectionnables à la souris et au clavier, y compris sur les rangées suivantes
 
 ### Requirement: Attente du catalogue MCP sans rechargement répété
 Lorsqu’un relais dispose déjà d’un moteur vivant à la version cible mais attend encore la lecture du catalogue par le client, CAB MUST conserver cet état d’attente sans redémarrer le moteur en boucle. La reconnexion et la mise à jour MUST rester en attente jusqu’à observation du catalogue réel ou d’un état terminal admissible.
