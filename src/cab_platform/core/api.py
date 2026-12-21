@@ -15,8 +15,9 @@ from django.core.exceptions import ObjectDoesNotExist
 from django.db import DatabaseError, IntegrityError
 from django.utils import timezone
 from ninja import NinjaAPI,Schema
+from ninja.errors import ValidationError as NinjaValidationError
 from ninja.security import HttpBearer,APIKeyHeader,APIKeyCookie
-from pydantic import Field, SecretStr, StrictBool
+from pydantic import Field, SecretStr, StrictBool, ValidationError as SchemaValidationError
 from cab_platform import __version__
 from cab_platform.connector_process import identity,alive
 from cab_platform import bootstrap
@@ -1679,12 +1680,33 @@ def project_template_document_response(operation, *args, **kwargs):
     return response
 
 
-@api.post('/projects/{project_id}/templates/{name}')
-def edit_project_local_template(request, project_id: str, name: str, body: ProjectLocalTemplateEdit):
+@api.post('/projects/{project_id}/templates/{name}', openapi_extra={
+    'requestBody': {
+        'required': True,
+        'content': {'application/json': {'schema': ProjectLocalTemplateEdit.model_json_schema()}},
+    },
+})
+def edit_project_local_template(request, project_id: str, name: str):
+    from cab_platform.devops_template import project_document_limit
     from cab_platform.project_template_sync import generic_names, save_project_template
 
     _, project = devops_project_for_request(request, project_id, admin=True)
-    return project_template_document_response(save_project_template, project.pk, generic_names().get(name),
+    filename = generic_names().get(name)
+    if filename == 'TECHNICAL.md':
+        # Les échappements JSON peuvent employer six octets par octet de Markdown.
+        limit = 6 * project_document_limit(filename) + 1024
+        payload = request.read(limit + 1)
+        commands.require(len(payload) <= limit, 'template-content-invalid', 400)
+    else:
+        payload = request.body
+    try:
+        body = ProjectLocalTemplateEdit.model_validate(json.loads(payload))
+    except SchemaValidationError as error:
+        raise NinjaValidationError(error.errors(include_url=False, include_context=False,
+                                                include_input=False)) from error
+    except (ValueError, RecursionError) as error:
+        raise commands.Refused('template-content-invalid', 400) from error
+    return project_template_document_response(save_project_template, project.pk, filename,
                                               body.sha256, body.content)
 
 

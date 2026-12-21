@@ -22,8 +22,7 @@ STARTERS = {
 }
 OPTIONAL_SYNC = frozenset({'AGENTS.md', '.gitignore'})
 MANAGED = {'AGENTS.md', 'CODING_RULES.md', 'DEVOPS.md', '.gitignore'}
-LARGE_PROJECT_DOCUMENTS = frozenset({'DEVELOPMENT_MAP.md', 'TECHNICAL.md'})
-LARGE_PROJECT_DOCUMENT_LIMIT = 2 * 1024 * 1024
+EDITABLE_STARTERS = frozenset({'BUILD.md', 'PROJECT.md', 'README.md', 'TECHNICAL.md'})
 CODING_HEADINGS = {
     'Bash et Shell': 'bash',
     'Python': 'python',
@@ -46,7 +45,7 @@ def read_document(project, filename):
         if not os.path.samestat(root.stat(), os.fstat(directory)):
             raise OSError('project-template-root-changed')
         try:
-            limit = LARGE_PROJECT_DOCUMENT_LIMIT if filename in LARGE_PROJECT_DOCUMENTS else devops.LIMIT
+            limit = devops.project_document_limit(filename)
             raw, info = devops.read_project_document(directory, filename, limit=limit)
         except FileNotFoundError:
             return None, None
@@ -107,6 +106,8 @@ def template_document(project, filename, *, editable=False):
                         editable=editable)
     elif content is None:
         raise Refused('template-not-found', 404)
+    elif filename in EDITABLE_STARTERS:
+        document['editable'] = editable
     return document
 
 
@@ -244,10 +245,12 @@ def reconcile_project(project_id, documents, *, local_changed=False):
     return publish_project_catalogue(project, reference)
 
 
-def requested_revision(project, filename, expected):
-    if filename not in OPTIONAL_SYNC:
+def requested_revision(project, filename, expected, *, allowed=OPTIONAL_SYNC):
+    if filename not in allowed:
         raise Refused('template-not-found', 404)
     previous, _ = read_document(project, filename)
+    if filename in EDITABLE_STARTERS and previous is None and expected is None:
+        raise Refused('template-not-found', 404)
     if (digest(previous) if previous is not None else None) != expected:
         raise Refused('template-conflict', 409)
     return previous
@@ -267,16 +270,26 @@ def write_local_revision(project, filename, content, previous):
 @transaction.atomic
 def save_project_template(project_id, filename, expected, content):
     project = Project.objects.select_for_update().get(pk=project_id, creation_state='READY')
-    previous = requested_revision(project, filename, expected)
-    if synchronization_enabled(project, filename):
+    previous = requested_revision(project, filename, expected, allowed=OPTIONAL_SYNC | EDITABLE_STARTERS)
+    if filename in OPTIONAL_SYNC and synchronization_enabled(project, filename):
         raise Refused('template-synchronization-enabled', 409)
     content = content.replace('\r\n', '\n').replace('\r', '\n')
+    if filename in EDITABLE_STARTERS:
+        metadata = read_metadata(project.root, keys=('PROJECT_VERSION',))
+        version = metadata['values'].get('PROJECT_VERSION')
+        if version:
+            content, replaced = re.subn(r'\A(#[^\n]*\n\n)Version[ \t]*:[ \t]*(?=\n|\Z)',
+                                         lambda match: match[1] + f'Version : {version}', content)
+            if not replaced:
+                content = generic.with_version(content, version)
     try:
         raw = content.encode('utf-8')
     except UnicodeError as error:
         raise Refused('template-content-invalid', 400) from error
-    if len(raw) > devops.LIMIT or '\x00' in content:
+    if len(raw) > devops.project_document_limit(filename) or '\x00' in content:
         raise Refused('template-content-invalid', 400)
+    if content == previous and GitFileReservation.objects.filter(project=project, path=filename, active=True).exists():
+        raise Refused('template-conflict', 409)
     write_local_revision(project, filename, content, previous)
     publish_project_catalogue(project, project.template_hashes.get('devops', {}))
     return template_document(project, filename, editable=True)

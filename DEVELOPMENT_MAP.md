@@ -1,6 +1,6 @@
 # DEVELOPMENT_MAP.md - Codex Approval Bridge
 
-Version : 4.27.8
+Version : 4.27.9
 
 
 ## Reprise de publication avant effet
@@ -191,6 +191,10 @@ Web existant. La publication Debian et l’activation suivent leurs reçus CAB.
 ## Navigation et hiérarchie des modèles par projet
 
 [fix-project-template-navigation-and-devops-structure](openspec/changes/archive/2026-12-19-fix-project-template-navigation-and-devops-structure/), code non attribué. Fiches dédiées et reprise des relevés DEVOPS existants.
+
+## Édition des documents du catalogue projet
+
+[edit-project-starter-templates](openspec/changes/archive/2026-12-21-edit-project-starter-templates/), code non attribué. Édition administrateur de quatre documents locaux. Recette sur 11 projets avant le report TED.
 
 ## Personnalisation des modèles par projet
 

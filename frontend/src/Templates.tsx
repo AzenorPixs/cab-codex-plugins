@@ -475,7 +475,8 @@ function ProjectTemplateEditor({current, endpoint, queryKey, catalogueQueryKey, 
     (save.error?.message ?? '')
   const syncError = syncConflict ? 'Le fichier ou le modèle général a changé. Vérifiez la révision avant de réessayer.' :
     synchronize.error?.message
-  const synchronizationControl = <div className="project-template-sync">
+  const hasSynchronization = typeof current.synchronization === 'boolean'
+  const synchronizationControl = hasSynchronization && <div className="project-template-sync">
     <span>{labelSync}</span>
     <button type="button" className="forge-activation-switch" role="switch" aria-label={labelSync}
       aria-checked={enabled} disabled={!current.editable || busy}
@@ -490,7 +491,7 @@ function ProjectTemplateEditor({current, endpoint, queryKey, catalogueQueryKey, 
       readOnly={!current.editable || enabled} busy={busy} error={error} conflict={conflict} status={status}
       onSave={draft => {setStatus(''); save.mutate(draft)}}
       onReload={() => {save.reset(); void cache.invalidateQueries({queryKey})}}
-      template={{format, home, documentAction: synchronizationControl, showDisabledSave: true}} />
+      template={{format, home, documentAction: synchronizationControl, showDisabledSave: hasSynchronization}} />
     {confirmation && <ActionOverview title="Réactiver la synchronisation" busy={busy} error=""
       submitLabel="Réactiver la synchronisation" onCancel={() => setConfirmation(undefined)}
       onConfirm={event => {
@@ -536,7 +537,7 @@ export function ProjectTemplates({projectId, routeId, name}: {
   if (name) {
     const row = catalogue.data?.models[name]
     const label = row?.label ?? (name === '.gitignore' ? name : name.toUpperCase())
-    if (document.data && typeof document.data.synchronization === 'boolean') {
+    if (document.data && (document.data.editable || typeof document.data.synchronization === 'boolean')) {
       return <ProjectTemplateEditor key={name} current={document.data}
         endpoint={endpoint + '/' + encodeURIComponent(name)} queryKey={documentKey}
         catalogueQueryKey={['local-project-templates', projectId]} home={home}

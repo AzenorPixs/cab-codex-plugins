@@ -1,5 +1,9 @@
 # Historique des versions
 
+    - 2026-12-21-11-13 - edit-project-starter-templates
+        * Éditer BUILD.md, PROJECT.md, TECHNICAL.md et README.md depuis les fiches du projet.
+        * Enregistrer la version et l’empreinte locales avec protection des révisions concurrentes.
+
 ## 4.27.9 - 2026-12-21-10-08 - Publié
 
     - 2026-12-21-10-08 - close-blocked-private-worktree-runs

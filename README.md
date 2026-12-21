@@ -1,6 +1,6 @@
 # Codex Approval Bridge — CAB
 
-Version : 4.27.8
+Version : 4.27.9
 
 ## Composants
 
@@ -412,6 +412,11 @@ l’interrupteur de chaque fiche à 0 pour modifier et enregistrer le fichier
 local. Remettre l’interrupteur à 1 réactive la synchronisation après
 confirmation si le fichier diverge du modèle général effectif. La confirmation
 remplace définitivement les modifications locales.
+
+Un administrateur peut aussi éditer BUILD.md, PROJECT.md, TECHNICAL.md et
+README.md depuis leurs sections ou dans la vue intégrale. CAB enregistre le
+fichier du projet et inscrit PROJECT_VERSION si elle est disponible. Un conflit
+de révision conserve le brouillon.
 
 Le relevé DEVOPS.md 0.9 du catalogue est le modèle général. À chaque
 régénération, CAB reconstruit le relevé du projet depuis ce modèle et ses

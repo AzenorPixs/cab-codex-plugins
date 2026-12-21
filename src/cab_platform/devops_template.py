@@ -397,6 +397,10 @@ PROJECT_COPY_FILES = frozenset({
 })
 
 
+def project_document_limit(filename):
+    return 2 * 1024 * 1024 if filename in {'DEVELOPMENT_MAP.md', 'TECHNICAL.md'} else LIMIT
+
+
 def read_project_document(directory, filename='DEVOPS.md', *, limit=LIMIT):
     fd = os.open(filename, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW, dir_fd=directory)
     with os.fdopen(fd, 'rb') as stream:
@@ -412,7 +416,8 @@ def read_project_document(directory, filename='DEVOPS.md', *, limit=LIMIT):
 def copy_devops(root, content, expected=None, filename="DEVOPS.md"):
     if filename not in PROJECT_COPY_FILES:
         raise ValueError("project-template-filename-invalid")
-    if len(content) > LIMIT or root.resolve(strict=True) != root:
+    limit = project_document_limit(filename)
+    if len(content) > limit or root.resolve(strict=True) != root:
         raise ValueError('devops-project-root-invalid')
     directory = os.open(root, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
     temp_name = None
@@ -420,7 +425,7 @@ def copy_devops(root, content, expected=None, filename="DEVOPS.md"):
         if not os.path.samestat(root.stat(), os.fstat(directory)):
             raise OSError('devops-project-root-changed')
         try:
-            previous, info = read_project_document(directory, filename)
+            previous, info = read_project_document(directory, filename, limit=limit)
         except FileNotFoundError:
             previous, info = None, None
         if expected is None and previous is not None:
@@ -446,7 +451,7 @@ def copy_devops(root, content, expected=None, filename="DEVOPS.md"):
             except FileExistsError:
                 return False
         else:
-            observed, observed_info = read_project_document(directory, filename)
+            observed, observed_info = read_project_document(directory, filename, limit=limit)
             if not os.path.samestat(info, observed_info) or sha256(observed).hexdigest() != expected:
                 raise ValueError('devops-project-document-stale')
             os.replace(temp_name, filename, src_dir_fd=directory, dst_dir_fd=directory)
@@ -691,11 +696,12 @@ def refresh():
 def _main():
     if len(sys.argv) not in (3, 4, 5) or sys.argv[1] != '--copy-devops':
         return 2
-    content = sys.stdin.buffer.read(LIMIT + 1)
-    if len(content) > LIMIT:
-        return 2
     expected = sys.argv[3] if len(sys.argv) >= 4 and sys.argv[3] != '-' else None
     filename = sys.argv[4] if len(sys.argv) == 5 else 'DEVOPS.md'
+    limit = project_document_limit(filename)
+    content = sys.stdin.buffer.read(limit + 1)
+    if len(content) > limit:
+        return 2
     try:
         return 0 if copy_devops(Path(sys.argv[2]), content, expected, filename) else 3
     except ValueError:

@@ -1,6 +1,6 @@
 # TECHNICAL.md — Codex Approval Bridge (CAB)
 
-Version : 4.27.8
+Version : 4.27.9
 
 ## Catalogue des modèles de projet
 
@@ -45,6 +45,12 @@ la projection après un redémarrage.
 Le catalogue et la fiche des projets lisent DEVELOPMENT_MAP.md et
 TECHNICAL.md jusqu’à 2 Mio. La génération insère les observations des outils
 de compilation dans leur rubrique Python.
+
+Les administrateurs enregistrent BUILD.md, PROJECT.md, TECHNICAL.md et
+README.md sous l’identité du projet après vérification de leur empreinte et
+des réservations Git. TECHNICAL.md conserve sa limite de 2 Mio pour le
+Markdown après insertion de PROJECT_VERSION. L’API borne séparément le JSON
+et publie les métadonnées via la projection Electric du projet.
 
 Administration → DevOps conserve les paramètres de test dans un fichier
 d’état privé. Le provisionnement ajoute uniquement les clés manquantes sous

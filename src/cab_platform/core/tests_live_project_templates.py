@@ -132,7 +132,7 @@ class LiveProjectTemplatesTests(unittest.TestCase):
         self.assertEqual(rows['devops.md']['reference_sha256'], reference)
 
     def test_large_project_documents_use_the_same_limit_in_catalogue_and_reader(self):
-        content = 'é' * (sync.LARGE_PROJECT_DOCUMENT_LIMIT // 2)
+        content = 'é' * (sync.devops.project_document_limit('TECHNICAL.md') // 2)
         names = {name.casefold(): name for name in ('DEVELOPMENT_MAP.md', 'TECHNICAL.md', 'README.md')}
         for filename in names.values():
             (self.root / filename).write_text(content, encoding='utf-8')
@@ -277,6 +277,39 @@ class LiveProjectTemplatesTests(unittest.TestCase):
                 change_mode(self.project.pk, filename, original, False, None, False)
                 change_mode(self.project.pk, filename, original, True, original, False)
                 self.assertFalse((self.base / 'state' / 'project-template-revisions').exists())
+
+    def test_editable_starters_preserve_project_revision_and_authority(self):
+        save = sync.save_project_template.__wrapped__
+        (self.root / 'project.env').write_text('PROJECT_VERSION=2.3.4.5\n')
+        with patch.object(sync.Project.objects, 'select_for_update') as manager, \
+                patch.object(sync, 'publish_project_catalogue') as publish:
+            manager.return_value.get.return_value = self.project
+            for filename in sorted(sync.EDITABLE_STARTERS):
+                with self.subTest(filename=filename):
+                    path = self.root / filename
+                    original = '# Document\n\nVersion : \n\nInitial\n'
+                    path.write_text(original)
+                    opened = sync.template_document(self.project, filename, editable=True)
+                    self.assertTrue(opened['editable'])
+                    self.assertFalse(sync.template_document(self.project, filename)['editable'])
+                    self.assertNotIn('synchronization', opened)
+                    edited = original.replace('Initial', 'Local')
+                    if filename == 'TECHNICAL.md':
+                        edited += 'x' * sync.devops.LIMIT
+                    result = save(self.project.pk, filename, opened['sha256'], edited)
+                    expected = edited.replace('Version : ', 'Version : 2.3.4.5')
+                    self.assertEqual(path.read_text(), expected)
+                    self.assertEqual(result['sha256'], sync.digest(expected))
+                    publish.assert_called_with(self.project, {})
+                    with self.assertRaisesRegex(sync.Refused, 'template-conflict'):
+                        save(self.project.pk, filename, opened['sha256'], edited)
+                    with patch.object(sync.GitFileReservation.objects, 'filter') as held:
+                        held.return_value.exists.return_value = True
+                        with self.assertRaisesRegex(sync.Refused, 'template-conflict'):
+                            save(self.project.pk, filename, result['sha256'], edited)
+                    self.assertEqual(path.read_text(), expected)
+            with self.assertRaisesRegex(sync.Refused, 'template-not-found'):
+                save(self.project.pk, 'DEVELOPMENT_MAP.md', None, '# Carte\n')
 
     def test_all_hashes_are_saved_to_project_before_projection(self):
         project = SimpleNamespace(pk=self.project.pk, template_hashes={}, save=Mock())
