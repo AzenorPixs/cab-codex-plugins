@@ -1757,6 +1757,11 @@ def operate_github_package(request, owner: str, repository: str, body: GithubPac
                                  body.request_id, body.confirmed, body.expected_digest)
 
 
+class FlatpakRegistration(Schema):
+    name: Annotated[str, Field(min_length=1, max_length=120)]
+    application: Annotated[str, Field(min_length=1, max_length=255)]
+
+
 class FlatpakPackageOperation(Schema):
     action: str
     request_id: str
@@ -1788,6 +1793,14 @@ def flatpak_package_result(function, *args):
         raise commands.Refused('flatpak-package-not-found', 404) from error
     except FlatpakPackageError as error:
         raise commands.Refused(str(error), 409) from error
+
+
+@api.post('/devops/flatpak-packages')
+def register_flatpak_package(request, body: FlatpakRegistration):
+    from cab_platform.flatpak_packages import register
+
+    principal(request, admin=True)
+    return flatpak_package_result(register, body.application, body.name)
 
 
 @api.post('/devops/flatpak-packages/{application}/refresh')

@@ -74,22 +74,6 @@ export const devOpsPackages=[
 ] as const
 
 type PackageCategory=(typeof devOpsPackages)[number]['category']
-type PackageItem={name:string; version:string|null}
-type PackageInventory={source:string; items:PackageItem[]|null; collected_at:string|null; unavailable:boolean}
-
-function packageItem(value:unknown):value is PackageItem {
-  return typeof value==='object'&&value!==null&&'name' in value&&typeof value.name==='string'
-    &&'version' in value&&(value.version===null||typeof value.version==='string')
-}
-
-function packageInventory(value:unknown):value is PackageInventory {
-  return typeof value==='object'&&value!==null&&'source' in value&&typeof value.source==='string'
-    &&'items' in value&&(value.items===null||Array.isArray(value.items)&&value.items.every(packageItem))
-    &&'collected_at' in value&&(value.collected_at===null||
-        typeof value.collected_at==='string'&&Number.isFinite(Date.parse(value.collected_at)))
-    &&'unavailable' in value&&typeof value.unavailable==='boolean'
-}
-
 const hostFields=['id','name','version','codename','kernel','architecture'] as const
 type HostIdentity=Record<(typeof hostFields)[number],string|null>
 
@@ -97,18 +81,6 @@ function isHostIdentity(value:unknown):value is HostIdentity {
   if(typeof value!=='object'||value===null) return false
   const fields=value as Record<string,unknown>
   return hostFields.every(key=>fields[key]===null||typeof fields[key]==='string')
-}
-
-function usePackageInventory(category:PackageCategory){
-  return useQuery({
-    queryKey:['devops-package-inventory',category],
-    queryFn:async ()=>{
-      const data=await api<unknown>(`devops/system/packages/${category}`)
-      if(!packageInventory(data)) throw new Error('Inventaire de paquets invalide')
-      return data
-    },
-    refetchInterval:60000,
-  })
 }
 
 function SystemInfo({label,children}:{label:string;children?:ReactNode}){
@@ -251,36 +223,8 @@ export function DevOpsPackagesLayout(){
   </>
 }
 
-export function DevOpsPackage({category,label}:{category:PackageCategory;label:string}){
+export function DevOpsPackage({category}:{category:PackageCategory;label:string}){
   if(category==='github') return <DevOpsGithubPackages/>
-  if(category==='flatpak') return <>
-    <DevOpsFlatpakPackages/>
-    <details>
-      <summary>Inventaire Flatpak système</summary>
-      <DevOpsInventory category="flatpak"/>
-    </details>
-  </>
+  if(category==='flatpak') return <DevOpsFlatpakPackages/>
   return <DevOpsAptPackages/>
-}
-
-function DevOpsInventory({category,label}:{category:Exclude<PackageCategory,'github'>;label?:string}){
-  const query=usePackageInventory(category)
-  const inventory=query.data
-  return <>
-    {label&&<h1>{label}</h1>}
-    {query.isPending&&<p role="status">Chargement de l’inventaire…</p>}
-    {query.isError&&<p role="alert">Impossible de lire l’inventaire.</p>}
-    {inventory&&<>
-      {inventory.unavailable&&<p role="status">Source indisponible.</p>}
-      {inventory.collected_at&&<p>Dernier relevé {inventory.source} le <time dateTime={inventory.collected_at}>
-        {new Date(inventory.collected_at).toLocaleString('fr-FR')}
-      </time></p>}
-      {inventory.items===null&&!inventory.unavailable&&<p>Collecte en attente.</p>}
-      {inventory.items?.length===0&&<p>Aucun logiciel installé.</p>}
-      {!!inventory.items?.length&&<table>
-        <thead><tr><th scope="col">Logiciel</th><th scope="col">Version</th></tr></thead>
-        <tbody>{inventory.items.map(({name,version})=><tr key={name}><td>{name}</td><td>{version??'—'}</td></tr>)}</tbody>
-      </table>}
-    </>}
-  </>
 }

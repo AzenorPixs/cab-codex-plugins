@@ -17,6 +17,7 @@ BRANCH = 'stable'
 ACTIONS = {'install', 'update', 'uninstall'}
 PROTECTED = {'pending', 'running', 'unknown'}
 COMMIT = re.compile(r'[a-f0-9]{64}')
+APPLICATION_ID = re.compile(r'[A-Za-z0-9_][A-Za-z0-9_-]*(?:\.[A-Za-z0-9_][A-Za-z0-9_-]*){2,}')
 REQUEST_ID = re.compile(r'[A-Za-z0-9_-]{1,80}')
 WORKER_LOCK = 703018
 
@@ -85,7 +86,14 @@ def published(ref):
     remotes = command('remotes', '--system', '--columns=name').splitlines()
     if REMOTE not in remotes:
         raise FlatpakPackageError('flatpak-remote-unavailable')
-    info = command('remote-info', '--system', REMOTE, '--', ref)
+    try:
+        info = command('remote-info', '--system', REMOTE, '--', ref)
+    except FlatpakPackageError as error:
+        cause = error.__cause__
+        if isinstance(cause, subprocess.CalledProcessError) and (cause.stderr or '').startswith(
+                f"error: No such ref '{ref}' in remote {REMOTE}"):
+            raise FlatpakPackageError('flatpak-application-not-found') from error
+        raise
     fields = dict(re.findall(r'^\s*(Ref|Version|Commit):[ \t]*([^\n]+)$', info, re.MULTILINE))
     commit = fields.get('Commit', '').strip()
     if fields.get('Ref', '').strip() != ref or not COMMIT.fullmatch(commit):
@@ -135,6 +143,25 @@ def public_row(row):
         'actions': [] if any(receipt['state'] in PROTECTED for receipt in receipts) else actions,
         'refresh_pending': bool(data.get('refresh_pending')), 'operations': receipts,
     }
+
+
+def register(application, name):
+    application, name = application.strip(), name.strip()
+    if len(application) > 255 or not APPLICATION_ID.fullmatch(application):
+        raise FlatpakPackageError('flatpak-application-invalid')
+    if not name or len(name) > 120 or not name.isprintable():
+        raise FlatpakPackageError('flatpak-name-invalid')
+    if FlatpakPackage.objects.filter(pk=application).exists():
+        raise FlatpakPackageError('flatpak-already-registered')
+    snapshot = observe(application)
+    if snapshot.remote_error or not snapshot.remote:
+        raise FlatpakPackageError(snapshot.remote_error or 'flatpak-source-unavailable')
+    row, created = FlatpakPackage.objects.get_or_create(
+        application=application, defaults={'data': observations({'name': name}, snapshot)},
+    )
+    if not created:
+        raise FlatpakPackageError('flatpak-already-registered')
+    return public_row(row)
 
 
 @transaction.atomic

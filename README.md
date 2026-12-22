@@ -101,11 +101,11 @@ recommandations. La confirmation de désinstallation expose les paquets liés
 retirables et les motifs de conservation. Une fiche de dépôt parcourt ses
 index et affiche la clé de signature disponible.
 
-Sur cette page, le catalogue Flatpak de CAB affiche NotepadNext et Postman
-avec leurs versions locales et Flathub. Un administrateur peut actualiser le
-relevé, installer, mettre à jour ou désinstaller l'application système après
-confirmation. CAB conserve les reçus et les données utilisateur. Le relevé
-des autres applications reste accessible dans l'inventaire Flatpak système.
+La page Flatpak affiche le catalogue CAB, préconfiguré avec NotepadNext et
+Postman. Un administrateur peut ajouter une application par son nom et son
+identifiant exact sur Flathub, puis confirmer une opération système depuis
+le tableau. Le relevé des autres applications reste disponible dans l'API
+d'inventaire système.
 
 
 L’onglet Github conserve ses métadonnées et ses reçus dans la table

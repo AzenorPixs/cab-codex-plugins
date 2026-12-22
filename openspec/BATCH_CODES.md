@@ -1,5 +1,7 @@
 # Registre des codes de lot — Codex Approval Bridge
 
+[allow-flatpak-catalog-registration](changes/archive/2026-12-22-allow-flatpak-catalog-registration/), code non attribué. Change archivé.
+
 [align-devops-package-pages-with-cab](changes/archive/2026-12-22-align-devops-package-pages-with-cab/), code non attribué. Change archivé.
 
 [manage-apt-packages-and-repositories-from-devops](changes/archive/2026-12-22-manage-apt-packages-and-repositories-from-devops/), code non attribué. Change archivé.

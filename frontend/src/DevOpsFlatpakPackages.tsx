@@ -21,6 +21,10 @@ const states:Record<string,string>={
   pending:'En attente',running:'En cours',completed:'Terminé',failed:'Échec',unknown:'Effet à vérifier',
 }
 const diagnostics:Record<string,string>={
+  'flatpak-application-invalid':'Saisissez un identifiant Flathub exact, par exemple org.gimp.GIMP.',
+  'flatpak-name-invalid':'Saisissez un nom d’application valide.',
+  'flatpak-already-registered':'Cette application figure déjà dans le catalogue Flatpak.',
+  'flatpak-application-not-found':'Cette application est introuvable sur la branche stable de Flathub.',
   'flatpak-client-unavailable':'Le client Flatpak système est indisponible.',
   'flatpak-remote-unavailable':'Le remote système Flathub est indisponible.',
   'flatpak-source-unavailable':'Le relevé Flatpak a échoué. Les dernières données vérifiées sont conservées.',
@@ -163,6 +167,35 @@ function Overview({row,action,close}:{row:Package;action?:Action;close:()=>void}
   </dialog>
 }
 
+function AddPackage(){
+  const client=useQueryClient()
+  const form=useRef<HTMLFormElement>(null)
+  const add=useMutation({
+    mutationFn:(packageInput:{name:string;application:string})=>api(endpoint,packageInput),
+    onSuccess:()=>{
+      form.current?.reset()
+      return client.invalidateQueries({queryKey:[endpoint]})
+    },
+  })
+  function submit(event:FormEvent<HTMLFormElement>){
+    event.preventDefault()
+    if(add.isPending)return
+    const fields=new FormData(event.currentTarget)
+    add.mutate({name:String(fields.get('name')).trim(),application:String(fields.get('application')).trim()})
+  }
+  return <form ref={form} onSubmit={submit} aria-label="Ajouter un paquet Flatpak">
+    <h2>Ajouter un paquet Flatpak</h2>
+    <fieldset disabled={add.isPending} style={{border:0,padding:0,margin:0}}>
+      <label>Nom <input name="name" required maxLength={120}/></label>
+      <label>Nom de l’application sur Flathub <input name="application" required maxLength={255}
+        placeholder="org.gimp.GIMP"/></label>
+      <button type="submit">{add.isPending?'Vérification…':'Ajouter'}</button>
+    </fieldset>
+    {add.isError&&<p role="alert">{failure(add.error)}</p>}
+    {add.isSuccess&&<p role="status">Application ajoutée au catalogue Flatpak.</p>}
+  </form>
+}
+
 export function DevOpsFlatpakPackages(){
   const query=useQuery({queryKey:[endpoint],queryFn:loadCatalog,networkMode:'always',refetchInterval:5000})
   const navigation=useTableSearch()
@@ -216,6 +249,7 @@ export function DevOpsFlatpakPackages(){
     </div>
     <TableNavigation {...navigation} {...{current,pages}} total={filtered.length}
       label="Navigation des paquets Flatpak" searchLabel="Rechercher un paquet Flatpak"/>
+    {query.data?.admin&&<AddPackage/>}
     {selectedRow&&<Overview key={selectedRow.application} row={selectedRow} action={selected?.action}
       close={()=>setSelected(undefined)}/>}
   </>

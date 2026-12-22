@@ -244,6 +244,8 @@ Web existant. La publication Debian et l’activation suivent leurs reçus CAB.
 
 ## Navigation DevOps
 
+[allow-flatpak-catalog-registration](openspec/changes/archive/2026-12-22-allow-flatpak-catalog-registration/), code non attribué. L’ajout d’une application Flathub au catalogue remplace l’inventaire système dans la page Flatpak. Moteur et formulaire qualifiés par le RUN `SCM-FLATPAK-CATALOG-REGISTRATION-20261222`, avec contrôle Chromium du portail actif. Publication Git à version constante.
+
 [align-devops-package-pages-with-cab](openspec/changes/archive/2026-12-22-align-devops-package-pages-with-cab/), code non attribué. Les cinq titres suivent Incidents, les onglets et clés APT ainsi que les blocs et états des moteurs sont alignés. Portail actif vérifié à 390 et 1 440 px dans le RUN `SCM-DEVOPS-PACKAGE-PAGES-20261222`. Publication Git à version constante.
 
 [manage-apt-packages-and-repositories-from-devops](openspec/changes/archive/2026-12-22-manage-apt-packages-and-repositories-from-devops/), code non attribué. Catalogue APT, Codex, dépôts et cycle des paquets liés. Le RUN `SCM-DEVOPS-APT-PACKAGES-20261222` qualifie le moteur APT et PostgreSQL en atelier, ainsi que Chromium et Firefox. La livraison et l’activation suivent les reçus CAB.

@@ -1,6 +1,6 @@
 # TECHNICAL.md — Codex Approval Bridge (CAB)
 
-Version : 4.27.17
+Version : 4.28.0
 
 ## Catalogue des modèles de projet
 
@@ -3034,7 +3034,9 @@ la génération d’activation après chaque changement de réglage.
 ## Catalogue Flatpak DevOps
 
 La table `devops_flatpak_packages` contient les applications gérées, leurs
-dernières observations locale et Flathub et leurs reçus. Le worker Flatpak
+dernières observations locale et Flathub et leurs reçus. L'API administrateur
+d'inscription vérifie la référence stable avant de créer l'entrée unique
+du catalogue. L'installation est confirmée séparément. Le worker Flatpak
 compare les révisions d'une référence système stable et conserve les derniers
 résultats valides en cas d'échec. Le client et le remote système sont des
 prérequis existants. L'administration confirme l'intention à la révision

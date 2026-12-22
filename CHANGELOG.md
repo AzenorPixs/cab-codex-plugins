@@ -1,5 +1,9 @@
 # Historique des versions
 
+    - 2026-12-22-22-04 - allow-flatpak-catalog-registration
+        * Ajouter les applications au catalogue Flatpak par leur identifiant Flathub.
+        * Remplacer le bloc Inventaire Flatpak système par le formulaire d’ajout.
+
     - 2026-12-22-18-43 - align-devops-package-pages-with-cab
         * Aligner les titres des cinq pages DevOps et les onglets APT sur Incidents.
         * Relier les blocs aux catalogues et limiter le résumé des clés GPG.
