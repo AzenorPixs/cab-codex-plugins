@@ -626,7 +626,8 @@ def build_web_reference(run, descriptor, base, candidate):
     return ted_web.inventory(reference_build, owner=run.actor.uid)
 
 
-def qualify_web(run, request, *, retry=False, candidate_path=None, previous_files=None):
+def qualify_web(run, request, *, retry=False, candidate_path=None, previous_files=None,
+                reference_root=None):
     from .resource_reservations import overlaps
     from .stage_reservations import deployment_conflict
     from .workshops import workshop
@@ -652,7 +653,7 @@ def qualify_web(run, request, *, retry=False, candidate_path=None, previous_file
                       for key in keys), 'ted-deployment-reserved')
     version, marker = ted_web.version(descriptor)
     c.require(version == source_version(run), 'ted-version-mismatch')
-    source = deployment_source_root(run)
+    source = reference_root or deployment_source_root(run)
     base = c.safe_path(Path(source), descriptor['source_dir'])
     mappings = {}
     for item in files:
@@ -693,11 +694,104 @@ def qualify_web(run, request, *, retry=False, candidate_path=None, previous_file
         c.require(initial['digest'] == copy['digest'], 'ted-baseline-divergent')
         record['files'][item] = {'deployed': relative, 'baseline': copy['digest'], 'current': copy['digest']}
         previous = (previous_files or {}).get(item)
-        if previous is None:
-            atomic_json(backup_path(run, item), {'text': copy['text']})
-        else:
-            c.require(previous['baseline'] == copy['digest'], 'ted-source-drift:' + item)
+        if reference_root is None:
+            if previous is None:
+                atomic_json(backup_path(run, item), {'text': copy['text']})
+            else:
+                c.require(previous['baseline'] == copy['digest'], 'ted-source-drift:' + item)
     return record
+
+
+def reopen_reported_web(run, record, args):
+    from .core.models import GitDelivery, GitSessionEffect
+    from .core.run_lifecycle import guard
+    from .publication_boundary import frozen
+    from .session_delivery import delivery_version_order
+    from .stage_reservations import deployment_keys, require_uses
+    from .ted_stateful_plan import MIGRATION_NAME, MIGRATION_PATH, name
+
+    c.require(set(args) == {'request_id', 'digest', 'authorization'}
+              and isinstance(args['authorization'], str)
+              and 20 <= len(args['authorization'].strip()) <= 4000,
+              'ted-reopen-fields-invalid', 400)
+    request_id = c.identifier(args['request_id'])
+    fingerprint = c.digest(args)
+    prior = Event.objects.filter(run=run, kind='ted-report-reopened',
+                                 data__request_id=request_id).first()
+    if prior:
+        c.require(prior.data['fingerprint'] == fingerprint, 'ted-reopen-request-conflict')
+        return prior.data['receipt']
+    c.working(run)
+    c.require(record.get('state') == 'REPORTED' and record.get('profile') == ted_web.PROFILE
+              and live_contract(run) and run.stage == 6 and not run.review and not run.suspension
+              and not run.mandate.get('native_frozen_at') and not frozen(run)
+              and not GitDelivery.objects.filter(run=run).exists()
+              and not GitSessionEffect.objects.filter(run=run).exists(), 'ted-reopen-protected')
+    scoped_ted_authority(run, privileged='stateful_baseline' in record)
+    c.require(args['digest'] == deployment_digest(record), 'ted-reopen-stale')
+    c.require(record.get('live_proof')
+              and Event.objects.filter(run=run, kind='ted-report',
+                                       data__digest=c.digest(record)).exists(),
+              'ted-reopen-report-unverified')
+    guard(run, allow_measurement=True, allow_held_resources=True)
+    require_uses(run, resources=deployment_keys(record))
+    c.require(not os.path.lexists(web_slot(run, record)), 'ted-reopen-slot-protected')
+    inspect_reported_web_files(run, record)
+    adapter = resolve_web_adapter(run, record)
+    c.require(adapter == record['web_adapter'], 'ted-web-adapter-changed')
+    version, marker = ted_web.version(adapter)
+    upgraded = version != record['version']
+    c.require(version == source_version(run)
+              and (delivery_version_order(version) > delivery_version_order(record['version'])
+                   if upgraded else marker == record['marker_digest']), 'ted-reopen-version-divergent')
+
+    source = deployment_source_root(run)
+    reference = run.project.root if upgraded else source
+    deployment = {'profile': ted_web.PROFILE, 'files': sorted(record['files'])}
+    if 'stateful_baseline' in record:
+        deployment['stateful'] = True
+    updated = qualify_web(run, deployment, candidate_path=renewed_web_candidate(run),
+                          reference_root=reference)
+    if upgraded:
+        c.require('template_assets' not in record, 'ted-reopen-template-assets-protected')
+    else:
+        c.require(updated['web_baseline'] == record['web_active']
+                  and updated.get('stateful_baseline') == record.get('stateful_current'),
+                  'ted-reopen-baseline-divergent')
+    if deployment.get('stateful'):
+        c.require(updated['stateful_baseline']['schema'] == record['stateful_current']['schema'],
+                  'ted-reopen-schema-divergent')
+
+    applied_migrations = {}
+    for path, item in record['files'].items():
+        retained = file(run, source, path, catalogue_source=True)
+        c.require(retained['digest'] == item['current'], 'ted-source-drift:' + path)
+        target = updated['files'][path]
+        if upgraded:
+            c.require(target['baseline'] in (item['baseline'], item['current']),
+                      'ted-reopen-source-divergent:' + path)
+        target['source_baseline'] = retained['digest']
+        if target['current'] != retained['digest']:
+            copied = deployment_file(run, updated, target['deployed'],
+                                     expected=target['current'], content=retained['text'])
+            c.require(copied['digest'] == retained['digest'], 'ted-deployment-drift:' + path)
+            target['current'] = copied['digest']
+        if path.startswith(MIGRATION_PATH):
+            migration = path.removeprefix(MIGRATION_PATH).removesuffix('.py')
+            c.require(deployment.get('stateful') and name(migration, MIGRATION_NAME),
+                      'ted-reopen-migration-invalid')
+            applied_migrations[path] = retained['digest']
+    if applied_migrations:
+        updated['applied_migrations'] = applied_migrations
+    if 'template_assets' in record:
+        updated['template_assets'] = record['template_assets']
+    save(run, updated)
+    receipt = {'state': 'REOPENED', 'request_id': request_id, 'run_id': run.run_id,
+               'previous_deployment_digest': args['digest'], 'deployment_digest': deployment_digest(updated),
+               'version': version, 'migration_files_preserved': sorted(applied_migrations)}
+    c.event(run, 'ted-report-reopened', {'request_id': request_id, 'fingerprint': fingerprint,
+            'authorization': args['authorization'], 'previous': record, 'receipt': receipt})
+    return receipt
 
 
 def web_slot(run, record):
@@ -705,10 +799,10 @@ def web_slot(run, record):
     return ted_web.slot(Path(record['root']), identity)
 
 
-def stateful_plan_resources(run, edited_paths, declaration):
+def stateful_plan_resources(run, edited_paths, declaration, *, retained=()):
     from .ted_stateful_plan import MIGRATION_NAME, MIGRATION_PATH, name, validate_operations
 
-    migrations = {source for source in edited_paths if source.startswith(MIGRATION_PATH)}
+    migrations = {source for source in edited_paths if source.startswith(MIGRATION_PATH)} - set(retained)
     if not migrations:
         c.require(not declaration, 'ted-stateful-plan-invalid', 400)
         return [], set()
@@ -728,12 +822,20 @@ def require_stateful_plan_resources(missing):
     })
 
 
-def managed_stateful_plan(run, identity, edited, declaration):
+def managed_stateful_plan(run, identity, edited, declaration, *, retained=None):
     scoped_ted_authority(run, privileged=True)
-    operations, missing = stateful_plan_resources(run, edited, declaration)
+    retained = retained or {}
+    migrations = {path: digest for path, digest in retained.items() if path in edited}
+    c.require(all(edited[path]['sha256'] == digest for path, digest in migrations.items()),
+              'ted-reopen-migration-divergent')
+    operations, missing = stateful_plan_resources(run, edited, declaration, retained=migrations)
     require_stateful_plan_resources(missing)
-    return {'identity': identity, 'files': {source: item['sha256'] for source, item in edited.items()},
+    plan = {'identity': identity, 'files': {source: item['sha256'] for source, item in edited.items()},
             'migration': declaration.get('migration'), 'operations': operations}
+    if migrations:
+        c.require(not declaration, 'ted-reopen-migration-protected')
+        plan['applied_migrations'] = sorted(migrations)
+    return plan
 
 
 def amend_postgresql_resources(run, record, args):
@@ -802,7 +904,8 @@ def build_web_active(run, record, declaration):
     require_matching_versions(run, record)
     if 'stateful_baseline' in record and record['web_active'] == record['web_baseline']:
         edited = {path for path, file in record['files'].items() if file['baseline'] != file['current']}
-        _, missing = stateful_plan_resources(run, edited, declaration)
+        _, missing = stateful_plan_resources(run, edited, declaration,
+                                             retained=record.get('applied_migrations', ()))
         require_stateful_plan_resources(missing)
     if slot.exists():
         inspect_files(run, record)
@@ -844,7 +947,8 @@ def build_web_active(run, record, declaration):
             request = {}
             if controller.get('adapter') == 'cab-postgresql':
                 identity = {'project': run.project_id, 'run': run.run_id, 'generation': run.generation}
-                scope = managed_stateful_plan(run, identity, edited, declaration)
+                scope = managed_stateful_plan(run, identity, edited, declaration,
+                                              retained=record.get('applied_migrations'))
                 request = {'identity': identity, 'plan': scope}
                 if 'stateful_plan' in journal:
                     c.require(journal['stateful_plan'] == c.digest(scope), 'ted-stateful-plan-divergent')
@@ -1294,7 +1398,8 @@ def report(run, record):
         lease = live('git', reservation.pk).filter(run=run).first() if reservation else None
         c.require(lease is not None, 'ted-source-reservation-required:' + source, 409)
         original = file(run, root, source, catalogue_source=catalogue, allow_create=item['baseline'] is None)
-        c.require(original['digest'] in (item['baseline'], item['current']) and original['editable'],
+        c.require(original['digest'] in (item.get('source_baseline', item['baseline']), item['current'])
+                  and original['editable'],
                   'ted-source-drift:' + source)
         targets[source] = (original['digest'], lease.expires.timestamp())
     from .version_skill import publication_only
@@ -1346,7 +1451,7 @@ def _command(actor, run, action, args):
     from .resource_reservations import git_guard, resource_guard
     from .stage_reservations import deployment_keys, require_uses
     from .stage_protocol import authority
-    if action == 'report':
+    if action in ('report', 'reopen_reported'):
         git_guard()
     run = c.run_scope(actor, run.run_id, run.project_id, lock=True, owner=False)
     c.require(selected(run) and actor.pk in (run.actor_id, run.mandate.get('orchestrator_id')),
@@ -1361,6 +1466,10 @@ def _command(actor, run, action, args):
         c.require(authority(actor, run) and actor.pk == run.actor_id, 'ted-resource-amend-protected', 403)
         resource_guard()
         return amend_postgresql_resources(run, record, args)
+    if action == 'reopen_reported':
+        c.require(authority(actor, run) and actor.pk == run.actor_id, 'ted-reopen-protected', 403)
+        resource_guard()
+        return reopen_reported_web(run, record, args)
     c.working(run)
     c.require(c.no_pending(run), 'ted-effects-protected')
     resource_guard()
@@ -1421,6 +1530,7 @@ def _command(actor, run, action, args):
         inspect_deployment(run, record)
         source = args.get('source')
         c.require(isinstance(source, str) and source in record['files'], 'ted-source-outside-framing', 403)
+        c.require(source not in record.get('applied_migrations', {}), 'ted-reopen-migration-protected')
         item = record['files'][source]
         c.require(args.get('expected_digest') == item['current'], 'ted-base-changed')
         result = deployment_file(run, record, item['deployed'], expected=item['current'], content=args.get('content'))

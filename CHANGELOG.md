@@ -1,5 +1,11 @@
 # Historique des versions
 
+## 4.27.13 - 2026-12-22-11-36 - Publié
+
+    - 2026-12-22-11-36 - requalify-reported-ted-before-publication
+        * Requalifier un candidat TED reporté avant publication, y compris après activation d’un correctif CAB.
+        * Préserver les preuves, le schéma PostgreSQL, et les migrations déjà acquises.
+
     - 2026-12-21-15-05 - add-devops-system-inventory
         * Ajouter Système et Paquet dans DevOps avec les entrées APT, Github et Flatpak.
         * Conserver les relevés système dans PostgreSQL et afficher l’indisponibilité d’une source avec son dernier relevé.

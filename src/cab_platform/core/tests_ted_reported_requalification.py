@@ -1,0 +1,147 @@
+"""Contrôles de reprise d’un report TED et des migrations déjà acquises."""
+
+from copy import deepcopy
+from pathlib import Path
+import sys
+from types import SimpleNamespace
+import unittest
+from unittest.mock import MagicMock, Mock, patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+sys.path.append('/usr/lib/cab/python-vendor')
+
+import django
+from django.conf import settings
+
+if not settings.configured:
+    settings.configure(INSTALLED_APPS=['cab_platform.core'])
+    django.setup()
+
+from cab_platform import ted_host, ted_stateful_plan
+from cab_platform.core.commands import Refused
+from cab_platform.ted_web import WebDeploymentError
+
+
+class ReopenReportTests(unittest.TestCase):
+    def setUp(self):
+        self.runtime = 'src/cab_platform/example.py'
+        self.migration = 'src/cab_platform/core/migrations/0100_example.py'
+        self.run = SimpleNamespace(run_id='original', stage=6, review={}, suspension='',
+                                   mandate={}, project=SimpleNamespace(root='/canonical'))
+        self.record = {
+            'state': 'REPORTED', 'profile': ted_host.ted_web.PROFILE,
+            'version': '4.27.12', 'marker_digest': 'previous-marker',
+            'web_adapter': {'stateful': {'target': 'cab'}},
+            'files': {self.runtime: {'current': 'runtime-report', 'baseline': 'runtime-old', 'deployed': self.runtime},
+                      self.migration: {'current': 'migration-report', 'baseline': None, 'deployed': self.migration}},
+            'stateful_baseline': {'schema': 'schema-before'},
+            'stateful_current': {'schema': 'schema-current', 'runtime': 'reported-runtime'},
+            'web_active': 'reported-web', 'live_proof': {'digest': 'reported-web'},
+        }
+        self.args = {'request_id': 'same-run', 'digest': 'reported',
+                     'authorization': 'Requalification du même RUN autorisée.'}
+        self.version = self.mock('cab_platform.ted_host.ted_web.version',
+                                 return_value=('4.27.12', 'previous-marker'))
+        self.source_version = self.mock('cab_platform.ted_host.source_version', return_value='4.27.12')
+        self.mock('cab_platform.ted_host.resolve_web_adapter', return_value=self.record['web_adapter'])
+        self.mock('cab_platform.ted_host.deployment_digest', return_value='reported')
+        self.events = self.mock('cab_platform.ted_host.Event.objects.filter')
+        self.events.return_value.first.return_value = None
+        self.events.return_value.exists.return_value = True
+        absent = Mock()
+        absent.exists.return_value = False
+        for model in ('GitDelivery', 'GitSessionEffect'):
+            self.mock('cab_platform.core.models.' + model + '.objects.filter', return_value=absent)
+        for target in ('c.working', 'scoped_ted_authority', 'inspect_reported_web_files'):
+            self.mock('cab_platform.ted_host.' + target)
+        self.mock('cab_platform.ted_host.live_contract', return_value=True)
+        self.guard = self.mock('cab_platform.core.run_lifecycle.guard')
+        self.mock('cab_platform.publication_boundary.frozen', return_value=False)
+        self.mock('cab_platform.stage_reservations.deployment_keys', return_value=['deployment:/example'])
+        self.mock('cab_platform.stage_reservations.require_uses')
+        self.mock('cab_platform.ted_host.web_slot', return_value=Path('/unused/slot'))
+        self.mock('cab_platform.ted_host.os.path.lexists', return_value=False)
+        self.mock('cab_platform.ted_host.deployment_source_root', return_value='/worktree')
+        self.mock('cab_platform.ted_host.renewed_web_candidate', return_value=Path('/unused/candidate'))
+        self.mock('cab_platform.ted_host.file', side_effect=lambda _run, _root, path, **_kw: {
+            'digest': self.record['files'][path]['current'], 'text': path,
+        })
+        self.reference = {
+            'state': 'ACTIVE', 'version': '4.27.12', 'web_baseline': 'reported-web',
+            'stateful_baseline': deepcopy(self.record['stateful_current']),
+            'files': {path: {**item, 'baseline': item['current']} for path, item in self.record['files'].items()},
+        }
+        self.qualify = self.mock('cab_platform.ted_host.qualify_web', side_effect=lambda *a, **k: deepcopy(self.reference))
+        self.copy = self.mock('cab_platform.ted_host.deployment_file',
+                              side_effect=lambda _r, _rec, path, **kw: {'digest': self.record['files'][path]['current']})
+        self.save = self.mock('cab_platform.ted_host.save')
+        self.event = self.mock('cab_platform.ted_host.c.event')
+
+    def mock(self, name, **kwargs):
+        patcher = patch(name, **kwargs)
+        self.addCleanup(patcher.stop)
+        return patcher.start()
+
+    def reopen(self):
+        return ted_host.reopen_reported_web(self.run, self.record, self.args)
+
+    def test_same_version_uses_the_worktree_and_retains_receipt(self):
+        receipt = self.reopen()
+        self.assertEqual(self.qualify.call_args.kwargs['reference_root'], '/worktree')
+        self.assertEqual(receipt['migration_files_preserved'], [self.migration])
+        self.assertEqual(self.save.call_args.args[1]['files'][self.runtime]['source_baseline'], 'runtime-report')
+        self.copy.assert_not_called()
+        previous = self.event.call_args.args[2]
+        self.assertEqual(previous['previous'], self.record)
+        self.events.return_value.first.return_value = SimpleNamespace(data=previous)
+        self.assertEqual(self.reopen(), receipt)
+        self.save.assert_called_once()
+
+    def test_upgraded_base_reintegrates_sources_and_preserves_schema(self):
+        self.version.return_value = ('4.27.13', 'new-marker')
+        self.source_version.return_value = '4.27.13'
+        self.reference.update(version='4.27.13', web_baseline='packaged-web')
+        self.reference['files'] = {path: {**item, 'current': item['baseline']}
+                                   for path, item in self.record['files'].items()}
+        self.reopen()
+        self.assertEqual(self.qualify.call_args.kwargs['reference_root'], '/canonical')
+        self.assertEqual(self.copy.call_count, 2)
+        result = self.save.call_args.args[1]
+        self.assertEqual(result['files'][self.migration]['current'], 'migration-report')
+        self.assertEqual(result['stateful_baseline']['schema'], 'schema-current')
+
+    def test_drift_and_uncertain_effect_refuse_before_saving(self):
+        self.reference['stateful_baseline']['schema'] = 'wrong-schema'
+        with self.assertRaisesRegex(Refused, 'baseline-divergent'):
+            self.reopen()
+        self.guard.side_effect = Refused('closure-effects-protected')
+        with self.assertRaisesRegex(Refused, 'closure-effects-protected'):
+            self.reopen()
+        self.save.assert_not_called()
+
+    def test_runtime_plan_carries_only_verified_migration_files(self):
+        with patch.object(ted_host, 'scoped_ted_authority'):
+            plan = ted_host.managed_stateful_plan(self.run, {}, {
+                self.migration: {'sha256': 'migration-report'},
+            }, {}, retained={self.migration: 'migration-report'})
+            self.assertIsNone(plan['migration'])
+            self.assertEqual(plan['operations'], [])
+            self.assertEqual(plan['applied_migrations'], [self.migration])
+            with self.assertRaisesRegex(Refused, 'migration-divergent'):
+                ted_host.managed_stateful_plan(self.run, {}, {self.migration: {'sha256': 'changed'}},
+                                              {}, retained={self.migration: 'migration-report'})
+
+    def test_observer_requires_acquired_migration_in_database(self):
+        db = MagicMock()
+        cursor = db.cursor.return_value.__enter__.return_value
+        cursor.fetchone.side_effect = [('logical', False, True), (0,)]
+        request = {'mode': 'observe', 'application_role': 'cab_app', 'applied_migrations': ['0100_example']}
+        with self.assertRaisesRegex(WebDeploymentError, 'schema-divergent'):
+            ted_stateful_plan.apply_database(db, request, MagicMock())
+        sql, arguments = cursor.execute.call_args.args
+        self.assertIn('django_migrations', sql)
+        self.assertEqual(arguments, (['0100_example'],))
+
+
+if __name__ == '__main__':
+    unittest.main(verbosity=2)

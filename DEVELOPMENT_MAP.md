@@ -21,6 +21,8 @@ Version : 4.27.12
 
 ## Plans TED PostgreSQL successifs
 
+[requalify-reported-ted-before-publication](openspec/changes/archive/2026-12-22-requalify-reported-ted-before-publication/), code non attribué. Requalification d’un report TED avec conservation des preuves et des migrations acquises, à version identique ou après CABU. Le retour sur le RUN déclarant est suivi par CCAB.
+
 [amend-ted-postgresql-resource-framing](openspec/changes/archive/2026-12-21-amend-ted-postgresql-resource-framing/), code non attribué. Reprise, avant effet, d’une migration TED dont la clé de table manque au cadrage. L’incident CCAB-CAB-TED-RESOURCE-FRAMING-20261221-01 suit le retour sur le RUN déclarant.
 
 [extend-ted-reversible-electric-plans](openspec/changes/archive/2026-12-15-extend-ted-reversible-electric-plans/), code non attribué. La qualification PostgreSQL et Electric (reçu CAB 2625) couvre la projection dédiée, la mise à jour et le retour des données dérivées autorisées. Le change `add-project-template-catalog` dépend de l’activation du moteur.

@@ -69,6 +69,11 @@ class CabAdapter:
                    'initial_schema': initial_schema, **roles}
         if plan is not None:
             request.update(migration=plan['migration'], operations=plan['operations'])
+            if plan.get('applied_migrations'):
+                request['applied_migrations'] = [
+                    path.removeprefix(ted_stateful_plan.MIGRATION_PATH).removesuffix('.py')
+                    for path in plan['applied_migrations']
+                ]
         result = subprocess.run(
             ['/usr/sbin/runuser', '-u', 'postgres', '--', '/usr/bin/python3.13', '-B', '-m',
              'cab_platform.ted_stateful_plan'],
@@ -131,7 +136,7 @@ class CabAdapter:
         baseline_runtime = files.copy()
         changes = self.runtime_changes(packet['files'], files)
         if plan['migration'] is None:
-            candidate = self.database('observe', files)
+            candidate = self.database('observe', files, plan)
             require(candidate['schema'] == baseline['schema'], 'ted-stateful-schema-divergent')
             require(candidate['runtime'] != baseline['runtime'], 'ted-stateful-plan-invalid')
         else:
@@ -189,7 +194,7 @@ class CabAdapter:
                 self.database('restore' if restore else 'apply', files, data['plan'],
                               data[desired], initial_schema=data[initial]['schema'])
             else:
-                observed = self.database('observe', files)
+                observed = self.database('observe', files, data['plan'])
                 require(observed['schema'] == data[desired]['schema'], 'ted-stateful-schema-divergent')
                 require(observed['runtime'] == data[desired]['runtime'], 'ted-stateful-runtime-divergent')
         except (OSError, ValueError, subprocess.SubprocessError) as error:

@@ -86,7 +86,8 @@ def approved_plan(directory, packet):
         except FileNotFoundError as error:
             raise WebDeploymentError('ted-stateful-plan-unapproved') from error
     require(isinstance(plan, dict)
-            and set(plan) == {'identity', 'files', 'migration', 'operations'})
+            and {'identity', 'files', 'migration', 'operations'} <= set(plan)
+            <= {'identity', 'files', 'migration', 'operations', 'applied_migrations'})
     offered = packet['files']
     require(plan['identity'] == scope and plan['files'] == {
         key: entry['sha256'] for key, entry in offered.items()
@@ -95,10 +96,16 @@ def approved_plan(directory, packet):
                 and public_input(key) for key in offered))
     migration_files = {key for key in offered if key.startswith(MIGRATION_PATH)}
     if plan['migration'] is None:
-        require(not migration_files and plan['operations'] == []
+        retained = plan.get('applied_migrations', [])
+        require(isinstance(retained, list) and all(
+            isinstance(path, str) and path.startswith(MIGRATION_PATH) and path.endswith('.py')
+            and name(path.removeprefix(MIGRATION_PATH).removesuffix('.py'), MIGRATION_NAME)
+            for path in retained
+        ) and len(set(retained)) == len(retained))
+        require(migration_files == set(retained) and plan['operations'] == []
                 and any(key.startswith(PREFIX) for key in offered))
     else:
-        require(name(plan['migration'], MIGRATION_NAME)
+        require('applied_migrations' not in plan and name(plan['migration'], MIGRATION_NAME)
                 and migration_files == {MIGRATION_PATH + plan['migration'] + '.py'})
         validate_operations(plan['operations'])
     return plan
@@ -183,6 +190,13 @@ def apply_database(connection, request, sql):
                        "EXISTS (SELECT 1 FROM pg_publication WHERE pubname = 'electric_publication_default')")
         require(cursor.fetchone() == ('logical', False, True), 'ted-stateful-database-unavailable')
         app = sql.Identifier(request['application_role'])
+        retained = request.get('applied_migrations', [])
+        if retained:
+            require(mode == 'observe' and isinstance(retained, list)
+                    and all(name(migration, MIGRATION_NAME) for migration in retained))
+            cursor.execute("SELECT count(*) FROM public.django_migrations "
+                           "WHERE app = 'cab_core' AND name = ANY(%s)", (retained,))
+            require(cursor.fetchone()[0] == len(retained), 'ted-stateful-schema-divergent')
         if mode != 'observe':
             migration = request['migration']
             operations = validate_operations(request['operations'])
