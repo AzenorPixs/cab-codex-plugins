@@ -1,6 +1,6 @@
 # TECHNICAL.md — Codex Approval Bridge (CAB)
 
-Version : 4.27.9
+Version : 4.27.14
 
 ## Catalogue des modèles de projet
 
@@ -73,7 +73,7 @@ cette actualisation.
 
 Le générateur DEVOPS reprend les sondes d’hôte et les collecteurs passifs de
 DIU. Les outils de développement sont sondés sous le compte et le groupe
-configurés dans Administration → Projets. Le planificateur et la commande
+configurés dans DevOps → Projets. Le planificateur et la commande
 administrative sérialisent leurs générations. Un remplacement atomique permet
 de servir l’ancienne ou la nouvelle révision complète. La réconciliation
 peuple PostgreSQL et la projection Electric après une interruption.
@@ -288,7 +288,7 @@ d’ignorer les lignes déjà purgées pendant que le flux Electric se met à jo
 
 ## Architecture CAB 3.2.8
 
-La version déclarée dans la configuration CAB est projetée dans PostgreSQL et diffusée par Electric pour le bandeau Web. Les réglages d’Administration → Projets sont projetés dans la ligne `projects` de la table `administration`. Leur flux Electric est réservé aux administrateurs et utilise une révision de la configuration effective. La politique POSIX enregistrée combine la veille inotify, l'observation des index Git et une réconciliation récursive quotidienne.
+La version déclarée dans la configuration CAB est projetée dans PostgreSQL et diffusée par Electric pour le bandeau Web. Les réglages de DevOps → Projets sont projetés dans la ligne `projects` de la table `administration`. Leur flux Electric est réservé aux administrateurs et utilise une révision de la configuration effective. La politique POSIX enregistrée combine la veille inotify, l'observation des index Git et une réconciliation récursive quotidienne.
 Le créneau UTC est tiré une fois par jour et persisté. Les demandes manuelles
 et automatiques utilisent le même état d’exécution et le même parcours. Les traversées sont dédupliquées et bornées par l’identité du point de montage. Le service surveille le JSON canonique et reprend la projection après un échec.
 
@@ -2876,8 +2876,9 @@ association attend une confirmation authentifiée du profil et l’activation
 administrative. Les droits automatiques identifient l’association d’origine.
 Une révocation par projet conserve sa trace et prime sur le rattrapage. Les
 attributions manuelles sont indépendantes de la révocation d’une association.
-Les résolutions qui utilisent ce droit l’appliquent jusqu’à révocation,
-tant que le compte est actif et le projet prêt.
+Les associations et les révocations historiques sont conservées en base.
+La page des réglages de DevOps → Projets présente la politique POSIX et la
+licence par défaut.
 
 Pour DOP, `project_read` et `project.state.observe`, CAB vérifie le profil actif
 authentifié par son jeton et le pair Unix. Le CLI transmet le SID natif

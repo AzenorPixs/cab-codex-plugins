@@ -1,5 +1,9 @@
 # Historique des versions
 
+    - 2026-12-22-13-00 - move-project-settings-to-devops
+        * Déplacer les réglages des projets dans DevOps et rediriger l’ancienne adresse.
+        * Retirer le bloc Associations Web–Codex et sa liste des projets à résoudre.
+
     - 2026-12-22-12-13 - manage-github-packages-from-devops
         * Gérer les paquets Github depuis le catalogue PostgreSQL et les overviews de DevOps.
         * Lire la dernière release directement, puis cibler les tags compatibles si nécessaire.

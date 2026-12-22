@@ -1,4 +1,4 @@
-Version : 4.27.12
+Version : 4.27.14
 
 La migration `0039_ccab_incident_table` renomme la table des incidents en `ccab`. Elle conserve les identifiants, relations, preuves, claims et résolutions. Sauvegarder avant migration et vérifier l’empreinte canonique complète du registre avant/après à une frontière coordonnée.
 
@@ -1238,7 +1238,7 @@ profil et la mise en service des composants sont des opérations distinctes.
 Après la migration de la base initialisée, la configuration du paquet Debian
 réconcilie les projets Web prêts dont la provenance et les associations sont
 vérifiées. Le traitement peut être relancé et conserve les révocations. Les
-projets qui demandent un contrôle apparaissent dans Administration → Projets.
+traces des associations et des révocations restent conservées en base.
 La résolution des prompts du catalogue et la lecture MCP des métadonnées
 disposent d’une voie indépendante de ce rattrapage. Elle s’appuie sur le
 contexte natif vérifié du chat à la racine canonique d’un projet `READY`,

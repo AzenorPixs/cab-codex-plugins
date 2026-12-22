@@ -11,10 +11,9 @@ import {Link,useRouterState} from '@tanstack/react-router'
 import {useMutation,useQuery,useQueryClient} from '@tanstack/react-query'
 import {api,ApiError} from './api'
 import {InterfaceSettings} from './InterfaceSettings'
-import {CodexWebProjectAccess} from './CodexWebProjectAccess'
 
 type Section='agents'|'agent-administration'|'database'|'devops'|'interface'|'projects'|'web-server'
-const pages=[['agents','Agents'],['database','Base de données'],['binaries','Binaires'],['devops','DevOps'],['export','Export'],['git','Git'],['interface','Interface'],['update','Mise à jour'],['projects','Projets'],['web-server','Serveur Web']] as const
+const pages=[['agents','Agents'],['database','Base de données'],['binaries','Binaires'],['devops','DevOps'],['export','Export'],['git','Git'],['interface','Interface'],['update','Mise à jour'],['web-server','Serveur Web']] as const
 export function AdministrationShell({children}:{children:ReactNode}){
   const path=useRouterState({select:state=>state.location.pathname})
   return <div className="administration-layout administration-shell"><aside className="administration-sidebar"><h2>Administration</h2><nav aria-label="Administration">{pages.map(([id,label])=><Link key={id} to={`/administration/${id}`} activeOptions={{exact:true}} className={path===`/administration/${id}`?'selected':''}>{label}</Link>)}</nav></aside><div className="administration-content">{children}</div></div>
@@ -211,7 +210,6 @@ function ProjectSettings({login}:{login:ReactNode}){
         : refreshState&&<p role="status">{posixRefreshMessages[refreshState]}</p>}
     </form>}
     {current && <ProjectDefaultLicenseSettings/>}
-    <CodexWebProjectAccess/>
   </section>
 }
 

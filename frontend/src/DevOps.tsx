@@ -8,11 +8,12 @@ const devOpsCategories=[
   ['docker','Docker'],
   ['frameworks','Frameworks'],
   ['languages','Langages'],
+  ['projects','Projets'],
   ['system','Système'],
   ['tests','Tests'],
 ] as const
 
-export const devOpsSections=devOpsCategories.filter(([path])=>path!=='languages'&&path!=='system')
+export const devOpsSections=devOpsCategories.filter(([path])=>path!=='languages'&&path!=='projects'&&path!=='system')
 
 export const devOpsLanguages=[
   ['go','Go'],

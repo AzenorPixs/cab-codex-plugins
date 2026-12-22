@@ -156,11 +156,11 @@ CAB MUST lire les modèles du dossier distribué et le document DEVOPS.md géné
 - **THEN** CAB refuse la requête et conserve le modèle courant
 
 ### Requirement: Espace DevOps
-L’espace DevOps MUST reprendre la disposition de Projets, avec une colonne gauche sans bouton d’ajout et un menu horizontal. Sa colonne gauche MUST proposer Base de Données, Docker, Frameworks, Langages, Système et Tests, dans cet ordre et avec un lien par rubrique. Le menu horizontal MUST commencer par une icône Maison accessible qui ouvre /devops. Sur /devops, la Maison MUST être l’unique entrée horizontale.
+L’espace DevOps MUST reprendre la disposition de Projets, avec une colonne gauche sans bouton d’ajout et un menu horizontal. Sa colonne gauche MUST proposer Base de Données, Docker, Frameworks, Langages, Projets, Système et Tests, dans cet ordre et avec un lien par rubrique. Le menu horizontal MUST commencer par une icône Maison accessible qui ouvre /devops. Sur /devops, la Maison MUST être l’unique entrée horizontale.
 
 #### Scenario: Accueil DevOps
 - **WHEN** l’utilisateur ouvre /devops
-- **THEN** la colonne affiche les six rubriques sans bouton d’ajout et le menu horizontal affiche uniquement la Maison
+- **THEN** la colonne affiche les sept rubriques sans bouton d’ajout et le menu horizontal affiche uniquement la Maison
 
 #### Scenario: Langages et retour
 - **WHEN** l’utilisateur active Langages ou ouvre directement /devops/languages
@@ -184,6 +184,18 @@ L’espace DevOps MUST reprendre la disposition de Projets, avec une colonne gau
 #### Scenario: Accéder directement à Flatpak
 - **WHEN** l’utilisateur ouvre `/devops/flatpak`
 - **THEN** le portail ouvre `/devops/flatpak/packages/flatpak` avec la même navigation que dans Paquet
+
+#### Scenario: Ouvrir les réglages des projets
+
+- **WHEN** un utilisateur active Projets dans le menu DevOps ou ouvre directement `/devops/projects`
+- **THEN** la rubrique Projets indique la sélection et le menu horizontal conserve la Maison vers `/devops`
+- **AND** les administrateurs accèdent aux réglages POSIX, à leur réactualisation et à la licence par défaut avec les contrôles d’accès existants
+- **AND** la page MUST NOT afficher les sections « Associations Web–Codex » et « Projets à résoudre »
+
+#### Scenario: Suivre un ancien lien vers les réglages des projets
+
+- **WHEN** un utilisateur ouvre `/administration/projects`
+- **THEN** le portail redirige vers `/devops/projects`
 
 ### Requirement: Administration de la configuration
 L’administration authentifiée MUST permettre
@@ -227,9 +239,9 @@ Les chemins et identités POSIX des projets MUST provenir de `/etc/cab/cab.json`
 
 #### Scenario: Champs et valeurs par défaut
 
-- **WHEN** un administrateur ouvre Administration → Projets
+- **WHEN** un administrateur ouvre DevOps → Projets
 - **THEN** CAB MUST afficher à gauche les chemins des outils et des projets, les droits des dossiers puis ceux des fichiers non exécutables, et à droite le compte, le groupe, les droits des fichiers exécutables puis les extensions.
-- **AND** les colonnes MUST s’empiler lorsque la zone de contenu est étroite et les associations de comptes MUST suivre les réglages.
+- **AND** les colonnes MUST s’empiler lorsque la zone de contenu est étroite.
 - **AND** les valeurs de repli des chemins et des identités restent `/root`, `/root/projects`, `root` et `root`.
 - **AND** les valeurs par défaut des quatre nouveaux réglages MUST être `2770`, `0770`, `0660` et `.sh,.bash`.
 
@@ -271,11 +283,12 @@ La validation du cookie, du jeton CSRF et des origines MUST rester active.
 
 ### Requirement: Administration par sections et menus latéraux
 
-Projets MUST disposer d’un menu latéral au bord gauche, sans marge extérieure. L’administration MUST proposer ses sections sous les routes /administration/agents, /administration/database, /administration/binaries, /administration/git, /administration/interface, /administration/update, /administration/projects et /administration/web-server. /administration/database MUST permettre d’accéder aux paramètres de base de données.
+Projets MUST disposer d’un menu latéral au bord gauche, sans marge extérieure. L’administration MUST proposer ses sections sous les routes /administration/agents, /administration/database, /administration/binaries, /administration/git, /administration/interface, /administration/update et /administration/web-server. /administration/database MUST permettre d’accéder aux paramètres de base de données.
 
 #### Scenario: Navigation entre paramètres
 - **WHEN** l’administrateur sélectionne une section dans la barre gauche
 - **THEN** la route anglaise correspondante affiche ses seuls paramètres et le menu reste visible
+- **AND** le menu Administration MUST NOT proposer la rubrique Projets
 
 ### Requirement: Inventaire des agents et des configurations MCP
 L’administration MUST afficher, pour OpenCode et Codex CLI, le chemin absolu,
@@ -4820,18 +4833,6 @@ CAB MUST activer la compatibilité de publication Docker exclusivement sur GitLa
 - **AND THEN** CAB conserve la référence, l’identité et les versions observées avec la qualification, puis exige les autres preuves du mode GitLab.
 - **AND THEN** CAB conserve le parcours standard si la preuve historique est absente ou divergente. Un builder externe exige une preuve propre de version liée à ce build.
 
-### Requirement: Association vérifiée des comptes Web et des profils Codex
-
-CAB MUST permettre à un administrateur Web authentifié de gérer les associations entre un compte Web CAB et des profils Codex admissibles. CAB MUST requérir la preuve du profil destinataire avec son authentification CAB et la confirmation de l’administrateur. Les noms, chemins et identités Linux MUST NOT servir à déduire une association.
-
-#### Scenario: Associer un profil Codex
-- **WHEN** la demande active est confirmée par le profil ciblé puis validée par l’administrateur Web
-- **THEN** CAB enregistre l’association comme vérifiée avec sa provenance
-
-#### Scenario: Présenter les projets historiques à résoudre
-- **WHEN** la création Web, le créateur, une association ou l’état d’une révocation historique ne peuvent pas être établis
-- **THEN** CAB affiche le motif pertinent à l’administrateur et permet de renseigner la preuve administrative manquante
-
 ### Requirement: Lecture de télémétrie après déplacement du journal Codex
 
 Le collecteur de télémétrie MUST rechercher le SID exact dans l’index du compte lorsque le fichier lié manque. Il MUST vérifier le propriétaire, le SID, la racine applicable et la continuité de la source avant de lire le journal retrouvé. La vérification MUST laisser la liaison native et l’historique des reçus intacts.
@@ -4896,7 +4897,7 @@ CAB MUST libérer un index ouvert d’un RUN clôturé seulement après rapproch
 Administration MUST conserver le lien du bandeau commun et le menu latéral
 au bord gauche, sans marge extérieure. Le menu MUST porter le titre
 Administration et présenter Agents, Base de données, Binaires, Git,
-Interface, Mise à jour, Projets et Serveur Web dans l’ordre déclaré. La
+Interface, Mise à jour et Serveur Web dans l’ordre déclaré. La
 section courante MUST être identifiable. Les sous-pages MUST NOT afficher
 la mention du chemin de configuration `/etc/cab/cab.json`.
 
@@ -4924,9 +4925,9 @@ la mention du chemin de configuration `/etc/cab/cab.json`.
 
 #### Scenario: Consulter les autres sections
 
-- **WHEN** un administrateur choisit Mise à jour, Git, Projets, Base de données ou Serveur Web
+- **WHEN** un administrateur choisit Mise à jour, Git, Base de données ou Serveur Web
 - **THEN** Mise à jour présente les versions locale et distante et la commande manuelle
-- **AND** Git et Projets présentent leurs réglages et états propres à la section, dont les associations de comptes dans Projets
+- **AND** Git présente ses réglages et états propres à la section
 - **AND** Base de données présente ses paramètres avec les champs sensibles masqués
 - **AND** Serveur Web présente les paramètres d’écoute dans Réseau et l’indication de redémarrage quand elle est requise
 
@@ -5129,7 +5130,7 @@ CAB MUST conserver une préférence globale de licence dans PostgreSQL et initia
 
 #### Scenario: Consulter la préférence
 
-- **WHEN** un administrateur ouvre Administration → Projets
+- **WHEN** un administrateur ouvre DevOps → Projets
 - **THEN** le menu « Licence par défaut » figure à gauche et présente toutes les lignes de `licence` par nom, y compris les licences sans catégorie
 - **AND** le menu indique la valeur enregistrée ou signale qu’elle est devenue indisponible
 
@@ -5250,7 +5251,7 @@ CAB MUST générer le modèle DEVOPS.md version 0.9 dans son dossier de modèles
 
 - **WHEN** la génération démarre automatiquement ou sur demande d’un administrateur
 - **THEN** CAB collecte la provenance, le système, le matériel, les logiciels, les langages, les dépendances, les références de prompts et les navigateurs selon les méthodes DIU adaptées au contexte CAB
-- **AND** CAB utilise les chemins et les identités POSIX d’Administration → Projets, signale les observations indisponibles et garde les sondes bornées, sans installation ni divulgation de secrets
+- **AND** CAB utilise les chemins et les identités POSIX d’DevOps → Projets, signale les observations indisponibles et garde les sondes bornées, sans installation ni divulgation de secrets
 
 #### Scenario: Converger après une génération
 

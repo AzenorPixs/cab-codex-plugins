@@ -332,13 +332,9 @@ la version, le SHA-256 et les métadonnées d’exécution du prompt. Les autori
 d’ouverture et de reprise d’un RUN et celles des mandats sont vérifiées par leurs
 opérations respectives.
 
-Dans **Administration → Projets → Associations Web–Codex**, l’administrateur
-sélectionne le compte créateur et le profil Codex. Le profil confirme la demande
-avec la commande affichée, puis l’administrateur active l’association. CAB
-gère le rattrapage des droits de consultation des projets Web vérifiés lorsqu’ils
-sont prêts, y compris les projets existants. La liste des projets à résoudre
-précise la preuve manquante.
-Une révocation explicite sur un projet est conservée lors des rattrapages.
+CAB conserve l’historique des associations Web–Codex et des révocations.
+Une révocation explicite sur un projet reste prise en compte lors du rattrapage
+des anciens droits de lecture.
 
 Un administrateur peut également gérer un droit manuel en utilisant
 l’identifiant du profil CAB enregistré dans `actor_id`.
@@ -393,7 +389,7 @@ authentification pour accéder aux dossiers d’état protégés.
 
 ## Administration des projets
 
-Dans **Administration → Projets**, les chemins, les droits des dossiers et
+Dans **DevOps → Projets** (`/devops/projects`), les chemins, les droits des dossiers et
 ceux des fichiers non exécutables figurent à gauche. Le compte, le groupe,
 les droits des fichiers exécutables et les extensions figurent à droite.
 Les droits par défaut sont `2770` pour les

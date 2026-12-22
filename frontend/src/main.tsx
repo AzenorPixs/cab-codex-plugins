@@ -239,6 +239,10 @@ const devOpsHomeRoute=createRoute({getParentRoute:()=>devOpsRoute,path:'/',compo
 const devOpsSectionRoutes=devOpsSections.map(([path,label])=>createRoute({
   getParentRoute:()=>devOpsRoute,path,component:()=> <DevOpsSection title={label}/>,
 }))
+const devOpsProjectsRoute=createRoute({
+  getParentRoute:()=>devOpsRoute,path:'projects',
+  component:()=> <><DevOpsSection/><ConfigurationAccess section="projects" login={<Login/>}/></>,
+})
 const devOpsLanguagesRoute=createRoute({getParentRoute:()=>devOpsRoute,path:'languages',component:DevOpsLanguages})
 const devOpsLanguagesHomeRoute=createRoute({getParentRoute:()=>devOpsLanguagesRoute,path:'/',component:()=> <h1>Langages</h1>})
 const devOpsLanguageRoutes=devOpsLanguages.map(([path,label])=>createRoute({
@@ -262,6 +266,7 @@ const devOpsFlatpakRoute=createRoute({
 const devOpsTree=devOpsRoute.addChildren([
   devOpsHomeRoute,
   ...devOpsSectionRoutes,
+  devOpsProjectsRoute,
   devOpsSystemRoute.addChildren([devOpsSystemHomeRoute,
     devOpsPackagesRoute.addChildren([devOpsPackagesHomeRoute,devOpsAptRoute,devOpsGithubRoute]),
   ]),
@@ -395,7 +400,11 @@ const agentCatalogueRoutes=agentCatalogPages.map(([catalog])=>createRoute({getPa
 const administrationAgentsRoute=createRoute({getParentRoute:()=>rootRoute,path:'/administration/agents',component:()=> <AdministrationShell><Gate><ConfigurationAccess section="agent-administration" login={<Login/>}/></Gate></AdministrationShell>})
 const administrationGitRoute=createRoute({getParentRoute:()=>rootRoute,path:'/administration/git',component:()=> <AdministrationShell><Gate><GitMonitorSettings/></Gate></AdministrationShell>})
 const administrationUpdateRoute=createRoute({getParentRoute:()=>rootRoute,path:'/administration/update',component:()=> <AdministrationShell><Gate><SystemUpdatePage login={<Login/>}/></Gate></AdministrationShell>})
-const administrationPages=(['database','devops','interface','projects','web-server'] as const).map(section=>createRoute({getParentRoute:()=>rootRoute,path:`/administration/${section}`,component:()=> <AdministrationShell><Gate><ConfigurationAccess section={section} login={<Login/>}/></Gate></AdministrationShell>}))
+const legacyAdministrationProjectsRoute=createRoute({
+  getParentRoute:()=>rootRoute,path:'/administration/projects',
+  beforeLoad:()=>{throw redirect({to:'/devops/projects',replace:true})},
+})
+const administrationPages=(['database','devops','interface','web-server'] as const).map(section=>createRoute({getParentRoute:()=>rootRoute,path:`/administration/${section}`,component:()=> <AdministrationShell><Gate><ConfigurationAccess section={section} login={<Login/>}/></Gate></AdministrationShell>}))
 const incidentRoute=createRoute({getParentRoute:()=>rootRoute,path:'/incidents',validateSearch:projectSearch,component:()=> <Gate><Projects>{projects=><ProjectScreen projects={projects} incidents/>}</Projects></Gate>})
 const actionsRoute=createRoute({getParentRoute:()=>rootRoute,path:'/actions',component:()=> <Gate><ActionsPage page="home"/></Gate>})
 const addActionRoute=createRoute({getParentRoute:()=>rootRoute,path:'/actions/add',component:()=> <Gate><ActionsPage page="add"/></Gate>})
@@ -407,6 +416,6 @@ const promptsRoute=createRoute({getParentRoute:()=>rootRoute,path:'/actions/prom
 const mandateActionRoute=createRoute({getParentRoute:()=>rootRoute,path:'/actions/mandates/$code',component:()=> <Gate><ActionsPage page="detail" kind="mandat" code={mandateActionRoute.useParams().code}/></Gate>})
 const promptActionRoute=createRoute({getParentRoute:()=>rootRoute,path:'/actions/prompts/$code',component:()=> <Gate><ActionsPage page="detail" kind="prompt" code={promptActionRoute.useParams().code}/></Gate>})
 const legacyMandatesRoute=createRoute({getParentRoute:()=>rootRoute,path:'/actions/mandats',beforeLoad:()=>{throw redirect({to:'/actions/mandates',replace:true})}})
-const router=createRouter({routeTree:rootRoute.addChildren([indexRoute,devOpsTree,templatesTree,actionsRoute,addActionRoute,exportActionsRoute,trashActionsRoute,mandatesRoute,promptsRoute,mandateActionRoute,promptActionRoute,legacyMandatesRoute,projectRoute,allProjectSessionsRoute,allProjectIncidentsRoute,projectReservationsRoute,projectDetailRoute,projectDevopsRoute,projectTemplatesRoute,projectTemplateDocumentRoute,projectFactoryRoute,projectForgesRoute,projectSessionsRoute,projectChangesRoute,projectChangeDetailRoute,projectRunRoute,projectIncidentRoute,newProjectRoute,administrationRoute,administrationBinariesRoute,agentsRoute,...agentPages,...agentCatalogueRoutes,administrationAgentsRoute,administrationGitRoute,administrationUpdateRoute,administrationExportRoute,...administrationPages,incidentRoute])})
+const router=createRouter({routeTree:rootRoute.addChildren([indexRoute,devOpsTree,templatesTree,actionsRoute,addActionRoute,exportActionsRoute,trashActionsRoute,mandatesRoute,promptsRoute,mandateActionRoute,promptActionRoute,legacyMandatesRoute,projectRoute,allProjectSessionsRoute,allProjectIncidentsRoute,projectReservationsRoute,projectDetailRoute,projectDevopsRoute,projectTemplatesRoute,projectTemplateDocumentRoute,projectFactoryRoute,projectForgesRoute,projectSessionsRoute,projectChangesRoute,projectChangeDetailRoute,projectRunRoute,projectIncidentRoute,newProjectRoute,administrationRoute,administrationBinariesRoute,agentsRoute,...agentPages,...agentCatalogueRoutes,administrationAgentsRoute,administrationGitRoute,administrationUpdateRoute,administrationExportRoute,legacyAdministrationProjectsRoute,...administrationPages,incidentRoute])})
 declare module '@tanstack/react-router'{interface Register{router:typeof router}}
 createRoot(document.getElementById('root')!).render(<QueryClientProvider client={client}><AppearanceProvider><CabVersionProvider><McpConnectionsProvider><RouterProvider router={router}/></McpConnectionsProvider></CabVersionProvider></AppearanceProvider></QueryClientProvider>)

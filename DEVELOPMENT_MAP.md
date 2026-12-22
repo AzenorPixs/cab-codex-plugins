@@ -2429,6 +2429,14 @@ Livraison et activation sont vérifiées séparément, sans preuve déduite du c
 
 - `recover-retired-statistics-publication` — archivé, code non attribué. Réconciliation d’un rapport retiré sur preuves avec conservation des rapports acquis. [Proposition](openspec/changes/archive/2026-11-21-recover-retired-statistics-publication/proposal.md).
 
+## Réglages des projets dans DevOps
+
+[move-project-settings-to-devops](openspec/changes/archive/2026-12-22-move-project-settings-to-devops/), code non attribué.
+Le delta déplace les réglages POSIX et la licence vers `/devops/projects`,
+redirige l’ancienne adresse et retire l’interface des associations Web–Codex.
+La validation OpenSpec et la recette Chromium en atelier sont attestées
+par les reçus CAB 3245 et 3248.
+
 ## Apparence d’Administration
 
 [`configure-project-licence`](openspec/changes/archive/2026-12-16-configure-project-licence/proposal.md) — archivé, code non attribué.
@@ -2437,7 +2445,7 @@ l’overview pleine page du catalogue. L’éditeur utilise la projection Postgr
 du catalogue et hérite de la préférence de CAB en l’absence de choix explicite.
 
 `configure-project-default-license` — code non attribué.
-Administration → Projets regroupe les chemins et la licence à gauche et
+DevOps → Projets regroupe les chemins et la licence à gauche et
 les identités POSIX à droite. La préférence PostgreSQL reprend les
 licences de la projection du catalogue Forgejo et s’initialise à WTFPL.
 Les preuves de validation et de publication sont portées par le change et

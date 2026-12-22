@@ -1,6 +1,6 @@
 # PROJECT.md — Codex Approval Bridge (CAB)
 
-Version : 4.27.6
+Version : 4.27.14
 
 ## Parcours du projet
 
@@ -67,7 +67,7 @@ Le contrôle MCP utilise d'abord l'API native de l'instance réellement raccord�
 avec reçu durable et blocage des effets indécis. Codex CLI a un profil distinct ;
 les versions CLI GitHub et Desktop ChatGPT/APT sont séparées. CAB utilise les
 accès OS effectifs pour ses propres ressources. La politique enregistrée
-dans Administration → Projets maintient les droits et propriétaires des
+dans DevOps → Projets maintient les droits et propriétaires des
 racines explicitement configurées pour les outils et les projets.
 Voir docs/platform-operations.md pour la première adoption des sockets.
 
