@@ -238,6 +238,8 @@ Web existant. La publication Debian et l’activation suivent leurs reçus CAB.
 
 ## Navigation DevOps
 
+[refresh-devops-github-package-metadata](openspec/changes/archive/2026-12-22-refresh-devops-github-package-metadata/), code non attribué. Actualisation manuelle du paquet dans Actions et recherche de la dernière version compatible. Recette PostgreSQL, Chromium et Firefox exécutée en atelier avec des réponses Github contrôlées. La publication et l’activation suivent les reçus CAB.
+
 [manage-github-packages-from-devops](openspec/changes/archive/2026-12-22-manage-github-packages-from-devops/), code non attribué. Registre PostgreSQL et moteur CAB indépendant, tableau et parcours confirmés. Requalification TED sur CAB 4.27.14. Codex CLI et OpenCode 2.x sont observés en ligne par la requête directe, avec repli générique sur les tags. Les deux relevés sont persistés sur le portail actif.
 
 [add-devops-system-inventory](openspec/changes/archive/2026-12-21-add-devops-system-inventory/), code non attribué. Menu Système et onglets Paquet, relevés PostgreSQL et diagnostic d’indisponibilité. Le RUN déclarant a repris l’opération TED sur CAB 4.27.12. La qualification Web et PostgreSQL est attestée. La collecte Github locale reste indisponible avec le préfixe de version OpenCode observé.

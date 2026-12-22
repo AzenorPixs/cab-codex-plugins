@@ -11,7 +11,7 @@ type Receipt={id:string;state:string;history:string[];error?:string;intent:{acti
 type Package={
   repository:string;url:string;name:string;major:number|null;asset:string;member:string|null
   local:{managed:boolean;version:string|null;path:string}|null;remote:Asset|null
-  outdated:boolean;error:string|null;checked_at:string|null;operations:Receipt[]
+  outdated:boolean;error:string|null;checked_at:string|null;refresh_pending?:boolean;operations:Receipt[]
 }
 type Catalog={admin:boolean;packages:Package[]}
 type Discovery={repository:string;assets:Asset[]}
@@ -22,7 +22,8 @@ const icons={
   check:'m4 12 5 5L20 6',
   warning:'M12 3 2 21h20L12 3zM12 9v5m0 3v.1',
   install:'M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5',
-  update:'M20 6v5h-5M4 18v-5h5m-4-1a7 7 0 0 1 12-5l3 4m-16 2 3 4a7 7 0 0 0 12-5',
+  update:'M12 15V3m-5 5 5-5 5 5M4 16v5h16v-5',
+  refresh:'M20 6v5h-5M4 18v-5h5m-4-1a7 7 0 0 1 12-5l3 4m-16 2 3 4a7 7 0 0 0 12-5',
   uninstall:'M4 6h16M9 6V3h6v3m3 0-1 15H7L6 6m4 4v7m4-7v7',
 }
 const labels:Record<Action,string>={install:'Installer',update:'Mettre à jour',uninstall:'Désinstaller'}
@@ -55,6 +56,7 @@ function readPackage(value:unknown):value is Package {
   return typeof p.repository==='string'&&typeof p.name==='string'&&typeof p.url==='string'
     &&p.url==='https://github.com/'+p.repository&&/^[a-z0-9._-]+\/[a-z0-9._-]+$/.test(p.repository)
     &&typeof p.outdated==='boolean'&&Array.isArray(p.operations)
+    &&(p.refresh_pending===undefined||typeof p.refresh_pending==='boolean')
 }
 
 async function loadCatalog(){
@@ -163,9 +165,23 @@ function PackageOverview({row,action:initial,admin,close}:{row:Package;action?:A
   </Overview>
 }
 
-function IconButton({icon,label,tone,click}:{icon:keyof typeof icons;label:string;tone?:string;click:()=>void}){
-  return <button type="button" title={label} aria-label={label}
+function IconButton({icon,label,tone,click,disabled}:{icon:keyof typeof icons;label:string;tone?:string;click:()=>void;disabled?:boolean}){
+  return <button type="button" title={label} aria-label={label} disabled={disabled}
     className={'lifecycle-icon '+(tone??'')} onClick={click}><ActionIcon path={icons[icon]}/></button>
+}
+
+function RefreshButton({row}:{row:Package}){
+  const client=useQueryClient()
+  const refresh=useMutation({
+    mutationFn:()=>api(endpoint+'/'+row.repository+'/refresh',{}),
+    onSuccess:()=>client.invalidateQueries({queryKey:[endpoint]}),
+  })
+  const pending=refresh.isPending||row.refresh_pending
+  return <>
+    <IconButton icon="refresh" label="Actualiser" disabled={pending} click={()=>refresh.mutate()}/>
+    {pending&&<small role="status">Actualisation en cours…</small>}
+    {refresh.isError&&<small role="alert">{failure(refresh.error)}</small>}
+  </>
 }
 
 export function DevOpsGithubPackages(){
@@ -198,8 +214,8 @@ export function DevOpsGithubPackages(){
         <tbody>
           {rows.map(row=>{
             const open=(action?:Action)=>setSelected({repository:row.repository,action})
-            const state=!row.local?null:row.error?{icon:'warning',label:'Avertissement · Voir le détail',tone:'historical'}:
-              row.outdated?{icon:'update',label:'Mise à jour disponible',tone:''}:
+            const state=row.error?{icon:'warning',label:'Avertissement · Voir le détail',tone:'historical'}:
+              !row.local?null:row.outdated?{icon:'update',label:'Mise à jour disponible',tone:''}:
               {icon:'check',label:'Installation vérifiée',tone:'ready'}
             return <tr key={row.repository}>
               <td data-label="Application / Paquet"><button type="button" className="text-button" onClick={()=>open()}>{row.name}</button>
@@ -210,6 +226,7 @@ export function DevOpsGithubPackages(){
                 label={state.label} tone={state.tone} click={()=>open()}/>}</td>
               <SessionTimestampCell value={row.checked_at??''}/>
               <td data-label="Actions"><div className="session-actions">{admin&&<>
+                <RefreshButton row={row}/>
                 {!row.local&&<IconButton icon="install" label="Installer" click={()=>open('install')}/>}
                 {row.local&&row.outdated&&<IconButton icon="update" label="Mettre à jour" click={()=>open('update')}/>}
                 {row.local&&<IconButton icon="uninstall" label="Désinstaller" click={()=>open('uninstall')}/>}

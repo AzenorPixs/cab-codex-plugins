@@ -1728,6 +1728,15 @@ def register_github_package(request, body: GithubPackageAdd):
     return {'repository': github_package_result(add_package, body.name, body.url, body.asset, body.member, body.major)}
 
 
+@api.post('/devops/github-packages/{owner}/{repository}/refresh')
+def refresh_github_package(request, owner: str, repository: str):
+    from cab_platform.github_packages import queue_refresh, writes_allowed
+
+    principal(request, admin=True)
+    commands.require(writes_allowed(), 'github-package-qualification-active', 409)
+    return github_package_result(queue_refresh, f'{owner}/{repository}'.lower())
+
+
 @api.post('/devops/github-packages/{owner}/{repository}/operations')
 def operate_github_package(request, owner: str, repository: str, body: GithubPackageOperation):
     from cab_platform.github_packages import queue_operation, writes_allowed

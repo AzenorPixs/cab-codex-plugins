@@ -97,7 +97,9 @@ prend en charge les exécutables Linux et les membres d’archives tar.gz ou
 zip. Les copies gérées sont accessibles par le chemin indiqué dans
 l’overview, sous `/usr/local/lib/cab-github-packages`. Une désinstallation
 retire le lien actif de la copie gérée et préserve les données du logiciel.
-OpenCode suit uniquement les releases stables 2.x.
+OpenCode suit uniquement les releases stables 2.x. Dans Actions, la flèche
+circulaire **Actualiser** demande un nouveau relevé local et Github pour ce
+paquet. Le nom du logiciel ouvre son overview et le nom du dépôt ouvre Github.
 Pour relever une version, CAB demande la dernière release publiée et vérifie
 ses métadonnées. Si elle ne correspond pas au canal ou à l’artefact, CAB
 consulte les tags distants puis les releases ciblées. Le téléchargement de

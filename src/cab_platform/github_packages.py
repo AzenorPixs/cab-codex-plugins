@@ -295,7 +295,17 @@ def public_row(row):
     return {'repository': row.repository, 'url': 'https://github.com/' + row.repository,
             'name': config['name'], 'major': config.get('major'), 'asset': config['asset'],
             'member': config.get('member'), 'local': local, 'remote': remote, 'outdated': outdated,
-            'error': error, 'checked_at': data.get('checked_at'), 'operations': data.get('operations', [])}
+            'error': error, 'checked_at': data.get('checked_at'),
+            'refresh_pending': bool(data.get('refresh_pending')), 'operations': data.get('operations', [])}
+
+
+@transaction.atomic
+def queue_refresh(repository):
+    row = GithubPackage.objects.select_for_update().get(repository=repository)
+    if not row.data.get('refresh_pending'):
+        row.data = {**row.data, 'refresh_pending': True}
+        row.save(update_fields=['data'])
+    return {'refresh_pending': True}
 
 
 @transaction.atomic
@@ -509,18 +519,24 @@ def perform(row, operation):
 def refresh_row(row):
     data = row.data
     checked = parse_datetime(data['checked_at']) if data.get('checked_at') else None
-    if (data.get('lookup_revision') == LOOKUP_REVISION and checked
-            and checked > timezone.now() - timedelta(minutes=15)):
+    if (not data.get('refresh_pending') and data.get('lookup_revision') == LOOKUP_REVISION
+            and checked and checked > timezone.now() - timedelta(minutes=15)):
         return
-    updated = {'checked_at': timezone.now().isoformat(), 'lookup_revision': LOOKUP_REVISION}
+    updated = {'checked_at': timezone.now().isoformat(), 'lookup_revision': LOOKUP_REVISION,
+               'refresh_pending': False, 'error': None}
     try:
         updated['local'] = local_state(row)
+        if updated['local'] and not updated['local']['version']:
+            updated['error'] = 'github-package-version-unavailable'
+    except GithubPackageError as error:
+        updated['error'] = str(error)
+    except (OSError, ValueError, KeyError):
+        updated['error'] = 'github-package-installation-invalid'
+    try:
         remote = remote_release(row.repository, data['config'])
         if remote is None:
             raise GithubPackageError('github-package-asset-unavailable')
-        error = ('github-package-version-unavailable'
-                 if updated['local'] and not updated['local']['version'] else None)
-        updated.update(remote=remote, error=error)
+        updated['remote'] = remote
     except GithubPackageError as error:
         updated['error'] = str(error)
     except (OSError, ValueError, KeyError, URLError):
@@ -551,7 +567,7 @@ def cycle():
                     perform(row, operations[0])
                 else:
                     idle.append(row)
-            for row in idle:
+            for row in sorted(idle, key=lambda row: not row.data.get('refresh_pending')):
                 refresh_row(row)
     finally:
         close_old_connections()

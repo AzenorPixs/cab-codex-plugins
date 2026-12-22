@@ -8,6 +8,7 @@ from unittest.mock import patch
 
 from django.db import connection
 from django.db.migrations.state import ProjectState
+from django.utils import timezone
 
 from cab_platform import github_packages as engine
 from .models import GithubPackage
@@ -73,10 +74,55 @@ class GithubPackageTests(unittest.TestCase):
             operation.database_forwards('cab_core', editor, before, after)
         try:
             self.exercise_catalog()
+            self.exercise_refresh()
         finally:
             with connection.schema_editor() as editor:
                 operation.database_backwards('cab_core', editor, after, before)
         self.assertNotIn('devops_github_packages', connection.introspection.table_names())
+
+    def exercise_refresh(self):
+        repository = 'example/refresh'
+        config = {'name': 'Refresh', 'asset': 'opencode-linux-x64.tar.gz', 'major': 2}
+        checked_at = timezone.now().isoformat()
+        known = {'name': 'opencode-linux-x64.tar.gz', 'tag': 'v2.1.0', 'version': '2.1.0'}
+        row = GithubPackage.objects.create(repository=repository, data={
+            'config': config, 'checked_at': checked_at, 'remote': known,
+            'lookup_revision': engine.LOOKUP_REVISION,
+        })
+        other = GithubPackage.objects.create(repository='example/untouched', data=row.data)
+        with patch.object(engine, 'read_release', return_value=self.fixtures('v2.2.0')[0]) as read, \
+                patch.object(engine, 'local_state', return_value=None) as local, \
+                patch.object(engine, 'download') as download:
+            engine.refresh_row(row)
+            read.assert_not_called()
+            self.assertEqual(engine.queue_refresh(repository), {'refresh_pending': True})
+            self.assertEqual(engine.queue_refresh(repository), {'refresh_pending': True})
+            row.refresh_from_db()
+            self.assertTrue(engine.public_row(row)['refresh_pending'])
+            engine.refresh_row(row)
+            read.assert_called_once_with(repository)
+            local.assert_called_once_with(row)
+            download.assert_not_called()
+        row.refresh_from_db()
+        current = engine.public_row(row)
+        self.assertEqual(current['remote']['version'], '2.2.0')
+        self.assertFalse(current['refresh_pending'])
+        self.assertNotEqual(current['checked_at'], checked_at)
+        self.assertEqual(current['operations'], [])
+        other.refresh_from_db()
+        self.assertEqual(other.data['checked_at'], checked_at)
+        self.assertEqual(other.data['remote'], known)
+
+        engine.queue_refresh(repository)
+        row.refresh_from_db()
+        with patch.object(engine, 'local_state', return_value=None), \
+                patch.object(engine, 'read_release', side_effect=OSError):
+            engine.refresh_row(row)
+        row.refresh_from_db()
+        failed = engine.public_row(row)
+        self.assertFalse(failed['refresh_pending'])
+        self.assertEqual(failed['remote'], current['remote'])
+        self.assertEqual(failed['error'], 'github-package-refresh-unavailable')
 
     def exercise_catalog(self):
         repository = 'example/tool'

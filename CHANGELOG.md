@@ -1,5 +1,9 @@
 # Historique des versions
 
+    - 2026-12-22-13-16 - refresh-devops-github-package-metadata
+        * Actualiser les métadonnées locales et la dernière version Github compatible depuis Actions.
+        * Différencier les icônes Actualiser et Mettre à jour et vérifier les liens vers l’overview et le dépôt.
+
 ## 4.27.15 - 2026-12-22-13-08 - Publié
 
     - 2026-12-22-13-08 - preserve-current-version-target-under-git-nv
