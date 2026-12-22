@@ -1,6 +1,6 @@
 # Codex Approval Bridge — CAB
 
-Version : 4.27.17
+Version : 4.28.0
 
 ## Composants
 
@@ -87,8 +87,9 @@ la même depuis le build. Une version actuelle sans ce lien est insuffisante.
 le noyau et l’architecture.
 
 **DevOps → Système → Paquets** regroupe les synthèses APT, GitHub et Flatpak
-dans trois blocs de même hauteur. Chaque bloc et chaque onglet donne accès
-au relevé correspondant. CAB conserve les inventaires APT et Flatpak
+dans trois blocs de même hauteur. Le titre de chaque bloc ouvre la page de
+son moteur, et le compteur indique les logiciels installés du catalogue CAB.
+CAB conserve aussi les inventaires APT et Flatpak
 dans la table PostgreSQL `devops`. Si une collecte échoue, l’onglet affiche
 l’indisponibilité de la source et conserve le dernier relevé réussi.
 Flatpak utilise la route `/devops/flatpak/packages/flatpak`.

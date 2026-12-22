@@ -20,6 +20,8 @@ type PackageSeed={name:string;url:string}
 const endpoint='devops/github-packages'
 const icons={
   check:'m4 12 5 5L20 6',
+  absent:'M5 12h14',
+  pending:'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18m0 4v5l3 2',
   warning:'M12 3 2 21h20L12 3zM12 9v5m0 3v.1',
   install:'M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5',
   update:'M12 15V3m-5 5 5-5 5 5M4 16v5h16v-5',
@@ -202,7 +204,6 @@ export function DevOpsGithubPackages(){
     setSeed({name:String(fields.get('name')).trim(),url:String(fields.get('url')).trim()})
   }
   return <>
-    <h1>Github</h1>
     {query.isError&&<p role="alert">Impossible de lire le catalogue.</p>}
     <div className="table-wrap">
       <table className="monitor-table" aria-label="Paquets Github">
@@ -215,7 +216,8 @@ export function DevOpsGithubPackages(){
           {rows.map(row=>{
             const open=(action?:Action)=>setSelected({repository:row.repository,action})
             const state=row.error?{icon:'warning',label:'Avertissement · Voir le détail',tone:'historical'}:
-              !row.local?null:row.outdated?{icon:'update',label:'Mise à jour disponible',tone:''}:
+              !row.local?{icon:row.checked_at?'absent':'pending',label:row.checked_at?'Absent':'En attente de relevé',tone:''}:
+              row.outdated?{icon:'update',label:'Mise à jour disponible',tone:''}:
               {icon:'check',label:'Installation vérifiée',tone:'ready'}
             return <tr key={row.repository}>
               <td data-label="Application / Paquet"><button type="button" className="text-button" onClick={()=>open()}>{row.name}</button>

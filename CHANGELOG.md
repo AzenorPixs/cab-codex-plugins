@@ -1,5 +1,10 @@
 # Historique des versions
 
+    - 2026-12-22-18-43 - align-devops-package-pages-with-cab
+        * Aligner les titres des cinq pages DevOps et les onglets APT sur Incidents.
+        * Relier les blocs aux catalogues et limiter le résumé des clés GPG.
+        * Présenter les états des trois moteurs par des pictogrammes accessibles.
+
 ## 4.28.0 - 2026-12-22-16-18 - Publié
 
     - 2026-12-22-16-18 - manage-apt-packages-and-repositories-from-devops

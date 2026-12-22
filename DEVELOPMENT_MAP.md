@@ -1,6 +1,6 @@
 # DEVELOPMENT_MAP.md - Codex Approval Bridge
 
-Version : 4.27.17
+Version : 4.28.0
 
 
 ## Reprise de publication avant effet
@@ -243,6 +243,8 @@ Web existant. La publication Debian et l’activation suivent leurs reçus CAB.
 [add-template-navigation](openspec/changes/archive/2026-12-03-add-template-navigation/), code non attribué. Les vérifications du 3 décembre 2026 couvrent les huit fiches, le lecteur des quatre modèles embarqués, Chromium, Firefox et les routes Django. La publication et l’activation suivent les reçus CAB.
 
 ## Navigation DevOps
+
+[align-devops-package-pages-with-cab](openspec/changes/archive/2026-12-22-align-devops-package-pages-with-cab/), code non attribué. Les cinq titres suivent Incidents, les onglets et clés APT ainsi que les blocs et états des moteurs sont alignés. Portail actif vérifié à 390 et 1 440 px dans le RUN `SCM-DEVOPS-PACKAGE-PAGES-20261222`. Publication Git à version constante.
 
 [manage-apt-packages-and-repositories-from-devops](openspec/changes/archive/2026-12-22-manage-apt-packages-and-repositories-from-devops/), code non attribué. Catalogue APT, Codex, dépôts et cycle des paquets liés. Le RUN `SCM-DEVOPS-APT-PACKAGES-20261222` qualifie le moteur APT et PostgreSQL en atelier, ainsi que Chromium et Firefox. La livraison et l’activation suivent les reçus CAB.
 

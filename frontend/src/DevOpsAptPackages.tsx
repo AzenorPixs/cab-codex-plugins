@@ -1,11 +1,13 @@
 import {useMutation,useQuery,useQueryClient} from '@tanstack/react-query'
-import {useEffect,useRef,useState,type ReactNode} from 'react'
+import {useEffect,useRef,useState,type KeyboardEvent,type ReactNode} from 'react'
 import {ActionIcon} from './Actions'
 import {api,ApiError} from './api'
 import {SessionTimestampCell} from './SessionLifecycle'
 import {filterTableRows,TableFiller,TableNavigation,tablePage,useTableSearch} from './TableNavigation'
 
 const endpoint='devops/apt-packages'
+const aptTabs=[{id:'packages',label:'Paquets'},{id:'sources',label:'Dépôts'}] as const
+const keyLine={display:'block',maxInlineSize:'22ch',overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'} as const
 const labels={
   install:'Installer',update:'Mettre à jour',uninstall:'Désinstaller','refresh-package':'Actualiser',
   add:'Ajouter un dépôt',edit:'Éditer',activate:'Activer le dépôt',deactivate:'Désactiver le dépôt',refresh:'Actualiser',
@@ -218,7 +220,7 @@ function Packages({data,open}:{data?:Catalog;open:(selection:Selection)=>void}){
         return <tr key={row.package}>
           <td><button className="text-button" type="button" onClick={()=>details()}>{row.name}</button><small>{row.package}</small></td>
           <td>{row.repository_name??'—'}</td><td>{row.local??'—'}</td><td>{row.candidate??'—'}</td>
-          <td>{row.checked_at?(row.local?'Installé':'Absent'):'En attente de relevé'}</td>
+          <td data-label="État"><PackageState row={row} error={data?.error} open={()=>details()}/></td>
           <SessionTimestampCell value={row.checked_at??''}/>
           <td><div className="session-actions">{row.actions.map(action=><Icon key={action} action={action} click={()=>details(action)}/>)}</div></td>
         </tr>
@@ -227,6 +229,29 @@ function Packages({data,open}:{data?:Catalog;open:(selection:Selection)=>void}){
     <TableNavigation {...navigation} {...{current,pages}} total={filtered.length}
       label="Navigation des paquets APT" searchLabel="Rechercher un paquet APT"/>
   </>
+}
+
+function PackageState({row,error,open}:{row:Package;error?:string|null;open:()=>void}){
+  const operation=row.operations[0]?.state
+  const pending=operation==='pending'||operation==='running'||operation==='unknown'
+  const label=pending?states[operation]:error?message(error):
+    row.local?'Installé':row.checked_at?'Absent':'En attente de relevé'
+  const path=pending?icons.refresh:error?'M12 3 2 21h20L12 3zM12 9v5m0 3v.1':
+    row.local?'m4 12 5 5L20 6':row.checked_at?'M5 12h14':'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18m0 4v5l3 2'
+  return <button type="button" className={'lifecycle-icon '+(row.local&&!pending&&!error?'ready':'')}
+    aria-label={label} title={label} onClick={open}><ActionIcon path={path}/></button>
+}
+
+function RepositoryKey({row,open}:{row:Repository;open:()=>void}){
+  const key=row.keys[0]
+  if(!key)return <>—</>
+  const value=<>
+    <span style={keyLine} title={key.fingerprint}>{key.fingerprint}</span>
+    {key.expires&&<small style={keyLine}>Valide jusqu’au {new Date(key.expires).toLocaleDateString('fr-FR')}</small>}
+  </>
+  const label=`Afficher les ${row.keys.length} clés GPG de ${row.name}`
+  return row.keys.length>1?<button type="button" className="text-button" aria-label={label} title={label}
+    onClick={open}>{value}</button>:value
 }
 
 function Repositories({data,open}:{data?:Catalog;open:(selection:Selection)=>void}){
@@ -243,10 +268,7 @@ function Repositories({data,open}:{data?:Catalog;open:(selection:Selection)=>voi
           <td><button className="text-button" type="button" onClick={()=>details()}>{row.name}</button>
             <small>{row.suite} · {row.active?'Actif':'Désactivé'}</small></td>
           <td>{row.uri}</td>
-          <td>{row.keys.length?row.keys.map(key=><div key={key.fingerprint}>
-            <span>{key.fingerprint}</span>
-            {key.expires&&<small>Valide jusqu’au {new Date(key.expires).toLocaleDateString('fr-FR')}</small>}
-          </div>):'—'}</td>
+          <td data-label="Clé GPG"><RepositoryKey row={row} open={()=>details()}/></td>
           <SessionTimestampCell value={row.checked_at??''}/>
           <td><div className="session-actions">{data?.admin&&<>
             <Icon action="refresh" disabled={data.busy||!row.active} click={()=>details('refresh')}/>
@@ -263,7 +285,19 @@ function Repositories({data,open}:{data?:Catalog;open:(selection:Selection)=>voi
 }
 
 export function DevOpsAptPackages(){
-  const [tab,setTab]=useState<'packages'|'sources'>('packages')
+  const [tab,setTab]=useState<(typeof aptTabs)[number]['id']>('packages')
+  function navigateTabs(event:KeyboardEvent<HTMLButtonElement>,index:number){
+    let target=index
+    if(event.key==='Home')target=0
+    else if(event.key==='End')target=aptTabs.length-1
+    else if(event.key==='ArrowLeft'||event.key==='ArrowRight'){
+      const direction=event.key==='ArrowLeft'?-1:1
+      target=(index+direction+aptTabs.length)%aptTabs.length
+    }else return
+    event.preventDefault()
+    setTab(aptTabs[target].id)
+    event.currentTarget.parentElement?.querySelectorAll<HTMLButtonElement>('[role=tab]')[target]?.focus()
+  }
   const [selected,setSelected]=useState<Selection>()
   const query=useQuery({
     queryKey:[endpoint],queryFn:async()=>{
@@ -278,18 +312,20 @@ export function DevOpsAptPackages(){
   const pkg=selected?.kind==='package'?data?.packages.find(row=>row.package===selected.name):undefined
   const repo=selected?.kind==='source'?data?.repositories.find(row=>row.id===selected.name):undefined
   return <>
-    <h1>APT</h1>
-    <nav className="project-tabs" aria-label="Gestion APT">
-      <button type="button" className={tab==='packages'?'selected':''} aria-pressed={tab==='packages'}
-        onClick={()=>setTab('packages')}>Paquets</button>
-      <button type="button" className={tab==='sources'?'selected':''} aria-pressed={tab==='sources'}
-        onClick={()=>setTab('sources')}>Dépôts</button>
-      {tab==='sources'&&data?.admin&&<Icon action="add" disabled={data.busy}
-        click={()=>setSelected({kind:'source',name:'new',action:'add'})}/>}
+    <nav className="table-tabs" role="tablist" aria-label="Gestion APT">
+      {aptTabs.map(({id,label},index)=><button type="button" role="tab" id={`apt-tab-${id}`} key={id}
+        aria-selected={tab===id} aria-controls="apt-panel" tabIndex={tab===id?0:-1}
+        onClick={()=>setTab(id)} onKeyDown={event=>navigateTabs(event,index)}>{label}</button>)}
     </nav>
-    {query.isError&&<p role="alert">Impossible de lire le catalogue APT.</p>}
-    {data?.error&&<p role="status">{message(data.error)}</p>}
-    {tab==='packages'?<Packages data={data} open={setSelected}/>:<Repositories data={data} open={setSelected}/>}
+    <div role="tabpanel" id="apt-panel" aria-labelledby={`apt-tab-${tab}`} tabIndex={0}>
+      {query.isError&&<p role="alert">Impossible de lire le catalogue APT.</p>}
+      {data?.error&&<p role="status">{message(data.error)}</p>}
+      {tab==='packages'?<Packages data={data} open={setSelected}/>:<>
+        {data?.admin&&<Icon action="add" disabled={data.busy}
+          click={()=>setSelected({kind:'source',name:'new',action:'add'})}/>}
+        <Repositories data={data} open={setSelected}/>
+      </>}
+    </div>
     {data?.admin&&<AddPackage/>}
     {selected&&<Dialog title={pkg?.name??repo?.name??'Ajouter un dépôt'} close={()=>setSelected(undefined)}>
       {pkg&&<>
@@ -301,7 +337,14 @@ export function DevOpsAptPackages(){
         <p>{repo.uri} · {repo.suite}</p>
         {repo.error&&<p role="status">{message(repo.error)}</p>}
         <Receipts items={repo.operations}/>
-        {!selected.action&&<RepositoryIndex repository={repo}/>}
+        {!selected.action&&<>
+          <h3>Clés GPG</h3>
+          {repo.keys.length?<dl>{repo.keys.map(key=><div key={key.fingerprint}>
+            <dt style={{overflowWrap:'anywhere'}}>{key.fingerprint}</dt>
+            <dd>{key.expires?'Valide jusqu’au '+new Date(key.expires).toLocaleDateString('fr-FR'):'Date de validité indisponible'}</dd>
+          </div>)}</dl>:<p>Aucune clé relevée.</p>}
+          <RepositoryIndex repository={repo}/>
+        </>}
       </>}
       {selected.action&&data?.admin&&<Confirmation selection={selected} repository={repo} busy={data.busy}/>}
     </Dialog>}

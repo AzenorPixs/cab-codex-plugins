@@ -33,6 +33,8 @@ const diagnostics:Record<string,string>={
 }
 const icons={
   check:'m4 12 5 5L20 6',
+  absent:'M5 12h14',
+  pending:'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18m0 4v5l3 2',
   warning:'M12 3 2 21h20L12 3zM12 9v5m0 3v.1',
   install:'M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5',
   update:'M12 15V3m-5 5 5-5 5 5M4 16v5h16v-5',
@@ -172,7 +174,6 @@ export function DevOpsFlatpakPackages(){
   const {rows,current,pages}=tablePage(filtered,navigation.page)
   const selectedRow=packages.find(row=>row.application===selected?.application)
   return <>
-    <h1>Flatpak</h1>
     {query.isError&&<p role="alert">Impossible de lire le catalogue Flatpak.</p>}
     <div className="table-wrap">
       <table className="monitor-table" aria-label="Paquets Flatpak">
@@ -193,11 +194,13 @@ export function DevOpsFlatpakPackages(){
               <td data-label="Version Locale">{row.local?.version??'—'}</td>
               <td data-label="Version Flathub">{row.remote?.version??'—'}</td>
               <td data-label="État">
-                {state==='pending'||state==='running'||state==='unknown'?<span>{states[state]}</span>:
+                {state==='pending'||state==='running'||state==='unknown'?
+                  <IconButton icon="pending" label={states[state]} click={()=>open()}/>:
                   row.error?<IconButton icon="warning" tone="historical" label={diagnostic(row.error)} click={()=>open()}/>:
                   row.actions.includes('update')?<IconButton icon="update" label="Mise à jour disponible" click={()=>open()}/>:
                   row.local?<IconButton icon="check" tone="ready" label="Installation détectée" click={()=>open()}/>:
-                  row.checked_at?'Absent':'En attente de relevé'}
+                  <IconButton icon={row.checked_at?'absent':'pending'}
+                    label={row.checked_at?'Absent':'En attente de relevé'} click={()=>open()}/>}
               </td>
               <SessionTimestampCell value={row.checked_at??''}/>
               <td data-label="Actions"><div className="session-actions">{query.data?.admin&&<>

@@ -115,13 +115,12 @@ function SystemInfo({label,children}:{label:string;children?:ReactNode}){
   return <div><dt>{label}</dt><dd>{children??'Indisponible'}</dd></div>
 }
 
-function SystemCard({id,title,icon,children,footer}:{
-  id:string;title:string;icon:ReactNode;children:ReactNode;footer?:ReactNode
+function SystemCard({id,title,icon,children}:{
+  id:string;title:ReactNode;icon:ReactNode;children:ReactNode
 }){
   return <article className="agent-card forge-card devops-system-card" aria-labelledby={id}>
     <div className="forge-heading"><h2 id={id}>{icon}{title}</h2></div>
     <div className="forge-card-content">{children}</div>
-    {footer}
   </article>
 }
 
@@ -154,9 +153,9 @@ function SystemSummary(){
 }
 
 const packageDetails={
-  apt:{name:'APT',kind:'Paquets Debian (.deb)',origin:'dpkg'},
-  github:{name:'GitHub',kind:'Releases stables',origin:'Catalogue CAB'},
-  flatpak:{name:'Flatpak',kind:'Applications isolées',origin:'Installation système'},
+  apt:{name:'APT',kind:'Paquets Debian (.deb)'},
+  github:{name:'GitHub',kind:'Releases stables'},
+  flatpak:{name:'Flatpak',kind:'Applications isolées'},
 } as const
 
 // Logos Simple Icons. Marque Flatpak © Flatpak Team, CC BY 3.0 (https://flatpak.org/press/).
@@ -167,27 +166,55 @@ const packageLogos={
 
 function PackageSummary({category,to}:{category:PackageCategory;to:(typeof devOpsPackages)[number]['to']}){
   const info=packageDetails[category]
-  const query=usePackageInventory(category)
-  const inventory=query.data
-  const checkedAt=inventory?.collected_at
+  const query=useQuery({
+    queryKey:['devops-package-summary',category],
+    queryFn:async ()=>{
+      const data=await api<unknown>(`devops/${category}-packages`)
+      if(typeof data!=='object'||data===null||!('packages' in data)||!Array.isArray(data.packages)){
+        throw new Error('Catalogue de paquets invalide')
+      }
+      const packages:unknown[]=data.packages
+      let installed=0
+      let latest:string|null=null
+      let unavailable=Boolean('error' in data&&data.error)
+      for(const row of packages){
+        if(typeof row!=='object'||row===null||!('local' in row)||!('checked_at' in row)){
+          throw new Error('Entrée de catalogue invalide')
+        }
+        if(row.local) installed++
+        if('error' in row&&row.error) unavailable=true
+        if(typeof row.checked_at==='string'&&(!latest||row.checked_at>latest)) latest=row.checked_at
+      }
+      return {installed,latest,unavailable,empty:packages.length===0}
+    },
+    refetchInterval:5000,
+  })
+  const summary=query.data
+  const checkedAt=summary?.latest
+  const hasReading=Boolean(checkedAt||summary?.empty||summary?.installed)
   const icon=category==='apt'?<ArtifactLogo kind="debian"/>:
     <svg className={`forge-logo devops-system-logo-${category}`} viewBox="0 0 24 24" aria-hidden="true">
       <path d={packageLogos[category]}/>
     </svg>
-  return <SystemCard id={`devops-system-${category}`} title={info.name} icon={icon}
-    footer={<Link className="devops-system-inventory-link" to={to}>Inventaire {info.name}</Link>}>
+  return <SystemCard id={`devops-system-${category}`} title={<Link className="text-button" to={to}>{info.name}</Link>} icon={icon}>
     <dl className="project-configuration-values" aria-busy={query.isPending}>
       <SystemInfo label="Type">{info.kind}</SystemInfo>
-      <SystemInfo label={category==='flatpak'?'Périmètre':'Source'}>{info.origin}</SystemInfo>
-      <SystemInfo label="Logiciels installés">{inventory?.items?.length.toLocaleString('fr-FR')}</SystemInfo>
+      <SystemInfo label="Source">Catalogue CAB</SystemInfo>
+      <SystemInfo label="Logiciels installés">{hasReading?summary?.installed.toLocaleString('fr-FR'):undefined}</SystemInfo>
       <SystemInfo label="Dernier relevé">{checkedAt&&<time dateTime={checkedAt}>
         {new Date(checkedAt).toLocaleString('fr-FR')}
       </time>}</SystemInfo>
     </dl>
     {query.isPending&&<p role="status">Chargement du relevé…</p>}
-    {(query.isError||inventory?.unavailable)&&<p role="status">Source indisponible.</p>}
-    {inventory?.items===null&&!inventory.unavailable&&<p role="status">Relevé en attente.</p>}
+    {(query.isError||summary?.unavailable)&&<p role="status">Source indisponible.</p>}
+    {summary&&!hasReading&&!summary.unavailable&&<p role="status">Relevé en attente.</p>}
   </SystemCard>
+}
+
+function DevOpsPageHeading({title}:{title:string}){
+  return <section className="project-home project-forges-page">
+    <div className="section-heading"><div className="project-identity"><h1>{title}</h1></div></div>
+  </section>
 }
 
 export function DevOpsSystem(){
@@ -196,7 +223,7 @@ export function DevOpsSystem(){
       <DevOpsHomeLink/>
       <Link to="/devops/system/packages">Paquets</Link>
     </nav>
-    <h1>Système</h1>
+    <DevOpsPageHeading title="Système"/>
     <div className="agents-grid project-forges devops-system-grid">
       <SystemSummary/>
     </div>
@@ -205,19 +232,21 @@ export function DevOpsSystem(){
 
 export function DevOpsPackagesHome(){
   return <>
-    <h1>Paquets</h1>
-    <div className="agents-grid project-forges devops-system-grid">
+     <div className="agents-grid project-forges devops-system-grid">
       {devOpsPackages.map(({category,to})=><PackageSummary key={category} category={category} to={to}/>)}
     </div>
   </>
 }
 
 export function DevOpsPackagesLayout(){
+  const title=useRouterState({select:({location})=>
+    devOpsPackages.find(({to})=>to===location.pathname.replace(/\/$/,''))?.label??'Paquets'})
   return <>
     <nav className="project-tabs" aria-label="Sources de paquets">
       <DevOpsHomeLink/>
       {devOpsPackages.map(({category,label,to})=><Link key={category} to={to} activeOptions={{exact:true}}>{label}</Link>)}
     </nav>
+    <DevOpsPageHeading title={title}/>
     <Outlet/>
   </>
 }
