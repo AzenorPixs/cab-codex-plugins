@@ -653,6 +653,111 @@ def _record_cleanup(delivery, state, receipt):
         c.projection(run, refresh_stage_progress=True)
 
 
+RETIREMENT = 'worktree_retirement'
+
+
+def _defer_publication_retirement(delivery, result):
+    workspace = _workspace(delivery.run)
+    intent = {
+        'state': 'PENDING', 'deferral': result, 'target': workspace['target'],
+        'identity': workspace['identity'],
+    }
+    delivery.plan = {**delivery.plan, 'worktree_cleanup': result, RETIREMENT: intent}
+    delivery.save(update_fields=['plan', 'updated'])
+
+
+def _record_retirement(delivery, intent, state, **details):
+    result = {**intent, 'state': state, **details}
+    if result == delivery.plan[RETIREMENT]:
+        return
+    delivery.plan = {**delivery.plan, RETIREMENT: result}
+    if state == 'COMPLETED':
+        delivery.plan['worktree_cleanup'] = details['receipt']
+    delivery.save(update_fields=['plan', 'updated'])
+    c.event(delivery.run, 'git-worktree-retirement-reconciled', {
+        'delivery_id': delivery.pk, 'state': state, **details,
+    })
+
+
+def _resume_publication_retirement(delivery):
+    from .git_workspaces import projection_for_delivery, source_projection_delivery
+
+    run = delivery.run
+    intent = delivery.plan[RETIREMENT]
+    original = intent['deferral']
+    target, commit = intent['target'], delivery.commit_oid
+    workspace = _workspace(run)
+    c.require(commit and target == delivery.plan['git']['branch']
+              and original['commit'] == commit and original['branch'] == workspace.get('branch')
+              and original['worktree'] == workspace.get('root')
+              and target == workspace.get('target') and intent['identity'] == workspace.get('identity')
+              and workspace.get('state') != 'TRANSFERRED',
+              'git-alignment-delivery-proof-divergent')
+    if run.suspension or run.stage not in (11, 12) or not c.no_pending(run):
+        return
+    selected = source_projection_delivery(run)
+    if selected is None or selected.pk != delivery.pk:
+        return
+
+    projection = delivery.plan.get('workspace_projection') or {}
+    if projection.get('state') != 'SYNCHRONIZED':
+        if (run.state not in ('WORKING', 'FINALIZATION_PENDING', 'FINALIZING')
+                or original['reason'] != 'git-alignment-projection-reserved'):
+            return
+        observed = projection_for_delivery(delivery)
+        if observed.get('reason') or observed.get('conflicts'):
+            return
+        projection = projection_for_delivery(delivery, apply=True) if observed.get('pending') else observed
+        if projection.get('state') != 'SYNCHRONIZED' or projection.get('commit') != commit:
+            return
+        delivery.plan = {**delivery.plan, 'workspace_projection': projection}
+        delivery.save(update_fields=['plan', 'updated'])
+        c.event(run, 'published-worktree-reconciled', {
+            'delivery_id': delivery.pk, 'result': projection, 'origin': RETIREMENT,
+        })
+
+    if run.state != 'CLOSED':
+        return
+    c.require(projection.get('commit') == commit and not _open_change(run),
+              'git-alignment-delivery-proof-divergent')
+    project = delivery.project
+    options, env = context(project)
+    ref = 'refs/heads/' + workspace['branch']
+    c.require(SESSION_REF.fullmatch(ref), 'git-alignment-worktree-authority-unproven')
+    heads = local_heads(project, options, env)
+    revision, checkout = heads.get(ref, (None, ''))
+    if intent['state'] == 'PENDING':
+        c.require(checkout == workspace['root'] and _archived(run),
+                  'git-alignment-worktree-authority-unproven')
+        _record_retirement(delivery, intent, 'RUNNING', revision=revision)
+        intent = delivery.plan[RETIREMENT]
+    c.require(revision in (None, intent['revision'], commit),
+              'git-alignment-branch-changed')
+    receipt = retire_workspace(run, target, integrated=commit, intent=delivery.pk, delivery=delivery)
+    _record_retirement(delivery, intent, 'COMPLETED', receipt=receipt)
+
+
+def resume_publication_retirements(run_id=None):
+    """Réévalue les seules intentions inscrites par la publication courante."""
+    deliveries = GitDelivery.objects.filter(
+        state='COMPLETED', plan__worktree_retirement__state__in=('PENDING', 'RUNNING'),
+    )
+    if run_id is not None:
+        deliveries = deliveries.filter(run_id=run_id)
+    for key in deliveries.order_by('pk').values_list('pk', flat=True).iterator():
+        with git_guard():
+            delivery = deliveries.select_related('run', 'project').filter(pk=key).first()
+            if delivery is None:
+                continue
+            try:
+                _resume_publication_retirement(delivery)
+            except c.Refused as error:
+                if error.code == 'session-delivery-result-unknown':
+                    # Relire les preuves physiques avant de poursuivre le même retrait.
+                    continue
+                _record_retirement(delivery, delivery.plan[RETIREMENT], 'RETAINED', reason=error.code)
+
+
 def complete_publication_cleanup(delivery_id, commit, *, retention=None):
     """Retire le worktree ou atteste sa conservation avant les effets externes."""
     from .session_delivery import _set_delivery_state
@@ -667,8 +772,12 @@ def complete_publication_cleanup(delivery_id, commit, *, retention=None):
         if previous.get('state') == 'COMPLETED':
             c.require(previous.get('commit') == commit and workspace.get('state') == 'RETIRED',
                       'git-alignment-delivery-proof-divergent')
-            c.require(not os.path.lexists(workspace['root']),
-                      'git-alignment-worktree-path-remains')
+            options, env = context(delivery.project)
+            trees = _worktrees(delivery.project, options, env)
+            heads = local_heads(delivery.project, options, env, trees=trees)
+            c.require(not os.path.lexists(workspace['root']) and workspace['root'] not in trees
+                      and 'refs/heads/' + workspace['branch'] not in heads,
+                      'git-alignment-retirement-unconfirmed')
             return True
         if previous.get('state') == 'DEFERRED' and previous.get('reason') == retention:
             return True
@@ -702,8 +811,7 @@ def complete_publication_cleanup(delivery_id, commit, *, retention=None):
             result = {**proof, 'state': 'DEFERRED', 'reason': 'git-alignment-projection-reserved',
                       'conflicts': conflicts}
             with transaction.atomic():
-                delivery.plan = {**delivery.plan, 'worktree_cleanup': result}
-                delivery.save(update_fields=['plan', 'updated'])
+                _defer_publication_retirement(delivery, result)
                 _record_cleanup(delivery, 'COMPLETED', result)
             return True
         try:
@@ -715,8 +823,11 @@ def complete_publication_cleanup(delivery_id, commit, *, retention=None):
             deferred = reason == 'git-alignment-worktree-local-content'
             result = {**proof, 'state': 'DEFERRED' if deferred else 'RETAINED', 'reason': reason}
             with transaction.atomic():
-                delivery.plan = {**delivery.plan, 'worktree_cleanup': result}
-                delivery.save(update_fields=['plan', 'updated'])
+                if deferred:
+                    _defer_publication_retirement(delivery, result)
+                else:
+                    delivery.plan = {**delivery.plan, 'worktree_cleanup': result}
+                    delivery.save(update_fields=['plan', 'updated'])
                 _record_cleanup(delivery, 'COMPLETED' if deferred else 'FAILED', result)
             if deferred:
                 return True

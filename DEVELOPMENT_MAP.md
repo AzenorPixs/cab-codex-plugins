@@ -59,6 +59,12 @@ Version : 4.28.0
 
 ## Alignement des branches de session
 
+[resume-deferred-session-worktree-retirement](openspec/changes/archive/2026-12-22-resume-deferred-session-worktree-retirement/), code non attribué.
+Complète le retrait après publication avec une intention persistante, la
+reprise de projection après réservation étrangère et la vérification Git et
+disque de la clôture du retrait. Les reçus CAB portent la recette isolée, la
+publication et l'activation.
+
 [align-cab-session-branches](openspec/changes/archive/2026-12-16-align-cab-session-branches/), code non attribué. Ce change couvre le retour Publication → Nettoyage →
 Publication après fusion d’un worktree et archivage du change, l’alignement
 manuel depuis l’aperçu Git et le compteur des branches locales. Les preuves

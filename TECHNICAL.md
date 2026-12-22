@@ -153,6 +153,14 @@ prévol. Un objet `resolutions` vide demande l’application de cet aperçu.
 CAB revérifie l’état propre, l’ascendance et la tête cible avant l’avance.
 Les sources du dépôt principal et sa branche restent protégées.
 
+Le reçu de publication enregistre les retraits différés par une réservation
+étrangère ou un écart local. Le moteur réévalue l'intention au cours du cycle
+de clôture et après redémarrage. Le retrait reprend sur le commit livré,
+avec les preuves de rapports et les contrôles d'identité du worktree.
+CAB confirme la disparition de la branche, de l'enregistrement Git et
+du dossier. Les reçus sans intention enregistrée restent soumis au
+parcours d'alignement existant.
+
 ## Avancement des tâches d’un RUN
 
 CAB lit tasks.md depuis la racine d’écriture autorisée. Un worktree vérifié

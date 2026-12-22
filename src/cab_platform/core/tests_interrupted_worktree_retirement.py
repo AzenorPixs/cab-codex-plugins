@@ -1,7 +1,10 @@
 """Reprise d'un nettoyage Git interrompu après le retrait physique."""
+from contextlib import nullcontext
 import os
 from pathlib import Path
+import subprocess
 import sys
+import tempfile
 from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock, patch
@@ -19,8 +22,9 @@ if not settings.configured:
     django.setup()
 
 from cab_platform import branch_alignment, git_workspaces, postcommit_delivery_recovery as recovery
-from cab_platform import session_delivery
+from cab_platform import git_commit_remove, session_delivery
 from cab_platform.core.commands import Refused
+from cab_platform.core.models import GitFileReservation, GitSessionEffect
 
 
 class InterruptedWorktreeTests(unittest.TestCase):
@@ -139,6 +143,167 @@ class RetryRetirementTests(unittest.TestCase):
         with self.assertRaises(OperationalError):
             session_delivery._retry_initial_delivery_transaction(cleanup, 42)
         cleanup.assert_called_once_with(42)
+
+
+class DeferredWorktreeGitTests(unittest.TestCase):
+    def setUp(self):
+        directory = Path(self.enterContext(tempfile.TemporaryDirectory(prefix='cab-deferred-retirement-')))
+        self.root = directory / 'project'
+        self.root.mkdir()
+        self.checkout = directory / 'worktree'
+        self.branch = 'cab/change/' + 'a' * 32
+        self.ref = 'refs/heads/' + self.branch
+        self.target = 'refs/heads/main'
+        self.env = {**os.environ, 'GIT_CONFIG_NOSYSTEM': '1', 'GIT_CONFIG_GLOBAL': '/dev/null',
+                    'GIT_OPTIONAL_LOCKS': '0'}
+        self.git('init', '-b', 'main')
+        self.git('config', 'user.name', 'CAB recette')
+        self.git('config', 'user.email', 'cab-test@example.invalid')
+        (self.root / 'STATISTICS.md').write_text('Rapport avant publication\n')
+        (self.root / 'code.txt').write_text('Source initiale\n')
+        self.git('add', '.')
+        self.git('commit', '-m', 'Base')
+        self.base = self.git('rev-parse', 'HEAD')
+        self.git('worktree', 'add', '-b', self.branch, str(self.checkout))
+        self.project = SimpleNamespace(root=str(self.root), owner_uid=os.getuid(), owner_gid=os.getgid())
+        self.source = SimpleNamespace(root=str(self.checkout), owner_uid=os.getuid(), owner_gid=os.getgid())
+        self.workspace = {'branch': self.branch, 'root': str(self.checkout), 'target': self.target,
+                          'identity': {'device': self.checkout.stat().st_dev, 'inode': self.checkout.stat().st_ino}}
+        self.run = SimpleNamespace(pk=11, stage=12, state='CLOSED', suspension='', change='recette',
+                                   project=self.project, configuration={'git_worktree': self.workspace},
+                                   save=Mock(), refresh_from_db=Mock())
+        self.delivery = SimpleNamespace(pk=42, run=self.run, run_id=11, project=self.project,
+                                        git_index_id=51, git_index=SimpleNamespace(origin={}),
+                                        commit_oid=self.base, save=Mock(), plan={
+                                            'git': {'branch': self.target},
+                                            'workspace_projection': self.projection('SYNCHRONIZED', self.base),
+                                        })
+        self.enterContext(patch.object(branch_alignment, 'context', return_value=({}, self.env)))
+        self.enterContext(patch.object(git_commit_remove, 'context', return_value=({}, self.env)))
+        self.enterContext(patch.object(branch_alignment, 'git_guard', side_effect=nullcontext))
+        self.enterContext(patch.object(branch_alignment, '_shared_workspace', return_value=False))
+        self.enterContext(patch.object(branch_alignment, '_archived', return_value=True))
+        self.enterContext(patch.object(branch_alignment.c, 'no_pending', return_value=True))
+        self.enterContext(patch.object(branch_alignment.c, 'event'))
+        self.enterContext(patch.object(git_workspaces, 'source_project', return_value=self.source))
+        self.enterContext(patch.object(git_workspaces, 'source_projection_delivery', return_value=self.delivery))
+        self.delivery_query = self.enterContext(patch.object(branch_alignment.GitDelivery.objects, 'filter'))
+        queryset = self.delivery_query.return_value
+        queryset.filter.return_value = queryset
+        queryset.order_by.return_value.values_list.return_value.iterator.return_value = [self.delivery.pk]
+        queryset.select_related.return_value.filter.return_value.first.return_value = self.delivery
+
+    def git(self, *args, root=None):
+        completed = subprocess.run(['/usr/bin/git', '-C', str(root or self.root), *args],
+                                   env=self.env, check=True, capture_output=True, text=True)
+        return completed.stdout.strip()
+
+    def projection(self, state, commit, **details):
+        return {'state': state, 'commit': commit, 'head': commit, **details}
+
+    def defer(self, reason):
+        branch_alignment._defer_publication_retirement(self.delivery, {
+            'state': 'DEFERRED', 'branch': self.branch, 'worktree': str(self.checkout),
+            'commit': self.delivery.commit_oid, 'reason': reason,
+        })
+
+    def assert_retired(self):
+        self.assertFalse(self.checkout.exists(), self.delivery.plan[branch_alignment.RETIREMENT])
+        self.assertNotIn(str(self.checkout), self.git('worktree', 'list', '--porcelain'))
+        self.assertEqual(self.git('for-each-ref', '--format=%(refname)', 'refs/heads'), self.target)
+        self.assertEqual(self.run.configuration['git_worktree']['state'], 'RETIRED')
+        self.assertEqual(self.delivery.plan[branch_alignment.RETIREMENT]['state'], 'COMPLETED')
+
+    def test_reserved_projection_retries_and_waits_for_closure(self):
+        self.run.state = 'FINALIZATION_PENDING'
+        code = self.root / 'code.txt'
+        code.write_text('Source publiée\n')
+        self.git('commit', '-am', 'Publier la source')
+        commit = self.git('rev-parse', 'HEAD')
+        self.delivery.commit_oid = commit
+        code.write_text('Source initiale\n')
+        reservations = self.enterContext(patch.object(GitFileReservation.objects, 'filter'))
+        paths = reservations.return_value.exclude.return_value.values_list
+        paths.return_value = ['code.txt']
+        effects = self.enterContext(patch.object(GitSessionEffect.objects, 'filter'))
+        effects.return_value.exists.return_value = False
+        self.defer('git-alignment-projection-reserved')
+        self.delivery.plan['workspace_projection'] = git_workspaces.projection_for_delivery(self.delivery)
+        self.assertEqual(self.delivery.plan['workspace_projection']['conflicts'], [
+            {'path': 'code.txt', 'reason': 'foreign-reservation'},
+        ])
+        branch_alignment.resume_publication_retirements()
+        self.assertEqual(code.read_text(), 'Source initiale\n')
+        self.assertTrue(self.checkout.exists())
+        self.assertEqual(self.delivery.plan['worktree_cleanup']['state'], 'DEFERRED')
+        paths.return_value = []
+        branch_alignment.resume_publication_retirements()
+        self.assertEqual(code.read_text(), 'Source publiée\n')
+        self.assertTrue(self.checkout.exists())
+        self.assertEqual(self.delivery.plan['workspace_projection']['state'], 'SYNCHRONIZED')
+        self.run.state = 'CLOSED'
+        branch_alignment.resume_publication_retirements(self.run.pk)
+        self.assert_retired()
+        self.assertEqual(self.delivery.plan[branch_alignment.RETIREMENT]['deferral']['reason'],
+                         'git-alignment-projection-reserved')
+
+    def setup_report_preimages(self):
+        archive = self.root / 'openspec' / 'changes' / 'archive' / '2026-12-22-recette'
+        archive.mkdir(parents=True)
+        (archive / 'STATISTICS.md').write_text('Rapport individuel livré\n')
+        (self.root / 'STATISTICS.md').write_text('Rapport global livré\n')
+        self.git('add', '.')
+        self.git('commit', '-m', 'Publier les rapports attestés')
+        commit = self.git('rev-parse', 'HEAD')
+        self.delivery.commit_oid = commit
+        self.delivery.plan['workspace_projection'] = self.projection('SYNCHRONIZED', commit)
+        paths = ['STATISTICS.md', str((archive / 'STATISTICS.md').relative_to(self.root))]
+        self.delivery.plan['git']['publication_reports'] = {
+            'snapshot': {'head': self.base, 'tree': commit, 'paths': paths},
+        }
+        receipt = SimpleNamespace(receipt={'commit': commit, 'system_paths': paths})
+        effect = self.enterContext(patch.object(GitSessionEffect.objects, 'filter'))
+        effect.return_value.first.return_value = receipt
+        self.git('read-tree', commit, root=self.checkout)
+        self.assertIn('STATISTICS.md', self.git('status', '--porcelain', root=self.checkout))
+        self.defer('git-alignment-worktree-local-content')
+
+    def test_attested_report_preimages_are_reconciled(self):
+        self.setup_report_preimages()
+        branch_alignment.resume_publication_retirements(self.run.pk)
+        self.assert_retired()
+
+    def test_unattested_local_content_protects_the_worktree(self):
+        self.setup_report_preimages()
+        (self.checkout / 'code.txt').write_text('Modification locale étrangère\n')
+        branch_alignment.resume_publication_retirements(self.run.pk)
+        retained = self.delivery.plan[branch_alignment.RETIREMENT]
+        self.assertEqual(retained['state'], 'RETAINED')
+        self.assertEqual(retained['reason'], 'git-alignment-worktree-local-content')
+        self.assertEqual((self.checkout / 'code.txt').read_text(), 'Modification locale étrangère\n')
+        self.assertIn(self.ref, self.git('for-each-ref', '--format=%(refname)', 'refs/heads'))
+
+    def test_resume_after_physical_removal_without_replaying_worktree_remove(self):
+        self.defer('git-alignment-projection-reserved')
+        original_git = session_delivery._git
+
+        def interrupt_after_removal(*args, **kwargs):
+            if args[3:5] == ('update-ref', '-d'):
+                raise Refused('session-delivery-result-unknown')
+            return original_git(*args, **kwargs)
+
+        with patch.object(session_delivery, '_git', side_effect=interrupt_after_removal):
+            branch_alignment.resume_publication_retirements()
+        self.assertFalse(self.checkout.exists())
+        self.assertIn(self.ref, self.git('for-each-ref', '--format=%(refname)', 'refs/heads'))
+        self.assertEqual(self.delivery.plan[branch_alignment.RETIREMENT]['state'], 'RUNNING')
+        with patch.object(session_delivery, '_git', wraps=original_git) as observed:
+            branch_alignment.resume_publication_retirements()
+            self.assertFalse(any(call.args[3:5] == ('worktree', 'remove') for call in observed.call_args_list))
+        self.assert_retired()
+        self.delivery_query.assert_called_with(
+            state='COMPLETED', plan__worktree_retirement__state__in=('PENDING', 'RUNNING'),
+        )
 
 
 if __name__ == '__main__':

@@ -1,5 +1,11 @@
 # Historique des versions
 
+## 4.28.1 - 2026-12-22-22-20 - Publié
+
+    - 2026-12-22-22-20 - resume-deferred-session-worktree-retirement
+        * Reprend les retraits de worktrees différés sur le reçu de publication initial après la libération des réservations.
+        * Réutilise les preuves des rapports publiés et vérifie la disparition de la branche, du rattachement Git et du dossier avant de confirmer le retrait.
+
     - 2026-12-22-22-04 - allow-flatpak-catalog-registration
         * Ajouter les applications au catalogue Flatpak par leur identifiant Flathub.
         * Remplacer le bloc Inventaire Flatpak système par le formulaire d’ajout.

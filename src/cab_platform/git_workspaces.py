@@ -1145,42 +1145,7 @@ def reconcile(actor, data, *, preview):
 
 
 def retire_closed(run_id):
-    """Retire une copie publiée seulement si son contenu est intégralement repris."""
-    from .core.models import GitDelivery, Run
-    from .git_commit_remove import context
-    from .preexisting_git import git_guard
-    from .session_delivery import _git, _head
+    """Réévalue l'intention de retrait de la publication à la clôture du RUN."""
+    from .branch_alignment import resume_publication_retirements
 
-    with git_guard(), transaction.atomic():
-        run = Run.objects.select_for_update().get(pk=run_id)
-        workspace = run.configuration.get(KEY)
-        if not workspace or workspace.get('state') == 'RETIRED':
-            return
-        if run.state != 'CLOSED' or not c.no_pending(run):
-            return
-        delivery = GitDelivery.objects.filter(run=run, state='COMPLETED').first()
-        if delivery is None or delivery.plan.get('workspace_projection', {}).get('state') != 'SYNCHRONIZED':
-            return
-        project = run.project
-        source = source_project(run)
-        options, env = context(project)
-        branch, _ = _head(source, options, env)
-        if branch != 'refs/heads/' + workspace['branch']:
-            return
-        # L'index de travail peut encore pointer sur la base de départ.
-        # Le reset mixed n'écrit aucun fichier de cette arborescence.
-        synchronized = _git(source, options, env, 'reset', '--mixed', delivery.commit_oid)
-        if synchronized.returncode != 0:
-            return
-        status = _git(source, options, env, 'status', '--porcelain', '-z', '--untracked-files=all', '--ignored')
-        if status.returncode != 0 or status.stdout:
-            c.event(run, 'git-worktree-retained', {'reason': 'local-content', 'commit': delivery.commit_oid})
-            return
-        removed = _git(project, options, env, 'worktree', 'remove', workspace['root'])
-        if removed.returncode != 0:
-            c.event(run, 'git-worktree-retained', {'reason': 'worktree-remove-refused', 'commit': delivery.commit_oid})
-            return
-        retired = {**workspace, 'state': 'RETIRED', 'commit': delivery.commit_oid}
-        run.configuration = {**run.configuration, KEY: retired}
-        run.save(update_fields=['configuration', 'updated'])
-        c.event(run, 'git-worktree-retired', retired)
+    resume_publication_retirements(run_id)

@@ -1,0 +1,27 @@
+## ADDED Requirements
+
+### Requirement: Reprise persistante du retrait différé d'un worktree de session
+
+CAB MUST inscrire le retrait différé dans le reçu d'origine avec le commit intégré, la cible et l'identité de la copie. La réussite de la publication MUST conserver le résultat de retrait comme différé tant que le retrait reste à effectuer. Le retrait MUST utiliser le même contrôle Git en publication, en clôture et après redémarrage.
+
+#### Scenario: Réservation étrangère libérée
+
+- **GIVEN** une publication attestée et une projection dont les seuls obstacles sont des réservations étrangères
+- **WHEN** la projection redevient sûre
+- **THEN** CAB MUST reprendre la projection sur le même reçu sous verrou, puis réévaluer le retrait à la clôture
+- **AND** CAB MUST conserver le commit et les effets de publication acquis.
+
+#### Scenario: Préimages de rapports attestées
+
+- **GIVEN** le RUN clôturé, sa projection attestée et une copie de session intégrée conservée par un reçu de retrait différé
+- **WHEN** les écarts locaux correspondent aux préimages et rapports attestés par ce reçu
+- **THEN** CAB MUST employer les preuves de publication pour réconcilier la copie avant le retrait
+- **AND** CAB MUST conserver la copie et le motif si un contenu local ne correspond pas à ces preuves.
+
+#### Scenario: Interruption après retrait du worktree
+
+- **GIVEN** une intention persistante et une interruption entre le retrait du worktree et celui de sa branche
+- **WHEN** CAB reprend le traitement sous verrou
+- **THEN** CAB MUST vérifier l'intégration et l'identité de la référence restante avant de la retirer
+- **AND** CAB MUST confirmer l'absence de la référence locale, du rattachement Git et du dossier avant d'attester le retrait
+- **AND** CAB MUST préserver les reçus de publication et laisser les copies protégées ou sans intention admissible à leur état observé.
