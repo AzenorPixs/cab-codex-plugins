@@ -1,8 +1,6 @@
 """Collecte locale périodique des paquets système."""
 
 import logging
-from pathlib import Path
-import re
 import subprocess
 
 from django.db import DatabaseError, close_old_connections, transaction
@@ -14,16 +12,8 @@ log = logging.getLogger(__name__)
 
 SOURCES = {
     'apt': 'dpkg',
-    'github': 'DIU',
     'flatpak': 'Flatpak système',
 }
-# Installations système gérées par le catalogue GitHub de DIU.
-DIU_GITHUB = (
-    ('codex-cli', 'codex'),
-    ('opencode', 'opencode'),
-)
-
-
 def inventory_command(*argv):
     return subprocess.run(
         argv, check=True, capture_output=True, encoding='utf-8', timeout=10,
@@ -41,27 +31,6 @@ def installed_apt():
         status, name, version = line.split('\t')
         if status == 'installed':
             items.append({'name': name, 'version': version})
-    return items
-
-
-def installed_github():
-    items = []
-    for name, binary in DIU_GITHUB:
-        link = Path('/usr/local/bin') / binary
-        root = Path('/usr/local/lib') / binary / 'packages'
-        try:
-            target = link.resolve(strict=True)
-        except FileNotFoundError:
-            if link.is_symlink():
-                raise
-            continue
-        if not target.is_relative_to(root) or not target.is_file():
-            continue
-        output = inventory_command(str(link), '--version').strip()
-        match = re.fullmatch(r'(?:codex-cli )?v?(\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.+-]+)?)', output)
-        if not match:
-            raise ValueError('diu-version-unavailable')
-        items.append({'name': name, 'version': match[1]})
     return items
 
 
@@ -95,7 +64,7 @@ def refresh():
     close_old_connections()
     try:
         for category, collect in (
-            ('apt', installed_apt), ('github', installed_github), ('flatpak', installed_flatpak),
+            ('apt', installed_apt), ('flatpak', installed_flatpak),
         ):
             attempted_at = timezone.now()
             try:

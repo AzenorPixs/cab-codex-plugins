@@ -1,5 +1,9 @@
 # Historique des versions
 
+    - 2026-12-22-12-13 - manage-github-packages-from-devops
+        * Gérer les paquets Github depuis le catalogue PostgreSQL et les overviews de DevOps.
+        * Lire la dernière release directement, puis cibler les tags compatibles si nécessaire.
+
 ## 4.27.14 - 2026-12-22-11-44 - Publié
 
     - 2026-12-22-11-44 - reconcile-expired-ted-review-writes

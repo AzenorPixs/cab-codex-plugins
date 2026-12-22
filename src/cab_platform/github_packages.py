@@ -1,0 +1,557 @@
+"""Catalogue et opérations des paquets publiés dans Github Releases."""
+
+from datetime import timedelta
+import fcntl
+import gzip
+import hashlib
+import json
+import logging
+import os
+from pathlib import Path, PurePosixPath
+import platform
+import pwd
+import re
+import shutil
+import stat
+import subprocess
+import tarfile
+import tempfile
+import time
+from urllib.error import HTTPError, URLError
+from urllib.parse import quote, urlsplit
+from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_opener
+import zipfile
+
+from django.db import close_old_connections, transaction
+from django.utils import timezone
+from django.utils.dateparse import parse_datetime
+
+from .core.models import GithubPackage, Run
+from .paths import STATE
+
+log = logging.getLogger(__name__)
+ROOT = STATE / 'github-packages'
+INSTALLATIONS = Path('/usr/local/lib/cab-github-packages')
+MIGRATION_FILE = 'src/cab_platform/core/migrations/0096_github_packages.py'
+REPOSITORY = re.compile(r'https://github\.com/([A-Za-z0-9][A-Za-z0-9-]{0,38})/([A-Za-z0-9_.-]{1,100})/?')
+TAG = re.compile(r'(?:[A-Za-z][A-Za-z0-9._-]{0,40}-)?v?([0-9]{1,8})\.([0-9]{1,8})\.([0-9]{1,8})')
+ASSET = re.compile(r'[A-Za-z0-9._+-]{1,240}')
+BINARY_MAX = 256 * 1024 * 1024
+DOWNLOAD_MAX = 512 * 1024 * 1024
+LOOKUP_REVISION = 2
+PENDING = {'pending', 'downloading', 'verifying', 'installing', 'removing'}
+ARCHITECTURES = {
+    'x86_64': ('x86_64', 'x64', 62),
+    'aarch64': ('aarch64', 'arm64', 183),
+}
+DEFAULTS = {
+    'openai/codex': {'name': 'Codex CLI', 'binary': 'codex', 'major': None,
+                    'asset': 'codex-package-{arch}-unknown-linux-musl.tar.gz', 'member': 'bin/codex',
+                    'companions': ['codex-path/rg']},
+    'anomalyco/opencode': {'name': 'OpenCode CLI', 'binary': 'opencode', 'major': 2,
+                           'asset': 'opencode-linux-{github_arch}.tar.gz', 'member': 'opencode'},
+}
+
+
+class GithubPackageError(ValueError):
+    """Diagnostic public, indépendant des URL de téléchargement et des sorties système."""
+
+
+def repository_key(url):
+    match = REPOSITORY.fullmatch(url.strip())
+    if not match or match[2].lower().endswith('.git') or match[2] in {'.', '..'}:
+        raise GithubPackageError('github-package-url-invalid')
+    return '/'.join(match.groups()).lower()
+
+
+def stable_version(tag):
+    match = TAG.fullmatch(tag or '') if isinstance(tag, str) else None
+    return tuple(map(int, match.groups())) if match else None
+
+
+def require_member(value):
+    if (not value or len(value) > 240 or not all(ASSET.fullmatch(part) and part not in {'.', '..'}
+                                                  for part in value.split('/'))):
+        raise GithubPackageError('github-package-member-invalid')
+    return value
+
+
+class GithubRedirect(HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        target = urlsplit(newurl)
+        api = urlsplit(req.full_url).hostname == 'api.github.com'
+        allowed = {'api.github.com'} if api else {'github.com', 'release-assets.githubusercontent.com',
+                                                  'objects.githubusercontent.com'}
+        if (target.scheme != 'https' or target.netloc not in allowed
+                or target.hostname not in allowed):
+            raise GithubPackageError('github-package-redirect-refused')
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+HTTP = build_opener(ProxyHandler({}), GithubRedirect())
+
+
+def read_release(repository, tag=None):
+    endpoint = 'latest' if tag is None else 'tags/' + quote(tag, safe='')
+    url = f'https://api.github.com/repos/{repository}/releases/{endpoint}'
+    request = Request(url, headers={'Accept': 'application/vnd.github+json', 'User-Agent': 'CAB'})
+    try:
+        with HTTP.open(request, timeout=8) as response:
+            payload = response.read(4 * 1024 * 1024 + 1)
+    except HTTPError as error:
+        if error.code == 404:
+            return None
+        raise
+    if len(payload) > 4 * 1024 * 1024:
+        raise GithubPackageError('github-package-release-too-large')
+    release = json.loads(payload)
+    if not isinstance(release, dict):
+        raise GithubPackageError('github-package-releases-invalid')
+    return release
+
+
+def remote_tags(repository, major):
+    command = ['/usr/bin/git', '-c', 'protocol.version=2', 'ls-remote', '--tags', '--refs',
+               'https://github.com/' + repository]
+    if major is not None:
+        command.extend((f'refs/tags/{major}.*', f'refs/tags/v{major}.*',
+                        f'refs/tags/*-{major}.*', f'refs/tags/*-v{major}.*'))
+    try:
+        result = subprocess.run(
+            command, check=True, capture_output=True, timeout=10, text=True, cwd='/',
+            env={'PATH': '/usr/bin:/bin', 'LANG': 'C.UTF-8', 'GIT_TERMINAL_PROMPT': '0',
+                 'GIT_CONFIG_NOSYSTEM': '1', 'GIT_CONFIG_GLOBAL': '/dev/null'},
+        )
+    except (OSError, ValueError, subprocess.SubprocessError) as error:
+        raise GithubPackageError('github-package-refresh-unavailable') from error
+    refs = (line.partition('\t')[2].removeprefix('refs/tags/') for line in result.stdout.splitlines())
+    versions = ((stable_version(tag), tag) for tag in refs)
+    candidates = ((version, tag) for version, tag in versions
+                  if version is not None and (major is None or version[0] == major))
+    return (tag for _, tag in sorted(candidates, reverse=True))
+
+
+def eligible_releases(repository, major=None):
+    latest = read_release(repository)
+    if latest is not None:
+        yield latest
+    latest_tag = latest.get('tag_name') if latest else None
+    tags = (tag for tag in remote_tags(repository, major) if tag != latest_tag)
+    for count, tag in enumerate(tags):
+        if count == 12:
+            raise GithubPackageError('github-package-release-search-limit')
+        release = read_release(repository, tag)
+        if release is not None:
+            yield release
+
+
+def release_options(releases, major=None):
+    if major is not None and not 0 <= major <= 99999999:
+        raise GithubPackageError('github-package-major-invalid')
+    options = []
+    for release in releases:
+        if not isinstance(release, dict) or release.get('draft') or release.get('prerelease'):
+            continue
+        tag = release.get('tag_name')
+        version = stable_version(tag)
+        if version is None or major is not None and version[0] != major:
+            continue
+        if not isinstance(release.get('assets'), list):
+            continue
+        for asset in release['assets']:
+            if not isinstance(asset, dict):
+                continue
+            name = asset.get('name')
+            digest = asset.get('digest')
+            size = asset.get('size')
+            if (not isinstance(name, str) or not ASSET.fullmatch(name) or name in {'.', '..'}
+                    or not isinstance(digest, str) or not re.fullmatch('sha256:[0-9a-f]{64}', digest)
+                    or type(size) is not int or not 0 < size <= DOWNLOAD_MAX):
+                continue
+            options.append({'tag': tag, 'version': '.'.join(map(str, version)), 'name': name,
+                            'sha256': digest[7:], 'size': size})
+    return sorted(options, key=lambda item: stable_version(item['version']), reverse=True)
+
+
+def discover(url, major=None):
+    repo = repository_key(url)
+    for release in eligible_releases(repo, major):
+        options = release_options([release], major)
+        if options:
+            return {'repository': repo, 'assets': options[:100]}
+    return {'repository': repo, 'assets': []}
+
+
+def asset_name(template, release):
+    arch = ARCHITECTURES.get(platform.machine())
+    if arch is None:
+        raise GithubPackageError('github-package-platform-unsupported')
+    name = template.replace('{arch}', arch[0]).replace('{github_arch}', arch[1])
+    return name.replace('{version}', release['version']).replace('{tag}', release['tag'])
+
+
+def selected_release(config, releases):
+    return next((asset for asset in release_options(releases, config.get('major'))
+                 if asset['name'] == asset_name(config['asset'], asset)), None)
+
+
+def remote_release(repository, config):
+    for release in eligible_releases(repository, config.get('major')):
+        selected = selected_release(config, [release])
+        if selected is not None:
+            return selected
+    return None
+
+
+def origin(row):
+    return INSTALLATIONS / row.repository
+
+
+def local_state(row):
+    root = origin(row)
+    link = root / 'current'
+    if link.is_symlink():
+        target = os.readlink(link)
+        if not re.fullmatch(r'releases/[0-9a-f]{64}', target):
+            raise GithubPackageError('github-package-installation-invalid')
+        folder = root / target
+        metadata = json.loads((folder / 'receipt.json').read_text(encoding='utf-8'))
+        config = row.data['config']
+        binary = folder / metadata['member']
+        if (metadata['repository'] != row.repository or metadata['asset']['sha256'] != folder.name
+                or metadata['member'] != config.get('member') and config.get('member')
+                or not binary.is_file() or binary.is_symlink() or not os.access(binary, os.X_OK)
+                or file_digest(binary) != metadata['executable_sha256']):
+            raise GithubPackageError('github-package-installation-invalid')
+        return {'managed': True, 'version': metadata['asset']['version'], 'path': str(link / metadata['member'])}
+    if link.exists():
+        raise GithubPackageError('github-package-installation-invalid')
+    default = DEFAULTS.get(row.repository)
+    if default is None:
+        return None
+    binary = Path('/usr/local/bin') / default['binary']
+    if not binary.is_file():
+        return None
+    try:
+        user = pwd.getpwnam('nobody')
+        identity = {'user': user.pw_uid, 'group': user.pw_gid, 'extra_groups': []} if os.geteuid() == 0 else {}
+        with tempfile.TemporaryDirectory(prefix='cab-package-probe-') as scratch:
+            if identity:
+                os.chown(scratch, user.pw_uid, user.pw_gid)
+            output = subprocess.run(
+                [str(binary), '--version'], check=True, timeout=3, capture_output=True,
+                text=True, cwd=scratch, env={'LANG': 'C.UTF-8', 'PATH': '/usr/bin:/bin',
+                                             'HOME': scratch, 'TMPDIR': scratch}, **identity,
+            ).stdout.strip().split()
+    except (OSError, ValueError, subprocess.SubprocessError):
+        output = []
+    version = stable_version(output[-1]) if output else None
+    return {'managed': False, 'version': '.'.join(map(str, version)) if version else None, 'path': str(binary)}
+
+
+def file_digest(path):
+    with path.open('rb') as stream:
+        return hashlib.file_digest(stream, 'sha256').hexdigest()
+
+
+def writes_allowed():
+    return not Run.objects.filter(configuration__ted__state__in=['ACTIVE', 'REVIEWED', 'RESTORE_PENDING'],
+                                  configuration__ted__files__has_key=MIGRATION_FILE).exists()
+
+
+def seed():
+    for repo, default in DEFAULTS.items():
+        GithubPackage.objects.get_or_create(repository=repo, defaults={'data': {'config': default}})
+
+
+def add_package(name, url, asset, member, major):
+    repo = repository_key(url)
+    name = name.strip()
+    if not name or len(name) > 120 or any(ord(char) < 32 for char in name):
+        raise GithubPackageError('github-package-name-invalid')
+    config = {'name': name, 'asset': asset, 'member': require_member(member) if member else '',
+              'major': major}
+    if not ASSET.fullmatch(asset) or asset in {'.', '..'}:
+        raise GithubPackageError('github-package-asset-invalid')
+    remote = remote_release(repo, config)
+    if remote is None:
+        raise GithubPackageError('github-package-asset-unavailable')
+    seed()
+    _, created = GithubPackage.objects.get_or_create(repository=repo, defaults={'data': {
+        'config': config, 'remote': remote, 'checked_at': timezone.now().isoformat(),
+    }})
+    if not created:
+        raise GithubPackageError('github-package-already-registered')
+    return repo
+
+
+def public_row(row):
+    data = row.data or {}
+    local, remote = data.get('local'), data.get('remote')
+    error = data.get('error')
+    config = data.get('config', {})
+    outdated = bool(local and remote and stable_version(local.get('version'))
+                    and stable_version(local['version']) < stable_version(remote['version']))
+    return {'repository': row.repository, 'url': 'https://github.com/' + row.repository,
+            'name': config['name'], 'major': config.get('major'), 'asset': config['asset'],
+            'member': config.get('member'), 'local': local, 'remote': remote, 'outdated': outdated,
+            'error': error, 'checked_at': data.get('checked_at'), 'operations': data.get('operations', [])}
+
+
+@transaction.atomic
+def queue_operation(repo, action, request_id, confirmed, expected_digest):
+    if (action not in {'install', 'update', 'uninstall'} or not confirmed
+            or not re.fullmatch(r'[A-Za-z0-9_-]{1,80}', request_id)):
+        raise GithubPackageError('github-package-confirmation-required')
+    row = GithubPackage.objects.select_for_update().get(repository=repo)
+    data = row.data
+    operations = data.get('operations', [])
+    intent = {'action': action, 'expected_digest': expected_digest}
+    for previous in operations:
+        if previous['id'] == request_id:
+            if previous['intent'] != intent:
+                raise GithubPackageError('github-package-operation-conflict')
+            return previous
+        if previous['state'] in PENDING:
+            raise GithubPackageError('github-package-operation-pending')
+    local, remote = data.get('local'), data.get('remote')
+    if action == 'uninstall':
+        if not local or not local['managed']:
+            raise GithubPackageError('github-package-unmanaged')
+    elif remote is None or remote['sha256'] != expected_digest:
+        raise GithubPackageError('github-package-release-changed')
+    elif (action == 'install' and local and local['managed']
+          or action == 'update' and not public_row(row)['outdated']):
+        raise GithubPackageError('github-package-action-invalid')
+    operation = {'id': request_id, 'intent': intent, 'state': 'pending', 'release': remote,
+                 'created_at': timezone.now().isoformat(), 'history': ['pending']}
+    row.data = {**data, 'operations': [operation, *operations]}
+    row.save(update_fields=['data'])
+    return operation
+
+
+@transaction.atomic
+def progress(repo, request_id, state, *, error=None, local=None):
+    row = GithubPackage.objects.select_for_update().get(repository=repo)
+    data = row.data
+    current, *past = data['operations']
+    if current['id'] != request_id or current['state'] not in PENDING:
+        raise GithubPackageError('github-package-operation-changed')
+    stamp = timezone.now().isoformat()
+    history = current['history']
+    next_history = history if history[-1] == state else [*history, state]
+    receipt = {**current, 'state': state, 'updated_at': stamp, 'history': next_history}
+    if state == 'completed':
+        data = {**data, 'local': local, 'checked_at': stamp, 'error': None}
+    elif state == 'failed':
+        receipt['error'] = error
+        data = {**data, 'error': error, 'checked_at': stamp}
+    row.data = {**data, 'operations': [receipt, *past]}
+    row.save(update_fields=['data'])
+
+
+def download(repository, asset, target):
+    tag = asset['tag']
+    if stable_version(tag) is None or not ASSET.fullmatch(asset['name']):
+        raise GithubPackageError('github-package-asset-invalid')
+    request = Request(f"https://github.com/{repository}/releases/download/{tag}/{asset['name']}",
+                      headers={'User-Agent': 'CAB'})
+    with HTTP.open(request, timeout=15) as result, target.open('xb') as output:
+        remaining = asset['size']
+        deadline = time.monotonic() + 120
+        while chunk := result.read(min(1024 * 1024, remaining + 1)):
+            if time.monotonic() > deadline:
+                raise GithubPackageError('github-package-download-timeout')
+            remaining -= len(chunk)
+            if remaining < 0:
+                raise GithubPackageError('github-package-size-invalid')
+            output.write(chunk)
+    if remaining or file_digest(target) != asset['sha256']:
+        raise GithubPackageError('github-package-digest-invalid')
+
+
+def write_member(source, size, target):
+    if not 0 < size <= BINARY_MAX:
+        raise GithubPackageError('github-package-size-invalid')
+    target.parent.mkdir(parents=True, exist_ok=True)
+    with target.open('xb') as output:
+        shutil.copyfileobj(source, output, length=1024 * 1024)
+    if target.stat().st_size != size:
+        raise GithubPackageError('github-package-size-invalid')
+    target.chmod(0o755)
+
+
+class BoundedArchive:
+    def __init__(self, stream):
+        self.stream = stream
+        self.remaining = DOWNLOAD_MAX * 2
+
+    def read(self, size):
+        if size > self.remaining:
+            raise GithubPackageError('github-package-archive-too-large')
+        chunk = self.stream.read(size)
+        self.remaining -= len(chunk)
+        return chunk
+
+
+def extract_executables(artifact, name, output, members):
+    if name.endswith(('.tar.gz', '.tgz')):
+        with gzip.open(artifact, 'rb') as stream, tarfile.open(mode='r|', fileobj=BoundedArchive(stream)) as archive:
+            pending = set(members)
+            for entry in archive:
+                located = PurePosixPath(entry.name).as_posix()
+                if located in pending:
+                    if not entry.isfile():
+                        raise GithubPackageError('github-package-member-invalid')
+                    with archive.extractfile(entry) as stream:
+                        write_member(stream, entry.size, output / located)
+                    pending.remove(located)
+                    if not pending:
+                        return
+    elif name.endswith('.zip'):
+        with zipfile.ZipFile(artifact) as archive:
+            for member in members:
+                entry = archive.getinfo(member)
+                mode = entry.external_attr >> 16
+                if entry.is_dir() or stat.S_ISLNK(mode):
+                    raise GithubPackageError('github-package-member-invalid')
+                with archive.open(entry) as stream:
+                    write_member(stream, entry.file_size, output / member)
+        return
+    elif len(members) == 1:
+        with artifact.open('rb') as stream:
+            write_member(stream, artifact.stat().st_size, output / members[0])
+        return
+    raise GithubPackageError('github-package-member-invalid')
+
+
+def confirm_binary(binary):
+    arch = ARCHITECTURES.get(platform.machine())
+    with binary.open('rb') as stream:
+        header = stream.read(20)
+    if (arch is None or len(header) != 20 or header[:6] != b'\x7fELF\x02\x01'
+            or int.from_bytes(header[18:20], 'little') != arch[2]):
+        raise GithubPackageError('github-package-platform-mismatch')
+
+
+def installation_dirs(root):
+    releases = root / 'releases'
+    for folder in (INSTALLATIONS, root.parent, root, releases):
+        try:
+            folder.mkdir(mode=0o755)
+        except FileExistsError:
+            pass
+        else:
+            folder.chmod(0o755)
+        info = folder.lstat()
+        if (not stat.S_ISDIR(info.st_mode) or info.st_uid != os.geteuid()
+                or info.st_mode & 0o022):
+            raise GithubPackageError('github-package-installation-invalid')
+    return releases
+
+
+def install_release(row, operation):
+    repo, identifier, asset = row.repository, operation['id'], operation['release']
+    root = origin(row)
+    config = row.data['config']
+    member = config.get('member') or 'bin/' + config.get('binary', 'application')
+    members = [require_member(value) for value in [member, *config.get('companions', [])]]
+    releases = installation_dirs(root)
+    target = releases / asset['sha256']
+    if not target.exists():
+        with tempfile.TemporaryDirectory(dir=root) as scratch:
+            artifact, extracted = Path(scratch) / 'asset', Path(scratch) / 'release'
+            progress(repo, identifier, 'downloading')
+            download(repo, asset, artifact)
+            progress(repo, identifier, 'verifying')
+            extract_executables(artifact, asset['name'], extracted, members)
+            extracted.chmod(0o755)
+            for selected in members:
+                binary = extracted / selected
+                confirm_binary(binary)
+                for folder in binary.parents:
+                    if folder == extracted:
+                        break
+                    folder.chmod(0o755)
+            record = {'repository': repo, 'asset': asset, 'member': member,
+                      'executable_sha256': file_digest(extracted / member)}
+            manifest = extracted / 'receipt.json'
+            manifest.write_text(json.dumps(record), encoding='utf-8')
+            manifest.chmod(0o644)
+            extracted.rename(target)
+    progress(repo, identifier, 'installing')
+    with tempfile.TemporaryDirectory(dir=root) as scratch:
+        link = Path(scratch) / 'current'
+        link.symlink_to(target.relative_to(root))
+        os.replace(link, root / 'current')
+    return local_state(row)
+
+
+def perform(row, operation):
+    repo, identifier = row.repository, operation['id']
+    try:
+        if operation['intent']['action'] == 'uninstall':
+            progress(repo, identifier, 'removing')
+            link = origin(row) / 'current'
+            if not link.is_symlink() and link.exists():
+                raise GithubPackageError('github-package-installation-invalid')
+            link.unlink(missing_ok=True)
+            local = local_state(row)
+        else:
+            local = install_release(row, operation)
+        progress(repo, identifier, 'completed', local=local)
+    except GithubPackageError as error:
+        progress(repo, identifier, 'failed', error=str(error))
+    except (OSError, ValueError, KeyError, tarfile.TarError, zipfile.BadZipFile):
+        progress(repo, identifier, 'failed', error='github-package-operation-failed')
+
+
+def refresh_row(row):
+    data = row.data
+    checked = parse_datetime(data['checked_at']) if data.get('checked_at') else None
+    if (data.get('lookup_revision') == LOOKUP_REVISION and checked
+            and checked > timezone.now() - timedelta(minutes=15)):
+        return
+    updated = {'checked_at': timezone.now().isoformat(), 'lookup_revision': LOOKUP_REVISION}
+    try:
+        updated['local'] = local_state(row)
+        remote = remote_release(row.repository, data['config'])
+        if remote is None:
+            raise GithubPackageError('github-package-asset-unavailable')
+        error = ('github-package-version-unavailable'
+                 if updated['local'] and not updated['local']['version'] else None)
+        updated.update(remote=remote, error=error)
+    except GithubPackageError as error:
+        updated['error'] = str(error)
+    except (OSError, ValueError, KeyError, URLError):
+        updated['error'] = 'github-package-refresh-unavailable'
+    with transaction.atomic():
+        current = GithubPackage.objects.select_for_update().get(pk=row.pk)
+        if current.data == data:
+            current.data = {**data, **updated}
+            current.save(update_fields=['data'])
+
+
+def cycle():
+    close_old_connections()
+    try:
+        if not writes_allowed():
+            return
+        ROOT.mkdir(mode=0o755, exist_ok=True)
+        with (ROOT / 'worker.lock').open('a') as lock:
+            try:
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                return
+            seed()
+            idle = []
+            for row in GithubPackage.objects.order_by('repository'):
+                operations = row.data.get('operations', [])
+                if operations and operations[0]['state'] in PENDING:
+                    perform(row, operations[0])
+                else:
+                    idle.append(row)
+            for row in idle:
+                refresh_row(row)
+    finally:
+        close_old_connections()

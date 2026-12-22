@@ -1640,6 +1640,20 @@ def devops_system_packages(request, category: str):
     from .models import DevOpsInventory
 
     principal(request)
+    if category == 'github':
+        from cab_platform.github_packages import public_row
+        from .models import GithubPackage
+
+        packages = [public_row(row) for row in GithubPackage.objects.order_by('repository')]
+        response = JsonResponse({
+            'source': 'CAB',
+            'items': [{'name': item['name'], 'version': item['local']['version']}
+                      for item in packages if item['local']],
+            'collected_at': max((item['checked_at'] for item in packages if item['checked_at']), default=None),
+            'unavailable': bool(packages) and all(item['error'] for item in packages),
+        })
+        response['Cache-Control'] = 'no-store'
+        return response
     commands.require(category in SOURCES, 'devops-package-category-not-found', 404)
     row = DevOpsInventory.objects.filter(category=category).first()
     response = JsonResponse({
@@ -1650,6 +1664,78 @@ def devops_system_packages(request, category: str):
     })
     response['Cache-Control'] = 'no-store'
     return response
+
+
+class GithubPackageDiscovery(Schema):
+    url: str
+    major: int | None = None
+
+
+class GithubPackageAdd(GithubPackageDiscovery):
+    name: str
+    asset: str
+    member: str = ''
+
+
+class GithubPackageOperation(Schema):
+    action: str
+    request_id: str
+    confirmed: StrictBool
+    expected_digest: str | None = None
+
+
+@api.get('/devops/github-packages')
+def list_github_packages(request):
+    from cab_platform.github_packages import public_row
+    from .models import GithubPackage
+
+    actor = principal(request)
+    response = JsonResponse({'admin': actor.role == 'admin', 'packages': [
+        public_row(row) for row in GithubPackage.objects.order_by('repository') if row.data
+    ]})
+    response['Cache-Control'] = 'no-store'
+    return response
+
+
+def github_package_result(function, *args):
+    from cab_platform.github_packages import GithubPackageError
+    from .models import GithubPackage
+
+    try:
+        return function(*args)
+    except GithubPackage.DoesNotExist as error:
+        raise commands.Refused('github-package-not-found', 404) from error
+    except GithubPackageError as error:
+        raise commands.Refused(str(error), 409) from error
+    except (OSError, ValueError) as error:
+        raise commands.Refused('github-package-source-unavailable', 503) from error
+
+
+@api.post('/devops/github-packages/discover')
+def discover_github_package(request, body: GithubPackageDiscovery):
+    from cab_platform.github_packages import discover
+
+    principal(request, admin=True)
+    return github_package_result(discover, body.url, body.major)
+
+
+@api.post('/devops/github-packages')
+def register_github_package(request, body: GithubPackageAdd):
+    from cab_platform.github_packages import add_package, writes_allowed
+
+    principal(request, admin=True)
+    commands.require(writes_allowed(), 'github-package-qualification-active', 409)
+    return {'repository': github_package_result(add_package, body.name, body.url, body.asset, body.member, body.major)}
+
+
+@api.post('/devops/github-packages/{owner}/{repository}/operations')
+def operate_github_package(request, owner: str, repository: str, body: GithubPackageOperation):
+    from cab_platform.github_packages import queue_operation, writes_allowed
+
+    principal(request, admin=True)
+    commands.require(writes_allowed(), 'github-package-qualification-active', 409)
+    return github_package_result(queue_operation, f'{owner}/{repository}'.lower(), body.action,
+                                 body.request_id, body.confirmed, body.expected_digest)
 
 
 @api.get('/projects/{project_id}/templates')

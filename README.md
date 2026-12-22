@@ -1,6 +1,6 @@
 # Codex Approval Bridge — CAB
 
-Version : 4.27.12
+Version : 4.27.14
 
 ## Composants
 
@@ -88,6 +88,20 @@ affichent les relevés locaux du serveur. CAB conserve ces relevés dans la
 table PostgreSQL `devops`. Si une collecte échoue, l’onglet affiche
 l’indisponibilité de la source et conserve le dernier relevé réussi.
 Flatpak utilise la route `/devops/flatpak/packages/flatpak`.
+
+
+L’onglet Github conserve ses métadonnées et ses reçus dans la table
+`devops_github_packages`. Un administrateur ajoute un dépôt par son URL et
+choisit un artefact de release stable dont Github fournit le SHA-256. CAB
+prend en charge les exécutables Linux et les membres d’archives tar.gz ou
+zip. Les copies gérées sont accessibles par le chemin indiqué dans
+l’overview, sous `/usr/local/lib/cab-github-packages`. Une désinstallation
+retire le lien actif de la copie gérée et préserve les données du logiciel.
+OpenCode suit uniquement les releases stables 2.x.
+Pour relever une version, CAB demande la dernière release publiée et vérifie
+ses métadonnées. Si elle ne correspond pas au canal ou à l’artefact, CAB
+consulte les tags distants puis les releases ciblées. Le téléchargement de
+l’artefact intervient au cours d’une installation ou d’une mise à jour confirmée.
 
 ### Changelog des sources
 

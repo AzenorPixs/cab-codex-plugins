@@ -1,6 +1,7 @@
 import {useQuery} from '@tanstack/react-query'
 import {Link,Outlet,useRouterState} from '@tanstack/react-router'
 import {api} from './api'
+import {DevOpsGithubPackages} from './DevOpsGithubPackages'
 
 const devOpsCategories=[
   ['database','Base de Données'],
@@ -105,6 +106,10 @@ export function DevOpsPackagesLayout(){
 }
 
 export function DevOpsPackage({category,label}:{category:PackageCategory;label:string}){
+  return category==='github'?<DevOpsGithubPackages/>:<DevOpsInventory category={category} label={label}/>
+}
+
+function DevOpsInventory({category,label}:{category:Exclude<PackageCategory,'github'>;label:string}){
   const query=useQuery({
     queryKey:['devops-package-inventory',category],
     queryFn:async ()=>{

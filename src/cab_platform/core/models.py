@@ -1195,6 +1195,14 @@ class DevOpsInventory(models.Model):
         db_table = 'devops'
 
 
+class GithubPackage(models.Model):
+    repository = models.TextField(primary_key=True)
+    data = models.JSONField(null=True)
+
+    class Meta:
+        db_table = 'devops_github_packages'
+
+
 class License(models.Model):
     name = models.TextField(primary_key=True)
     category = models.TextField(null=True)
