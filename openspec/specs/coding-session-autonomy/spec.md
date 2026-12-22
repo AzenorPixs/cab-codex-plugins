@@ -804,6 +804,17 @@ CAB MUST permettre à l’autorité du RUN de reprendre un report TED attesté a
 - **THEN** CAB MUST refuser l’amendement
 - **AND** une demande identique déjà admise MUST restituer son reçu.
 
+#### Scenario: Plusieurs reports attestés du même RUN
+
+- **WHEN** la nouvelle base correspond à une empreinte d’un report antérieur dans la chaîne vérifiée du même RUN
+- **THEN** CAB MUST réintégrer la dernière version reportée sans invalider les reçus intermédiaires
+
+#### Scenario: Avance de la branche et fusion vérifiée
+
+- **WHEN** CAB a réconcilié le worktree et prouvé les empreintes avant et après fusion du fichier reporté
+- **THEN** CAB MUST accepter le fichier fusionné si le paquet actif correspond à la base Git qui a servi à la fusion
+- **AND** CAB MUST conserver la protection si le reçu manque ou si l’une des empreintes diverge
+
 ### Requirement: Reprise des écritures expirées d’une revue TED reportée
 
 CAB MUST admettre la preuve de fusion d’un worktree privé lors d’une revue TED dont le report reste attesté. Le contrôle des écritures expirées et de l’avance commune MUST conserver les protections de fusion, de concurrence et d’effets indéterminés.

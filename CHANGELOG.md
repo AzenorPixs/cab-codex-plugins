@@ -1,5 +1,11 @@
 # Historique des versions
 
+## 4.27.16 - 2026-12-22-13-30 - Publié
+
+    - 2026-12-22-13-30 - requalify-ted-after-attested-source-advance
+        * Requalifier les reports TED successifs à partir des empreintes antérieures attestées.
+        * Préserver les fusions du worktree confirmées par CAB lors d’une mise à jour.
+
     - 2026-12-22-13-16 - refresh-devops-github-package-metadata
         * Actualiser les métadonnées locales et la dernière version Github compatible depuis Actions.
         * Différencier les icônes Actualiser et Mettre à jour et vérifier les liens vers l’overview et le dépôt.

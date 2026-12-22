@@ -702,6 +702,54 @@ def qualify_web(run, request, *, retry=False, candidate_path=None, previous_file
     return record
 
 
+def reported_web_ancestors(run, record):
+    """Retrouve uniquement les bases des reports reliés au dernier report."""
+    known = {path: {entry['baseline'], entry['current']} for path, entry in record['files'].items()}
+    successor = record
+    events = Event.objects.filter(run=run, kind='ted-report-reopened').order_by('-pk')
+    for event in events:
+        previous = event.data.get('previous', {})
+        earlier = previous.get('files', {})
+        if (previous.get('state') != 'REPORTED' or not previous.get('live_proof')
+                or previous.get('web_adapter') != successor.get('web_adapter')
+                or earlier.keys() != successor['files'].keys()
+                or any(item.get('source_baseline') != earlier[path].get('current')
+                       for path, item in successor['files'].items())
+                or event.data.get('receipt', {}).get('previous_deployment_digest') != deployment_digest(previous)
+                or not Event.objects.filter(run=run, kind='ted-report', pk__lt=event.pk,
+                                            data__digest=c.digest(previous)).exists()):
+            break
+        for path, item in earlier.items():
+            known[path].update((item['baseline'], item['current']))
+        successor = previous
+    return known
+
+
+def reconciled_report_source(run, path, reported, merged, packaged):
+    """Vérifie le triplet report, fusion CAB, puis base du paquet actif."""
+    from .git_commit_remove import context
+    from .git_workspaces import view
+    from .publication_changelog import git_blob
+    from .session_delivery import _git
+
+    workspace = view(run)
+    base = workspace.get('base')
+    if workspace['state'] != 'PREPARED' or not base or not packaged:
+        return False
+    event = Event.objects.filter(run=run, kind='git-worktree-baseline-refreshed',
+                                 data__target=base).order_by('-pk').first()
+    if event is None:
+        return False
+    writes = event.data.get('writes', {})
+    before = writes.get('before', {}).get(path) or {}
+    after = writes.get('after', {}).get(path) or {}
+    if before.get('sha256') != reported or after.get('sha256') != merged:
+        return False
+    options, env = context(run.project)
+    raw = git_blob(_git, run.project, options, env, base + ':' + path)
+    return raw is not None and hashlib.sha256(raw).hexdigest() == packaged
+
+
 def reopen_reported_web(run, record, args):
     from .core.models import GitDelivery, GitSessionEffect
     from .core.run_lifecycle import guard
@@ -736,7 +784,6 @@ def reopen_reported_web(run, record, args):
     guard(run, allow_measurement=True, allow_held_resources=True)
     require_uses(run, resources=deployment_keys(record))
     c.require(not os.path.lexists(web_slot(run, record)), 'ted-reopen-slot-protected')
-    inspect_reported_web_files(run, record)
     adapter = resolve_web_adapter(run, record)
     c.require(adapter == record['web_adapter'], 'ted-web-adapter-changed')
     version, marker = ted_web.version(adapter)
@@ -745,6 +792,8 @@ def reopen_reported_web(run, record, args):
               and (delivery_version_order(version) > delivery_version_order(record['version'])
                    if upgraded else marker == record['marker_digest']), 'ted-reopen-version-divergent')
 
+    if not upgraded:
+        inspect_reported_web_files(run, record)
     source = deployment_source_root(run)
     reference = run.project.root if upgraded else source
     deployment = {'profile': ted_web.PROFILE, 'files': sorted(record['files'])}
@@ -762,14 +811,24 @@ def reopen_reported_web(run, record, args):
         c.require(updated['stateful_baseline']['schema'] == record['stateful_current']['schema'],
                   'ted-reopen-schema-divergent')
 
-    applied_migrations = {}
+    sources = {}
+    known = None
     for path, item in record['files'].items():
         retained = file(run, source, path, catalogue_source=True)
-        c.require(retained['digest'] == item['current'], 'ted-source-drift:' + path)
-        target = updated['files'][path]
-        if upgraded:
-            c.require(target['baseline'] in (item['baseline'], item['current']),
+        packaged = updated['files'][path]['baseline']
+        if retained['digest'] != item['current'] or upgraded and packaged not in (item['baseline'], item['current']):
+            c.require(upgraded, 'ted-source-drift:' + path)
+            if known is None:
+                known = reported_web_ancestors(run, record)
+            historical_base = retained['digest'] == item['current'] and packaged in known[path]
+            c.require(historical_base or reconciled_report_source(run, path, item['current'],
+                                                                  retained['digest'], packaged),
                       'ted-reopen-source-divergent:' + path)
+        sources[path] = retained
+
+    applied_migrations = {}
+    for path, retained in sources.items():
+        target = updated['files'][path]
         target['source_baseline'] = retained['digest']
         if target['current'] != retained['digest']:
             copied = deployment_file(run, updated, target['deployed'],

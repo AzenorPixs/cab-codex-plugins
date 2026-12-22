@@ -110,6 +110,62 @@ class ReopenReportTests(unittest.TestCase):
         self.assertEqual(result['files'][self.migration]['current'], 'migration-report')
         self.assertEqual(result['stateful_baseline']['schema'], 'schema-current')
 
+    def test_upgraded_base_accepts_only_linked_earlier_report(self):
+        older = deepcopy(self.record)
+        self.record['files'][self.runtime].update(baseline='runtime-intermediate',
+                                                   source_baseline='runtime-intermediate')
+        older['files'][self.runtime]['current'] = 'runtime-intermediate'
+        self.record['files'][self.migration]['source_baseline'] = 'migration-report'
+        self.events.return_value.order_by.return_value.__iter__.return_value = [SimpleNamespace(
+            pk=10, data={'previous': older, 'receipt': {'previous_deployment_digest': 'reported'}},
+        )]
+        self.version.return_value = ('4.27.13', 'new-marker')
+        self.source_version.return_value = '4.27.13'
+        self.reference.update(version='4.27.13')
+        self.reference['files'][self.runtime].update(baseline='runtime-old', current='runtime-old')
+        self.reopen()
+        self.assertEqual(self.save.call_args.args[1]['files'][self.runtime]['current'], 'runtime-report')
+
+        self.events.return_value.exists.side_effect = [True, False]
+        with patch.object(ted_host, 'reconciled_report_source', return_value=False):
+            with self.assertRaisesRegex(Refused, 'ted-reopen-source-divergent'):
+                self.reopen()
+
+    def test_upgraded_base_preserves_merged_bytes_on_proof(self):
+        self.version.return_value = ('4.27.13', 'new-marker')
+        self.source_version.return_value = '4.27.13'
+        self.reference.update(version='4.27.13')
+        self.reference['files'][self.runtime].update(baseline='runtime-upstream', current='runtime-upstream')
+        with (patch.object(ted_host, 'file', side_effect=lambda _run, _root, path, **_kw: {
+                    'digest': 'runtime-merged' if path == self.runtime else 'migration-report',
+                    'text': 'merged bytes',
+              }),
+              patch.object(ted_host, 'reconciled_report_source', return_value=True) as proof):
+            self.copy.return_value = {'digest': 'runtime-merged'}
+            self.copy.side_effect = None
+            self.reopen()
+        proof.assert_called_once_with(self.run, self.runtime, 'runtime-report', 'runtime-merged', 'runtime-upstream')
+        item = self.save.call_args.args[1]['files'][self.runtime]
+        self.assertEqual(item['source_baseline'], 'runtime-merged')
+        self.assertEqual(item['current'], 'runtime-merged')
+
+    def test_merge_proof_requires_matching_upstream_blob(self):
+        import hashlib
+
+        upstream = b'main source'
+        event = SimpleNamespace(data={'writes': {
+            'before': {self.runtime: {'sha256': 'report'}},
+            'after': {self.runtime: {'sha256': 'merged'}},
+        }})
+        self.events.return_value.order_by.return_value.first.return_value = event
+        with (patch('cab_platform.git_workspaces.view', return_value={'state': 'PREPARED', 'base': 'head'}),
+              patch('cab_platform.git_commit_remove.context', return_value=({}, {})),
+              patch('cab_platform.publication_changelog.git_blob', return_value=upstream)):
+            digest = hashlib.sha256(upstream).hexdigest()
+            self.assertTrue(ted_host.reconciled_report_source(self.run, self.runtime, 'report', 'merged', digest))
+            self.assertFalse(ted_host.reconciled_report_source(self.run, self.runtime, 'report', 'different', digest))
+            self.assertFalse(ted_host.reconciled_report_source(self.run, self.runtime, 'report', 'merged', 'other'))
+
     def test_drift_and_uncertain_effect_refuse_before_saving(self):
         self.reference['stateful_baseline']['schema'] = 'wrong-schema'
         with self.assertRaisesRegex(Refused, 'baseline-divergent'):

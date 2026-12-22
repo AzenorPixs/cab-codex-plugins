@@ -1,6 +1,6 @@
 # DEVELOPMENT_MAP.md - Codex Approval Bridge
 
-Version : 4.27.14
+Version : 4.27.15
 
 
 ## Reprise de publication avant effet
@@ -20,6 +20,8 @@ Version : 4.27.14
 [refine-session-tables-and-show-lot-code](openspec/changes/archive/2026-12-14-refine-session-tables-and-show-lot-code/), code non attribué. Change archivé. Révision active validée visuellement, contrôles techniques TED réussis et report vérifié.
 
 ## Plans TED PostgreSQL successifs
+
+[requalify-ted-after-attested-source-advance](openspec/changes/archive/2026-12-22-requalify-ted-after-attested-source-advance/), code non attribué. Reprise d’une base de paquet attestée par des reports TED successifs et de sources fusionnées via CAB. Le retour déclarant suit le RUN d’origine après CABU.
 
 [requalify-reported-ted-before-publication](openspec/changes/archive/2026-12-22-requalify-reported-ted-before-publication/), code non attribué. Requalification d’un report TED avec conservation des preuves et des migrations acquises, à version identique ou après CABU. Le retour sur le RUN déclarant est suivi par CCAB.
 

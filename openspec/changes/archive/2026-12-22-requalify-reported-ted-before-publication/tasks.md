@@ -11,3 +11,9 @@ Les cinq scénarios sont attestés par le contrôle CAB
 des preuves à version identique, la réintégration sur une nouvelle base, le
 refus de dérive et l’observation des migrations acquises. La reprise du RUN
 déclarant après activation reste suivie dans CCAB.
+
+## Suite de la qualification de reprise
+
+Le correctif `requalify-ted-after-attested-source-advance` reprend le scénario
+de mise à jour CAB pour qualifier une chaîne de reports et une avance Git
+vérifiées. Les tâches et preuves initiales restent attachées à ce change.
