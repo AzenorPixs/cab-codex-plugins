@@ -93,6 +93,12 @@ dans la table PostgreSQL `devops`. Si une collecte échoue, l’onglet affiche
 l’indisponibilité de la source et conserve le dernier relevé réussi.
 Flatpak utilise la route `/devops/flatpak/packages/flatpak`.
 
+Sur cette page, le catalogue Flatpak de CAB affiche NotepadNext et Postman
+avec leurs versions locales et Flathub. Un administrateur peut actualiser le
+relevé, installer, mettre à jour ou désinstaller l'application système après
+confirmation. CAB conserve les reçus et les données utilisateur. Le relevé
+des autres applications reste accessible dans l'inventaire Flatpak système.
+
 
 L’onglet Github conserve ses métadonnées et ses reçus dans la table
 `devops_github_packages`. Un administrateur ajoute un dépôt par son URL et

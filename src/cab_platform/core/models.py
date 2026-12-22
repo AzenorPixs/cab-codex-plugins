@@ -1203,6 +1203,14 @@ class GithubPackage(models.Model):
         db_table = 'devops_github_packages'
 
 
+class FlatpakPackage(models.Model):
+    application = models.TextField(primary_key=True)
+    data = models.JSONField()
+
+    class Meta:
+        db_table = 'devops_flatpak_packages'
+
+
 class License(models.Model):
     name = models.TextField(primary_key=True)
     category = models.TextField(null=True)

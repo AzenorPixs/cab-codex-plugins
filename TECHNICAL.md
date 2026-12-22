@@ -1,6 +1,6 @@
 # TECHNICAL.md — Codex Approval Bridge (CAB)
 
-Version : 4.27.14
+Version : 4.27.17
 
 ## Catalogue des modèles de projet
 
@@ -3030,3 +3030,13 @@ administrateur conserve les paramètres détaillés. Le contrôle Git et
 les clients HTTP vérifient l’état courant avant un accès distant. Le
 contrôle de révision protège l’édition et l’identité de plan inclut
 la génération d’activation après chaque changement de réglage.
+
+## Catalogue Flatpak DevOps
+
+La table `devops_flatpak_packages` contient les applications gérées, leurs
+dernières observations locale et Flathub et leurs reçus. Le worker Flatpak
+compare les révisions d'une référence système stable et conserve les derniers
+résultats valides en cas d'échec. Le client et le remote système sont des
+prérequis existants. L'administration confirme l'intention à la révision
+affichée. Une opération interrompue reste protégée et peut être réconciliée
+par observation de l'état attendu.

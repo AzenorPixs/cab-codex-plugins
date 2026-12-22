@@ -2,6 +2,7 @@ import {useQuery} from '@tanstack/react-query'
 import {Link,Outlet,useRouterState} from '@tanstack/react-router'
 import {type ReactNode} from 'react'
 import {api} from './api'
+import {DevOpsFlatpakPackages} from './DevOpsFlatpakPackages'
 import {DevOpsGithubPackages} from './DevOpsGithubPackages'
 import {ArtifactLogo} from './ProjectConfiguration'
 
@@ -221,14 +222,22 @@ export function DevOpsPackagesLayout(){
 }
 
 export function DevOpsPackage({category,label}:{category:PackageCategory;label:string}){
-  return category==='github'?<DevOpsGithubPackages/>:<DevOpsInventory category={category} label={label}/>
+  if(category==='github') return <DevOpsGithubPackages/>
+  if(category==='flatpak') return <>
+    <DevOpsFlatpakPackages/>
+    <details>
+      <summary>Inventaire Flatpak système</summary>
+      <DevOpsInventory category="flatpak"/>
+    </details>
+  </>
+  return <DevOpsInventory category={category} label={label}/>
 }
 
-function DevOpsInventory({category,label}:{category:Exclude<PackageCategory,'github'>;label:string}){
+function DevOpsInventory({category,label}:{category:Exclude<PackageCategory,'github'>;label?:string}){
   const query=usePackageInventory(category)
   const inventory=query.data
   return <>
-    <h1>{label}</h1>
+    {label&&<h1>{label}</h1>}
     {query.isPending&&<p role="status">Chargement de l’inventaire…</p>}
     {query.isError&&<p role="alert">Impossible de lire l’inventaire.</p>}
     {inventory&&<>

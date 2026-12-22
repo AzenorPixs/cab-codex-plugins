@@ -1757,6 +1757,56 @@ def operate_github_package(request, owner: str, repository: str, body: GithubPac
                                  body.request_id, body.confirmed, body.expected_digest)
 
 
+class FlatpakPackageOperation(Schema):
+    action: str
+    request_id: str
+    confirmed: StrictBool
+    expected_local: Annotated[str, Field(pattern=r'^[a-f0-9]{64}$')] | None
+    expected_remote: Annotated[str, Field(pattern=r'^[a-f0-9]{64}$')] | None
+
+
+@api.get('/devops/flatpak-packages')
+def list_flatpak_packages(request):
+    from cab_platform.flatpak_packages import public_row
+    from .models import FlatpakPackage
+
+    actor = principal(request)
+    response = JsonResponse({'admin': actor.role == 'admin', 'packages': [
+        public_row(row) for row in FlatpakPackage.objects.order_by('application')
+    ]})
+    response['Cache-Control'] = 'no-store'
+    return response
+
+
+def flatpak_package_result(function, *args):
+    from cab_platform.flatpak_packages import FlatpakPackageError
+    from .models import FlatpakPackage
+
+    try:
+        return function(*args)
+    except FlatpakPackage.DoesNotExist as error:
+        raise commands.Refused('flatpak-package-not-found', 404) from error
+    except FlatpakPackageError as error:
+        raise commands.Refused(str(error), 409) from error
+
+
+@api.post('/devops/flatpak-packages/{application}/refresh')
+def refresh_flatpak_package(request, application: str):
+    from cab_platform.flatpak_packages import queue_refresh
+
+    principal(request, admin=True)
+    return flatpak_package_result(queue_refresh, application)
+
+
+@api.post('/devops/flatpak-packages/{application}/operations')
+def operate_flatpak_package(request, application: str, body: FlatpakPackageOperation):
+    from cab_platform.flatpak_packages import queue_operation
+
+    principal(request, admin=True)
+    return flatpak_package_result(queue_operation, application, body.action, body.request_id,
+                                 body.confirmed, body.expected_local, body.expected_remote)
+
+
 @api.get('/projects/{project_id}/templates')
 def project_local_templates(request, project_id: str):
     from .models import ProjectTemplateProjection

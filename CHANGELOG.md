@@ -1,5 +1,9 @@
 # Historique des versions
 
+    - 2026-12-22-14-56 - manage-flatpak-packages-from-devops
+        * Gérer NotepadNext et Postman dans un catalogue et un tableau Flatpak autonomes.
+        * Confirmer les opérations Flatpak système ciblées et conserver leur état et leurs reçus.
+
     - 2026-12-22-14-51 - move-devops-package-summary-to-packages
         * Déplacer les blocs APT, GitHub et Flatpak dans l’accueil Paquets.
         * Conserver le bloc de l’hôte sur Système et les liens vers les inventaires.
