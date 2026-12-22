@@ -1,6 +1,7 @@
-"""Collecte locale périodique des paquets système."""
+"""Identité de l’hôte et collecte locale des paquets système."""
 
 import logging
+import platform
 import subprocess
 
 from django.db import DatabaseError, close_old_connections, transaction
@@ -14,6 +15,25 @@ SOURCES = {
     'apt': 'dpkg',
     'flatpak': 'Flatpak système',
 }
+
+
+def host_identity():
+    try:
+        release = platform.freedesktop_os_release()
+    except OSError:
+        release = {}
+    kernel = platform.uname()
+    kernel_name = ' '.join(filter(None, (kernel.system, kernel.release)))
+    return {
+        'id': release.get('ID') or None,
+        'name': release.get('NAME') or kernel.system or None,
+        'version': release.get('VERSION_ID') or release.get('VERSION') or None,
+        'codename': release.get('VERSION_CODENAME') or None,
+        'kernel': kernel_name or None,
+        'architecture': kernel.machine or None,
+    }
+
+
 def inventory_command(*argv):
     return subprocess.run(
         argv, check=True, capture_output=True, encoding='utf-8', timeout=10,

@@ -83,9 +83,13 @@ la même depuis le build. Une version actuelle sans ce lien est insuffisante.
 
 ### Paquets système dans DevOps
 
-Dans **DevOps → Système → Paquet**, les onglets APT, Github et Flatpak
-affichent les relevés locaux du serveur. CAB conserve ces relevés dans la
-table PostgreSQL `devops`. Si une collecte échoue, l’onglet affiche
+**DevOps → Système** présente la distribution et le noyau de l’hôte CAB,
+ainsi qu’un résumé des relevés APT, GitHub et Flatpak dans quatre blocs
+de même hauteur.
+
+Dans **DevOps → Système → Paquets**, les onglets APT, Github et Flatpak
+affichent les relevés du serveur. CAB conserve les inventaires APT et Flatpak
+dans la table PostgreSQL `devops`. Si une collecte échoue, l’onglet affiche
 l’indisponibilité de la source et conserve le dernier relevé réussi.
 Flatpak utilise la route `/devops/flatpak/packages/flatpak`.
 

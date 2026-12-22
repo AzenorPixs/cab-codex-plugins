@@ -240,6 +240,8 @@ Web existant. La publication Debian et l’activation suivent leurs reçus CAB.
 
 ## Navigation DevOps
 
+[add-devops-system-overview](openspec/changes/archive/2026-12-22-add-devops-system-overview/), code non attribué. Accueil Système avec identité de l’hôte CAB, synthèse des trois moteurs de paquets et navigation Paquets. Les qualifications suivent les reçus du RUN `SCM-CAB-DEVOPS-SYSTEM-OVERVIEW-20261222`.
+
 [refresh-devops-github-package-metadata](openspec/changes/archive/2026-12-22-refresh-devops-github-package-metadata/), code non attribué. Actualisation manuelle du paquet dans Actions et recherche de la dernière version compatible. Recette PostgreSQL, Chromium et Firefox exécutée en atelier avec des réponses Github contrôlées. La publication et l’activation suivent les reçus CAB.
 
 [manage-github-packages-from-devops](openspec/changes/archive/2026-12-22-manage-github-packages-from-devops/), code non attribué. Registre PostgreSQL et moteur CAB indépendant, tableau et parcours confirmés. Requalification TED sur CAB 4.27.14. Codex CLI et OpenCode 2.x sont observés en ligne par la requête directe, avec repli générique sur les tags. Les deux relevés sont persistés sur le portail actif.

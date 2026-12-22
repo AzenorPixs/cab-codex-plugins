@@ -1634,6 +1634,16 @@ def devops_project_for_request(request, project_id, *, admin=False):
     return actor, project
 
 
+@api.get('/devops/system/host')
+def devops_system_host(request):
+    from cab_platform.devops_system import host_identity
+
+    principal(request)
+    response = JsonResponse(host_identity())
+    response['Cache-Control'] = 'no-store'
+    return response
+
+
 @api.get('/devops/system/packages/{category}')
 def devops_system_packages(request, category: str):
     from cab_platform.devops_system import SOURCES

@@ -1,5 +1,9 @@
 # Historique des versions
 
+    - 2026-12-22-13-55 - add-devops-system-overview
+        * Afficher le système de l’hôte et les moteurs APT, GitHub et Flatpak dans des blocs alignés sur la fiche Projet.
+        * Renommer le lien Paquets et conserver les routes d’inventaire existantes.
+
 ## 4.27.16 - 2026-12-22-13-30 - Publié
 
     - 2026-12-22-13-30 - requalify-ted-after-attested-source-advance

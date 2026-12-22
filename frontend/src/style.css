@@ -752,3 +752,14 @@ header .brand {
 .project-posix-settings {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
 }
+
+.devops-system-grid {
+  grid-auto-rows: 1fr;
+  align-items: stretch;
+}
+.devops-system-card h2 .publication-logo {
+  width: 1.15em;
+  height: 1.15em;
+}
+.devops-system-logo-flatpak { fill: #4a90d9; }
+.devops-system-inventory-link { align-self: flex-start; margin-top: auto; }

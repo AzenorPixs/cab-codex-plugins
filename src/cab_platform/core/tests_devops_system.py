@@ -2,6 +2,7 @@
 
 from datetime import timedelta
 import importlib
+import platform
 import unittest
 from unittest.mock import patch
 
@@ -11,6 +12,32 @@ from django.utils import timezone
 
 from cab_platform import devops_system
 from .models import DevOpsInventory
+
+
+class HostIdentityTests(unittest.TestCase):
+    def test_release_and_kernel(self):
+        release = {'ID': 'debian', 'NAME': 'Debian GNU/Linux', 'VERSION_ID': '13',
+                   'VERSION_CODENAME': 'trixie', 'HOME_URL': 'https://www.debian.org/'}
+        kernel = platform.uname_result('Linux', 'private-host', '6.12.0', 'version', 'x86_64')
+        with patch.object(platform, 'freedesktop_os_release', return_value=release), \
+                patch.object(platform, 'uname', return_value=kernel):
+            self.assertEqual(devops_system.host_identity(), {
+                'id': 'debian', 'name': 'Debian GNU/Linux', 'version': '13', 'codename': 'trixie',
+                'kernel': 'Linux 6.12.0', 'architecture': 'x86_64',
+            })
+
+    def test_version_description_falls_back_when_id_is_missing(self):
+        with patch.object(platform, 'freedesktop_os_release', return_value={'VERSION': 'Rolling'}):
+            self.assertEqual(devops_system.host_identity()['version'], 'Rolling')
+
+    def test_missing_release_file_preserves_kernel_fields(self):
+        kernel = platform.uname_result('Linux', 'private-host', '6.12.0', 'version', 'aarch64')
+        with patch.object(platform, 'freedesktop_os_release', side_effect=OSError), \
+                patch.object(platform, 'uname', return_value=kernel):
+            self.assertEqual(devops_system.host_identity(), {
+                'id': None, 'name': 'Linux', 'version': None, 'codename': None,
+                'kernel': 'Linux 6.12.0', 'architecture': 'aarch64',
+            })
 
 
 class PackageInventoryTests(unittest.TestCase):
