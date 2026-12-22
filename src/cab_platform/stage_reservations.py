@@ -289,6 +289,16 @@ def read_expired_worktree_resolutions(run, blobs):
         raise c.Refused('stage-write-recovery-resolution-unavailable', 409) from error
 
 
+def reported_ted_review(run, entry):
+    from .ted_host import state, ted_web
+
+    record = state(run)
+    return (entry['stage'] == 8 and record.get('state') == 'REPORTED'
+            and record.get('profile') == ted_web.PROFILE and bool(record.get('live_proof'))
+            and Event.objects.filter(run=run, kind='ted-report',
+                                     data__digest=c.digest(record)).exists())
+
+
 def expired_advance_proof(run, entry, *, resolutions=None):
     """Observe une avance de branche compatible avec les écritures expirées."""
     from hashlib import sha256
@@ -350,8 +360,9 @@ def expired_advance_proof(run, entry, *, resolutions=None):
             from .shared_delivery_recovery import prove_local_advance
 
             shared = prove_local_advance(run, entry, before, now, options, env, head, index)
-        elif (changed.returncode == 1 and path != PATH and entry['stage'] <= 6
-              and source.root != run.project.root and index.state == 'PENDING'):
+        elif (changed.returncode == 1 and path != PATH and source.root != run.project.root
+              and index.state == 'PENDING'
+              and (entry['stage'] <= 6 or reported_ted_review(run, entry))):
             c.require(shared_entry_matches(run.project, options, env, path, commit=head),
                       'stage-write-recovery-shared-index-divergent', details={'path': path})
             worktree_changes.add(path)

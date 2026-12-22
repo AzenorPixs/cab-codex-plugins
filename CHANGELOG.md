@@ -1,5 +1,11 @@
 # Historique des versions
 
+## 4.27.14 - 2026-12-22-11-44 - Publié
+
+    - 2026-12-22-11-44 - reconcile-expired-ted-review-writes
+        * Rapprocher les écritures expirées d’une revue TED reportée quand une livraison a avancé la branche principale.
+        * Vérifier le reçu du report et réutiliser les contrôles de fusion existants.
+
 ## 4.27.13 - 2026-12-22-11-36 - Publié
 
     - 2026-12-22-11-36 - requalify-reported-ted-before-publication

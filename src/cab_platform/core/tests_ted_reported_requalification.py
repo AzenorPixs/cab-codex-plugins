@@ -131,6 +131,18 @@ class ReopenReportTests(unittest.TestCase):
                 ted_host.managed_stateful_plan(self.run, {}, {self.migration: {'sha256': 'changed'}},
                                               {}, retained={self.migration: 'migration-report'})
 
+    def test_expired_review_requires_the_report_receipt(self):
+        from cab_platform import stage_reservations
+
+        self.run.configuration = {'ted': self.record}
+        proof = self.mock('cab_platform.stage_reservations.Event.objects.filter')
+        proof.return_value.exists.return_value = True
+        self.assertTrue(stage_reservations.reported_ted_review(self.run, {'stage': 8}))
+        self.assertEqual(proof.call_args.kwargs['data__digest'], ted_host.c.digest(self.record))
+        self.assertFalse(stage_reservations.reported_ted_review(self.run, {'stage': 7}))
+        proof.return_value.exists.return_value = False
+        self.assertFalse(stage_reservations.reported_ted_review(self.run, {'stage': 8}))
+
     def test_observer_requires_acquired_migration_in_database(self):
         db = MagicMock()
         cursor = db.cursor.return_value.__enter__.return_value
