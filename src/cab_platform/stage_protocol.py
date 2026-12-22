@@ -124,7 +124,8 @@ def _publication_parameters(run, data):
     if not behavior['preserve_version'] and not GitDelivery.objects.filter(run=run, version=version).exists():
         delivery_version_selection(run.actor, run, version)
     target = policy.get('target_version')
-    c.require(not target or target == version, 'stage-delivery-version-divergent')
+    c.require(behavior['preserve_version'] or not target or target == version,
+              'stage-delivery-version-divergent')
     return {'version': version, 'scope': scope, **behavior,
             'project_version_after_commit': reservations_enabled(run) and not behavior['preserve_version']}
 

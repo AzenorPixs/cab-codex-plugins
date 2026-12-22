@@ -22,6 +22,50 @@ def _authority(run):
     return run.mandate.get('orchestrator_id') if run.mode == 'piloted' else run.actor_id
 
 
+def _retention_receipt(run):
+    return Event.objects.filter(
+        run=run, kind='version-retained', data__generation=run.generation,
+    ).order_by('-pk').first()
+
+
+def _aligned_without_version_write(run, target):
+    events = Event.objects.filter(run=run)
+    prepared = events.filter(kind='package-version-prepared').order_by('-pk').first()
+    if not prepared:
+        return False
+    receipt = prepared.data.get('receipt', {})
+    if (receipt.get('version') != target or receipt.get('aligned') is not True
+            or receipt.get('updated_paths') != []):
+        return False
+    request_id = prepared.data.get('request_id')
+    if not request_id or events.filter(kind='package-version-preparing', pk__gt=prepared.pk).exists():
+        return False
+    return events.filter(
+        kind='package-version-preparing', pk__lt=prepared.pk,
+        data__request_id=request_id, data__fingerprint=prepared.data.get('fingerprint'), data__before={},
+    ).exists()
+
+
+def _redundant_nv_target(run, target, mandates):
+    from .git_workspaces import worktree_required
+    from .session_delivery import version_policy
+    from .versioning import version_order_key
+
+    codes = {code.upper() for code in mandates}
+    if not target or not codes.intersection({'GIT', 'GITF'}) or version_mode(codes) != 'preserve':
+        return False
+    current = version_policy(run)['current_version']
+    if target == current:
+        return True
+    if not current or 'GITF' in codes or not worktree_required(run):
+        return False
+    if version_order_key(current) <= version_order_key(target):
+        return False
+    retention = _retention_receipt(run)
+    return ((retention is not None and retention.data.get('current_version') == target)
+            or _aligned_without_version_write(run, target))
+
+
 def rule(run, *, policy=None, mandates=None):
     from .stage_actions import mandates_for
     if policy is None:
@@ -30,6 +74,8 @@ def rule(run, *, policy=None, mandates=None):
     if mandates is None:
         mandates = mandates_for(run)
     target = policy.get('target_version') if policy.get('nature') == 'delivery' else None
+    if _redundant_nv_target(run, target, mandates):
+        target = None
     mode = version_mode(mandates, target)
     if (mode == 'increment' and publication_only(run)
             and not PUBLICATION_MANDATES.intersection(code.upper() for code in mandates)
@@ -66,10 +112,18 @@ def preserved_version(run):
     from .git_workspaces import source_project
 
     version = version_policy(run)['current_version'] or None
-    retention = Event.objects.filter(run=run, kind='version-retained',
-                                     data__generation=run.generation).order_by('-pk').first()
-    c.require(retention is not None, 'session-version-preservation-stale', 409)
-    retained = retention.data.get('current_version')
+    retention = _retention_receipt(run)
+    if retention is None:
+        from .stage_actions import mandates_for
+
+        plan = FinalizationPlan.objects.filter(run=run).first()
+        policy = plan.policy if plan else {}
+        retained = policy.get('target_version') if policy.get('nature') == 'delivery' else None
+        c.require(_redundant_nv_target(run, retained, mandates_for(run))
+                  and _aligned_without_version_write(run, retained),
+                  'session-version-preservation-stale', 409)
+    else:
+        retained = retention.data.get('current_version')
     if retained != version:
         c.require(retained and version and git_only_scope(run) == 'change'
                   and source_project(run).root != run.project.root

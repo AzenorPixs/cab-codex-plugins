@@ -4205,6 +4205,19 @@ primer. GIT et GITF MUST respecter NV.
 - **WHEN** un RUN antérieur reprend après la mise à jour
 - **THEN** il conserve la politique appliquée à son cadrage et les reçus de la version déjà choisie
 
+#### Scenario: Cible identique à la version conservée
+- **WHEN** GIT ou GITF porte NV et la cible du contrat correspond à la version courante
+- **THEN** CAB MUST traiter la cible comme une conservation sans sélectionner une nouvelle version ni créer de tag
+
+#### Scenario: RUN Git NV qualifié avant la mise à jour de CAB
+- **WHEN** un RUN de portée change sous GIT et NV conserve une cible antérieure attestée et que sa branche et la version publique avancent
+- **THEN** CAB MUST reconnaître une conservation existante ou un reçu corrélé d’alignement sans écriture
+- **AND** CAB MUST reprendre le même RUN sur la version courante et conserver le contrat, les reçus et les protections du worktree
+
+#### Scenario: Préparation de version incertaine
+- **WHEN** une tentative de préparation ultérieure est indécise ou que l’alignement historique a modifié des fichiers
+- **THEN** CAB MUST refuser l’utilisation de cet alignement comme preuve de conservation
+
 ### Requirement: Publication Git du change ou du projet
 
 Les mandats GIT et GITF MUST utiliser les contrôles, reçus et étapes Git de

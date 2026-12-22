@@ -1,5 +1,11 @@
 # Historique des versions
 
+## 4.27.15 - 2026-12-22-13-08 - Publié
+
+    - 2026-12-22-13-08 - preserve-current-version-target-under-git-nv
+        * Conserver la version et les tags sous Git NV quand la cible du contrat est redondante.
+        * Reprendre un RUN qualifié après une mise à jour CAB sur preuve d’alignement sans écriture.
+
     - 2026-12-22-13-00 - move-project-settings-to-devops
         * Déplacer les réglages des projets dans DevOps et rediriger l’ancienne adresse.
         * Retirer le bloc Associations Web–Codex et sa liste des projets à résoudre.

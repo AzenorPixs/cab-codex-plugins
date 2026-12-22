@@ -19,3 +19,11 @@
 - [x] 8. Valider les scénarios Git, les mandats et le change OpenSpec.
 
 [Provenance, opérations et rapports SGS](historique/PROVENANCE.md)
+
+## Suite de la qualification Git NV
+
+Les scénarios de conservation de version et de publication Git sous NV
+servent de référence au correctif `preserve-current-version-target-under-git-nv`.
+Le correctif ajoute le cas d’une cible redondante et la reprise sur preuve
+historique d’alignement. Le périmètre et les preuves de la consolidation
+restent attachés à cette archive.

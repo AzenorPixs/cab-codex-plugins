@@ -2591,6 +2591,8 @@ les reçus de publication et d’activation.
 
 ## Versionnage et publication Git des RUN
 
+[preserve-current-version-target-under-git-nv](openspec/changes/archive/2026-12-22-preserve-current-version-target-under-git-nv/), code non attribué. Correctif CCAB de la cible de version redondante sous Git NV et de la reprise du RUN qualifié après une avance de CAB. La livraison, l’activation et le retour déclarant suivent les reçus correspondants.
+
 [preserve-version-without-publication](openspec/changes/archive/2026-12-11-preserve-version-without-publication/),
 code non attribué. Le change consigne la conservation sans publication
 autorisée et borne TED à un contrôle de version avant report.
