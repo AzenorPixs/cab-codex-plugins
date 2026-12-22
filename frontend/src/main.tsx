@@ -1,6 +1,6 @@
 import {TemplatesLayout, TemplatesHome, TemplatePage, ProjectTemplates, TemplateLicenses, LicenseCatalogueLayout, licenseCategories} from './Templates'
 import {ActionsPage, ExportActions} from './Actions'
-import {DevOpsLayout,DevOpsLanguages,DevOpsSection,DevOpsSystem,DevOpsPackagesLayout,DevOpsPackage,devOpsSections,devOpsLanguages} from './DevOps'
+import {DevOpsLayout,DevOpsLanguages,DevOpsSection,DevOpsSystem,DevOpsPackagesLayout,DevOpsPackagesHome,DevOpsPackage,devOpsSections,devOpsLanguages} from './DevOps'
 import {filterTableRows,TableFiller,TableNavigation,tablePage,useTableSearch} from './TableNavigation'
 import {agentCatalogPages} from './AgentCatalog'
 import {useEffect,useRef,useState,type FormEvent} from 'react'
@@ -251,7 +251,7 @@ const devOpsLanguageRoutes=devOpsLanguages.map(([path,label])=>createRoute({
 const devOpsSystemRoute=createRoute({getParentRoute:()=>devOpsRoute,path:'system',component:Outlet})
 const devOpsSystemHomeRoute=createRoute({getParentRoute:()=>devOpsSystemRoute,path:'/',component:DevOpsSystem})
 const devOpsPackagesRoute=createRoute({getParentRoute:()=>devOpsSystemRoute,path:'packages',component:DevOpsPackagesLayout})
-const devOpsPackagesHomeRoute=createRoute({getParentRoute:()=>devOpsPackagesRoute,path:'/',component:()=> <h1>Paquet</h1>})
+const devOpsPackagesHomeRoute=createRoute({getParentRoute:()=>devOpsPackagesRoute,path:'/',component:DevOpsPackagesHome})
 const devOpsAptRoute=createRoute({getParentRoute:()=>devOpsPackagesRoute,path:'apt',component:()=> <DevOpsPackage category="apt" label="APT"/>})
 const devOpsGithubRoute=createRoute({getParentRoute:()=>devOpsPackagesRoute,path:'github',component:()=> <DevOpsPackage category="github" label="Github"/>})
 const devOpsFlatpakLayoutRoute=createRoute({getParentRoute:()=>devOpsRoute,path:'flatpak',component:DevOpsPackagesLayout})

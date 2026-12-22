@@ -1,6 +1,6 @@
 # DEVELOPMENT_MAP.md - Codex Approval Bridge
 
-Version : 4.27.16
+Version : 4.27.17
 
 
 ## Reprise de publication avant effet
@@ -243,6 +243,8 @@ Web existant. La publication Debian et l’activation suivent leurs reçus CAB.
 [add-template-navigation](openspec/changes/archive/2026-12-03-add-template-navigation/), code non attribué. Les vérifications du 3 décembre 2026 couvrent les huit fiches, le lecteur des quatre modèles embarqués, Chromium, Firefox et les routes Django. La publication et l’activation suivent les reçus CAB.
 
 ## Navigation DevOps
+
+[move-devops-package-summary-to-packages](openspec/changes/archive/2026-12-22-move-devops-package-summary-to-packages/), code non attribué. Le bloc hôte reste sur Système et les synthèses APT, GitHub et Flatpak rejoignent l’accueil Paquets. Les preuves de qualification et de publication suivent les reçus du RUN `SCM-CAB-DEVOPS-PACKAGE-SUMMARY-20261222`.
 
 [add-devops-system-overview](openspec/changes/archive/2026-12-22-add-devops-system-overview/), code non attribué. Accueil Système avec identité de l’hôte CAB, synthèse des trois moteurs de paquets et navigation Paquets. Les qualifications suivent les reçus du RUN `SCM-CAB-DEVOPS-SYSTEM-OVERVIEW-20261222`.
 

@@ -1,5 +1,9 @@
 # Historique des versions
 
+    - 2026-12-22-14-51 - move-devops-package-summary-to-packages
+        * Déplacer les blocs APT, GitHub et Flatpak dans l’accueil Paquets.
+        * Conserver le bloc de l’hôte sur Système et les liens vers les inventaires.
+
 ## 4.27.17 - 2026-12-22-14-28 - Publié
 
     - 2026-12-22-14-28 - remove-superseded-preflight-runs

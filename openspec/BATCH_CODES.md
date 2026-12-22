@@ -1,5 +1,7 @@
 # Registre des codes de lot — Codex Approval Bridge
 
+[move-devops-package-summary-to-packages](changes/archive/2026-12-22-move-devops-package-summary-to-packages/), code non attribué. Change archivé.
+
 [wrap-interface-tabs](changes/archive/2026-12-21-wrap-interface-tabs/), code non attribué. Change archivé.
 
 [protect-statistics-discovery-from-session-metadata](changes/archive/2026-12-14-protect-statistics-discovery-from-session-metadata/), code non attribué. Change archivé.

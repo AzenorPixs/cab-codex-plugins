@@ -197,6 +197,14 @@ export function DevOpsSystem(){
     <h1>Système</h1>
     <div className="agents-grid project-forges devops-system-grid">
       <SystemSummary/>
+    </div>
+  </>
+}
+
+export function DevOpsPackagesHome(){
+  return <>
+    <h1>Paquets</h1>
+    <div className="agents-grid project-forges devops-system-grid">
       {devOpsPackages.map(({category,to})=><PackageSummary key={category} category={category} to={to}/>)}
     </div>
   </>
