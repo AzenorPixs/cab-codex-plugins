@@ -307,14 +307,19 @@ def begin_run(actor,data,*,stage_protocol=False):
             'host-update-outside-change-cycle',400)
     change=identifier(data['change'])
     replaced=None
+    replace_preflight=False
     replacing=data.get('replaces_run_id')
     if mode=='direct':
-        from .run_replacement import TERMINAL, require_unstarted
+        from .run_replacement import TERMINAL, require_preflight_only, require_unstarted
         active=Run.objects.select_for_update().filter(project=project,actor=actor,mode='direct',session_id=sid,change=change).exclude(state__in=TERMINAL)
         if replacing:
             replaced=active.filter(run_id=identifier(replacing)).first()
             require(replaced is not None,'run-replacement-divergent',409)
-            require_unstarted(replaced)
+            replace_preflight = replaced.stage == 1
+            if replace_preflight:
+                require_preflight_only(replaced)
+            else:
+                require_unstarted(replaced)
             require(revision(replaced)==replaced.source_revision,'run-replacement-source-changed',409)
             active=active.exclude(pk=replaced.pk)
         require(not active.exists(),'direct-run-already-active',409)
@@ -382,7 +387,7 @@ def begin_run(actor,data,*,stage_protocol=False):
         r.save(update_fields=['configuration'])
     if replaced is not None:
         from .run_replacement import cancelled
-        cancelled(replaced,r,actor,'REPLACE-'+r.run_id)
+        cancelled(replaced,r,actor,'REPLACE-'+r.run_id,preflight=replace_preflight)
     return r
 
 def validate_revalidation_mandates(mandates):

@@ -1,5 +1,12 @@
 # Historique des versions
 
+## 4.27.17 - 2026-12-22-14-28 - Publié
+
+    - 2026-12-22-14-28 - remove-superseded-preflight-runs
+        * Admettre le remplacement explicite d’un RUN direct resté au prévol sans effet métier.
+        * Retirer le prédécesseur et sa branche Git privée admissible après la clôture livrée du successeur.
+        * Conserver le SID partagé, la livraison et le reçu de retrait.
+
     - 2026-12-22-13-55 - add-devops-system-overview
         * Afficher le système de l’hôte et les moteurs APT, GitHub et Flatpak dans des blocs alignés sur la fiche Projet.
         * Renommer le lien Paquets et conserver les routes d’inventaire existantes.

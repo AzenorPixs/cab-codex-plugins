@@ -342,6 +342,8 @@ def sweep(*, historical=None):
                     run = reconcile_closed_change(run)
                     if run.state == 'CLOSED':
                         advance_closed_session(run)
+                        from .run_replacement import retire_replaced_preflight
+                        retire_replaced_preflight(run)
                 except (c.Refused,OSError,ValueError):continue
             if run.state not in ('CLOSED','CLOSURE_INVALID','BLOCKED','BLOCKING','CANCELLED_BEFORE_START') and FinalizationPlan.objects.filter(run=run).exists():
                 from .run_finalization import process

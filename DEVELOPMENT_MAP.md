@@ -1,6 +1,6 @@
 # DEVELOPMENT_MAP.md - Codex Approval Bridge
 
-Version : 4.27.15
+Version : 4.27.16
 
 
 ## Reprise de publication avant effet
@@ -14,6 +14,10 @@ Version : 4.27.15
 ## Reprise Git post-commit sans changement de version
 
 [recover-interrupted-git-publication-after-commit](openspec/changes/archive/2026-12-14-recover-interrupted-git-publication-after-commit/), code non attribué. Change archivé. Reprise du reçu 484 vérifiée sur les deux forges. Livraison pérenne et CABU à vérifier.
+
+## Retrait d’un RUN remplacé au prévol
+
+[remove-superseded-preflight-runs](openspec/changes/archive/2026-12-22-remove-superseded-preflight-runs/), code non attribué. Le remplacement explicite préserve les preuves du successeur et retire le RUN initial, son worktree et sa branche privée admissibles après livraison et clôture. Les quatre contrôles PostgreSQL et Git isolés suivent le reçu CAB du correctif CCAB.
 
 ## Présentation et code de lot des tableaux Sessions
 

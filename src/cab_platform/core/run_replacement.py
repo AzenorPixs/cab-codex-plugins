@@ -3,12 +3,14 @@ from django.db import transaction
 
 from . import commands as c
 from .models import (
-    Actor, FinalizationPlan, GitDelivery, GitSessionIndex, Lease, MeasurementAction,
-    MeasurementPeriod, Run, SessionArchive, TerminalGitCommit,
+    Actor, Event, FinalizationPlan, GitDelivery, GitFileReservation, GitSessionIndex, Lease,
+    MeasurementAction, MeasurementPeriod, ResourceReservation, Run, SessionArchive,
+    TerminalGitCommit, Workshop,
 )
 
 CANCELLED = 'CANCELLED_BEFORE_START'
 TERMINAL = {'CLOSED', 'CLOSURE_INVALID', 'BLOCKED', CANCELLED}
+PREFLIGHT_REPLACEMENT = 'preflight_replacement'
 
 
 def require_unstarted(run):
@@ -24,7 +26,43 @@ def require_unstarted(run):
     c.require(not used, 'run-replacement-already-started', 409)
 
 
-def cancelled(run, successor, actor, request):
+def require_preflight_only(run, *, cancelled=False):
+    from .run_lifecycle import guard
+    from .session_git_cleanup import preview as private_git_preview
+    from cab_platform.stage_reservations import current
+    from cab_platform.ted_host import state as ted_state
+
+    passage = current(run)
+    states = (CANCELLED,) if cancelled else ('WORKING', 'FINALIZATION_PENDING')
+    c.require(
+        run.mode == 'direct' and run.state in states and not run.suspension
+        and run.stage == passage.get('stage') == 1 and not passage.get('validated')
+        and not passage.get('reservations', {}).get('write_paths')
+        and ted_state(run).get('state') in (None, 'REFUSED')
+        and not run.review and not run.mandate.get('native_frozen_at')
+        and not run.mandate.get('legacy_snapshot_id'),
+        'run-replacement-preflight-protected',
+    )
+    guard(run, allow_measurement=not cancelled)
+    c.require(
+        not run.operation_set.exists() and not run.finalization_evidence.exists()
+        and not run.git_effects.exists() and not GitSessionIndex.objects.filter(initial_run=run).exists()
+        and not GitDelivery.objects.filter(run=run).exists() and not Lease.objects.filter(run=run).exists()
+        and not ResourceReservation.objects.filter(run=run).exists()
+        and not GitFileReservation.objects.filter(stage_run=run).exists()
+        and not TerminalGitCommit.objects.filter(run=run).exists()
+        and not Workshop.objects.filter(run=run).exists()
+        and not FinalizationPlan.objects.filter(run=run).exclude(receipt={}).exists()
+        and (cancelled or not SessionArchive.objects.filter(run=run).exists()),
+        'run-replacement-preflight-effects-protected',
+    )
+    private = private_git_preview(run)
+    c.require(private['state'] == 'absent' or private['state'] == 'eligible'
+              and private['tip'] == run.configuration.get('git_worktree', {}).get('base'),
+              'run-replacement-preflight-worktree-protected')
+
+
+def cancelled(run, successor, actor, request, *, preflight=False):
     c.require(run.pk != successor.pk and run.project_id == successor.project_id and run.actor_id == successor.actor_id
               and run.session_id == successor.session_id and run.change == successor.change
               and successor.mode == 'direct' and successor.created >= run.created, 'run-replacement-divergent', 409)
@@ -33,7 +71,13 @@ def cancelled(run, successor, actor, request):
         c.require(previous and previous['run_id'] == successor.run_id and previous['request_id'] == request,
                   'run-replacement-conflict', 409)
         return previous
-    require_unstarted(run)
+    if preflight:
+        from .measurements import end_if_open
+
+        require_preflight_only(run)
+        end_if_open(actor, run)
+    else:
+        require_unstarted(run)
     proof = {'run_id':successor.run_id,'project_id':successor.project_id,'request_id':request,
              'authority':actor.pk,'state':CANCELLED,'executed':False}
     run.configuration = {**run.configuration,'replacement':proof}
@@ -42,7 +86,69 @@ def cancelled(run, successor, actor, request):
     run.save(update_fields=['state','suspension','configuration','updated'])
     SessionArchive.objects.create(run=run,actor=actor,request_id=request,evidence={'replacement':proof})
     c.event(run,'run-cancelled-before-start',proof)
+    if preflight:
+        successor.configuration = {**successor.configuration, PREFLIGHT_REPLACEMENT: {
+            'predecessor_pk': run.pk, 'predecessor_id': run.run_id,
+            'cancellation': proof, 'state': 'WAITING_DELIVERY',
+        }}
+        successor.save(update_fields=['configuration'])
     return proof
+
+
+def retire_replaced_preflight(successor):
+    from cab_platform.preexisting_git import git_guard
+    from cab_platform.resource_reservations import resource_guard
+    from .run_lifecycle import require_closed_change, terminal_proof
+    from .session_cleanup import delete, deletion_preview
+
+    pending = successor.configuration.get(PREFLIGHT_REPLACEMENT, {})
+    if pending.get('state') != 'WAITING_DELIVERY':
+        return pending.get('receipt')
+    with git_guard(), transaction.atomic():
+        resource_guard()
+        successor = Run.objects.select_for_update().get(pk=successor.pk)
+        pending = successor.configuration.get(PREFLIGHT_REPLACEMENT, {})
+        if pending.get('state') != 'WAITING_DELIVERY':
+            return pending.get('receipt')
+        c.require(successor.state == 'CLOSED' and not successor.suspension,
+                  'run-replacement-not-delivered')
+        closure = terminal_proof(successor)['receipt']
+        c.require(closure.get('branch') == 'TERMINÉ' and closure.get('delivered') is True
+                  and GitDelivery.objects.filter(run=successor, state='COMPLETED',
+                      plan__source_revision=closure.get('source_revision')).exists(),
+                  'run-replacement-not-delivered')
+        require_closed_change(successor)
+        predecessor = Run.objects.select_for_update().filter(
+            pk=pending['predecessor_pk'], run_id=pending['predecessor_id'],
+            project_id=successor.project_id, actor_id=successor.actor_id,
+            session_id=successor.session_id, coding_session_id=successor.coding_session_id,
+            change=successor.change, mode='direct',
+        ).first()
+        key = f'AUTO-RETIRE-PREFLIGHT-{successor.pk}'
+        scope = {'run_id': pending['predecessor_id'], 'project_id': successor.project_id}
+        c.require(predecessor is not None, 'run-replacement-predecessor-missing')
+        proof = pending['cancellation']
+        c.require(proof['run_id'] == successor.run_id
+                  and predecessor.configuration.get('replacement') == proof
+                  and Event.objects.filter(run=predecessor, kind='run-cancelled-before-start', data=proof).exists()
+                  and SessionArchive.objects.filter(run=predecessor, request_id=proof['request_id'],
+                                                    evidence={'replacement': proof}).exists(),
+                  'run-replacement-proof-divergent')
+        require_preflight_only(predecessor, cancelled=True)
+        preview = deletion_preview(successor.actor, scope)
+        c.require(preview['allowed_without_closure']
+                  and preview.get('private_git', {}).get('state') in ('absent', 'eligible'),
+                  'run-replacement-retirement-protected')
+        receipt = delete(successor.actor, {**scope, 'request_id': key,
+            'expected_deletion_digest': preview['deletion_digest'],
+            'confirm_irreversible': True, 'confirm_without_closure': True, 'confirm_shared': True,
+        })
+        result = {**pending, 'state': 'REMOVED', 'receipt': receipt,
+                  'successor_closure': closure['receipt_id']}
+        successor.configuration = {**successor.configuration, PREFLIGHT_REPLACEMENT: result}
+        successor.save(update_fields=['configuration'])
+        c.event(successor, 'run-replaced-preflight-removed', result)
+        return receipt
 
 
 @transaction.atomic
