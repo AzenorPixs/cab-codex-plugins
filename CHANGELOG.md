@@ -1,5 +1,12 @@
 # Historique des versions
 
+## 4.28.0 - 2026-12-22-16-18 - Publié
+
+    - 2026-12-22-16-18 - manage-apt-packages-and-repositories-from-devops
+        * Ajouter les tableaux Paquets et Dépôts APT et préconfigurer Codex.
+        * Vérifier les sources signées et afficher leurs clés et leurs index.
+        * Installer les recommandations et vérifier le retrait des paquets liés.
+
     - 2026-12-22-14-56 - manage-flatpak-packages-from-devops
         * Gérer NotepadNext et Postman dans un catalogue et un tableau Flatpak autonomes.
         * Confirmer les opérations Flatpak système ciblées et conserver leur état et leurs reçus.

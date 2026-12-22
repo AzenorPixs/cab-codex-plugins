@@ -1,5 +1,7 @@
 # Registre des codes de lot — Codex Approval Bridge
 
+[manage-apt-packages-and-repositories-from-devops](changes/archive/2026-12-22-manage-apt-packages-and-repositories-from-devops/), code non attribué. Change archivé.
+
 [move-devops-package-summary-to-packages](changes/archive/2026-12-22-move-devops-package-summary-to-packages/), code non attribué. Change archivé.
 
 [wrap-interface-tabs](changes/archive/2026-12-21-wrap-interface-tabs/), code non attribué. Change archivé.

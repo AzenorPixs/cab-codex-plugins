@@ -3040,3 +3040,18 @@ résultats valides en cas d'échec. Le client et le remote système sont des
 prérequis existants. L'administration confirme l'intention à la révision
 affichée. Une opération interrompue reste protégée et peut être réconciliée
 par observation de l'état attendu.
+
+## Catalogue APT DevOps
+
+La table `devops_apt_catalog` conserve le catalogue, ses observations et les
+reçus APT. Les index locaux rattachent les versions candidates à leur
+source. Le worker compare le plan confirmé à la simulation courante, contrôle
+les actions au passage APT vers dpkg et relève ensuite l’état installé.
+L'installation suit les recommandations APT. La désinstallation limite le
+plan aux paquets retirables et vérifie l’usage partagé des liens.
+
+Le worker distinct relève les sources `.list` et Deb822, préconfigure les
+modèles DIU et utilise un trousseau dédié lors d'un ajout. Un index signé
+est validé dans un état isolé avant la mise en service d’une déclaration.
+Les opérations APT exigeant une confirmation ne sont pas déclenchées par
+la migration du catalogue.

@@ -1807,6 +1807,95 @@ def operate_flatpak_package(request, application: str, body: FlatpakPackageOpera
                                  body.confirmed, body.expected_local, body.expected_remote)
 
 
+class AptRegistration(Schema):
+    name: str
+    package: str
+    linked: str = ''
+    repositories: dict[str, str] = Field(default_factory=dict)
+
+
+class AptSourceInput(Schema):
+    name: str
+    uri: str
+    suite: str
+    components: str = ''
+    architectures: str = ''
+    key_url: str = ''
+    fingerprint: str = ''
+
+
+class AptPlanInput(Schema):
+    action: str
+    source: AptSourceInput | None = None
+
+
+class AptOperationInput(AptPlanInput):
+    request_id: str
+    confirmed: StrictBool
+    digest: str | None = None
+
+
+def apt_result(function, *args):
+    from cab_platform.apt_sources import AptError
+    try:
+        return function(*args)
+    except AptError as error:
+        raise commands.Refused(str(error), 409) from error
+    except (OSError, ValueError) as error:
+        raise commands.Refused('apt-observation-unavailable', 503) from error
+
+
+@api.get('/devops/apt-packages')
+def list_apt_packages(request):
+    from cab_platform.apt_packages import public_catalog
+    actor = principal(request)
+    response = JsonResponse(apt_result(public_catalog, actor.role == 'admin'))
+    response['Cache-Control'] = 'no-store'
+    return response
+
+
+@api.post('/devops/apt-packages/discover')
+def discover_apt_package(request, body: AptRegistration):
+    from cab_platform.apt_packages import creation_plan
+    principal(request, admin=True)
+    return apt_result(creation_plan, body.name, body.package, body.linked, body.repositories)
+
+
+@api.post('/devops/apt-packages')
+def register_apt_package(request, body: AptRegistration):
+    from cab_platform.apt_packages import register
+    principal(request, admin=True)
+    return apt_result(register, body.name, body.package, body.linked, body.repositories)
+
+
+@api.get('/devops/apt-repositories/{identifier}/packages')
+def list_apt_repository_packages(request, identifier: str, query: str = '', page: int = 1):
+    from cab_platform.apt_sources import repository_packages
+    from cab_platform.apt_packages import public_catalog
+    principal(request)
+    commands.require(len(query) <= 160, 'apt-query-invalid', 400)
+    repositories = apt_result(public_catalog, False)['repositories']
+    commands.require(any(item['id'] == identifier for item in repositories), 'apt-source-not-found', 404)
+    return apt_result(repository_packages, identifier, query, page)
+
+
+@api.post('/devops/apt-actions/{kind}/{name}/plan')
+def plan_apt_operation(request, kind: str, name: str, body: AptPlanInput):
+    from cab_platform.apt_packages import plan
+    principal(request, admin=True)
+    commands.require(kind in {'package', 'source'}, 'apt-action-invalid', 400)
+    return apt_result(plan, kind, name, body.action, body.source.model_dump() if body.source else None)
+
+
+@api.post('/devops/apt-actions/{kind}/{name}/operations')
+def queue_apt_operation(request, kind: str, name: str, body: AptOperationInput):
+    from cab_platform.apt_packages import queue
+    principal(request, admin=True)
+    commands.require(kind in {'package', 'source'}, 'apt-action-invalid', 400)
+    return apt_result(queue, kind, name, body.action, body.request_id, body.confirmed, body.digest,
+                      body.source.model_dump() if body.source else None)
+
+
 @api.get('/projects/{project_id}/templates')
 def project_local_templates(request, project_id: str):
     from .models import ProjectTemplateProjection

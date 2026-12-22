@@ -244,6 +244,8 @@ Web existant. La publication Debian et l’activation suivent leurs reçus CAB.
 
 ## Navigation DevOps
 
+[manage-apt-packages-and-repositories-from-devops](openspec/changes/archive/2026-12-22-manage-apt-packages-and-repositories-from-devops/), code non attribué. Catalogue APT, Codex, dépôts et cycle des paquets liés. Le RUN `SCM-DEVOPS-APT-PACKAGES-20261222` qualifie le moteur APT et PostgreSQL en atelier, ainsi que Chromium et Firefox. La livraison et l’activation suivent les reçus CAB.
+
 [manage-flatpak-packages-from-devops](openspec/changes/archive/2026-12-22-manage-flatpak-packages-from-devops/), code non attribué. Catalogue, moteur et tableau Flatpak autonomes pour NotepadNext et Postman. PostgreSQL isolé, Chromium et Firefox vérifiés par le RUN `SCM-DEVOPS-FLATPAK-PACKAGES-20261222`. Publication Git à version constante selon les reçus CAB.
 
 [move-devops-package-summary-to-packages](openspec/changes/archive/2026-12-22-move-devops-package-summary-to-packages/), code non attribué. Le bloc hôte reste sur Système et les synthèses APT, GitHub et Flatpak rejoignent l’accueil Paquets. Les preuves de qualification et de publication suivent les reçus du RUN `SCM-CAB-DEVOPS-PACKAGE-SUMMARY-20261222`.

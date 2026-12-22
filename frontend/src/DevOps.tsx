@@ -2,6 +2,7 @@ import {useQuery} from '@tanstack/react-query'
 import {Link,Outlet,useRouterState} from '@tanstack/react-router'
 import {type ReactNode} from 'react'
 import {api} from './api'
+import {DevOpsAptPackages} from './DevOpsAptPackages'
 import {DevOpsFlatpakPackages} from './DevOpsFlatpakPackages'
 import {DevOpsGithubPackages} from './DevOpsGithubPackages'
 import {ArtifactLogo} from './ProjectConfiguration'
@@ -230,7 +231,7 @@ export function DevOpsPackage({category,label}:{category:PackageCategory;label:s
       <DevOpsInventory category="flatpak"/>
     </details>
   </>
-  return <DevOpsInventory category={category} label={label}/>
+  return <DevOpsAptPackages/>
 }
 
 function DevOpsInventory({category,label}:{category:Exclude<PackageCategory,'github'>;label?:string}){

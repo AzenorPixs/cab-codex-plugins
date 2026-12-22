@@ -1211,6 +1211,14 @@ class FlatpakPackage(models.Model):
         db_table = 'devops_flatpak_packages'
 
 
+class AptCatalog(models.Model):
+    name = models.TextField(primary_key=True)
+    data = models.JSONField()
+
+    class Meta:
+        db_table = 'devops_apt_catalog'
+
+
 class License(models.Model):
     name = models.TextField(primary_key=True)
     category = models.TextField(null=True)

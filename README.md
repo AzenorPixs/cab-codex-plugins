@@ -93,6 +93,13 @@ dans la table PostgreSQL `devops`. Si une collecte échoue, l’onglet affiche
 l’indisponibilité de la source et conserve le dernier relevé réussi.
 Flatpak utilise la route `/devops/flatpak/packages/flatpak`.
 
+La page APT présente le catalogue CAB et les dépôts de l’hôte dans deux
+onglets. Codex correspond au paquet `chatgpt`. Le formulaire accepte le nom
+exact du paquet et une liste de paquets liés. L’installation inclut les
+recommandations. La confirmation de désinstallation expose les paquets liés
+retirables et les motifs de conservation. Une fiche de dépôt parcourt ses
+index et affiche la clé de signature disponible.
+
 Sur cette page, le catalogue Flatpak de CAB affiche NotepadNext et Postman
 avec leurs versions locales et Flathub. Un administrateur peut actualiser le
 relevé, installer, mettre à jour ou désinstaller l'application système après

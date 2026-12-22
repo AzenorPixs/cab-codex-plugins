@@ -321,6 +321,8 @@ def run(port=None):
     next_github_packages = 0
     flatpak_packages_future = None
     next_flatpak_packages = 0
+    apt_packages_future = None
+    next_apt_packages = 0
     agent_config_future=None;next_agent_config=0
     forge_version_future=None;next_forge_version=0
     git_monitor_thread=None;next_git_monitor=0
@@ -352,6 +354,8 @@ def run(port=None):
     github_packages_pool = concurrent.futures.ThreadPoolExecutor(max_workers=1, thread_name_prefix='cab-github-packages')
     from .flatpak_packages import cycle as cycle_flatpak_packages
     flatpak_packages_pool = concurrent.futures.ThreadPoolExecutor(max_workers=1, thread_name_prefix='cab-flatpak-packages')
+    from .apt_packages import cycle as cycle_apt_packages
+    apt_packages_pool = concurrent.futures.ThreadPoolExecutor(max_workers=1, thread_name_prefix='cab-apt-packages')
     from .project_template_watch import run as watch_project_templates
     templates_thread = threading.Thread(target=watch_project_templates, args=(stop,),
                                         name='cab-project-templates', daemon=True)
@@ -428,6 +432,16 @@ def run(port=None):
                 next_flatpak_packages = time.monotonic() + 5
             if flatpak_packages_future is None and time.monotonic() >= next_flatpak_packages:
                 flatpak_packages_future = flatpak_packages_pool.submit(cycle_flatpak_packages)
+
+            if apt_packages_future is not None and apt_packages_future.done():
+                try:
+                    apt_packages_future.result()
+                except (DatabaseError, OSError, ValueError, RuntimeError) as error:
+                    log.warning('Moteur APT indisponible', extra={'code': type(error).__name__})
+                apt_packages_future = None
+                next_apt_packages = time.monotonic() + 5
+            if apt_packages_future is None and time.monotonic() >= next_apt_packages:
+                apt_packages_future = apt_packages_pool.submit(cycle_apt_packages)
             if catalog_future is not None and catalog_future.done():
                 try:catalog_future.result()
                 except Exception as error:log.warning('agent catalog unavailable',extra={'code':type(error).__name__})
@@ -618,6 +632,7 @@ def run(port=None):
         devops_pool.shutdown(wait=True,cancel_futures=True)
         github_packages_pool.shutdown(wait=True, cancel_futures=True)
         flatpak_packages_pool.shutdown(wait=True, cancel_futures=True)
+        apt_packages_pool.shutdown(wait=True, cancel_futures=True)
         templates_thread.join(timeout=10)
         agents_pool.shutdown(wait=True,cancel_futures=True)
         native_pool.shutdown(wait=True,cancel_futures=True)
