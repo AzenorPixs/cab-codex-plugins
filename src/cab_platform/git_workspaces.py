@@ -127,6 +127,18 @@ def import_initial_files(project, root, paths):
                   'git-worktree-preexisting-source-changed', details={'path': path})
 
 
+def materialization_options(project, root, options):
+    """Use the verified worktree sharing policy for Git commands that create sources."""
+    parent = Path(root).parent
+    info = parent.lstat()
+    c.require(parent.resolve() == parent and stat.S_ISDIR(info.st_mode)
+              and info.st_uid == project.owner_uid and not info.st_mode & 0o007,
+              'git-worktree-parent-owner-invalid')
+    shared = bool(info.st_mode & stat.S_IWGRP)
+    c.require(not shared or info.st_mode & stat.S_ISGID, 'git-worktree-parent-group-invalid')
+    return {**options, 'umask': 0o007 if shared else 0o077}
+
+
 @transaction.atomic
 def prepare(actor, data):
     from .git_commit_remove import context, run as git
@@ -176,7 +188,7 @@ def prepare(actor, data):
     root = parent / key
     c.require(not root.exists() and not root.is_symlink(), 'git-worktree-path-occupied')
     branch = 'cab/change/' + key
-    options = {**options, 'umask': 0o007 if shared else 0o077}
+    options = materialization_options(project, root, options)
     result = git(project, options, env, '-c', 'core.hooksPath=/dev/null', 'worktree', 'add',
                  '-b', branch, str(root), base)
     c.require(result.returncode == 0, 'git-worktree-create-failed')
@@ -760,7 +772,8 @@ def refresh_baseline(run, *, preview=False, resolutions=None, expected_digest=No
     evidence = {}
     updated = None
     if clean_advance or not (preview or approved_preview or resolutions):
-        updated = _git(source, options, env, 'read-tree', '-m', '-u', previous, head)
+        checkout_options = materialization_options(source, source.root, options)
+        updated = _git(source, checkout_options, env, 'read-tree', '-m', '-u', previous, head)
     if clean_advance:
         c.require(updated is not None and updated.returncode == 0,
                   'git-worktree-reconciliation-preview-stale')

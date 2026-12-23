@@ -59,6 +59,11 @@ Version : 4.28.7
 
 ## Alignement des branches de session
 
+[recover-worktree-access-in-place](openspec/changes/archive/2026-12-23-recover-worktree-access-in-place/), code non attribué.
+Le RUN CCAB qualifie la préservation des droits lors d’une avance Git et la
+reprise de Vérifications sur le même RUN par preuves. Les reçus attestent
+séparément la livraison, l’activation et la reprise du RUN déclarant.
+
 [resume-deferred-session-worktree-retirement](openspec/changes/archive/2026-12-22-resume-deferred-session-worktree-retirement/), code non attribué.
 Complète le retrait après publication avec une intention persistante, la
 reprise de projection après réservation étrangère et la vérification Git et

@@ -377,3 +377,95 @@ class ReportedTedEvidenceTests(unittest.TestCase):
             store.assert_called_once()
             delivery.commit_oid = 'c' * 40
             self.assertFalse(run_evidence.recorded_ted_proof_current(self.run, payload))
+
+
+class WorktreeAccessTests(unittest.TestCase):
+    def test_git_read_tree_respects_shared_and_private_materialization(self):
+        import subprocess
+        from cab_platform.git_workspaces import materialization_options
+
+        environment = dict(os.environ, GIT_CONFIG_GLOBAL='/dev/null', GIT_CONFIG_NOSYSTEM='1')
+        with tempfile.TemporaryDirectory() as directory:
+            for policy, expected in ((0o2770, 0o660), (0o700, 0o600)):
+                with self.subTest(parent_mode=oct(policy)):
+                    parent = Path(directory) / str(policy)
+                    parent.mkdir()
+                    parent.chmod(policy)
+                    root = parent / 'worktree'
+                    root.mkdir()
+                    project = SimpleNamespace(owner_uid=os.getuid())
+                    options = materialization_options(project, root, {})
+                    def git(*args):
+                        return subprocess.check_output(['/usr/bin/git', '-C', str(root),
+                            '-c', 'user.name=CAB', '-c', 'user.email=cab@example.invalid', *args],
+                            env=environment, umask=options['umask'], stderr=subprocess.DEVNULL).strip()
+                    git('init', '-q')
+                    git('commit', '-qm', 'initial', '--allow-empty')
+                    before = git('rev-parse', 'HEAD').decode()
+                    source = root / 'source'
+                    source.write_text('source\n')
+                    git('add', 'source')
+                    git('commit', '-qm', 'source')
+                    after = git('rev-parse', 'HEAD').decode()
+                    git('read-tree', '-m', '-u', after, before)
+                    self.assertFalse(source.exists())
+                    git('read-tree', '-m', '-u', before, after)
+                    self.assertEqual(source.stat().st_mode & 0o777, expected)
+
+    def test_only_exact_rematerialized_paths_prove_access_failure(self):
+        from cab_platform.core.run_replacement import denied_worktree_paths
+
+        root = Path('/tmp/cab/workshop/sources')
+        op = SimpleNamespace(receipt={'exit_code': 1, 'output':
+            f"Error: EACCES: permission denied, copyfile '{root / 'src/driver.py'}' -> '/tmp/copy'"})
+        self.assertEqual(denied_worktree_paths([op], root, ['src/driver.py', 'src/driver.py.old']),
+                         ['src/driver.py'])
+        with self.assertRaisesRegex(commands.Refused, 'receipt-unrelated'):
+            denied_worktree_paths([op], root, ['src/driver.py.old'])
+        other = SimpleNamespace(receipt={'exit_code': 1, 'output': 'AssertionError'})
+        with self.assertRaisesRegex(commands.Refused, 'receipt-unrelated'):
+            denied_worktree_paths([op, other], root, ['src/driver.py'])
+
+    def test_recovery_reopens_same_run_and_starts_one_new_stage(self):
+        from cab_platform.core import run_replacement as recovery
+
+        proof = {'source_revision': 'source', 'closure': {'receipt_id': 'block'},
+                 'files': {'src/file': {'inode': 42}}, 'stage': 7, 'attempt': 3}
+        run = SimpleNamespace(state='BLOCKED', configuration={'blocked_closure': 'proof'},
+            review={'closure': proof['closure']}, run_id='original', project_id='project', actor='owner', save=Mock())
+        with (patch.object(recovery, 'verification_access_plan', return_value=proof),
+              patch.object(recovery, 'verification_access_file', return_value={'inode': 42}),
+              patch.object(commands, 'revision', return_value='source'),
+              patch('cab_platform.git_workspaces.source_root', return_value=Path('/tmp/project')),
+              patch('cab_platform.stage_protocol._begin', return_value={'attempt': 4, 'cab': {}}) as start):
+            result = recovery.resume_verification_access(run, proof, 'request')
+        self.assertEqual(result['previous_attempt'], 3)
+        self.assertEqual(result['attempt'], 4)
+        self.assertEqual(run.state, 'WORKING')
+        self.assertEqual(run.configuration['recovered_blocked_receipt'], 'block')
+        self.assertNotIn('blocked_closure', run.configuration)
+        start.assert_called_once()
+        self.assertEqual(start.call_args.args[1]['run_id'], 'original')
+        self.assertTrue(start.call_args.args[1]['restart'])
+
+    def test_replayed_recovery_returns_receipt_before_any_new_effect(self):
+        from cab_platform import run_recovery
+
+        data = {'project_id': 'project', 'run_id': 'same-run', 'request_id': 'same-request',
+                'recovery': run_recovery.WORKTREE_ACCESS, 'digest': 'proof'}
+        result = {'outcome': 'retained'}
+        event = SimpleNamespace(data={'fingerprint': commands.digest(data), 'receipt': result})
+        with (patch.object(commands, 'run_scope', return_value=object()),
+              patch('cab_platform.resource_reservations.resource_guard'),
+              patch('cab_platform.stage_protocol.authority', return_value=True),
+              patch.object(run_recovery.Event.objects, 'filter') as events,
+              patch.object(run_recovery, 'preview') as preview):
+            events.return_value.first.return_value = event
+            self.assertEqual(run_recovery.apply.__wrapped__('actor', data), result)
+            with self.assertRaisesRegex(commands.Refused, 'request-conflict'):
+                run_recovery.apply.__wrapped__('actor', {**data, 'digest': 'different'})
+        preview.assert_not_called()
+
+
+if __name__ == '__main__':
+    unittest.main()

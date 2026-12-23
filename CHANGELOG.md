@@ -1,5 +1,11 @@
 # Historique des versions
 
+## 4.28.8 - 2026-12-23-20-42 - Publié
+
+    - 2026-12-23-20-42 - recover-worktree-access-in-place
+        * Préserver les droits de lecture du worktree lors de la réconciliation Git.
+        * Réparer l’accès attesté et reprendre la qualification sur le même RUN en conservant ses reçus.
+
     - 2026-12-23-20-18 - fix-devops-package-update-tooltip
         * Afficher le pictogramme de mise à jour sans libellé permanent dans les tableaux APT, Github et Flatpak.
         * Conserver le nom accessible, l’infobulle native et l’ouverture de la fiche du paquet.

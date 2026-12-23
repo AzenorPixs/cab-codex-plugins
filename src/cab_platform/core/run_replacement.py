@@ -363,3 +363,171 @@ def recover_expired_write(actor, data, *, resume=False):
         'authority':actor.pk,'authorization':data['authorization'],'evidence':proof,
         'original_closure':original,'receipt':receipt})
     return receipt
+
+
+WORKTREE_ACCESS = 'resume-worktree-verification-access'
+
+
+def denied_worktree_paths(operations, source, paths):
+    """Match failures only to known paths rematerialized by the worktree advance."""
+    denied = set()
+    for operation in operations:
+        output = operation.receipt.get('output', '')
+        if not operation.receipt.get('exit_code'):
+            continue
+        reported = {
+            path for path in paths if any(
+                any(boundary in line for boundary in (
+                    f"'{source / path}'", f'"{source / path}"', f' {source / path} to check ',
+                ))
+                for line in output.splitlines() if 'EACCES' in line
+            )
+        }
+        c.require(reported, 'worktree-verification-access-receipt-unrelated')
+        denied.update(reported)
+    c.require(denied, 'worktree-verification-access-failure-missing')
+    return sorted(denied)
+
+
+def verification_access_plan(run):
+    from pathlib import Path
+    from cab_platform.git_commit_remove import context
+    from cab_platform.git_workspaces import view, source_project
+    from cab_platform.publication_boundary import frozen
+    from cab_platform.session_delivery import _git, _head
+    from cab_platform.stage_protocol import keys_for
+    from cab_platform.stage_reservations import current
+    from cab_platform.statistics_documents import read_source, sha
+    from .models import Operation
+
+    entry = current(run)
+    c.require(run.mode == 'direct' and run.state in ('WORKING', 'BLOCKED') and not run.suspension
+              and run.stage and run.stage == entry.get('stage') and keys_for(run)[run.stage - 1] == 'verification'
+              and not entry.get('validated') and entry.get('cab', {}).get('state') == 'ADMITTED'
+              and not run.mandate.get('native_frozen_at') and not run.mandate.get('legacy_snapshot_id')
+              and not frozen(run) and not run.configuration.get('closed_recovery'),
+              'worktree-verification-access-stage-protected')
+    c.require(c.no_pending(run) and not Lease.objects.filter(run=run, state='HELD').exists()
+              and not GitDelivery.objects.filter(run=run).exists()
+              and not GitFileReservation.objects.filter(git_index__change=run.change_record, active=True).exists()
+              and not TerminalGitCommit.objects.filter(run=run).exists()
+              and not SessionArchive.objects.filter(run=run).exists(),
+              'worktree-verification-access-effects-protected')
+    c.require(not Run.objects.filter(change_record_id=run.change_record_id).exclude(pk=run.pk)
+              .exclude(state__in=TERMINAL).exists(), 'worktree-verification-access-concurrent-run')
+    workspace = view(run)
+    c.require(workspace['state'] == 'PREPARED', 'worktree-verification-access-identity-required')
+    source = source_project(run)
+    root = Path(source.root)
+    options, env = context(run.project)
+    c.require(_head(source, options, env) == ('refs/heads/' + workspace['branch'], workspace['base']),
+              'worktree-verification-access-head-divergent')
+    advance = Event.objects.filter(run=run, kind='git-worktree-baseline-refreshed',
+                                   data__target=workspace['base']).last()
+    c.require(advance is not None, 'worktree-verification-access-advance-required')
+    delta = _git(source, options, env, 'diff', '--name-only', '--diff-filter=AM', '-z',
+                 advance.data['previous'], workspace['base'], '--')
+    c.require(delta.returncode == 0, 'worktree-verification-access-tree-unavailable')
+    changed = [path for path in delta.stdout.decode('utf-8', 'strict').split('\0') if path]
+    source_revision = c.revision(run)
+    requested = entry['cab'].get('operations', [])
+    operations = list(Operation.objects.filter(run=run, pk__in=requested).order_by('pk'))
+    failed = []
+    c.require(operations and len(operations) == len(requested), 'worktree-verification-access-operation-missing')
+    for operation in operations:
+        receipt = operation.receipt or {}
+        c.require(operation.state == 'COMPLETED' and operation.receipt_digest == c.digest(receipt)
+                  and type(receipt.get('exit_code')) is int
+                  and operation.request.get('kind') == 'local' and operation.request.get('phase') == 'verification'
+                  and not operation.request.get('write_paths'), 'worktree-verification-access-operation-protected')
+        if receipt['exit_code']:
+            c.require(operation.source_revision == source_revision and operation.created >= advance.created
+                      and receipt.get('execution_environment') == 'sandbox' and receipt.get('dispatched') is True,
+                      'worktree-verification-access-proof-stale')
+            failed.append(operation)
+    workshop = Path('/tmp/cab') / run.project_id / '.cab-tests' / run.change / run.run_id
+    paths = denied_worktree_paths(failed, workshop / 'sources', changed)
+    files = {path: verification_access_file(run, root, path) for path in paths}
+    closure = run.review.get('closure')
+    if run.state == 'BLOCKED':
+        c.require(set(run.review) == {'closure'} and closure.get('branch') == 'BLOQUÉ'
+                  and closure.get('source') == {'root': str(root), 'identity': workspace['identity']}
+                  and Event.objects.filter(run=run, kind='run-closed', data=closure).exists(),
+                  'worktree-verification-access-closure-divergent')
+        blocker = closure['blockers']
+        report = c.safe_path(root, blocker['path'])
+        raw, _ = read_source(root, report)
+        c.require(sha(raw) == blocker['sha256']
+                  and any(op.request_id.encode() in raw for op in failed),
+                  'worktree-verification-access-blocker-divergent')
+    else:
+        c.require(not run.review, 'worktree-verification-access-review-protected')
+    return {'attempt': entry['attempt'], 'stage': run.stage, 'source_revision': source_revision,
+            'worktree': workspace['identity'], 'base': workspace['base'], 'advance_event': advance.pk,
+            'files': files, 'failures': {op.request_id: op.receipt_digest for op in failed},
+            'closure': closure}
+
+
+def verification_access_file(run, root, relative, *, restore=False):
+    from hashlib import file_digest
+    import os
+    from pathlib import Path
+    import stat
+    from cab_platform.git_workspaces import materialization_options
+    from cab_platform.os_access import accessible
+
+    path = c.safe_path(root, relative)
+    reference = c.safe_path(Path(run.project.root), relative)
+    reference_info = reference.lstat()
+    with os.fdopen(os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), 'rb') as stream:
+        info = os.fstat(stream.fileno())
+        c.require(stat.S_ISREG(info.st_mode) and info.st_nlink == 1
+                  and (info.st_uid, info.st_gid) == (reference_info.st_uid, reference_info.st_gid)
+                  and info.st_uid == run.project.owner_uid and stat.S_ISREG(reference_info.st_mode),
+                  'worktree-verification-access-file-divergent')
+        digest = file_digest(stream, 'sha256').hexdigest()
+        if not accessible(path, run.actor.uid, os.R_OK):
+            c.require(materialization_options(run.project, root, {})['umask'] == 0o007
+                      and info.st_gid == root.parent.stat().st_gid
+                      and reference_info.st_mode & stat.S_IRGRP and not info.st_mode & stat.S_IRGRP
+                      and accessible(path.parent, run.actor.uid, os.X_OK)
+                      and accessible(reference, run.actor.uid, os.R_OK),
+                      'worktree-verification-access-permission-protected')
+            with os.fdopen(os.open(reference, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), 'rb') as previous:
+                c.require(file_digest(previous, 'sha256').hexdigest() == digest,
+                          'worktree-verification-access-preimage-divergent')
+            if restore:
+                os.fchmod(stream.fileno(), stat.S_IMODE(info.st_mode) | stat.S_IRGRP)
+        if restore:
+            c.require(accessible(path, run.actor.uid, os.R_OK),
+                      'worktree-verification-access-still-denied')
+    return {'device': info.st_dev, 'inode': info.st_ino, 'uid': info.st_uid,
+            'gid': info.st_gid, 'mode': stat.S_IMODE(info.st_mode) & ~stat.S_IRGRP, 'sha256': digest}
+
+
+def resume_verification_access(run, proof, key):
+    from cab_platform.git_workspaces import source_root
+    from cab_platform.stage_protocol import _begin
+
+    current_proof = verification_access_plan(run)
+    c.require(all(proof[field] == value for field, value in current_proof.items()),
+              'worktree-verification-access-proof-stale')
+    root = source_root(run)
+    for path, fingerprint in proof['files'].items():
+        c.require(verification_access_file(run, root, path, restore=True) == fingerprint,
+                  'worktree-verification-access-file-divergent')
+    c.require(c.revision(run) == proof['source_revision'], 'worktree-verification-access-proof-stale')
+    if run.state == 'BLOCKED':
+        run.configuration = {**run.configuration, 'recovered_blocked_receipt': proof['closure']['receipt_id']}
+        run.configuration.pop('blocked_closure', None)
+        run.review = {}
+        run.state = 'WORKING'
+        run.save(update_fields=['state', 'review', 'configuration', 'updated'])
+    result = _begin(run.actor, {
+        'project_id': run.project_id, 'run_id': run.run_id, 'stage': proof['stage'], 'restart': True,
+        'request_id': 'WORKTREE-ACCESS-' + c.digest(key),
+        'text': 'Reprise de la qualification après vérification de l’accès au worktree.',
+        'reservations': {'write_paths': [], 'resources': []},
+    })
+    return {'stage': proof['stage'], 'attempt': result['attempt'], 'previous_attempt': proof['attempt'],
+            'state': 'WORKING', 'recovered_paths': sorted(proof['files']), 'cab': result['cab']}

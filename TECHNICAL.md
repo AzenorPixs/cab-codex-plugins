@@ -1,6 +1,6 @@
 # TECHNICAL.md — Codex Approval Bridge (CAB)
 
-Version : 4.28.3
+Version : 4.28.7
 
 ## Catalogue des modèles de projet
 
@@ -152,6 +152,14 @@ Sur un worktree propre, l’aperçu peut proposer une avance directe dès le
 prévol. Un objet `resolutions` vide demande l’application de cet aperçu.
 CAB revérifie l’état propre, l’ascendance et la tête cible avant l’avance.
 Les sources du dépôt principal et sa branche restent protégées.
+
+Les commandes Git qui matérialisent ou restaurent les sources emploient
+l’umask du worktree attesté. L’action de reprise `resume-worktree-verification-access`
+consomme le rapprochement de base et les reçus de qualification en échec.
+Sous verrou, elle vérifie la révision du RUN, rétablit au besoin la lecture
+du groupe attesté sur les chemins concernés et rouvre le passage de
+Vérifications du même RUN. L’ancien reçu de blocage demeure dans les
+événements CAB. Une demande identique retrouve le résultat enregistré.
 
 Le reçu de publication enregistre les retraits différés par une réservation
 étrangère ou un écart local. Le moteur réévalue l'intention au cours du cycle

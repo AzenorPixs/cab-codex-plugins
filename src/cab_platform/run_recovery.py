@@ -3,6 +3,7 @@ from django.db import transaction
 
 from .core import commands as c
 from .core.models import Event, Operation
+from .core.run_replacement import WORKTREE_ACCESS, resume_verification_access, verification_access_plan
 from .postcommit_delivery_recovery import FINAL_RETIREMENT
 from .git_workspaces import SOURCE_PROJECTION
 from . import local_browser_recovery
@@ -46,9 +47,16 @@ def choices(run, operation=None):
         except c.Refused:
             return []
         return [{'action': RELEASE_CLOSED_INDEX, **proof}]
-    if run.state not in ('WORKING', 'FINALIZATION_PENDING') or run.suspension:
-        return []
     offered = []
+    if operation is None:
+        try:
+            proof = verification_access_plan(run)
+        except (c.Refused, OSError, ValueError):
+            pass
+        else:
+            offered.append({'action': WORKTREE_ACCESS, **proof})
+    if run.state not in ('WORKING', 'FINALIZATION_PENDING') or run.suspension:
+        return offered
     if operation is None:
         try:
             proof = expired_advance_proof(run, current)
@@ -299,7 +307,9 @@ def candidate_continuation(run, proof):
 
 
 def preview(run, data, operation=None):
-    if data['recovery'] == SOURCE_PROJECTION:
+    if data['recovery'] == WORKTREE_ACCESS:
+        offered = [{'action': WORKTREE_ACCESS, **verification_access_plan(run)}]
+    elif data['recovery'] == SOURCE_PROJECTION:
         from .git_workspaces import published_projection_proof
         offered = [published_projection_proof(run)]
     elif data['recovery'] == PREVIEW_CICDF:
@@ -399,7 +409,7 @@ def command(actor, action, data):
                                        data__request_id=c.identifier(data['request_id'])).first()
         c.require(receipt is not None, 'run-recovery-receipt-not-found', 404)
         return receipt.data['receipt']
-    if data['recovery'] in (CONFIRM_JOURNAL, CONTINUE_FORGES, RECONCILE_EXPIRED_WRITE, REFRESH_SHARED_DELIVERY, RELEASE_CLOSED_INDEX, PREVIEW_CICDF, FINAL_RETIREMENT, SOURCE_PROJECTION):
+    if data['recovery'] in (CONFIRM_JOURNAL, CONTINUE_FORGES, RECONCILE_EXPIRED_WRITE, REFRESH_SHARED_DELIVERY, RELEASE_CLOSED_INDEX, PREVIEW_CICDF, FINAL_RETIREMENT, SOURCE_PROJECTION, WORKTREE_ACCESS):
         from .preexisting_git import git_guard
         with git_guard():
             return apply(actor, data)
@@ -412,6 +422,9 @@ def apply(actor, data):
 
     key = c.identifier(data['request_id'])
     fingerprint = c.digest(data)
+    if data['recovery'] == WORKTREE_ACCESS:
+        from .resource_reservations import resource_guard
+        resource_guard()
     operation = None
     if data['recovery'] == REFUSE_QUEUED:
         operation = Operation.objects.select_for_update().filter(
@@ -433,6 +446,8 @@ def apply(actor, data):
         c.require(refusal is not None, 'run-recovery-preview-stale')
         c.refuse_before_dispatch(operation, refusal)
         outcome = {'operation_state': operation.state, 'operation_receipt': operation.receipt_digest}
+    elif data['recovery'] == WORKTREE_ACCESS:
+        outcome = resume_verification_access(run, plan['proof'], key)
     elif data['recovery'] == local_browser_recovery.ACTION:
         outcome = local_browser_recovery.apply(run, plan['proof'], key)
     elif data['recovery'] == SOURCE_PROJECTION:

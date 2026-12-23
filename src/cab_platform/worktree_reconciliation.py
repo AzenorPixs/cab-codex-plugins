@@ -106,6 +106,7 @@ def reconciled_index_entries(staged, names, resolutions):
 def checkout(project, shared, options, env, target, previous, head, branch, recorded,
              *, preview=False, resolutions=None, expected_digest=None):
     """Prépare une fusion dans des index distincts et vérifie avant la bascule."""
+    from .git_workspaces import materialization_options
     from .session_git import _written_fingerprint
 
     overlaps = sorted(_paths(project, options, env, previous, head)
@@ -174,12 +175,13 @@ def checkout(project, shared, options, env, target, previous, head, branch, reco
                   and all(_written_fingerprint(project, path) == fingerprint for path, fingerprint in initial.items()),
                   'git-worktree-reconciliation-preview-stale')
         _checked(project, options, before_env, 'update-index', '-q', '--refresh')
-        _checked(project, options, before_env, 'read-tree', '-m', '-u', before_tree, after_tree)
+        checkout_options = materialization_options(project, project.root, options)
+        _checked(project, checkout_options, before_env, 'read-tree', '-m', '-u', before_tree, after_tree)
         try:
             _checked(project, options, env, 'read-tree', head)
             yield {'before': initial, 'after': {path: _written_fingerprint(project, path) for path in initial}}
         except (c.Refused, OSError):
             _checked(project, options, before_env, 'update-index', '-q', '--refresh')
-            _checked(project, options, before_env, 'read-tree', '-m', '-u', after_tree, before_tree)
+            _checked(project, checkout_options, before_env, 'read-tree', '-m', '-u', after_tree, before_tree)
             _checked(project, options, env, 'read-tree', previous)
             raise

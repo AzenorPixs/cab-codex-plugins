@@ -2798,15 +2798,22 @@ def command(request,body:Command):
         from .operation_recovery import reconcile_stopped
         return reconcile_stopped(actor,data)
     if name.startswith('run.recovery.'):
-        from cab_platform.run_recovery import RELEASE_CLOSED_INDEX, command as run_recovery
+        from cab_platform.run_recovery import RELEASE_CLOSED_INDEX, WORKTREE_ACCESS, command as run_recovery
         action = name.removeprefix('run.recovery.')
         if action == 'apply':
             target = commands.run_scope(actor, data.get('run_id'), data.get('project_id'), owner=False)
             if target.mode == 'direct':
                 from .connectors import current_worker_run
+                access_recovery = data.get('recovery') == WORKTREE_ACCESS
                 current_worker_run(actor, getattr(request, 'cab_peer', None), native_thread=native_thread,
                                    project_id=target.project_id, run_id=target.run_id,
+                                   read_only=access_recovery,
                                    allow_closed=data.get('recovery') == RELEASE_CLOSED_INDEX)
+                if access_recovery:
+                    source = commands.resolve_native(actor, target.project, target.session_id,
+                        {'codex_home': target.mandate.get('native_source_home', '')}, run=target)
+                    commands.require(source == target.mandate.get('native_source'),
+                                     'native-source-resume-required', 409)
         return run_recovery(actor, action, data)
     if name in ('run.worktree.reconcile_interrupted_preview', 'run.worktree.reconcile_interrupted_apply'):
         from cab_platform.git_workspaces import reconcile_interrupted_open_index
