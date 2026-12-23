@@ -1,11 +1,12 @@
 import {useQuery} from '@tanstack/react-query'
 import {Link,Outlet,useRouterState} from '@tanstack/react-router'
-import {type ReactNode} from 'react'
+import {useRef,type ReactNode,type RefObject} from 'react'
 import {api} from './api'
 import {DevOpsAptPackages} from './DevOpsAptPackages'
 import {DevOpsFlatpakPackages} from './DevOpsFlatpakPackages'
 import {DevOpsGithubPackages} from './DevOpsGithubPackages'
 import {ArtifactLogo} from './ProjectConfiguration'
+import {PackageCatalogActions} from './SystemUpdate'
 
 const devOpsCategories=[
   ['database','Base de Données'],
@@ -89,11 +90,14 @@ function SystemInfo({label,children}:{label:string;children?:ReactNode}){
   return <div><dt>{label}</dt><dd>{children??'Indisponible'}</dd></div>
 }
 
-function SystemCard({id,title,icon,children}:{
-  id:string;title:ReactNode;icon:ReactNode;children:ReactNode
+function SystemCard({id,title,icon,children,actions}:{
+  id:string;title:ReactNode;icon:ReactNode;children:ReactNode;actions?:RefObject<HTMLDivElement|null>
 }){
   return <article className="agent-card forge-card devops-system-card" aria-labelledby={id}>
-    <div className="forge-heading"><h2 id={id}>{icon}{title}</h2></div>
+    <div className="forge-heading">
+      <h2 id={id}>{icon}{title}</h2>
+      {actions&&<div ref={actions}/>}
+    </div>
     <div className="forge-card-content">{children}</div>
   </article>
 }
@@ -140,6 +144,7 @@ const packageLogos={
 
 function PackageSummary({category,to}:{category:PackageCategory;to:(typeof devOpsPackages)[number]['to']}){
   const info=packageDetails[category]
+  const actions=useRef<HTMLDivElement>(null)
   const query=useQuery({
     queryKey:['devops-package-summary',category],
     queryFn:async ()=>{
@@ -170,7 +175,8 @@ function PackageSummary({category,to}:{category:PackageCategory;to:(typeof devOp
     <svg className={`forge-logo devops-system-logo-${category}`} viewBox="0 0 24 24" aria-hidden="true">
       <path d={packageLogos[category]}/>
     </svg>
-  return <SystemCard id={`devops-system-${category}`} title={<Link className="text-button" to={to}>{info.name}</Link>} icon={icon}>
+  return <SystemCard id={`devops-system-${category}`} title={<Link className="text-button" to={to}>{info.name}</Link>} icon={icon} actions={actions}>
+    <PackageCatalogActions engine={category} compactTarget={actions}/>
     <dl className="project-configuration-values" aria-busy={query.isPending}>
       <SystemInfo label="Type">{info.kind}</SystemInfo>
       <SystemInfo label="Source">Catalogue CAB</SystemInfo>

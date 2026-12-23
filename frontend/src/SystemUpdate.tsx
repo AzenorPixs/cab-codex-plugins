@@ -1,5 +1,5 @@
 import {newRequestId} from './requestId'
-import {useEffect,useLayoutEffect,useRef,useState,type ReactNode} from 'react'
+import {useEffect,useLayoutEffect,useRef,useState,type ReactNode,type RefObject} from 'react'
 import {createPortal} from 'react-dom'
 import {Link} from '@tanstack/react-router'
 import {ActionIcon} from './Actions'
@@ -182,7 +182,9 @@ export function PackageUpdateIndicator({open}:{open:()=>void}){
   </button>
 }
 
-export function PackageCatalogActions({engine}:{engine:Engine}){
+export function PackageCatalogActions({engine,compactTarget}:{
+  engine:Engine;compactTarget?:RefObject<HTMLDivElement|null>
+}){
   const client=useQueryClient()
   const status=useCatalogStatus()
   const {receipt}=useCatalogBatch(engine)
@@ -199,21 +201,23 @@ export function PackageCatalogActions({engine}:{engine:Engine}){
     },
   })
   useLayoutEffect(()=>{
-    setHeading(marker.current?.previousElementSibling?.querySelector('.section-heading')??null)
-  },[])
+    setHeading(compactTarget?.current??marker.current?.previousElementSibling?.querySelector('.section-heading')??null)
+  },[compactTarget])
   const refreshState=status.data?.refresh[engine]
   const refreshLabel=refreshState?.state==='pending'?'Actualisation demandée…':
     refreshState?.state==='failed'?'Actualisation incomplète. Le dernier relevé disponible est conservé.':''
-  const controls=status.data?.admin&&<div className="package-catalog-actions">
+  const controls=status.data?.admin&&<div className={compactTarget?'package-catalog-actions package-catalog-actions-compact':'package-catalog-actions'}>
     <button className="secondary-button" type="button" onClick={()=>refresh.mutate()}
+      aria-label={compactTarget?'Actualiser':undefined} title={compactTarget?'Actualiser':undefined}
       disabled={refresh.isPending||refreshState?.state==='pending'}>
-      <ActionIcon path={refreshIcon}/>Actualiser
+      <ActionIcon path={refreshIcon}/>{!compactTarget&&'Actualiser'}
     </button>
-    <button type="button" disabled={!status.data.counts[engine]} onClick={()=>setView('plan')}>
-      <ActionIcon path={updateIcon}/>Mettre à jour
+    <button type="button" disabled={!status.data.counts[engine]} onClick={()=>setView('plan')}
+      aria-label={compactTarget?'Mise à jour':undefined} title={compactTarget?'Mise à jour':undefined}>
+      <ActionIcon path={updateIcon}/>{!compactTarget&&'Mettre à jour'}
     </button>
   </div>
-  return <><span ref={marker} hidden/>
+  return <>{!compactTarget&&<span ref={marker} hidden/>}
     {heading?createPortal(controls,heading):controls}
     {(refreshLabel||refresh.isError||receipt.data)&&status.data?.admin&&<div className="package-catalog-feedback">
       {refreshLabel&&<p role="status">{refreshLabel}</p>}

@@ -809,6 +809,15 @@ header .brand {
   width: 1em;
   height: 1em;
 }
+.package-catalog-actions-compact {
+  flex-wrap: nowrap;
+}
+.package-catalog-actions-compact button {
+  justify-content: center;
+  width: 2rem;
+  height: 2rem;
+  padding: 0;
+}
 .package-status-icons .package-update-indicator {
   color: var(--package-update-color);
 }

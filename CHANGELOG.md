@@ -1,5 +1,9 @@
 # Historique des versions
 
+    - 2026-12-23-20-47 - add-devops-package-summary-actions
+        * Ajouter les icônes Actualiser et Mise à jour à droite des titres APT, GitHub et Flatpak dans l’accueil Paquets.
+        * Réutiliser les parcours des catalogues et griser la mise à jour quand aucun paquet géré n’est éligible.
+
 ## 4.28.8 - 2026-12-23-20-42 - Publié
 
     - 2026-12-23-20-42 - recover-worktree-access-in-place

@@ -1,5 +1,7 @@
 # Registre des codes de lot — Codex Approval Bridge
 
+[add-devops-package-summary-actions](changes/archive/2026-12-23-add-devops-package-summary-actions/), code non attribué. Change archivé. Le RUN SCM-DEVOPS-PACKAGE-SUMMARY-ACTIONS-20261223 qualifie les actions des trois blocs à 390 et 1440 pixels dans Chromium et Firefox. La publication Git suit son reçu CAB.
+
 [reconcile-external-browser-stage-leases](changes/archive/2026-12-23-reconcile-external-browser-stage-leases/), code non attribué. Change archivé. Chromium, Firefox et nettoyage qualifiés sur le banc Docker externe. Activation et retour suivent les reçus CCAB.
 
 [rebase-active-ted-with-applied-migration-after-cabu](changes/archive/2026-12-23-rebase-active-ted-with-applied-migration-after-cabu/), code non attribué. Change archivé. Dix-huit tests dont la conservation d’une migration et des données sur PostgreSQL isolé. CABU et retour restent à vérifier.
