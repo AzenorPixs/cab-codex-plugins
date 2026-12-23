@@ -1,5 +1,11 @@
 # Historique des versions
 
+## 4.28.6 - 2026-12-23-14-39 - Publié
+
+    - 2026-12-23-14-39 - retain-ted-candidate-for-restart-restoration
+        * Conserver les sources qualifiées du candidat TED avec la preuve de sa génération avant la bascule.
+        * Confirmer une restauration après redémarrage sur le reçu d’origine et refuser les preuves divergentes.
+
 ## 4.28.5 - 2026-12-23-13-08 - Publié
 
     - 2026-12-23-13-08 - rebase-active-ted-with-applied-migration-after-cabu

@@ -1,4 +1,4 @@
-Version : 4.28.3
+Version : 4.28.5
 
 La migration `0039_ccab_incident_table` renomme la table des incidents en `ccab`. Elle conserve les identifiants, relations, preuves, claims et résolutions. Sauvegarder avant migration et vérifier l’empreinte canonique complète du registre avant/après à une frontière coordonnée.
 
@@ -2104,3 +2104,13 @@ construit. L’admission impose la concordance des références, des étapes
 acquises et de l’absence de la release. Le worker revérifie la même preuve
 avant de poursuivre, protège un asset concurrent et conserve l’admission
 sur le reçu d’origine.
+
+### Reprise de la restauration TED après redémarrage
+
+Avant la bascule Web, CAB conserve les fichiers cadrés du candidat dans le
+stockage privé du RUN et lie la copie à l’intention de la génération. Si
+l’atelier a disparu, la restauration relit les octets attestés et confirme
+l’opération déjà émise auprès du contrôleur. Un candidat encore présent est
+toujours vérifié sur l’atelier. L’absence de preuve et les divergences bloquent
+la reprise. La copie et les points d’une génération précédente ne sont pas
+écrasés.

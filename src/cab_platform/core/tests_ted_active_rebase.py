@@ -135,3 +135,74 @@ class TedActiveRebaseTests(unittest.TestCase):
             with self.assertRaisesRegex(c.Refused, 'schema-divergent'):
                 reprise.verify_installation(run, record)
         verified.assert_called_with('4.28.3')
+
+
+class TedRestartSourcesTests(unittest.TestCase):
+    def setUp(self):
+        from hashlib import sha256
+
+        base = Path(self.enterContext(TemporaryDirectory()))
+        self.enterContext(patch.object(host, 'STATE', base / 'state'))
+        self.run = SimpleNamespace(pk=17, project_id='project', run_id='run', generation=3)
+        self.workshop = base / 'candidate'
+        self.workshop.mkdir()
+        self.source = 'frontend/index.html'
+        self.text = '<p>candidat</p>\n'
+        self.digest = sha256(self.text.encode()).hexdigest()
+        self.record = {
+            'profile': 'active-web', 'state': 'ACTIVE', 'root': str(base / 'web'),
+            'web_baseline': 'installed-web', 'web_source': str(self.workshop),
+            'files': {self.source: {'deployed': self.source, 'current': self.digest, 'baseline': None}},
+        }
+        self.slot = host.web_slot(self.run, self.record)
+        self.slot.mkdir(mode=0o700)
+        self.intent = {'root': self.record['root'], 'baseline': 'installed-web',
+                       'source_revision': host.web_build_revision(self.record)}
+        atomic_json(self.slot / 'intent.json', self.intent)
+        self.read = self.enterContext(patch.object(host, 'file', return_value={
+            'digest': self.digest, 'text': self.text, 'editable': True,
+        }))
+
+    def test_missing_workshop_reads_the_attested_sources_on_each_retry(self):
+        host.preserve_web_candidate_sources(self.run, self.record, self.slot, self.intent)
+        self.workshop.rmdir()
+        self.read.reset_mock()
+        for _ in range(2):
+            present = host.deployment_file(self.run, self.record, self.source)
+            self.assertEqual(present['digest'], self.digest)
+            self.assertEqual(present['text'], self.text)
+            self.assertFalse(present['editable'])
+        self.read.assert_not_called()
+        self.assertEqual(read_json(self.slot / 'intent.json'), self.intent)
+
+    def test_missing_or_changed_sources_are_refused(self):
+        self.workshop.rmdir()
+        with self.assertRaisesRegex(c.Refused, 'ted-candidate-sources-unavailable'):
+            host.deployment_file(self.run, self.record, self.source)
+        self.workshop.mkdir()
+        host.preserve_web_candidate_sources(self.run, self.record, self.slot, self.intent)
+        self.workshop.rmdir()
+        path = host.web_candidate_sources_path(self.run, self.slot, self.intent['source_revision'])
+        atomic_json(path, {self.source: 'divergent'})
+        with self.assertRaisesRegex(c.Refused, 'ted-candidate-sources-divergent'):
+            host.deployment_file(self.run, self.record, self.source)
+
+    def test_existing_workshop_still_detects_a_source_change(self):
+        host.preserve_web_candidate_sources(self.run, self.record, self.slot, self.intent)
+        self.read.return_value = {'digest': 'divergent', 'text': None}
+        with self.assertRaisesRegex(c.Refused, 'ted-deployment-drift'):
+            host.inspect_files(self.run, self.record)
+
+    def test_previous_generation_keeps_a_distinct_snapshot(self):
+        host.preserve_web_candidate_sources(self.run, self.record, self.slot, self.intent)
+        original = host.web_candidate_sources_path(self.run, self.slot, self.intent['source_revision'])
+        rebased = {**self.record, 'web_slot_epoch': 'new-generation'}
+        new_slot = host.web_slot(self.run, rebased)
+        new_slot.mkdir(mode=0o700)
+        new_intent = {**self.intent, 'source_revision': host.web_build_revision(rebased)}
+        new_intent.pop('candidate_sources')
+        host.preserve_web_candidate_sources(self.run, rebased, new_slot, new_intent)
+        successor = host.web_candidate_sources_path(self.run, new_slot, new_intent['source_revision'])
+        self.assertNotEqual(original, successor)
+        self.assertEqual(read_json(original), {self.source: self.text})
+        self.assertEqual(read_json(successor), {self.source: self.text})

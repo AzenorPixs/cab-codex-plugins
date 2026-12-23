@@ -297,8 +297,65 @@ def authorize_catalogue(actor, data):
     return receipt
 
 
+def web_candidate_sources_path(run, slot, source_revision):
+    return backup_path(run, slot.name + ':candidate-sources:' + source_revision)
+
+
+def preserve_web_candidate_sources(run, record, slot, journal):
+    """Associe les sources cadrées à l’intention avant tout effet actif."""
+    if 'candidate_sources' in journal:
+        return
+    sources = {}
+    for item in record['files'].values():
+        name = item['deployed']
+        present = deployment_file(run, record, name)
+        c.require(present['digest'] == item['current'], 'ted-deployment-drift:' + name)
+        sources[name] = present['text']
+    path = web_candidate_sources_path(run, slot, journal['source_revision'])
+    if os.path.lexists(path):
+        ted_web.trusted(path.parent)
+        ted_web.trusted(path, directory=False)
+        c.require(read_json(path) == sources, 'ted-candidate-sources-divergent')
+    else:
+        atomic_json(path, sources)
+    journal['candidate_sources'] = c.digest(sources)
+    atomic_json(slot / 'intent.json', journal)
+
+
+def retained_web_candidate_file(run, record, name):
+    slot = web_slot(run, record)
+    c.require(os.path.lexists(slot), 'ted-candidate-sources-unavailable')
+    ted_web.trusted(slot)
+    intent = slot / 'intent.json'
+    ted_web.trusted(intent, directory=False)
+    journal = read_json(intent)
+    c.require(journal.get('root') == record['root']
+              and journal.get('baseline') == record['web_baseline']
+              and journal.get('source_revision') == web_build_revision(record),
+              'ted-candidate-sources-divergent')
+    path = web_candidate_sources_path(run, slot, journal['source_revision'])
+    c.require(journal.get('candidate_sources') and os.path.lexists(path),
+              'ted-candidate-sources-unavailable')
+    ted_web.trusted(path.parent)
+    ted_web.trusted(path, directory=False)
+    sources = read_json(path)
+    c.require(isinstance(sources, dict) and c.digest(sources) == journal['candidate_sources'],
+              'ted-candidate-sources-divergent')
+    for item in record['files'].values():
+        if item['deployed'] == name:
+            c.require(name in sources and (sources[name] is None or isinstance(sources[name], str)),
+                      'ted-candidate-sources-divergent')
+            text = sources[name]
+            digest = hashlib.sha256(text.encode('utf-8')).hexdigest() if text is not None else None
+            c.require(digest == item['current'], 'ted-candidate-sources-divergent')
+            return {'path': name, 'digest': digest, 'text': text, 'editable': False}
+    raise c.Refused('ted-candidate-sources-divergent')
+
+
 def deployment_file(run, record, name, **update):
     if record.get('profile') == ted_web.PROFILE:
+        if not update and not os.path.lexists(record['web_source']):
+            return retained_web_candidate_file(run, record, name)
         new_file = any(item['deployed'] == name and item['baseline'] is None
                        for item in record['files'].values())
         return (write(run, record['web_source'], name, update['expected'], update['content'],
@@ -998,6 +1055,7 @@ def build_web_active(run, record, declaration):
                 journal = ted_web.prepare(root, output, slot, template_assets=(assets_root, manifest), **options)
         else:
             journal = ted_web.prepare(root, output, slot, **options)
+    preserve_web_candidate_sources(run, record, slot, journal)
     if 'stateful_baseline' in record:
         controller = record['web_adapter']['stateful']
         if 'stateful_operation' not in journal:
@@ -1407,6 +1465,7 @@ def restore(run, record):
         journal = read_json(slot / 'intent.json')
         c.require(journal is not None and journal['candidate'] == record['web_active'],
                   'ted-web-switch-uncertain')
+        inspect_files(run, record)
         journal['restore_requested'] = True
         atomic_json(slot / 'intent.json', journal)
         ted_web.restore(root, slot, journal)
