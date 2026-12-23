@@ -2,6 +2,8 @@
 
 [reconcile-external-browser-stage-leases](changes/archive/2026-12-23-reconcile-external-browser-stage-leases/), code non attribué. Change archivé. Chromium, Firefox et nettoyage qualifiés sur le banc Docker externe. Activation et retour suivent les reçus CCAB.
 
+[rebase-active-ted-with-applied-migration-after-cabu](changes/archive/2026-12-23-rebase-active-ted-with-applied-migration-after-cabu/), code non attribué. Change archivé. Dix-huit tests dont la conservation d’une migration et des données sur PostgreSQL isolé. CABU et retour restent à vérifier.
+
 [rebase-active-ted-after-attested-cabu](changes/archive/2026-12-23-rebase-active-ted-after-attested-cabu/), code non attribué. Change archivé. Le delta et quinze contrôles d’atelier ont réussi. L’activation et la recette du RUN déclarant suivent les reçus CCAB.
 
 [reconcile-local-browser-stage-leases](changes/archive/2026-12-23-reconcile-local-browser-stage-leases/), code non attribué. Change archivé. Le delta OpenSpec et les cinq contrôles d’atelier ont réussi. L’activation et la recette du RUN déclarant suivent les reçus CCAB.

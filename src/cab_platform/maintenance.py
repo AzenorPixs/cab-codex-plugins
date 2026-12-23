@@ -37,6 +37,11 @@ def installed():
         ensure_postgresql();cfg=config()
         if _psql(cfg['database_port'],INCOMPATIBLE_ELECTRIC_SLOT_SQL,cfg['database']) == 't':
             raise ClientError('electric-replication-slot-incompatible')
+        os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'cab_platform.settings')
+        import django
+        django.setup()
+        from .ted_migration_retention import retain_for_installation
+        retain_for_installation()
         result=subprocess.run([sys.executable,'-m','django','migrate','--noinput'],env={**os.environ,'DJANGO_SETTINGS_MODULE':'cab_platform.settings','CAB_MIGRATE':'1'},capture_output=True,text=True,timeout=120)
         if result.returncode:raise RuntimeError('package-schema-migration-failed')
         # La publication appartient à Electric, pas au rôle de migration.
@@ -90,9 +95,6 @@ def installed():
                 ALTER PUBLICATION electric_publication_default ADD TABLE cab_observed_binaries;
             END IF;
         END $$;"""+STAGE_ELECTRIC_SQL+CHANGE_CATALOGUE_ELECTRIC_SQL+ACTION_CATALOG_ELECTRIC_SQL+ADMINISTRATION_ELECTRIC_SQL+INCIDENT_STATE_ELECTRIC_SQL,cfg['database'])
-        os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'cab_platform.settings')
-        import django
-        django.setup()
         from .core.codex_web_project_access import reconcile_ready_projects
         reconcile_ready_projects()
     cfg['version']=__version__;atomic_json(CONFIG,cfg)

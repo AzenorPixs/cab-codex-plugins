@@ -3,7 +3,7 @@
 from pathlib import Path
 
 from . import ted_host as host
-from . import ted_package, ted_stateful_cab, ted_web
+from . import ted_migration_retention, ted_package, ted_stateful_cab, ted_web
 from .core import commands as c
 from .core.models import Event, GitDelivery, GitDeliveryStep, GitSessionEffect
 from .paths import STATE, atomic_json, read_json
@@ -35,11 +35,16 @@ def restoration_point(run, record):
     plan = runtime.get('plan', {})
     c.require(runtime.get('state') == 'APPLIED' and runtime.get('baseline') == record['stateful_baseline']
               and runtime.get('candidate') == record['stateful_current']
-              and plan.get('identity') == identity and 'migration' in plan and plan['migration'] is None
-              and not plan.get('operations') and not plan.get('applied_migrations')
-              and runtime['baseline']['schema'] == runtime['candidate']['schema'],
+              and plan.get('identity') == identity and 'migration' in plan,
               'ted-active-rebase-runtime-restore-unverified')
-    return slot, operation, {'web': c.digest(intent), 'runtime': c.digest(runtime)}
+    point = {'web': c.digest(intent), 'runtime': c.digest(runtime)}
+    try:
+        migration = ted_migration_retention.applied_migration(record, runtime)
+    except ted_web.WebDeploymentError as error:
+        raise c.Refused(str(error)) from error
+    if migration:
+        point['migration'] = migration
+    return slot, operation, point
 
 
 def verify_installation(run, record):
@@ -67,18 +72,20 @@ def verify_installation(run, record):
     return adapter, version, marker, installed['package_sha256'], observed
 
 
-def verified_candidate(run, record):
+def verified_candidate(run, record, migration=None):
     root = host.deployment_source_root(run)
     candidate = {}
     for path, item in record['files'].items():
-        c.require(item['baseline'] is not None and not path.startswith(MIGRATION_PATH),
+        retained = bool(migration and path == migration['source'])
+        c.require(retained or (item['baseline'] is not None and not path.startswith(MIGRATION_PATH)),
                   'ted-active-rebase-path-protected')
-        local = host.file(run, root, path, catalogue_source=True)
-        packaged = host.file(run, run.project.root, path, catalogue_source=True)
+        local = host.file(run, root, path, catalogue_source=True, allow_create=retained)
+        packaged = host.file(run, run.project.root, path, catalogue_source=True, allow_create=retained)
         saved = host.deployment_file(run, record, item['deployed'])
-        c.require(local['digest'] == packaged['digest'] == item['baseline']
+        permitted = {item['baseline'], item['current']} if retained else {item['baseline']}
+        c.require(local['digest'] == packaged['digest'] and packaged['digest'] in permitted
                   and saved['digest'] == item['current'], 'ted-active-rebase-source-divergent:' + path)
-        candidate[path] = saved
+        candidate[path] = {**saved, 'rebased_baseline': packaged['digest']}
     return candidate
 
 
@@ -143,7 +150,11 @@ def rebase(actor, run, record, args):
 
     slot, operation, point = restoration_point(run, record)
     adapter, version, marker, package, baseline = verify_installation(run, record)
-    sources = verified_candidate(run, record)
+    migration = point.get('migration')
+    if migration:
+        installed = ted_package.installed()
+        ted_migration_retention.observe_acquired(migration, baseline['schema'], installed['files'])
+    sources = verified_candidate(run, record, migration)
     complete_previous(slot, operation, adapter['stateful'], record,
                       {'request_id': request_id, 'fingerprint': fingerprint,
                        'deployment': args['digest'], 'package': package, 'restore_point': point})
@@ -158,12 +169,14 @@ def rebase(actor, run, record, args):
     updated['web_slot_epoch'] = fingerprint
     for path, saved in sources.items():
         target = updated['files'][path]
-        c.require(target['baseline'] == record['files'][path]['baseline'], 'ted-active-rebase-source-divergent:' + path)
+        c.require(target['baseline'] == saved['rebased_baseline'], 'ted-active-rebase-source-divergent:' + path)
         if saved['digest'] != target['current']:
             copied = host.deployment_file(run, updated, target['deployed'], expected=target['current'],
-                                          content=saved['text'])
+                                          content=saved['text'], allow_create=target['baseline'] is None)
             c.require(copied['digest'] == saved['digest'], 'ted-active-rebase-source-divergent:' + path)
             target['current'] = copied['digest']
+    if migration and updated['files'][migration['source']]['baseline'] is None:
+        updated['applied_migrations'] = {migration['source']: migration['sha256']}
     host.save(run, updated)
     receipt = {'state': 'REBASED', 'request_id': request_id, 'version': version,
                'previous_deployment_digest': args['digest'], 'deployment_digest': host.deployment_digest(updated),

@@ -1,4 +1,4 @@
-Version : 4.28.2
+Version : 4.28.3
 
 La migration `0039_ccab_incident_table` renomme la table des incidents en `ccab`. Elle conserve les identifiants, relations, preuves, claims et résolutions. Sauvegarder avant migration et vérifier l’empreinte canonique complète du registre avant/après à une frontière coordonnée.
 
@@ -314,6 +314,15 @@ Le reçu du contrôleur est conservé dans l’ancien emplacement avant la
 libération de son opération. Le candidat reconstruit possède son propre
 emplacement de restauration. Le RUN reprend ensuite les validations, la bascule
 et le report ordinaires.
+
+Si une migration TED additive est déjà attestée et appliquée avant le report,
+CABU vérifie l’inscription Django et le schéma acquis. Un fichier du
+candidat absent du manifeste est conservé dans le point de restauration,
+avec sa preuve, si son retrait de l’inventaire public restitue exactement
+le paquet signé. Les migrations nouvelles du paquet demandent un parcours
+distinct lorsque cette protection est active. La reprise du même RUN
+réintègre le fichier attesté. Elle contrôle son acquisition en lecture seule
+et maintient le point antérieur et les données acquises.
 
 La migration `0088_change_pins` ajoute `change_pin_projection`. Le plan TED
 de l’épinglage accorde la lecture à Electric et ajoute la table à

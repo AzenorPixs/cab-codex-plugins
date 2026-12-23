@@ -1,5 +1,11 @@
 # Historique des versions
 
+## 4.28.5 - 2026-12-23-13-08 - Publié
+
+    - 2026-12-23-13-08 - rebase-active-ted-with-applied-migration-after-cabu
+        * Conserver une migration TED appliquée avant report et ses données pendant l’installation d’un paquet CABU compatible.
+        * Vérifier l’inscription Django en lecture seule et préserver les reçus et points de restauration du RUN.
+
 ## 4.28.4 - 2026-12-23-12-01 - Publié
 
     - 2026-12-23-12-01 - reconcile-external-browser-stage-leases
