@@ -51,6 +51,26 @@ class FlatpakPackageTests(unittest.TestCase):
         self.assertFalse(current['refresh_pending'])
         self.assertEqual(current['error'], 'offline')
 
+    def test_edit_metadata_preserves_reference_observations_and_receipts(self):
+        engine.store_result(NOTEPAD, snapshot=engine.Snapshot(LOCAL, REMOTE))
+        operation = engine.queue_operation(NOTEPAD, 'uninstall', 'pending', True, LOCAL['commit'], None)
+        with self.assertRaisesRegex(engine.FlatpakPackageError, 'operation-pending'):
+            engine.update_metadata(NOTEPAD, 'Nouveau nom', 0)
+        engine.store_result(NOTEPAD, operation={**operation, 'state': 'failed'})
+        receipts = self.row().data['operations']
+        with patch.object(engine, 'command') as command:
+            with self.assertRaisesRegex(engine.FlatpakPackageError, 'flatpak-name-invalid'):
+                engine.update_metadata(NOTEPAD, '  ', 0)
+            updated = engine.update_metadata(NOTEPAD, 'Nouveau nom', 0)
+        command.assert_not_called()
+        self.assertEqual(updated['application'], NOTEPAD)
+        self.assertEqual(updated['name'], 'Nouveau nom')
+        self.assertEqual(updated['metadata_revision'], 1)
+        self.assertEqual((updated['local'], updated['remote']), (LOCAL, REMOTE))
+        self.assertEqual(self.row().data['operations'], receipts)
+        with self.assertRaisesRegex(engine.FlatpakPackageError, 'flatpak-metadata-changed'):
+            engine.update_metadata(NOTEPAD, 'Ancien brouillon', 0)
+
     def test_update_compares_revisions_and_reuses_receipt(self):
         engine.store_result(NOTEPAD, snapshot=engine.Snapshot(LOCAL, REMOTE))
         self.assertEqual(engine.public_row(self.row())['actions'], ['update', 'uninstall'])

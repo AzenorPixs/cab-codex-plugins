@@ -27,8 +27,10 @@ export const devOpsLanguages=[
   ['rust','Rust'],
 ] as const
 
-function DevOpsHomeLink(){
-  return <Link to="/devops" activeOptions={{exact:true}} className="project-home-link" aria-label="Accueil DevOps" title="Accueil DevOps">
+function DevOpsHomeLink({packages=false}:{packages?:boolean}){
+  const label=packages?'Accueil Paquets':'Accueil DevOps'
+  return <Link to={packages?'/devops/system/packages':'/devops'} activeOptions={{exact:true}}
+    className="project-home-link" aria-label={label} title={label}>
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
       <path d="m3 11 9-8 9 8M5 9v12h5v-7h4v7h5V9"/>
     </svg>
@@ -215,7 +217,7 @@ export function DevOpsPackagesLayout(){
     devOpsPackages.find(({to})=>to===location.pathname.replace(/\/$/,''))?.label??'Paquets'})
   return <>
     <nav className="project-tabs" aria-label="Sources de paquets">
-      <DevOpsHomeLink/>
+      <DevOpsHomeLink packages/>
       {devOpsPackages.map(({category,label,to})=><Link key={category} to={to} activeOptions={{exact:true}}>{label}</Link>)}
     </nav>
     <DevOpsPageHeading title={title}/>

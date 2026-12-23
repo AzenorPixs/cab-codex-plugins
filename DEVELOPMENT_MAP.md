@@ -1,6 +1,6 @@
 # DEVELOPMENT_MAP.md - Codex Approval Bridge
 
-Version : 4.28.2
+Version : 4.28.3
 
 
 ## Reprise de publication avant effet
@@ -249,6 +249,8 @@ Web existant. La publication Debian et l’activation suivent leurs reçus CAB.
 [add-template-navigation](openspec/changes/archive/2026-12-03-add-template-navigation/), code non attribué. Les vérifications du 3 décembre 2026 couvrent les huit fiches, le lecteur des quatre modèles embarqués, Chromium, Firefox et les routes Django. La publication et l’activation suivent les reçus CAB.
 
 ## Navigation DevOps
+
+[edit-devops-package-metadata-and-home](openspec/changes/archive/2026-12-23-edit-devops-package-metadata-and-home/), code non attribué. Change archivé. Navigation Maison et édition APT, Github et Flatpak qualifiées sur CAB 4.28.3 après report TED. Publication Git à version constante selon les reçus CAB.
 
 [allow-flatpak-catalog-registration](openspec/changes/archive/2026-12-22-allow-flatpak-catalog-registration/), code non attribué. L’ajout d’une application Flathub au catalogue remplace l’inventaire système dans la page Flatpak. Moteur et formulaire qualifiés par le RUN `SCM-FLATPAK-CATALOG-REGISTRATION-20261222`, avec contrôle Chromium du portail actif. Publication Git à version constante.
 

@@ -9,7 +9,7 @@ type Action='install'|'update'|'uninstall'
 type Asset={tag:string;version:string;name:string;sha256:string;size:number}
 type Receipt={id:string;state:string;history:string[];error?:string;intent:{action:Action}}
 type Package={
-  repository:string;url:string;name:string;major:number|null;asset:string;member:string|null
+  repository:string;url:string;name:string;major:number|null;asset:string;member:string|null;metadata_revision:number
   local:{managed:boolean;version:string|null;path:string}|null;remote:Asset|null
   outdated:boolean;error:string|null;checked_at:string|null;refresh_pending?:boolean;operations:Receipt[]
 }
@@ -23,6 +23,7 @@ const icons={
   absent:'M5 12h14',
   pending:'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18m0 4v5l3 2',
   warning:'M12 3 2 21h20L12 3zM12 9v5m0 3v.1',
+  edit:'M4 20l5-1L20 8l-4-4L5 15zM13 7l4 4',
   install:'M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5',
   update:'M12 15V3m-5 5 5-5 5 5M4 16v5h16v-5',
   refresh:'M20 6v5h-5M4 18v-5h5m-4-1a7 7 0 0 1 12-5l3 4m-16 2 3 4a7 7 0 0 0 12-5',
@@ -43,6 +44,8 @@ const diagnostics:Record<string,string>={
   'github-package-url-invalid':'Saisissez une URL https://github.com/propriétaire/dépôt.',
   'github-package-already-registered':'Ce dépôt est déjà enregistré.',
   'github-package-qualification-active':'Le catalogue est en cours de qualification.',
+  'github-package-metadata-changed':'La fiche a changé. Rouvrez-la pour repartir des dernières métadonnées.',
+  'github-package-cached-member-conflict':'Cet artefact est déjà enregistré avec un autre exécutable.',
   'github-package-operation-pending':'Une opération est déjà en cours pour ce paquet.',
   'github-package-operation-failed':'L’opération a échoué. Le dernier relevé est conservé.',
   'github-package-member-invalid':'Le chemin de l’exécutable dans l’archive est invalide.',
@@ -57,6 +60,8 @@ function readPackage(value:unknown):value is Package {
   const p=value as Partial<Package>
   return typeof p.repository==='string'&&typeof p.name==='string'&&typeof p.url==='string'
     &&p.url==='https://github.com/'+p.repository&&/^[a-z0-9._-]+\/[a-z0-9._-]+$/.test(p.repository)
+    &&typeof p.asset==='string'&&(typeof p.member==='string'||p.member===null)
+    &&(typeof p.major==='number'||p.major===null)&&typeof p.metadata_revision==='number'
     &&typeof p.outdated==='boolean'&&Array.isArray(p.operations)
     &&(p.refresh_pending===undefined||typeof p.refresh_pending==='boolean')
 }
@@ -70,14 +75,16 @@ async function loadCatalog(){
   return {admin:data.admin,packages:data.packages} as Catalog
 }
 
-function Overview({label,close,children}:{label:string;close:()=>void;children:ReactNode}){
+function Overview({label,close,children,closeLabel='Fermer',saving=false}:{
+  label:string;close:()=>void;children:ReactNode;closeLabel?:string;saving?:boolean
+}){
   const dialog=useRef<HTMLDialogElement>(null)
   useEffect(()=>{dialog.current?.showModal()},[])
   return <dialog ref={dialog} className="lifecycle-dialog" aria-label={label}
-    onCancel={event=>{event.preventDefault();close()}}>
+    onCancel={event=>{event.preventDefault();if(!saving)close()}}>
     <h2>{label}</h2>
     {children}
-    <p><button className="secondary-button" type="button" onClick={close}>Fermer</button></p>
+    <p><button className="secondary-button" type="button" disabled={saving} onClick={close}>{closeLabel}</button></p>
   </dialog>
 }
 
@@ -111,6 +118,38 @@ function AddPackage({seed,close}:{seed:PackageSeed;close:()=>void}){
       <button type="submit" disabled={add.isPending||!asset}>Confirmer l’ajout au catalogue</button>
     </form>}
     {add.isError&&<p role="alert">{failure(add.error)}</p>}
+  </Overview>
+}
+
+function EditPackage({row,close}:{row:Package;close:()=>void}){
+  const client=useQueryClient()
+  const [expectedRevision]=useState(row.metadata_revision)
+  const [name,setName]=useState(row.name)
+  const [asset,setAsset]=useState(row.asset)
+  const [member,setMember]=useState(row.member??'')
+  const [major,setMajor]=useState(row.major?.toString()??'')
+  const busy=row.operations.some(({state})=>state!=='completed'&&state!=='failed')
+  const save=useMutation({
+    mutationFn:()=>api(endpoint+'/'+row.repository+'/metadata',{
+      name,asset,member,major:major===''?null:Number(major),expected_revision:expectedRevision,
+    }),
+    onSuccess:async()=>{await client.invalidateQueries({queryKey:[endpoint]});close()},
+  })
+  return <Overview label={'Éditer '+row.name} close={close} closeLabel="Annuler" saving={save.isPending}>
+    <dl><dt>Dépôt GitHub</dt><dd><a href={row.url}>{row.repository}</a></dd></dl>
+    <form onSubmit={event=>{event.preventDefault();if(!save.isPending&&!busy)save.mutate()}}>
+      <label>Nom de l’application <input required value={name} maxLength={120} disabled={save.isPending}
+        onChange={event=>setName(event.target.value)}/></label>
+      <label>Version majeure <input type="number" min={0} max={99999999} value={major} disabled={save.isPending}
+        onChange={event=>setMajor(event.target.value)}/></label>
+      <label>Artefact <input required value={asset} maxLength={240} disabled={save.isPending}
+        onChange={event=>setAsset(event.target.value)}/></label>
+      <label>Exécutable dans l’archive <input value={member} maxLength={240} disabled={save.isPending}
+        onChange={event=>setMember(event.target.value)}/></label>
+      <button type="submit" disabled={save.isPending||busy}>Enregistrer</button>
+    </form>
+    {busy&&<p role="status">{diagnostics['github-package-operation-pending']}</p>}
+    {save.isError&&<p role="alert">{failure(save.error)}</p>}
   </Overview>
 }
 
@@ -191,6 +230,7 @@ export function DevOpsGithubPackages(){
   const navigation=useTableSearch()
   const [selected,setSelected]=useState<{repository:string;action?:Action}>()
   const [seed,setSeed]=useState<PackageSeed>()
+  const [editing,setEditing]=useState<string>()
   const packages=query.data?.packages??[]
   const admin=query.data?.admin??false
   const filtered=filterTableRows(packages,navigation.query,row=>[
@@ -198,6 +238,7 @@ export function DevOpsGithubPackages(){
   ])
   const {rows,current,pages}=tablePage(filtered,navigation.page)
   const selectedRow=packages.find(row=>row.repository===selected?.repository)
+  const editedRow=packages.find(row=>row.repository===editing)
   function add(event:FormEvent<HTMLFormElement>){
     event.preventDefault()
     const fields=new FormData(event.currentTarget)
@@ -228,6 +269,7 @@ export function DevOpsGithubPackages(){
                 label={state.label} tone={state.tone} click={()=>open()}/>}</td>
               <SessionTimestampCell value={row.checked_at??''}/>
               <td data-label="Actions"><div className="session-actions">{admin&&<>
+                <IconButton icon="edit" label="Éditer" click={()=>setEditing(row.repository)}/>
                 <RefreshButton row={row}/>
                 {!row.local&&<IconButton icon="install" label="Installer" click={()=>open('install')}/>}
                 {row.local&&row.outdated&&<IconButton icon="update" label="Mettre à jour" click={()=>open('update')}/>}
@@ -249,6 +291,7 @@ export function DevOpsGithubPackages(){
       <button type="submit">Ajouter</button>
     </form>}
     {seed&&<AddPackage seed={seed} close={()=>setSeed(undefined)}/>}
+    {admin&&editedRow&&<EditPackage key={editedRow.repository} row={editedRow} close={()=>setEditing(undefined)}/>}
     {selectedRow&&<PackageOverview row={selectedRow} action={selected?.action} admin={admin} close={()=>setSelected(undefined)}/>}
   </>
 }

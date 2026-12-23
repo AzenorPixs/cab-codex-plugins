@@ -3045,6 +3045,15 @@ les clients HTTP vérifient l’état courant avant un accès distant. Le
 contrôle de révision protège l’édition et l’identité de plan inclut
 la génération d’activation après chaque changement de réglage.
 
+## Édition des catalogues de paquets DevOps
+
+Les routes d’édition administrateur verrouillent l’entrée PostgreSQL et
+comparent la révision de ses métadonnées. Les relevés et reçus restent dans le
+même document JSON. APT revalide les provenances modifiées et relance le
+relevé des versions candidates. GitHub vérifie la release compatible avant
+de publier la configuration de la ligne. Flatpak conserve sa référence
+système stable lors d’un changement de libellé.
+
 ## Catalogue Flatpak DevOps
 
 La table `devops_flatpak_packages` contient les applications gérées, leurs

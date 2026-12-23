@@ -1687,6 +1687,14 @@ class GithubPackageAdd(GithubPackageDiscovery):
     member: str = ''
 
 
+class GithubPackageEdit(Schema):
+    name: Annotated[str, Field(min_length=1, max_length=120)]
+    asset: Annotated[str, Field(min_length=1, max_length=240)]
+    member: Annotated[str, Field(max_length=240)] = ''
+    major: Annotated[int, Field(ge=0, le=99999999)] | None = None
+    expected_revision: Annotated[int, Field(ge=0)]
+
+
 class GithubPackageOperation(Schema):
     action: str
     request_id: str
@@ -1738,6 +1746,17 @@ def register_github_package(request, body: GithubPackageAdd):
     return {'repository': github_package_result(add_package, body.name, body.url, body.asset, body.member, body.major)}
 
 
+@api.post('/devops/github-packages/{owner}/{repository}/metadata')
+def edit_github_package(request, owner: str, repository: str, body: GithubPackageEdit):
+    from cab_platform.github_packages import repository_key, update_metadata, writes_allowed
+
+    principal(request, admin=True)
+    commands.require(writes_allowed(), 'github-package-qualification-active', 409)
+    key = github_package_result(repository_key, f'https://github.com/{owner}/{repository}')
+    return github_package_result(update_metadata, key, body.name, body.asset, body.member,
+                                 body.major, body.expected_revision)
+
+
 @api.post('/devops/github-packages/{owner}/{repository}/refresh')
 def refresh_github_package(request, owner: str, repository: str):
     from cab_platform.github_packages import queue_refresh, writes_allowed
@@ -1760,6 +1779,11 @@ def operate_github_package(request, owner: str, repository: str, body: GithubPac
 class FlatpakRegistration(Schema):
     name: Annotated[str, Field(min_length=1, max_length=120)]
     application: Annotated[str, Field(min_length=1, max_length=255)]
+
+
+class FlatpakPackageEdit(Schema):
+    name: Annotated[str, Field(min_length=1, max_length=120)]
+    expected_revision: Annotated[int, Field(ge=0)]
 
 
 class FlatpakPackageOperation(Schema):
@@ -1803,6 +1827,14 @@ def register_flatpak_package(request, body: FlatpakRegistration):
     return flatpak_package_result(register, body.application, body.name)
 
 
+@api.post('/devops/flatpak-packages/{application}/metadata')
+def edit_flatpak_package(request, application: str, body: FlatpakPackageEdit):
+    from cab_platform.flatpak_packages import update_metadata
+
+    principal(request, admin=True)
+    return flatpak_package_result(update_metadata, application, body.name, body.expected_revision)
+
+
 @api.post('/devops/flatpak-packages/{application}/refresh')
 def refresh_flatpak_package(request, application: str):
     from cab_platform.flatpak_packages import queue_refresh
@@ -1825,6 +1857,13 @@ class AptRegistration(Schema):
     package: str
     linked: str = ''
     repositories: dict[str, str] = Field(default_factory=dict)
+
+
+class AptPackageEdit(Schema):
+    name: Annotated[str, Field(min_length=1, max_length=120)]
+    linked: Annotated[str, Field(max_length=3400)] = ''
+    repositories: dict[str, str] = Field(default_factory=dict, max_length=21)
+    expected_revision: Annotated[int, Field(ge=0)]
 
 
 class AptSourceInput(Schema):
@@ -1879,6 +1918,15 @@ def register_apt_package(request, body: AptRegistration):
     from cab_platform.apt_packages import register
     principal(request, admin=True)
     return apt_result(register, body.name, body.package, body.linked, body.repositories)
+
+
+@api.post('/devops/apt-packages/{package}/metadata')
+def edit_apt_package(request, package: str, body: AptPackageEdit):
+    from cab_platform.apt_packages import update_metadata
+
+    principal(request, admin=True)
+    return apt_result(update_metadata, package, body.name, body.linked, body.repositories,
+                      body.expected_revision)
 
 
 @api.get('/devops/apt-repositories/{identifier}/packages')

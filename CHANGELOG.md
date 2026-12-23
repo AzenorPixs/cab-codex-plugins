@@ -1,5 +1,9 @@
 # Historique des versions
 
+    - 2026-12-23-10-51 - edit-devops-package-metadata-and-home
+        * Faire revenir Maison à l’accueil Paquets depuis les quatre routes du catalogue.
+        * Ouvrir les fiches d’édition APT, Github et Flatpak dans la colonne Actions et enregistrer leurs métadonnées validées.
+
 ## 4.28.3 - 2026-12-23-10-34 - Publié
 
     - 2026-12-23-10-34 - rebase-active-ted-after-attested-cabu

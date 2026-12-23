@@ -16,6 +16,7 @@ type Action=keyof typeof labels
 type Receipt={id:string;action:Action;state:string;at:string;error:string|null}
 type Package={
   package:string;name:string;repository:string;repository_name:string|null;links:string[]
+  link_repositories:Record<string,string>;metadata_revision:number
   local:string|null;candidate:string|null;checked_at:string|null;actions:Action[];operations:Receipt[]
 }
 type Repository={
@@ -33,6 +34,8 @@ type Plan={digest:string;plan:{targets?:string[];kept?:Record<string,string>;cha
 const diagnostics:Record<string,string>={
   'apt-package-not-in-active-index':'Ce paquet ne figure dans aucun index APT actif.',
   'apt-package-repository-required':'Sélectionnez le dépôt des paquets proposés par plusieurs sources.',
+  'apt-package-metadata-changed':'La fiche a changé. Rouvrez-la pour repartir des dernières métadonnées.',
+  'apt-package-repository-changed':'La provenance a changé. Vérifiez de nouveau les dépôts.',
   'apt-package-already-registered':'Ce paquet figure déjà dans le catalogue.',
   'apt-package-source-unavailable':'Le paquet est indisponible dans le dépôt sélectionné.',
   'apt-package-origin-ambiguous':'APT ne confirme pas l’origine choisie pour cette version.',
@@ -79,14 +82,16 @@ function Icon({action,click,disabled}:{action:Action;click:()=>void;disabled?:bo
   return <button type="button" className="lifecycle-icon" aria-label={labels[action]} title={labels[action]}
     onClick={click} disabled={disabled}><ActionIcon path={icons[action]}/></button>
 }
-function Dialog({title,close,children}:{title:string;close:()=>void;children:ReactNode}){
+function Dialog({title,close,children,closeLabel='Fermer',saving=false}:{
+  title:string;close:()=>void;children:ReactNode;closeLabel?:string;saving?:boolean
+}){
   const ref=useRef<HTMLDialogElement>(null)
   useEffect(()=>{ref.current?.showModal()},[])
   return <dialog ref={ref} className="lifecycle-dialog" aria-label={title}
-    onCancel={event=>{event.preventDefault();close()}}>
+    onCancel={event=>{event.preventDefault();if(!saving)close()}}>
     <h2>{title}</h2>
     {children}
-    <p><button type="button" className="secondary-button" onClick={close}>Fermer</button></p>
+    <p><button type="button" className="secondary-button" disabled={saving} onClick={close}>{closeLabel}</button></p>
   </dialog>
 }
 function Receipts({items}:{items:Receipt[]}){
@@ -207,6 +212,61 @@ function AddPackage(){
   </form>
 }
 
+function EditPackage({row,busy,close}:{row:Package;busy:boolean;close:()=>void}){
+  const client=useQueryClient()
+  const [expectedRevision]=useState(row.metadata_revision)
+  const [initialLinks]=useState(row.links.join(', '))
+  const [draft,setDraft]=useState<PackageDraft>(()=>({
+    name:row.name,package:row.package,linked:initialLinks,
+    repositories:{...row.link_repositories,[row.package]:row.repository},
+  }))
+  const discovery=useMutation({
+    mutationFn:()=>api<{options:Options}>(endpoint+'/discover',{...draft,repositories:{}}),
+    onSuccess:({options})=>setDraft(current=>{
+      const repositories:Record<string,string>={}
+      for(const [name,choices] of Object.entries(options)){
+        const currentChoice=choices.find(choice=>choice.id===current.repositories[name])
+        const choice=currentChoice??(choices.length===1?choices[0]:undefined)
+        if(choice)repositories[name]=choice.id
+      }
+      return {...current,repositories}
+    }),
+  })
+  const save=useMutation({
+    mutationFn:()=>api(endpoint+'/'+encodeURIComponent(row.package)+'/metadata',{
+      name:draft.name,linked:draft.linked,repositories:draft.repositories,expected_revision:expectedRevision,
+    }),
+    onSuccess:async()=>{await client.invalidateQueries({queryKey:[endpoint]});close()},
+  })
+  const pending=save.isPending||discovery.isPending
+  const mustVerify=draft.linked!==initialLinks&&!discovery.data
+  const choicesMissing=Object.keys(discovery.data?.options??{}).some(name=>!draft.repositories[name])
+  return <Dialog title={'Éditer '+row.name} close={close} closeLabel="Annuler" saving={save.isPending}>
+    <dl><dt>Paquet APT</dt><dd>{row.package}</dd><dt>Dépôt enregistré</dt><dd>{row.repository_name??'—'}</dd></dl>
+    <form onSubmit={event=>{
+      event.preventDefault()
+      if(!pending&&!busy&&!mustVerify&&!choicesMissing)save.mutate()
+    }}>
+      <label>Nom de l’application <input required maxLength={120} value={draft.name} disabled={pending}
+        onChange={event=>setDraft({...draft,name:event.target.value})}/></label>
+      <label>Paquets liés (séparés par des virgules) <input value={draft.linked} disabled={pending}
+        onChange={event=>{setDraft({...draft,linked:event.target.value});discovery.reset()}}/></label>
+      <button type="button" className="secondary-button" disabled={pending||busy||!draft.name.trim()}
+        onClick={()=>discovery.mutate()}>Vérifier les dépôts</button>
+      {Object.entries(discovery.data?.options??{}).map(([name,choices])=><label key={name}>
+        Dépôt pour {name} <select required disabled={pending} value={draft.repositories[name]??''}
+          onChange={event=>setDraft({...draft,repositories:{...draft.repositories,[name]:event.target.value}})}>
+          <option value="">Choisir un dépôt</option>
+          {choices.map(choice=><option key={choice.id} value={choice.id}>{choice.name} · {choice.version}</option>)}
+        </select>
+      </label>)}
+      <button type="submit" disabled={pending||busy||mustVerify||choicesMissing}>Enregistrer</button>
+    </form>
+    {busy&&<p role="status">{message('apt-operation-pending')}</p>}
+    {(save.isError||discovery.isError)&&<p role="alert">{message(save.error??discovery.error)}</p>}
+  </Dialog>
+}
+
 function Packages({data,open}:{data?:Catalog;open:(selection:Selection)=>void}){
   const navigation=useTableSearch()
   const filtered=filterTableRows(data?.packages??[],navigation.query,row=>[row.name,row.package,row.repository_name,row.local,row.candidate])
@@ -222,7 +282,10 @@ function Packages({data,open}:{data?:Catalog;open:(selection:Selection)=>void}){
           <td>{row.repository_name??'—'}</td><td>{row.local??'—'}</td><td>{row.candidate??'—'}</td>
           <td data-label="État"><PackageState row={row} error={data?.error} open={()=>details()}/></td>
           <SessionTimestampCell value={row.checked_at??''}/>
-          <td><div className="session-actions">{row.actions.map(action=><Icon key={action} action={action} click={()=>details(action)}/>)}</div></td>
+          <td><div className="session-actions">
+            {data?.admin&&<Icon action="edit" click={()=>details('edit')}/>}
+            {row.actions.map(action=><Icon key={action} action={action} click={()=>details(action)}/>)}
+          </div></td>
         </tr>
       })}<TableFiller count={rows.length} columns={7} empty={data?'Aucun résultat.':'Chargement du catalogue…'}/></tbody>
     </table></div>
@@ -327,7 +390,9 @@ export function DevOpsAptPackages(){
       </>}
     </div>
     {data?.admin&&<AddPackage/>}
-    {selected&&<Dialog title={pkg?.name??repo?.name??'Ajouter un dépôt'} close={()=>setSelected(undefined)}>
+    {selected?.kind==='package'&&selected.action==='edit'?
+      data?.admin&&pkg&&<EditPackage key={pkg.package} row={pkg} busy={data.busy} close={()=>setSelected(undefined)}/>:
+      selected&&<Dialog title={pkg?.name??repo?.name??'Ajouter un dépôt'} close={()=>setSelected(undefined)}>
       {pkg&&<>
         <dl><dt>Paquet</dt><dd>{pkg.package}</dd><dt>Dépôt</dt><dd>{pkg.repository_name??'—'}</dd>
           <dt>Paquets liés</dt><dd>{pkg.links.join(', ')||'—'}</dd></dl>

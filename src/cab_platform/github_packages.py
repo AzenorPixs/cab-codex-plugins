@@ -216,10 +216,8 @@ def local_state(row):
             raise GithubPackageError('github-package-installation-invalid')
         folder = root / target
         metadata = json.loads((folder / 'receipt.json').read_text(encoding='utf-8'))
-        config = row.data['config']
-        binary = folder / metadata['member']
+        binary = folder / require_member(metadata['member'])
         if (metadata['repository'] != row.repository or metadata['asset']['sha256'] != folder.name
-                or metadata['member'] != config.get('member') and config.get('member')
                 or not binary.is_file() or binary.is_symlink() or not os.access(binary, os.X_OK)
                 or file_digest(binary) != metadata['executable_sha256']):
             raise GithubPackageError('github-package-installation-invalid')
@@ -264,15 +262,21 @@ def seed():
         GithubPackage.objects.get_or_create(repository=repo, defaults={'data': {'config': default}})
 
 
+def package_metadata(name, asset, member, major, previous_asset=None):
+    name = name.strip()
+    if not name or len(name) > 120 or not name.isprintable():
+        raise GithubPackageError('github-package-name-invalid')
+    if asset != previous_asset and (not ASSET.fullmatch(asset) or asset in {'.', '..'}):
+        raise GithubPackageError('github-package-asset-invalid')
+    if major is not None and not 0 <= major <= 99999999:
+        raise GithubPackageError('github-package-major-invalid')
+    return {'name': name, 'asset': asset, 'member': require_member(member) if member else '',
+            'major': major}
+
+
 def add_package(name, url, asset, member, major):
     repo = repository_key(url)
-    name = name.strip()
-    if not name or len(name) > 120 or any(ord(char) < 32 for char in name):
-        raise GithubPackageError('github-package-name-invalid')
-    config = {'name': name, 'asset': asset, 'member': require_member(member) if member else '',
-              'major': major}
-    if not ASSET.fullmatch(asset) or asset in {'.', '..'}:
-        raise GithubPackageError('github-package-asset-invalid')
+    config = package_metadata(name, asset, member, major)
     remote = remote_release(repo, config)
     if remote is None:
         raise GithubPackageError('github-package-asset-unavailable')
@@ -285,6 +289,40 @@ def add_package(name, url, asset, member, major):
     return repo
 
 
+def editable_metadata(row, expected_revision):
+    if not row.data:
+        raise GithubPackage.DoesNotExist()
+    config = row.data['config']
+    if config.get('metadata_revision', 0) != expected_revision:
+        raise GithubPackageError('github-package-metadata-changed')
+    if any(item['state'] in PENDING for item in row.data.get('operations', [])):
+        raise GithubPackageError('github-package-operation-pending')
+    return config
+
+
+def update_metadata(repo, name, asset, member, major, expected_revision):
+    row = GithubPackage.objects.get(pk=repo)
+    config = editable_metadata(row, expected_revision)
+    metadata = package_metadata(name, asset, member, major, config['asset'])
+    changes_release = (metadata['asset'], metadata['member'], metadata['major']) != (
+        config['asset'], config.get('member') or '', config.get('major'),
+    )
+    remote = remote_release(repo, metadata) if changes_release else None
+    if changes_release and remote is None:
+        raise GithubPackageError('github-package-asset-unavailable')
+
+    with transaction.atomic():
+        row = GithubPackage.objects.select_for_update().get(pk=repo)
+        config = editable_metadata(row, expected_revision)
+        if changes_release or metadata['name'] != config['name']:
+            updated = {**config, **metadata, 'metadata_revision': expected_revision + 1}
+            row.data = {**row.data, 'config': updated}
+            if changes_release:
+                row.data.update(remote=remote, refresh_pending=True)
+            row.save(update_fields=['data'])
+    return public_row(row)
+
+
 def public_row(row):
     data = row.data or {}
     local, remote = data.get('local'), data.get('remote')
@@ -294,7 +332,8 @@ def public_row(row):
                     and stable_version(local['version']) < stable_version(remote['version']))
     return {'repository': row.repository, 'url': 'https://github.com/' + row.repository,
             'name': config['name'], 'major': config.get('major'), 'asset': config['asset'],
-            'member': config.get('member'), 'local': local, 'remote': remote, 'outdated': outdated,
+            'member': config.get('member'), 'metadata_revision': config.get('metadata_revision', 0),
+            'local': local, 'remote': remote, 'outdated': outdated,
             'error': error, 'checked_at': data.get('checked_at'),
             'refresh_pending': bool(data.get('refresh_pending')), 'operations': data.get('operations', [])}
 
@@ -489,6 +528,10 @@ def install_release(row, operation):
             manifest.write_text(json.dumps(record), encoding='utf-8')
             manifest.chmod(0o644)
             extracted.rename(target)
+    else:
+        metadata = json.loads((target / 'receipt.json').read_text(encoding='utf-8'))
+        if metadata['member'] != member:
+            raise GithubPackageError('github-package-cached-member-conflict')
     progress(repo, identifier, 'installing')
     with tempfile.TemporaryDirectory(dir=root) as scratch:
         link = Path(scratch) / 'current'

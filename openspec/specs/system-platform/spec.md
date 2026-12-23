@@ -156,7 +156,8 @@ CAB MUST lire les modèles du dossier distribué et le document DEVOPS.md géné
 - **THEN** CAB refuse la requête et conserve le modèle courant
 
 ### Requirement: Espace DevOps
-L’espace DevOps MUST reprendre la disposition de Projets, avec une colonne gauche sans bouton d’ajout et un menu horizontal. Sa colonne gauche MUST proposer Base de Données, Docker, Frameworks, Langages, Projets, Système et Tests, dans cet ordre et avec un lien par rubrique. Le menu horizontal MUST commencer par une icône Maison accessible qui ouvre /devops. Sur /devops, la Maison MUST être l’unique entrée horizontale.
+
+L’espace DevOps MUST reprendre la disposition de Projets, avec une colonne gauche sans bouton d’ajout et un menu horizontal. Sa colonne gauche MUST proposer Base de Données, Docker, Frameworks, Langages, Projets, Système et Tests, dans cet ordre et avec un lien par rubrique. Le menu horizontal MUST commencer par une icône Maison accessible qui ouvre /devops, sauf dans le menu Paquets où elle ouvre `/devops/system/packages`. Sur /devops, la Maison MUST être l’unique entrée horizontale.
 
 #### Scenario: Accueil DevOps
 - **WHEN** l’utilisateur ouvre /devops
@@ -180,6 +181,10 @@ L’espace DevOps MUST reprendre la disposition de Projets, avec une colonne gau
 - **WHEN** l’utilisateur ouvre Paquets ou accède directement à un inventaire de paquets
 - **THEN** les liens APT, Github et Flatpak s’affichent dans cet ordre et pointent vers `/devops/system/packages/apt`, `/devops/system/packages/github` et `/devops/flatpak/packages/flatpak`
 - **AND** la rubrique Système et le lien de la source courante indiquent la sélection
+
+#### Scenario: Revenir à l’accueil Paquets
+- **WHEN** l’utilisateur active Maison sur l’accueil Paquets ou dans un catalogue APT, Github ou Flatpak
+- **THEN** le portail affiche `/devops/system/packages` avec Maison sélectionnée
 
 #### Scenario: Accéder directement à Flatpak
 - **WHEN** l’utilisateur ouvre `/devops/flatpak`
@@ -5767,3 +5772,36 @@ CAB MUST exposer une reprise de la restitution locale sur preuve et sans demande
 
 - **WHEN** la restitution du navigateur a été vérifiée et enregistrée
 - **THEN** CAB permet au codeur de reprendre le passage du même RUN suivant ses contrôles ordinaires
+
+### Requirement: Édition des métadonnées des catalogues de paquets DevOps
+
+CAB MUST permettre à un administrateur d’éditer les métadonnées d’une entrée APT, Github ou Flatpak depuis l’action Éditer du tableau. L’identifiant du paquet reste stable. Les écritures MUST vérifier les droits et la révision des métadonnées.
+
+#### Scenario: Ouvrir la fiche du paquet
+
+- **WHEN** un administrateur active Éditer
+- **THEN** la fiche du paquet affiche ses métadonnées courantes et son identifiant en lecture seule
+- **AND** l’administrateur peut annuler sans écrire
+
+#### Scenario: Valider les champs propres au catalogue
+
+- **WHEN** un administrateur enregistre une modification
+- **THEN** CAB valide le libellé et, pour APT, les provenances du paquet et des liens modifiés dans les index actifs
+- **AND** pour Github, CAB vérifie une release compatible avec la version majeure, l’artefact et le membre saisis lorsque ces réglages changent
+- **AND** pour Flatpak, CAB conserve la référence Flathub du paquet
+
+#### Scenario: Retrouver la modification après rechargement
+
+- **WHEN** l’enregistrement a réussi
+- **THEN** la fiche se ferme et le tableau reflète les métadonnées persistées
+- **AND** CAB conserve les reçus et l’état local sans lancer d’installation, de mise à jour ni de désinstallation
+
+#### Scenario: Refuser une écriture impossible
+
+- **WHEN** les données sont invalides, une opération est protégée ou la révision des métadonnées a changé
+- **THEN** CAB refuse la modification et la fiche conserve le brouillon avec le diagnostic
+
+#### Scenario: Réserver l’édition aux administrateurs
+
+- **WHEN** un utilisateur authentifié sans droit d’administration consulte le catalogue ou appelle la route d’édition
+- **THEN** Éditer est absent et l’API refuse l’écriture

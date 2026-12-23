@@ -94,6 +94,12 @@ dans la table PostgreSQL `devops`. Si une collecte échoue, l’onglet affiche
 l’indisponibilité de la source et conserve le dernier relevé réussi.
 Flatpak utilise la route `/devops/flatpak/packages/flatpak`.
 
+Sur les quatre pages Paquets, Maison ouvre l’accueil Paquets. Dans chaque
+catalogue, l’action Éditer ouvre la fiche administrateur. Elle permet de
+modifier le libellé et, selon le catalogue, les provenances et liens APT ou
+les paramètres de release GitHub. Les identifiants des paquets restent fixes.
+L’enregistrement de la fiche est indépendant des opérations système.
+
 La page APT présente le catalogue CAB et les dépôts de l’hôte dans deux
 onglets. Codex correspond au paquet `chatgpt`. Le formulaire accepte le nom
 exact du paquet et une liste de paquets liés. L’installation inclut les

@@ -58,6 +58,34 @@ class AptPackageTests(unittest.TestCase):
             engine.register('Example', 'example', 'linked', {'example': 'first'})
         self.assertEqual(engine.catalog().data['packages']['example']['links'], {'linked': 'second'})
 
+    def test_edit_metadata_validates_provenance_preserves_receipts_and_refuses_stale_draft(self):
+        row = engine.catalog()
+        package = row.data['packages']['chatgpt']
+        package.update(links={'old-link': 'first'}, owned_links=['old-link'])
+        receipts = [{'id': 'earlier', 'state': 'completed'}]
+        row.data['operations'] = receipts
+        row.data['observation'] = {'installed': {'chatgpt': '1'}, 'candidates': {'chatgpt': '2'}}
+        row.save(update_fields=['data'])
+        repositories = {'first': {'name': 'A'}, 'second': {'name': 'B'}}
+        with patch.object(source, 'scan', return_value=repositories), patch.object(
+                engine, 'versions', return_value={'first': '2', 'second': '1'}):
+            with self.assertRaisesRegex(source.AptError, 'apt-package-repository-changed'):
+                engine.update_metadata('chatgpt', 'Codex bureau', 'new-link', {'chatgpt': 'missing'}, 0)
+            engine.update_metadata('chatgpt', 'Codex bureau', 'new-link',
+                                   {'chatgpt': 'second', 'new-link': 'first'}, 0)
+        data = engine.catalog().data
+        self.assertEqual(data['packages']['chatgpt'], {
+            'name': 'Codex bureau', 'repository': 'second', 'links': {'new-link': 'first'},
+            'owned_links': [], 'metadata_revision': 1,
+        })
+        self.assertEqual(data['observation']['installed'], {'chatgpt': '1'})
+        self.assertEqual(data['operations'], receipts)
+        with self.assertRaisesRegex(source.AptError, 'apt-package-metadata-changed'):
+            engine.update_metadata('chatgpt', 'Ancien brouillon', '', {}, 0)
+        engine.queue('package', 'chatgpt', 'refresh-package', 'refresh', True, None)
+        with self.assertRaisesRegex(source.AptError, 'apt-operation-pending'):
+            engine.update_metadata('chatgpt', 'Bloqué', 'new-link', {}, 1)
+
     def test_link_removal_respects_ownership_shared_use_and_solver(self):
         package = {'links': dict.fromkeys(('old', 'shared', 'needed', 'owned'), 'source'),
                    'owned_links': ['shared', 'needed', 'owned']}

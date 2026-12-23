@@ -138,6 +138,7 @@ def public_row(row):
                              not data.get('remote_error'))
     return {
         'application': row.application, 'name': data['name'], 'local': local, 'remote': remote,
+        'metadata_revision': data.get('metadata_revision', 0),
         'checked_at': data.get('checked_at'), 'attempted_at': data.get('attempted_at'),
         'error': data.get('local_error') or data.get('remote_error'),
         'actions': [] if any(receipt['state'] in PROTECTED for receipt in receipts) else actions,
@@ -145,12 +146,17 @@ def public_row(row):
     }
 
 
-def register(application, name):
-    application, name = application.strip(), name.strip()
-    if len(application) > 255 or not APPLICATION_ID.fullmatch(application):
-        raise FlatpakPackageError('flatpak-application-invalid')
+def display_name(name):
+    name = name.strip()
     if not name or len(name) > 120 or not name.isprintable():
         raise FlatpakPackageError('flatpak-name-invalid')
+    return name
+
+
+def register(application, name):
+    application, name = application.strip(), display_name(name)
+    if len(application) > 255 or not APPLICATION_ID.fullmatch(application):
+        raise FlatpakPackageError('flatpak-application-invalid')
     if FlatpakPackage.objects.filter(pk=application).exists():
         raise FlatpakPackageError('flatpak-already-registered')
     snapshot = observe(application)
@@ -161,6 +167,22 @@ def register(application, name):
     )
     if not created:
         raise FlatpakPackageError('flatpak-already-registered')
+    return public_row(row)
+
+
+@transaction.atomic
+def update_metadata(application, name, expected_revision):
+    name = display_name(name)
+    row = FlatpakPackage.objects.select_for_update().get(pk=application)
+    data = row.data
+    revision = data.get('metadata_revision', 0)
+    if revision != expected_revision:
+        raise FlatpakPackageError('flatpak-metadata-changed')
+    if any(item['state'] in PROTECTED for item in data.get('operations', [])):
+        raise FlatpakPackageError('flatpak-operation-pending')
+    if name != data['name']:
+        row.data = {**data, 'name': name, 'metadata_revision': revision + 1}
+        row.save(update_fields=['data'])
     return public_row(row)
 
 

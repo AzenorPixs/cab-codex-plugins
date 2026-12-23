@@ -75,10 +75,42 @@ class GithubPackageTests(unittest.TestCase):
         try:
             self.exercise_catalog()
             self.exercise_refresh()
+            self.exercise_metadata_edit()
         finally:
             with connection.schema_editor() as editor:
                 operation.database_backwards('cab_core', editor, after, before)
         self.assertNotIn('devops_github_packages', connection.introspection.table_names())
+
+    def exercise_metadata_edit(self):
+        repository = 'example/metadata'
+        config = {'name': 'Tool', 'asset': 'tool', 'member': 'bin/application', 'major': None}
+        local = {'managed': True, 'version': '2.1.0', 'path': '/managed/tool'}
+        receipts = [{'id': 'earlier', 'state': 'completed'}]
+        row = GithubPackage.objects.create(repository=repository, data={
+            'config': config, 'local': local, 'operations': receipts,
+        })
+        with patch.object(engine, 'remote_release') as release:
+            updated = engine.update_metadata(repository, 'New label', 'tool', 'bin/application', None, 0)
+            release.assert_not_called()
+        self.assertEqual(updated['metadata_revision'], 1)
+        with patch.object(engine, 'remote_release', return_value=None):
+            with self.assertRaisesRegex(engine.GithubPackageError, 'asset-unavailable'):
+                engine.update_metadata(repository, 'New label', 'tool-v3', 'bin/tool', 3, 1)
+        remote = {'name': 'tool-v3', 'version': '3.0.0', 'sha256': 'a' * 64}
+        with patch.object(engine, 'remote_release', return_value=remote):
+            updated = engine.update_metadata(repository, 'New label', 'tool-v3', 'bin/tool', 3, 1)
+        self.assertEqual((updated['major'], updated['asset'], updated['member']), (3, 'tool-v3', 'bin/tool'))
+        self.assertEqual(updated['metadata_revision'], 2)
+        self.assertEqual((updated['local'], updated['remote']), (local, remote))
+        self.assertEqual(updated['operations'], receipts)
+        self.assertTrue(updated['refresh_pending'])
+        with self.assertRaisesRegex(engine.GithubPackageError, 'metadata-changed'):
+            engine.update_metadata(repository, 'Stale', 'tool', 'bin/application', None, 1)
+        engine.queue_operation(repository, 'uninstall', 'remove', True, None)
+        with self.assertRaisesRegex(engine.GithubPackageError, 'operation-pending'):
+            engine.update_metadata(repository, 'Busy', 'tool-v3', 'bin/tool', 3, 2)
+        row.refresh_from_db()
+        self.assertEqual(row.data['config']['name'], 'New label')
 
     def exercise_refresh(self):
         repository = 'example/refresh'

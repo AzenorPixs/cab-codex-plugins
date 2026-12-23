@@ -4,6 +4,8 @@
 
 [reconcile-local-browser-stage-leases](changes/archive/2026-12-23-reconcile-local-browser-stage-leases/), code non attribué. Change archivé. Le delta OpenSpec et les cinq contrôles d’atelier ont réussi. L’activation et la recette du RUN déclarant suivent les reçus CCAB.
 
+[edit-devops-package-metadata-and-home](changes/archive/2026-12-23-edit-devops-package-metadata-and-home/), code non attribué. Change archivé. Navigation Maison et édition APT, Github et Flatpak qualifiées sur CAB 4.28.3 après report TED. Publication Git à version constante selon les reçus CAB.
+
 [resume-deferred-session-worktree-retirement](changes/archive/2026-12-22-resume-deferred-session-worktree-retirement/), code non attribué. Change archivé.
 
 [allow-flatpak-catalog-registration](changes/archive/2026-12-22-allow-flatpak-catalog-registration/), code non attribué. Change archivé.

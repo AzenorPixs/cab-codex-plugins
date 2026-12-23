@@ -11,11 +11,11 @@ type Action=keyof typeof labels
 type Revision={version:string|null;commit:string;ref:string;origin:string}
 type Receipt={id:string;state:string;error?:string|null;updated_at:string;intent:{action:Action}}
 type Package={
-  application:string;name:string;local:Revision|null;remote:Revision|null
+  application:string;name:string;local:Revision|null;remote:Revision|null;metadata_revision:number
   checked_at:string|null;error:string|null;actions:Action[];refresh_pending:boolean;operations:Receipt[]
 }
 type Catalog={admin:boolean;packages:Package[]}
-type Selection={application:string;action?:Action}
+type Selection={application:string;action?:Action|'edit'}
 
 const states:Record<string,string>={
   pending:'En attente',running:'En cours',completed:'Terminé',failed:'Échec',unknown:'Effet à vérifier',
@@ -30,6 +30,7 @@ const diagnostics:Record<string,string>={
   'flatpak-source-unavailable':'Le relevé Flatpak a échoué. Les dernières données vérifiées sont conservées.',
   'flatpak-state-changed':'L’état a changé. Vérifiez le relevé avant de confirmer à nouveau.',
   'flatpak-action-unavailable':'L’action est indisponible pour cet état.',
+  'flatpak-metadata-changed':'La fiche a changé. Rouvrez-la pour repartir des dernières métadonnées.',
   'flatpak-operation-pending':'Une opération est déjà en cours ou son effet reste à vérifier.',
   'flatpak-operation-unconfirmed':'Le résultat de l’opération reste à vérifier.',
   'flatpak-operation-failed':'La commande Flatpak a échoué.',
@@ -40,6 +41,7 @@ const icons={
   absent:'M5 12h14',
   pending:'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18m0 4v5l3 2',
   warning:'M12 3 2 21h20L12 3zM12 9v5m0 3v.1',
+  edit:'M4 20l5-1L20 8l-4-4L5 15zM13 7l4 4',
   install:'M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5',
   update:'M12 15V3m-5 5 5-5 5 5M4 16v5h16v-5',
   refresh:'M20 6v5h-5M4 18v-5h5m-4-1a7 7 0 0 1 12-5l3 4m-16 2 3 4a7 7 0 0 0 12-5',
@@ -66,7 +68,7 @@ function receipt(value:unknown):value is Receipt{
 }
 function packageRow(value:unknown):value is Package{
   return record(value)&&typeof value.application==='string'&&typeof value.name==='string'
-    &&revision(value.local)&&revision(value.remote)&&nullableString(value.checked_at)
+    &&typeof value.metadata_revision==='number'&&revision(value.local)&&revision(value.remote)&&nullableString(value.checked_at)
     &&nullableString(value.error)&&typeof value.refresh_pending==='boolean'
     &&Array.isArray(value.actions)&&value.actions.every(isAction)
     &&Array.isArray(value.operations)&&value.operations.every(receipt)
@@ -107,6 +109,34 @@ function RefreshButton({row}:{row:Package}){
     {pending&&<small role="status">Actualisation en cours…</small>}
     {refresh.isError&&<small role="alert">{failure(refresh.error)}</small>}
   </>
+}
+
+function EditPackage({row,close}:{row:Package;close:()=>void}){
+  const client=useQueryClient()
+  const dialog=useRef<HTMLDialogElement>(null)
+  useEffect(()=>{dialog.current?.showModal()},[])
+  const [expectedRevision]=useState(row.metadata_revision)
+  const [name,setName]=useState(row.name)
+  const busy=row.operations.some(({state})=>state==='pending'||state==='running'||state==='unknown')
+  const save=useMutation({
+    mutationFn:()=>api(packagePath(row.application)+'/metadata',{name,expected_revision:expectedRevision}),
+    onSuccess:async()=>{await client.invalidateQueries({queryKey:[endpoint]});close()},
+  })
+  const label='Éditer '+row.name
+  return <dialog ref={dialog} className="lifecycle-dialog" aria-label={label}
+    onCancel={event=>{event.preventDefault();if(!save.isPending)close()}}>
+    <h2>{label}</h2>
+    <dl><dt>Identifiant Flathub</dt><dd>{row.application}</dd>
+      <dt>Branche</dt><dd>stable</dd></dl>
+    <form onSubmit={event=>{event.preventDefault();if(!save.isPending&&!busy)save.mutate()}}>
+      <label>Nom de l’application <input required value={name} maxLength={120} disabled={save.isPending}
+        onChange={event=>setName(event.target.value)}/></label>
+      <button type="submit" disabled={save.isPending||busy}>Enregistrer</button>
+    </form>
+    {busy&&<p role="status">{diagnostic('flatpak-operation-pending')}</p>}
+    {save.isError&&<p role="alert">{failure(save.error)}</p>}
+    <p><button type="button" className="secondary-button" disabled={save.isPending} onClick={close}>Annuler</button></p>
+  </dialog>
 }
 
 function Overview({row,action,close}:{row:Package;action?:Action;close:()=>void}){
@@ -217,7 +247,7 @@ export function DevOpsFlatpakPackages(){
         </tr></thead>
         <tbody>
           {rows.map(row=>{
-            const open=(action?:Action)=>setSelected({application:row.application,action})
+            const open=(action?:Action|'edit')=>setSelected({application:row.application,action})
             const state=row.operations[0]?.state
             return <tr key={row.application}>
               <td data-label="Application / Paquet">
@@ -237,6 +267,7 @@ export function DevOpsFlatpakPackages(){
               </td>
               <SessionTimestampCell value={row.checked_at??''}/>
               <td data-label="Actions"><div className="session-actions">{query.data?.admin&&<>
+                <IconButton icon="edit" label="Éditer" click={()=>open('edit')}/>
                 <RefreshButton row={row}/>
                 {row.actions.map(action=><IconButton key={action} icon={action} label={labels[action]} click={()=>open(action)}/>)}
               </>}</div></td>
@@ -250,7 +281,9 @@ export function DevOpsFlatpakPackages(){
     <TableNavigation {...navigation} {...{current,pages}} total={filtered.length}
       label="Navigation des paquets Flatpak" searchLabel="Rechercher un paquet Flatpak"/>
     {query.data?.admin&&<AddPackage/>}
-    {selectedRow&&<Overview key={selectedRow.application} row={selectedRow} action={selected?.action}
-      close={()=>setSelected(undefined)}/>}
+    {selectedRow&&(selected?.action==='edit'?
+      query.data?.admin&&<EditPackage key={selectedRow.application} row={selectedRow} close={()=>setSelected(undefined)}/>:
+      <Overview key={selectedRow.application} row={selectedRow} action={selected?.action}
+        close={()=>setSelected(undefined)}/>)}
   </>
 }

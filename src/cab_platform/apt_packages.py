@@ -103,9 +103,15 @@ def package_list(names):
     return items
 
 
-def creation_plan(name, primary, linked, choices):
-    if not name.strip() or len(name.strip()) > 120 or any(ord(char) < 32 for char in name):
+def display_name(name):
+    name = name.strip()
+    if not name or len(name) > 120 or not name.isprintable():
         raise AptError('apt-package-name-invalid')
+    return name
+
+
+def creation_plan(name, primary, linked, choices):
+    name = display_name(name)
     package_name(primary)
     links = package_list(linked)
     names = [primary, *links]
@@ -123,7 +129,7 @@ def creation_plan(name, primary, linked, choices):
         selection[package] = hint or (next(iter(candidates_for_package)) if len(candidates_for_package) == 1 else '')
         options[package] = [{'id': repo, 'name': repositories[repo]['name'], 'version': version}
                             for repo, version in candidates_for_package.items()]
-    return {'name': name.strip(), 'package': primary, 'repository': selection[primary],
+    return {'name': name, 'package': primary, 'repository': selection[primary],
             'links': {name: selection[name] for name in links}, 'options': options}
 
 
@@ -140,6 +146,44 @@ def register(name, primary, linked, choices):
     data['packages'][primary] = {key: plan[key] for key in ('name', 'repository', 'links')}
     data.pop('attempted_at', None)
     row.save(update_fields=['data'])
+    return {'package': primary}
+
+
+@transaction.atomic
+def update_metadata(primary, name, linked, choices, expected_revision):
+    name = display_name(name)
+    row = catalog(lock=True)
+    data = row.data
+    config = data['packages'].get(primary)
+    if config is None:
+        raise AptError('apt-package-not-registered')
+    revision = config.get('metadata_revision', 0)
+    if revision != expected_revision:
+        raise AptError('apt-package-metadata-changed')
+    if any(item['state'] in PROTECTED for item in data.get('operations', [])):
+        raise AptError('apt-operation-pending')
+
+    links = config.get('links', {})
+    origins = {primary: config['repository'], **links}
+    requested_links = package_list(linked)
+    source_changed = set(requested_links) != set(links) or any(
+        origin != origins.get(package) for package, origin in choices.items()
+        if package == primary or package in requested_links
+    )
+    updated = {**config, 'name': name}
+    if source_changed:
+        plan = creation_plan(name, primary, linked, choices)
+        if not plan['repository'] or any(not value for value in plan['links'].values()):
+            raise AptError('apt-package-repository-required')
+        updated.update(repository=plan['repository'], links=plan['links'])
+        if 'owned_links' in updated:
+            updated['owned_links'] = [link for link in updated['owned_links'] if link in plan['links']]
+        observation = data.get('observation', {})
+        observation.get('candidates', {}).pop(primary, None)
+        data.pop('attempted_at', None)
+    if updated != config:
+        data['packages'][primary] = {**updated, 'metadata_revision': revision + 1}
+        row.save(update_fields=['data'])
     return {'package': primary}
 
 
@@ -446,7 +490,9 @@ def public_catalog(admin):
                 actions.append('install')
         packages.append({'package': name, 'name': config['name'], 'repository': config['repository'],
                          'repository_name': repos.get(config['repository'], {}).get('name'),
-                         'links': list(config.get('links', {})), 'local': local, 'candidate': available,
+                         'links': list(config.get('links', {})), 'link_repositories': config.get('links', {}),
+                         'metadata_revision': config.get('metadata_revision', 0),
+                         'local': local, 'candidate': available,
                          'actions': actions if admin and not busy else [],
                          'checked_at': observation.get('at') if name in observation.get('installed', {}) else None,
                          'operations': receipts(data, 'package', name)})
@@ -482,6 +528,8 @@ def refresh():
         observation = None
     with transaction.atomic():
         row = catalog(lock=True)
+        if row.data['packages'] != current.data['packages']:
+            return
         if observation is not None:
             row.data['observation'] = observation
         row.data.update(error=None if observation is not None else 'apt-observation-unavailable', attempted_at=now())
