@@ -1,6 +1,6 @@
 # DEVELOPMENT_MAP.md - Codex Approval Bridge
 
-Version : 4.28.1
+Version : 4.28.2
 
 
 ## Reprise de publication avant effet
@@ -1055,6 +1055,8 @@ rapport individuel validés. CI/CD, correctif DIU et CABU à vérifier séparém
 
 
 ## Ressources atelier SCM2.4.4
+
+[rebase-active-ted-after-attested-cabu](openspec/changes/archive/2026-12-23-rebase-active-ted-after-attested-cabu/), code non attribué. Change archivé. Le delta et quinze contrôles d’atelier ont réussi. L’activation et la recette du RUN déclarant suivent les reçus CCAB.
 
 [reconcile-local-browser-stage-leases](openspec/changes/archive/2026-12-23-reconcile-local-browser-stage-leases/), code non attribué. Change archivé. Le delta OpenSpec et les cinq contrôles d’atelier ont réussi. L’activation et la recette du RUN déclarant suivent les reçus CCAB.
 

@@ -1,4 +1,4 @@
-Version : 4.27.14
+Version : 4.28.2
 
 La migration `0039_ccab_incident_table` renomme la table des incidents en `ccab`. Elle conserve les identifiants, relations, preuves, claims et résolutions. Sauvegarder avant migration et vérifier l’empreinte canonique complète du registre avant/après à une frontière coordonnée.
 
@@ -303,6 +303,17 @@ attestée. Les octets reportés et le schéma acquis sont revérifiés. Les
 migrations dont les fichiers sont réintégrés restent enregistrées dans
 PostgreSQL. La nouvelle construction est réalisée sous le même schéma
 et la publication exige les nouveaux reçus de qualification.
+
+Pour une génération Web et runtime CAB active avant report, une installation
+CABU attestée de version supérieure permet au propriétaire de reprendre
+à l’étape 6 avec `ted_host rebase_active_after_cabu`. Le propriétaire transmet
+la révision TED précédente sous `digest`, un `request_id` stable et la référence
+de l’autorisation. CAB relit l’ancien témoin, la copie privée des sources, le
+journal de restauration et le reçu du paquet. Le schéma doit être identique.
+Le reçu du contrôleur est conservé dans l’ancien emplacement avant la
+libération de son opération. Le candidat reconstruit possède son propre
+emplacement de restauration. Le RUN reprend ensuite les validations, la bascule
+et le report ordinaires.
 
 La migration `0088_change_pins` ajoute `change_pin_projection`. Le plan TED
 de l’épinglage accorde la lecture à Electric et ajoute la table à

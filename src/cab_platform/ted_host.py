@@ -853,9 +853,20 @@ def reopen_reported_web(run, record, args):
     return receipt
 
 
+def web_identity(run, record):
+    identity = {'project': run.project_id, 'run': run.run_id, 'generation': run.generation}
+    if 'web_slot_epoch' in record:
+        identity['epoch'] = record['web_slot_epoch']
+    return identity
+
+
 def web_slot(run, record):
-    identity = c.digest({'project': run.project_id, 'run': run.run_id, 'generation': run.generation})
-    return ted_web.slot(Path(record['root']), identity)
+    return ted_web.slot(Path(record['root']), c.digest(web_identity(run, record)))
+
+
+def stateful_operation_id(run, record, source, web):
+    return c.digest({'project': run.project_id, 'run': run.run_id, 'generation': run.generation,
+                     'source': source, 'web': web})
 
 
 def stateful_plan_resources(run, edited_paths, declaration, *, retained=()):
@@ -990,10 +1001,9 @@ def build_web_active(run, record, declaration):
     if 'stateful_baseline' in record:
         controller = record['web_adapter']['stateful']
         if 'stateful_operation' not in journal:
-            journal['stateful_operation'] = c.digest({
-                'project': run.project_id, 'run': run.run_id, 'generation': run.generation,
-                'source': source_revision, 'web': journal['candidate'],
-            })
+            journal['stateful_operation'] = stateful_operation_id(
+                run, record, source_revision, journal['candidate'],
+            )
             atomic_json(slot / 'intent.json', journal)
         if 'stateful_candidate' not in journal:
             edited = {}
@@ -1329,6 +1339,8 @@ def deployment_digest(record):
         keys += ('profile', 'marker_digest', 'payload_digest')
     if record.get('profile') == ted_web.PROFILE:
         keys += ('profile', 'marker_digest', 'web_active', 'web_adapter')
+    if 'web_slot_epoch' in record:
+        keys += ('web_slot_epoch',)
     if 'stateful_current' in record:
         keys += ('stateful_current',)
     if 'template_assets' in record:
@@ -1510,7 +1522,7 @@ def _command(actor, run, action, args):
     from .resource_reservations import git_guard, resource_guard
     from .stage_reservations import deployment_keys, require_uses
     from .stage_protocol import authority
-    if action in ('report', 'reopen_reported'):
+    if action in ('report', 'reopen_reported', 'rebase_active_after_cabu'):
         git_guard()
     run = c.run_scope(actor, run.run_id, run.project_id, lock=True, owner=False)
     c.require(selected(run) and actor.pk in (run.actor_id, run.mandate.get('orchestrator_id')),
@@ -1525,6 +1537,11 @@ def _command(actor, run, action, args):
         c.require(authority(actor, run) and actor.pk == run.actor_id, 'ted-resource-amend-protected', 403)
         resource_guard()
         return amend_postgresql_resources(run, record, args)
+    if action == 'rebase_active_after_cabu':
+        from .ted_active_rebase import rebase
+
+        resource_guard()
+        return rebase(actor, run, record, args)
     if action == 'reopen_reported':
         c.require(authority(actor, run) and actor.pk == run.actor_id, 'ted-reopen-protected', 403)
         resource_guard()
@@ -1764,9 +1781,12 @@ def effective_host_version(run, record):
 
 
 def web_build_revision(record):
+    source = record['files']
     if 'template_assets' in record:
-        return c.digest([record['files'], record['template_assets']])
-    return c.digest(record['files'])
+        source = [source, record['template_assets']]
+    if 'web_slot_epoch' in record:
+        source = [source, record['web_slot_epoch']]
+    return c.digest(source)
 
 
 def template_asset_snapshot(run, record, paths):
@@ -1804,10 +1824,7 @@ def restored_web_preflight(run, record):
               and intent.get('restore_requested') is True
               and intent.get('stateful_restore_issued') is True,
               'ted-live-restore-unverified')
-    operation = c.digest({
-        'project': run.project_id, 'run': run.run_id, 'generation': run.generation,
-        'source': intent['source_revision'], 'web': intent['candidate'],
-    })
+    operation = stateful_operation_id(run, record, intent['source_revision'], intent['candidate'])
     c.require(intent.get('stateful_operation') == operation
               and ted_web.revision(slot / 'resources') == record['web_active'],
               'ted-live-restore-unverified')

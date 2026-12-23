@@ -1,5 +1,11 @@
 # Historique des versions
 
+## 4.28.3 - 2026-12-23-10-34 - Publié
+
+    - 2026-12-23-10-34 - rebase-active-ted-after-attested-cabu
+        * Reprendre une génération TED Web et runtime avant report après une installation CABU attestée.
+        * Vérifier les préimages et le schéma et conserver le point de restauration de la génération précédente.
+
 ## 4.28.2 - 2026-12-23-09-01 - Publié
 
     - 2026-12-23-09-01 - reconcile-local-browser-stage-leases
