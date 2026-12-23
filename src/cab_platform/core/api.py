@@ -1957,6 +1957,172 @@ def queue_apt_operation(request, kind: str, name: str, body: AptOperationInput):
                       body.source.model_dump() if body.source else None)
 
 
+class CatalogUpdateConfirmation(Schema):
+    request_id: Annotated[str, Field(pattern=r'^[A-Za-z0-9_-]{1,60}$')]
+    digest: Annotated[str, Field(pattern=r'^[a-f0-9]{64}$')]
+
+
+def package_catalog_rows(engine, *, lock=False):
+    from .models import FlatpakPackage, GithubPackage
+
+    if engine == 'github':
+        rows = GithubPackage.objects.exclude(data=None).order_by('repository')
+    else:
+        rows = FlatpakPackage.objects.order_by('application')
+    return rows.select_for_update() if lock else rows
+
+
+def package_update_details(engine, rows):
+    from cab_platform import flatpak_packages, github_packages
+
+    details = []
+    for row in rows:
+        view = (github_packages.public_row(row) if engine == 'github'
+                else flatpak_packages.public_row(row))
+        local, remote = view['local'], view['remote']
+        if not local or not remote or view['error']:
+            continue
+        if engine == 'github':
+            if not view['outdated']:
+                continue
+            observed = {'local': local['version'], 'target': remote['version'], 'asset': remote['sha256']}
+        else:
+            local_commit, remote_commit = local['commit'], remote['commit']
+            if local['origin'] != flatpak_packages.REMOTE or local_commit == remote_commit:
+                continue
+            observed = {'local': local.get('version') or local_commit, 'target': remote.get('version') or remote_commit,
+                        'local_commit': local_commit, 'target_commit': remote_commit}
+        details.append({'id': row.pk, 'name': view['name'], 'revision': view['metadata_revision'], **observed})
+    return details
+
+
+@api.get('/devops/package-updates')
+def package_updates(request):
+    from cab_platform.apt_packages import public_catalog
+    from cab_platform.service import PACKAGE_ENGINES, package_catalog_state, package_refresh_view
+
+    actor = principal(request)
+    counts = {'apt': sum(row['outdated'] for row in apt_result(public_catalog, False)['packages'])}
+    for engine in ('github', 'flatpak'):
+        counts[engine] = len(package_update_details(engine, package_catalog_rows(engine)))
+    response = JsonResponse({'admin': actor.role == 'admin', 'counts': counts,
+                             'refresh': {engine: package_refresh_view(package_catalog_state(engine))
+                                         for engine in PACKAGE_ENGINES}})
+    response['Cache-Control'] = 'no-store'
+    return response
+
+
+def check_package_engine(engine):
+    from cab_platform.github_packages import writes_allowed
+    from cab_platform.service import PACKAGE_ENGINES
+
+    commands.require(engine in PACKAGE_ENGINES, 'package-engine-invalid', 404)
+    if engine == 'github':
+        commands.require(writes_allowed(), 'github-package-qualification-active', 409)
+
+
+@api.post('/devops/package-updates/{engine}/refresh')
+@transaction.atomic
+def refresh_package_catalog(request, engine: str):
+    from cab_platform.service import package_catalog_state, package_refresh_view
+    from django.utils import timezone
+
+    principal(request, admin=True)
+    check_package_engine(engine)
+    row = package_catalog_state(engine, lock=True)
+    data = row.inventory or {}
+    if not data.get('requested'):
+        row.inventory = {**data, 'requested': timezone.now().isoformat()}
+        row.save(update_fields=['inventory'])
+    return package_refresh_view(row)
+
+
+def package_update_plan(engine, *, lock=False):
+    from cab_platform.apt_packages import catalog, catalog_update_plan, hash_data
+
+    if engine == 'apt':
+        data = catalog(lock=lock).data
+        commands.require(not data.get('error'), 'apt-observation-unavailable', 409)
+        plan = apt_result(catalog_update_plan, data)
+        return {'digest': hash_data(plan), 'updates': plan['updates'], 'changes': plan['changes']}
+    updates = package_update_details(engine, package_catalog_rows(engine, lock=lock))
+    return {'digest': hash_data(updates), 'updates': updates, 'changes': []}
+
+
+@api.get('/devops/package-updates/{engine}/plan')
+def plan_package_catalog_update(request, engine: str):
+    principal(request, admin=True)
+    check_package_engine(engine)
+    response = JsonResponse(package_update_plan(engine))
+    response['Cache-Control'] = 'no-store'
+    return response
+
+
+def catalog_update_receipts(engine, identifier, packages):
+    from cab_platform.apt_packages import catalog, public_receipt
+
+    if engine == 'apt':
+        receipts = {item['id']: public_receipt(item) for item in catalog().data.get('operations', [])}
+        receipt = receipts[identifier]
+        return [{'id': package, 'state': receipt['state'], 'error': receipt['error']} for package in packages]
+    receipts = {row.pk: next((op for op in row.data.get('operations', []) if op['id'] == identifier), None)
+                for row in package_catalog_rows(engine).filter(pk__in=packages)}
+    return [{'id': package, 'state': receipt['state'] if receipt else 'unknown',
+             'error': receipt.get('error') if receipt else 'package-receipt-unavailable'}
+            for package in packages for receipt in [receipts.get(package)]]
+
+
+@api.post('/devops/package-updates/{engine}/operations')
+@transaction.atomic
+def queue_package_catalog_update(request, engine: str, body: CatalogUpdateConfirmation):
+    from cab_platform import apt_packages, flatpak_packages, github_packages
+    from cab_platform.service import package_catalog_state
+
+    principal(request, admin=True)
+    check_package_engine(engine)
+    row = package_catalog_state(engine, lock=True)
+    data = row.inventory or {}
+    batches = data.setdefault('batches', {})
+    identifier = 'catalog-' + body.request_id
+    previous = batches.get(identifier)
+    if previous:
+        commands.require(previous['digest'] == body.digest, 'package-update-request-conflict', 409)
+        return {'id': identifier, 'results': catalog_update_receipts(engine, identifier, previous['packages'])}
+    plan = package_update_plan(engine, lock=True)
+    commands.require(plan['digest'] == body.digest and plan['updates'], 'package-update-plan-changed', 409)
+    packages = [item['id'] for item in plan['updates']]
+    if engine == 'apt':
+        apt_result(apt_packages.queue, 'catalog', 'all', 'update', identifier, True, body.digest,
+                   {'packages': packages})
+    else:
+        for item in plan['updates']:
+            if engine == 'github':
+                github_package_result(github_packages.queue_operation, item['id'], 'update', identifier,
+                                      True, item['asset'])
+            else:
+                flatpak_package_result(flatpak_packages.queue_operation, item['id'], 'update', identifier,
+                                       True, item['local_commit'], item['target_commit'])
+    batches[identifier] = {'digest': body.digest, 'packages': packages}
+    row.inventory = data
+    row.save(update_fields=['inventory'])
+    return {'id': identifier, 'results': catalog_update_receipts(engine, identifier, packages)}
+
+
+@api.get('/devops/package-updates/{engine}/operations/{identifier}')
+def package_catalog_update_status(request, engine: str, identifier: str):
+    from cab_platform.service import PACKAGE_ENGINES, package_catalog_state
+
+    principal(request, admin=True)
+    commands.require(engine in PACKAGE_ENGINES, 'package-engine-invalid', 404)
+    row = package_catalog_state(engine)
+    batch = (row.inventory or {}).get('batches', {}).get(identifier) if row else None
+    commands.require(batch is not None, 'package-update-receipt-not-found', 404)
+    response = JsonResponse({'id': identifier,
+                             'results': catalog_update_receipts(engine, identifier, batch['packages'])})
+    response['Cache-Control'] = 'no-store'
+    return response
+
+
 @api.get('/projects/{project_id}/templates')
 def project_local_templates(request, project_id: str):
     from .models import ProjectTemplateProjection

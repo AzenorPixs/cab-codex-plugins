@@ -40,6 +40,7 @@ BINARY_MAX = 256 * 1024 * 1024
 DOWNLOAD_MAX = 512 * 1024 * 1024
 LOOKUP_REVISION = 2
 PENDING = {'pending', 'downloading', 'verifying', 'installing', 'removing'}
+PROTECTED = PENDING | {'unknown'}
 ARCHITECTURES = {
     'x86_64': ('x86_64', 'x64', 62),
     'aarch64': ('aarch64', 'arm64', 183),
@@ -361,7 +362,7 @@ def queue_operation(repo, action, request_id, confirmed, expected_digest):
             if previous['intent'] != intent:
                 raise GithubPackageError('github-package-operation-conflict')
             return previous
-        if previous['state'] in PENDING:
+        if previous['state'] in PROTECTED:
             raise GithubPackageError('github-package-operation-pending')
     local, remote = data.get('local'), data.get('remote')
     if action == 'uninstall':
@@ -384,7 +385,7 @@ def progress(repo, request_id, state, *, error=None, local=None):
     row = GithubPackage.objects.select_for_update().get(repository=repo)
     data = row.data
     current, *past = data['operations']
-    if current['id'] != request_id or current['state'] not in PENDING:
+    if current['id'] != request_id or current['state'] not in PROTECTED:
         raise GithubPackageError('github-package-operation-changed')
     stamp = timezone.now().isoformat()
     history = current['history']
@@ -392,7 +393,7 @@ def progress(repo, request_id, state, *, error=None, local=None):
     receipt = {**current, 'state': state, 'updated_at': stamp, 'history': next_history}
     if state == 'completed':
         data = {**data, 'local': local, 'checked_at': stamp, 'error': None}
-    elif state == 'failed':
+    elif state in {'failed', 'unknown'}:
         receipt['error'] = error
         data = {**data, 'error': error, 'checked_at': stamp}
     row.data = {**data, 'operations': [receipt, *past]}
@@ -551,18 +552,39 @@ def perform(row, operation):
             link.unlink(missing_ok=True)
             local = local_state(row)
         else:
+            if identifier.startswith('catalog-'):
+                local = local_state(row)
+                current = remote_release(repo, row.data['config'])
+                if (not local or not stable_version(local.get('version')) or not current
+                        or current['sha256'] != operation['release']['sha256']
+                        or stable_version(local['version']) >= stable_version(current['version'])):
+                    raise GithubPackageError('github-package-release-changed')
             local = install_release(row, operation)
         progress(repo, identifier, 'completed', local=local)
     except GithubPackageError as error:
         progress(repo, identifier, 'failed', error=str(error))
-    except (OSError, ValueError, KeyError, tarfile.TarError, zipfile.BadZipFile):
+    except (OSError, ValueError, KeyError, URLError, tarfile.TarError, zipfile.BadZipFile):
         progress(repo, identifier, 'failed', error='github-package-operation-failed')
 
 
-def refresh_row(row):
+def reconcile_catalog_install(row, operation):
+    identifier = operation['id']
+    try:
+        local = local_state(row)
+        link = origin(row) / 'current'
+        if local and local['managed'] and os.readlink(link) == 'releases/' + operation['release']['sha256']:
+            progress(row.repository, identifier, 'completed', local=local)
+            return
+    except (GithubPackageError, OSError, ValueError, KeyError):
+        pass
+    if operation['state'] != 'unknown':
+        progress(row.repository, identifier, 'unknown', error='github-package-operation-unconfirmed')
+
+
+def refresh_row(row, *, force=False):
     data = row.data
     checked = parse_datetime(data['checked_at']) if data.get('checked_at') else None
-    if (not data.get('refresh_pending') and data.get('lookup_revision') == LOOKUP_REVISION
+    if (not force and not data.get('refresh_pending') and data.get('lookup_revision') == LOOKUP_REVISION
             and checked and checked > timezone.now() - timedelta(minutes=15)):
         return
     updated = {'checked_at': timezone.now().isoformat(), 'lookup_revision': LOOKUP_REVISION,
@@ -589,9 +611,11 @@ def refresh_row(row):
         if current.data == data:
             current.data = {**data, **updated}
             current.save(update_fields=['data'])
+            return not updated['error']
+    return False
 
 
-def cycle():
+def cycle(*, refresh_all=False):
     close_old_connections()
     try:
         if not writes_allowed():
@@ -604,12 +628,18 @@ def cycle():
                 return
             seed()
             idle = []
-            for row in GithubPackage.objects.order_by('repository'):
+            rows = list(GithubPackage.objects.exclude(data=None).order_by('repository'))
+            for row in rows:
                 operations = row.data.get('operations', [])
-                if operations and operations[0]['state'] in PENDING:
+                if operations and operations[0]['id'].startswith('catalog-') and operations[0]['state'] in {'installing', 'unknown'}:
+                    reconcile_catalog_install(row, operations[0])
+                    idle.append(row)
+                elif operations and operations[0]['state'] in PENDING:
                     perform(row, operations[0])
                 else:
                     idle.append(row)
+            if refresh_all and len(idle) == len(rows):
+                return all([refresh_row(row, force=True) for row in idle])
             for row in sorted(idle, key=lambda row: not row.data.get('refresh_pending')):
                 refresh_row(row)
     finally:

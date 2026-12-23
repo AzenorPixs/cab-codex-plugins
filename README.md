@@ -1,6 +1,6 @@
 # Codex Approval Bridge — CAB
 
-Version : 4.28.3
+Version : 4.28.6
 
 ## Composants
 
@@ -99,6 +99,15 @@ catalogue, l’action Éditer ouvre la fiche administrateur. Elle permet de
 modifier le libellé et, selon le catalogue, les provenances et liens APT ou
 les paramètres de release GitHub. Les identifiants des paquets restent fixes.
 L’enregistrement de la fiche est indépendant des opérations système.
+
+Les trois catalogues signalent les mises à jour disponibles dans la colonne
+État et sur la ligne du paquet. Les commandes Actualiser et Mettre à jour
+portent sur tous les paquets gérés du moteur. L’actualisation APT renouvelle
+d’abord les index. CAB déclenche aussi une actualisation automatique à des
+échéances aléatoires propres à chaque moteur, espacées de 24 heures au plus.
+La bulle Mise à jour du bandeau donne accès aux parcours disponibles de CAB,
+APT, GitHub et Flatpak. Les mises à jour de paquets sont soumises à confirmation
+dans un Overview qui affiche les versions et les changements prévus.
 
 La page APT présente le catalogue CAB et les dépôts de l’hôte dans deux
 onglets. Codex correspond au paquet `chatgpt`. Le formulaire accepte le nom

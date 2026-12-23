@@ -1,5 +1,10 @@
 # Historique des versions
 
+    - 2026-12-23-16-40 - manage-devops-package-updates
+        * Afficher les paquets à mettre à jour et les actions groupées APT, Github et Flatpak.
+        * Actualiser les index APT à la demande et planifier l’actualisation de chaque catalogue.
+        * Ouvrir les parcours disponibles depuis l’Overview Mise à jour du bandeau CAB.
+
 ## 4.28.6 - 2026-12-23-14-39 - Publié
 
     - 2026-12-23-14-39 - retain-ted-candidate-for-restart-restoration

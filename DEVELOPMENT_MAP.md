@@ -1,6 +1,6 @@
 # DEVELOPMENT_MAP.md - Codex Approval Bridge
 
-Version : 4.28.3
+Version : 4.28.6
 
 
 ## Reprise de publication avant effet
@@ -249,6 +249,8 @@ Web existant. La publication Debian et l’activation suivent leurs reçus CAB.
 [add-template-navigation](openspec/changes/archive/2026-12-03-add-template-navigation/), code non attribué. Les vérifications du 3 décembre 2026 couvrent les huit fiches, le lecteur des quatre modèles embarqués, Chromium, Firefox et les routes Django. La publication et l’activation suivent les reçus CAB.
 
 ## Navigation DevOps
+
+[manage-devops-package-updates](openspec/changes/archive/2026-12-23-manage-devops-package-updates/), code non attribué. Change archivé. Périmètre validé le 23 décembre 2026 pour les actualisations APT, Github et Flatpak, les opérations groupées et l’Overview du bandeau. OpenSpec strict, 25 tests moteurs et six scénarios Chromium réussis. Portail et runtime qualifiés et report TED reçu en 4.28.6. Publication Git en attente de son reçu.
 
 [edit-devops-package-metadata-and-home](openspec/changes/archive/2026-12-23-edit-devops-package-metadata-and-home/), code non attribué. Change archivé. Navigation Maison et édition APT, Github et Flatpak qualifiées sur CAB 4.28.3 après report TED. Publication Git à version constante selon les reçus CAB.
 

@@ -309,16 +309,21 @@ def perform(row, operation):
                             'updated_at': timezone.now().isoformat()})
 
 
-def run_catalog():
+def run_catalog(*, refresh_all=False):
     cutoff = (timezone.now() - timedelta(minutes=5)).isoformat()
-    for row in FlatpakPackage.objects.order_by('application'):
+    rows = list(FlatpakPackage.objects.order_by('application'))
+    if refresh_all and any(row.data.get('operations', [{}])[0].get('state') in ('running', 'pending')
+                           for row in rows if row.data.get('operations')):
+        refresh_all = False
+    success = True
+    for row in rows:
         latest = next(iter(row.data.get('operations', [])), None)
         if latest and latest['state'] == 'pending':
             perform(row, latest)
         elif latest and latest['state'] == 'running':
             store_result(row.application, operation={**latest, 'state': 'unknown',
                          'error': 'flatpak-operation-unconfirmed', 'updated_at': timezone.now().isoformat()})
-        elif row.data.get('refresh_pending') or (row.data.get('attempted_at') or '') < cutoff:
+        elif refresh_all or row.data.get('refresh_pending') or (row.data.get('attempted_at') or '') < cutoff:
             snapshot = observe(row.application)
             verified = None
             if latest and latest['state'] == 'unknown':
@@ -327,9 +332,11 @@ def run_catalog():
                     verified = {**latest, 'state': 'completed', 'error': None,
                                 'updated_at': timezone.now().isoformat()}
             store_result(row.application, snapshot=snapshot, operation=verified)
+            success = success and not snapshot.error
+    return success if refresh_all else None
 
 
-def cycle():
+def cycle(*, refresh_all=False):
     close_old_connections()
     try:
         with connection.cursor() as cursor:
@@ -338,7 +345,7 @@ def cycle():
             if not acquired:
                 return
             try:
-                run_catalog()
+                return run_catalog(refresh_all=refresh_all)
             finally:
                 cursor.execute('SELECT pg_advisory_unlock(%s)', [WORKER_LOCK])
     finally:

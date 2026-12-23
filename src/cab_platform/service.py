@@ -5,6 +5,8 @@ import logging
 from ipaddress import ip_address
 import multiprocessing
 import os
+import random
+from datetime import timedelta
 from pathlib import Path
 import signal
 import socket
@@ -51,6 +53,73 @@ def tcp_listener(host: str, port: int) -> socket.socket:
     except OSError:
         listener.close()
         raise
+
+
+PACKAGE_ENGINES = ('apt', 'github', 'flatpak')
+
+
+def package_catalog_state(engine, *, lock=False):
+    from .core.models import DevOpsInventory
+
+    rows = DevOpsInventory.objects
+    key = f'package-catalog:{engine}'
+    if lock:
+        row, _ = rows.select_for_update().get_or_create(category=key, defaults={'inventory': {}})
+        return row
+    return rows.filter(category=key).first()
+
+
+def package_refresh_view(row):
+    data = (row.inventory or {}) if row else {}
+    return {'state': 'pending' if data.get('requested') else
+            'failed' if row and row.unavailable else 'completed' if row and row.collected_at else 'idle',
+            'attempted_at': row.attempted_at if row else None, 'next_at': data.get('next_at')}
+
+
+def next_package_refresh(now, data):
+    minimum, limit = 18 * 3600, 24 * 3600
+    previous = data.get('interval')
+    delay = random.randrange(minimum, limit - 1 if previous is not None else limit)
+    if previous is not None and delay >= previous:
+        delay += 1
+    return {'interval': delay, 'next_at': (now + timedelta(seconds=delay)).isoformat()}
+
+
+def cycle_package_catalog(engine, cycle):
+    from django.db import close_old_connections, transaction
+    from django.utils import timezone
+    from django.utils.dateparse import parse_datetime
+
+    close_old_connections()
+    try:
+        now = timezone.now()
+        with transaction.atomic():
+            row = package_catalog_state(engine, lock=True)
+            data = row.inventory or {}
+            due = parse_datetime(data['next_at']) if data.get('next_at') else None
+            if due is None:
+                row.inventory = {**data, **next_package_refresh(now, data)}
+                row.save(update_fields=['inventory'])
+            requested = data.get('requested')
+        automatic = due is not None and due <= now
+        result = cycle(refresh_all=bool(requested or automatic))
+        if result is None:
+            return
+        with transaction.atomic():
+            row = package_catalog_state(engine, lock=True)
+            current = row.inventory or {}
+            if requested and current.get('requested') == requested:
+                current.pop('requested', None)
+            if automatic:
+                current.update(next_package_refresh(now, current))
+            row.inventory = current
+            row.attempted_at = timezone.now()
+            row.unavailable = not result
+            if result:
+                row.collected_at = row.attempted_at
+            row.save(update_fields=['inventory', 'attempted_at', 'unavailable', 'collected_at'])
+    finally:
+        close_old_connections()
 
 
 def api_process(host, port):
@@ -423,7 +492,7 @@ def run(port=None):
                 github_packages_future = None
                 next_github_packages = time.monotonic() + 5
             if github_packages_future is None and time.monotonic() >= next_github_packages:
-                github_packages_future = github_packages_pool.submit(cycle_github_packages)
+                github_packages_future = github_packages_pool.submit(cycle_package_catalog, 'github', cycle_github_packages)
 
             if flatpak_packages_future is not None and flatpak_packages_future.done():
                 try:
@@ -433,7 +502,7 @@ def run(port=None):
                 flatpak_packages_future = None
                 next_flatpak_packages = time.monotonic() + 5
             if flatpak_packages_future is None and time.monotonic() >= next_flatpak_packages:
-                flatpak_packages_future = flatpak_packages_pool.submit(cycle_flatpak_packages)
+                flatpak_packages_future = flatpak_packages_pool.submit(cycle_package_catalog, 'flatpak', cycle_flatpak_packages)
 
             if apt_packages_future is not None and apt_packages_future.done():
                 try:
@@ -443,7 +512,7 @@ def run(port=None):
                 apt_packages_future = None
                 next_apt_packages = time.monotonic() + 5
             if apt_packages_future is None and time.monotonic() >= next_apt_packages:
-                apt_packages_future = apt_packages_pool.submit(cycle_apt_packages)
+                apt_packages_future = apt_packages_pool.submit(cycle_package_catalog, 'apt', cycle_apt_packages)
             if catalog_future is not None and catalog_future.done():
                 try:catalog_future.result()
                 except Exception as error:log.warning('agent catalog unavailable',extra={'code':type(error).__name__})

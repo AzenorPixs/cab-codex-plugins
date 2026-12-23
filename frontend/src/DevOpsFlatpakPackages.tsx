@@ -1,6 +1,7 @@
 import {useMutation,useQuery,useQueryClient} from '@tanstack/react-query'
 import {useEffect,useRef,useState,type FormEvent} from 'react'
 import {ActionIcon} from './Actions'
+import {PackageCatalogActions,PackageUpdateIndicator} from './SystemUpdate'
 import {api,ApiError} from './api'
 import {SessionTimestampCell} from './SessionLifecycle'
 import {filterTableRows,TableFiller,TableNavigation,tablePage,useTableSearch} from './TableNavigation'
@@ -237,6 +238,7 @@ export function DevOpsFlatpakPackages(){
   const {rows,current,pages}=tablePage(filtered,navigation.page)
   const selectedRow=packages.find(row=>row.application===selected?.application)
   return <>
+    <PackageCatalogActions engine="flatpak"/>
     {query.isError&&<p role="alert">Impossible de lire le catalogue Flatpak.</p>}
     <div className="table-wrap">
       <table className="monitor-table" aria-label="Paquets Flatpak">
@@ -249,22 +251,23 @@ export function DevOpsFlatpakPackages(){
           {rows.map(row=>{
             const open=(action?:Action|'edit')=>setSelected({application:row.application,action})
             const state=row.operations[0]?.state
-            return <tr key={row.application}>
+            const outdated=Boolean(row.local&&row.remote&&row.local.origin==='flathub'&&row.local.commit!==row.remote.commit)
+            return <tr key={row.application} className={outdated?'package-update-row':undefined}>
               <td data-label="Application / Paquet">
                 <button className="text-button" type="button" onClick={()=>open()}>{row.name}</button>
                 <small><a href={'https://flathub.org/apps/'+encodeURIComponent(row.application)}>{row.application}</a></small>
               </td>
               <td data-label="Version Locale">{row.local?.version??'—'}</td>
               <td data-label="Version Flathub">{row.remote?.version??'—'}</td>
-              <td data-label="État">
+              <td data-label="État"><div className="package-status-icons">
                 {state==='pending'||state==='running'||state==='unknown'?
                   <IconButton icon="pending" label={states[state]} click={()=>open()}/>:
                   row.error?<IconButton icon="warning" tone="historical" label={diagnostic(row.error)} click={()=>open()}/>:
-                  row.actions.includes('update')?<IconButton icon="update" label="Mise à jour disponible" click={()=>open()}/>:
-                  row.local?<IconButton icon="check" tone="ready" label="Installation détectée" click={()=>open()}/>:
+                  row.local?<IconButton icon="check" tone="ready" label="Installé" click={()=>open()}/>:
                   <IconButton icon={row.checked_at?'absent':'pending'}
                     label={row.checked_at?'Absent':'En attente de relevé'} click={()=>open()}/>}
-              </td>
+                {outdated&&<PackageUpdateIndicator open={()=>open()}/>}
+              </div></td>
               <SessionTimestampCell value={row.checked_at??''}/>
               <td data-label="Actions"><div className="session-actions">{query.data?.admin&&<>
                 <IconButton icon="edit" label="Éditer" click={()=>open('edit')}/>

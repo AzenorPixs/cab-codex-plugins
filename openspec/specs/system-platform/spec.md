@@ -1366,15 +1366,20 @@ l’expiration de ce délai minimal. Les appels réseau MUST rester hors du rend
 - **THEN** CAB affiche immédiatement sa page et ses données disponibles et continue ses opérations
 
 ### Requirement: Étiquette de mise à jour dans le bandeau
-Une version stable officielle confirmée plus récente MUST faire apparaître
-une étiquette Mise à jour à côté de la version CAB. Son clic authentifié MUST
-créer le même job autonome que le MCP, sans sudo ni LLM intermédiaire. Les
-états et la nouvelle version vérifiée MUST être affichés ; une demande en cours
-MUST NOT être réémise après navigation ou indisponibilité temporaire.
+
+CAB MUST afficher près de sa version une étiquette Mise à jour si une version stable officielle plus récente de CAB est confirmée, si son job reste à suivre ou si un paquet géré dispose d’une mise à jour. Le clic MUST ouvrir un Overview. Une demande CAB en cours MUST NOT être réémise après navigation ou indisponibilité temporaire.
 
 #### Scenario: Clic sur l’étiquette
+
 - **WHEN** un utilisateur authentifié clique Mise à jour
-- **THEN** CAB conduit l’installation du même job et annonce OK seulement après activation vérifiée
+- **THEN** CAB ouvre l’Overview sans lancer de mutation
+- **AND** il affiche au plus quatre entrées disponibles avec leurs logos, dans l’ordre CAB, APT, Github et Flatpak, ainsi que l’état du job CAB et sa version vérifiée lorsqu’ils sont disponibles
+
+#### Scenario: Choisir une mise à jour dans le bandeau
+
+- **WHEN** un administrateur choisit un moteur dans l’Overview
+- **THEN** CAB ouvre sa confirmation groupée
+- **AND** l’entrée CAB conduit au job système commun au MCP, sans sudo ni LLM intermédiaire, avec succès annoncé après activation vérifiée
 
 ### Requirement: Page administrative de mise à jour manuelle
 /administration/update MUST afficher la version locale et la version en ligne,
@@ -5697,6 +5702,18 @@ CAB MUST vérifier et enregistrer le plan confirmé par l'administrateur puis ob
 - **WHEN** le plan change après confirmation
 - **THEN** CAB demande une nouvelle confirmation avant mutation
 
+#### Scenario: Réconcilier un reçu de paquets interrompu
+
+- **WHEN** une mutation de paquets APT demeure indéterminée après sa soumission
+- **THEN** CAB MUST comparer l’état dpkg stable à toutes les postconditions du plan enregistré avant la mutation, y compris les versions des dépendances et recommandations prévues
+- **AND** CAB MUST conserver le même reçu et lever sa protection uniquement si toutes les postconditions sont observées, sans exécuter de nouveau le plan
+- **AND** CAB MUST éviter d’attribuer à son installation les liens dont la provenance de l’effet ne peut pas être établie
+
+#### Scenario: Conserver une protection APT en l’absence de preuve
+
+- **WHEN** l’état attendu est absent du reçu, le relevé est indisponible, une mutation est encore en cours ou une postcondition manque
+- **THEN** CAB MUST conserver l’état indéterminé et la protection du catalogue
+
 ### Requirement: Administration des dépôts APT
 
 CAB MUST inventorier les sources actives de l'hôte et les définitions DIU, puis présenter leur URL, leur clé, sa validité connue et la date du dernier relevé. CAB MUST exposer aux administrateurs les actions Actualiser, Éditer, Activer et Désactiver et préserver le lien entre un paquet CAB installé et sa source.
@@ -5732,6 +5749,7 @@ Les titres de Système, Paquets, APT, Github et Flatpak MUST suivre la typograph
 
 - **WHEN** l'utilisateur consulte le tableau APT, Github ou Flatpak
 - **THEN** les états se présentent par un pictogramme avec un libellé accessible et une infobulle
+- **AND** un paquet installé à mettre à jour affiche les pictogrammes Installé et Mise à jour disponible sur une ligne au fond distinct
 
 #### Scenario: Consulter les clés d'un dépôt APT
 
@@ -5743,6 +5761,11 @@ Les titres de Système, Paquets, APT, Github et Flatpak MUST suivre la typograph
 
 - **WHEN** l'utilisateur sélectionne Paquets ou Dépôts au clavier
 - **THEN** la sélection et le panneau actif se comportent comme les onglets du tableau Incidents
+
+#### Scenario: Consulter les actions du catalogue
+
+- **WHEN** un administrateur ouvre un des trois catalogues
+- **THEN** les boutons Actualiser et Mettre à jour s’affichent à droite du titre du catalogue
 
 ### Requirement: Inscription au catalogue des applications Flatpak
 
@@ -5805,3 +5828,45 @@ CAB MUST permettre à un administrateur d’éditer les métadonnées d’une en
 
 - **WHEN** un utilisateur authentifié sans droit d’administration consulte le catalogue ou appelle la route d’édition
 - **THEN** Éditer est absent et l’API refuse l’écriture
+
+### Requirement: Actualisation groupée des catalogues de paquets DevOps
+
+CAB MUST permettre à un administrateur d’actualiser l’ensemble du catalogue de paquets gérés du moteur choisi. CAB MUST actualiser les index APT avant tout relevé APT explicitement demandé, pour un paquet ou le catalogue.
+
+#### Scenario: Actualiser l’ensemble d’un catalogue filtré
+
+- **WHEN** un administrateur sélectionne Actualiser dans le titre du catalogue
+- **THEN** CAB actualise tous les paquets gérés par ce moteur indépendamment de la recherche et de la pagination, puis expose le résultat
+
+#### Scenario: Échec de l’actualisation des index APT
+
+- **WHEN** APT ne valide pas l’actualisation de ses index
+- **THEN** CAB indique l’échec et conserve le dernier relevé réussi sans procéder à une installation
+
+### Requirement: Échéances automatiques des catalogues de paquets DevOps
+
+CAB MUST persister une échéance indépendante pour chaque moteur. À chaque cycle, CAB MUST tirer un nouveau délai aléatoire de 24 heures au plus, distinct du délai précédent. CAB MUST reprendre une échéance dépassée dès que le moteur peut effectuer le relevé.
+
+#### Scenario: Reprendre une échéance après redémarrage
+
+- **WHEN** CAB redémarre avec une échéance dépassée
+- **THEN** il demande l’actualisation correspondante sans installer de paquet et affiche le dernier résultat connu jusqu’au nouveau relevé
+
+### Requirement: Confirmation des mises à jour groupées par moteur
+
+CAB MUST limiter les mises à jour groupées aux paquets installés et gérés dont une mise à jour est disponible. L’Overview MUST afficher l’identité, la version installée et la version cible de chaque paquet, ainsi que les changements de dépendances prévus par APT. CAB MUST vérifier l’autorité, les préconditions et la validité du plan avant toute mutation.
+
+#### Scenario: Consulter la liste des mises à jour et confirmer
+
+- **WHEN** un administrateur active Mettre à jour dans le catalogue ou choisit ce moteur depuis le bandeau
+- **THEN** CAB ouvre l’Overview du moteur et soumet le lot après confirmation explicite, avec un résultat consultable pour chacun des paquets
+
+#### Scenario: Aucun paquet ne peut être mis à jour
+
+- **WHEN** le catalogue ne contient aucune mise à jour disponible
+- **THEN** le bouton Mettre à jour reste visible et désactivé et n’ouvre aucun parcours
+
+#### Scenario: Plan changé ou reçu incertain
+
+- **WHEN** le plan confirmé n’est plus actuel ou un effet antérieur reste indéterminé
+- **THEN** CAB conserve les reçus, affiche le diagnostic et ne rejoue pas la mutation protégée

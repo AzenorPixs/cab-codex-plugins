@@ -1,6 +1,7 @@
 import {useMutation,useQuery,useQueryClient} from '@tanstack/react-query'
 import {useEffect,useRef,useState,type FormEvent,type ReactNode} from 'react'
 import {ActionIcon} from './Actions'
+import {PackageCatalogActions,PackageUpdateIndicator} from './SystemUpdate'
 import {api,ApiError} from './api'
 import {SessionTimestampCell} from './SessionLifecycle'
 import {filterTableRows,TableFiller,TableNavigation,tablePage,useTableSearch} from './TableNavigation'
@@ -245,6 +246,7 @@ export function DevOpsGithubPackages(){
     setSeed({name:String(fields.get('name')).trim(),url:String(fields.get('url')).trim()})
   }
   return <>
+    <PackageCatalogActions engine="github"/>
     {query.isError&&<p role="alert">Impossible de lire le catalogue.</p>}
     <div className="table-wrap">
       <table className="monitor-table" aria-label="Paquets Github">
@@ -258,15 +260,16 @@ export function DevOpsGithubPackages(){
             const open=(action?:Action)=>setSelected({repository:row.repository,action})
             const state=row.error?{icon:'warning',label:'Avertissement · Voir le détail',tone:'historical'}:
               !row.local?{icon:row.checked_at?'absent':'pending',label:row.checked_at?'Absent':'En attente de relevé',tone:''}:
-              row.outdated?{icon:'update',label:'Mise à jour disponible',tone:''}:
-              {icon:'check',label:'Installation vérifiée',tone:'ready'}
-            return <tr key={row.repository}>
+              {icon:'check',label:'Installé',tone:'ready'}
+            return <tr key={row.repository} className={row.outdated?'package-update-row':undefined}>
               <td data-label="Application / Paquet"><button type="button" className="text-button" onClick={()=>open()}>{row.name}</button>
                 <small><a href={row.url} title={row.url}>{row.repository}</a></small></td>
               <td data-label="Version Locale">{row.local?.version??'—'}</td>
               <td data-label="Version Github">{row.remote?.version??'—'}</td>
-              <td data-label="État">{state&&<IconButton icon={state.icon as keyof typeof icons}
-                label={state.label} tone={state.tone} click={()=>open()}/>}</td>
+              <td data-label="État"><div className="package-status-icons">
+                <IconButton icon={state.icon as keyof typeof icons} label={state.label} tone={state.tone} click={()=>open()}/>
+                {row.outdated&&<PackageUpdateIndicator open={()=>open()}/>}
+              </div></td>
               <SessionTimestampCell value={row.checked_at??''}/>
               <td data-label="Actions"><div className="session-actions">{admin&&<>
                 <IconButton icon="edit" label="Éditer" click={()=>setEditing(row.repository)}/>

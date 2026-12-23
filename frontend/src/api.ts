@@ -6,6 +6,12 @@ async function bootstrapCSRF(){
   return csrfBootstrap
 }
 const messages:Record<string,string>={
+  'package-update-plan-changed':'Les mises à jour ont changé. Rechargez le plan avant de confirmer.',
+  'package-update-request-conflict':'Cette demande correspond à un autre plan de mise à jour.',
+  'package-update-receipt-not-found':'Le résultat de cette mise à jour n’est plus disponible.',
+  'apt-observation-unavailable':'Le relevé APT est indisponible. Le dernier relevé est conservé.',
+  'apt-state-changed':'L’état APT a changé. Rechargez le plan avant de confirmer.',
+  'apt-operation-pending':'Une opération APT est en cours ou son effet reste à vérifier.',
   'action-version-invalid':'Ajoutez une version numérique au format x.y.z dans le Markdown.',
   'action-status-conflict':'Le statut de cette action a changé. Actualisez le catalogue.',
   'action-not-active':'Cette action doit être active pour être utilisée dans un RUN.',

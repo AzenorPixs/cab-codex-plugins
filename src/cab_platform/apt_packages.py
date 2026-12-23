@@ -1,8 +1,10 @@
 """CAB APT catalogue, confirmations, provenance and durable receipts."""
 
+import fcntl
 import json
 import re
 import shlex
+import subprocess
 import tempfile
 from datetime import timedelta
 from pathlib import Path
@@ -21,6 +23,7 @@ VERSION = re.compile(r'[0-9][A-Za-z0-9.+:~_-]*')
 REQUEST = re.compile(r'[A-Za-z0-9_-]{1,80}')
 WORKER_LOCK = 703019
 CATALOG = 'system'
+DPKG_STATE = Path('/var/lib/dpkg')
 PROTECTED = {'pending', 'running', 'unknown'}
 PACKAGE_ACTIONS = {'install', 'update', 'uninstall', 'refresh-package'}
 SOURCE_ACTIONS = {'add', 'edit', 'activate', 'deactivate', 'refresh'}
@@ -187,6 +190,13 @@ def update_metadata(primary, name, linked, choices, expected_revision):
     return {'package': primary}
 
 
+def newer(candidate, local):
+    return bool(candidate and local and candidate != local and subprocess.run(
+        ['/usr/bin/dpkg', '--compare-versions', candidate, 'gt', local], check=False,
+        stdin=subprocess.DEVNULL, capture_output=True, timeout=5,
+    ).returncode == 0)
+
+
 def command_args(action, targets):
     options = ['-o', 'APT::Get::AutomaticRemove=false', '-o', 'APT::Get::AllowUnauthenticated=false']
     if action == 'uninstall':
@@ -302,6 +312,31 @@ def package_plan(primary, action, data):
             'desired': dict(target.split('=', 1) for target in targets if '=' in target)}
 
 
+def catalog_update_plan(data):
+    local = installed()
+    repositories = source.scan()
+    updates, desired, origins, needs_uri = [], {}, {}, []
+    for name, config in sorted(data['packages'].items()):
+        if name not in local:
+            continue
+        candidates = versions(name, repositories)
+        identity = config['repository']
+        version = candidates.get(identity)
+        if not version or not VERSION.fullmatch(version) or not newer(version, local[name]):
+            continue
+        desired[name] = version
+        origins[normalized(name)] = repositories[identity]['uri']
+        if sum(candidate == version for candidate in candidates.values()) > 1:
+            needs_uri.append(normalized(name))
+        updates.append({'id': name, 'name': config['name'], 'local': local[name], 'target': version})
+    targets = [f'{name}={version}' for name, version in desired.items()]
+    changes = simulate('update', targets) if targets else []
+    if any(change['action'] != 'Inst' for change in changes):
+        raise AptError('apt-package-removal-outside-plan')
+    return {'action': 'update', 'updates': updates, 'targets': targets, 'desired': desired,
+            'changes': changes, 'origins': origins, 'needs_uri': needs_uri}
+
+
 def source_plan(identifier, action, values, data):
     repositories = source.scan()
     row = repositories.get(identifier)
@@ -344,7 +379,8 @@ def plan(kind, name, action, source_data=None):
 
 @transaction.atomic
 def queue(kind, name, action, request, confirmed, expected, source_data=None):
-    if action not in (PACKAGE_ACTIONS if kind == 'package' else SOURCE_ACTIONS):
+    allowed = {'update'} if kind == 'catalog' else PACKAGE_ACTIONS if kind == 'package' else SOURCE_ACTIONS
+    if action not in allowed:
         raise AptError('apt-action-invalid')
     if not confirmed or not REQUEST.fullmatch(request):
         raise AptError('apt-confirmation-required')
@@ -376,17 +412,20 @@ def public_receipt(item):
 
 def receipts(data, kind, name):
     return [public_receipt(item) for item in data.get('operations', [])
-            if item['intent']['kind'] == kind and name in {item['intent']['name'], item.get('target')}]
+            if (item['intent']['kind'] == kind and name in {item['intent']['name'], item.get('target')})
+            or (kind == 'package' and name in item['intent'].get('values', {}).get('packages', []))]
 
 
 @transaction.atomic
-def progress(request, state, *, error=None, target=None, owned=None):
+def progress(request, state, *, error=None, target=None, owned=None, expected_installed=None):
     row = catalog(lock=True)
     for operation in row.data['operations']:
         if operation['id'] == request:
             operation.update(state=state, error=error, at=now())
             if target:
                 operation['target'] = target
+            if expected_installed is not None:
+                operation['expected_installed'] = expected_installed
             if owned is not None:
                 row.data['packages'][operation['intent']['name']]['owned_links'] = owned
             break
@@ -428,11 +467,29 @@ def execute_package(candidate):
         source.run([source.GET, '--yes', *options,
                     *command_args(candidate['action'], candidate['targets'])], timeout=600)
 
+
+def expected_package_state(candidate):
+    expected = ({name: None for name in candidate['targets']} if candidate['action'] == 'uninstall'
+                else dict(candidate['desired']))
+    for change in candidate['changes']:
+        if change['action'] == 'Remv':
+            version = None
+        elif change['action'] == 'Inst' and change['version']:
+            version = change['version']
+        else:
+            return None
+        if expected.setdefault(change['package'], version) != version:
+            return None
+    return expected
+
+
 def perform_package(record, data):
     intent, request = record['intent'], record['id']
     name, action = intent['name'], intent['action']
     if action == 'refresh-package':
-        refresh()
+        update_indexes()
+        if not refresh():
+            raise AptError('apt-observation-unavailable')
         progress(request, 'completed')
         return
     candidate = package_plan(name, action, data)
@@ -446,7 +503,7 @@ def perform_package(record, data):
         if not check_downloads(targets, origins) and candidate['needs_uri']:
             raise AptError('apt-package-origin-ambiguous')
     if targets:
-        progress(request, 'running')
+        progress(request, 'running', expected_installed=expected_package_state(candidate))
         execute_package(candidate)
     after = installed()
     if action == 'uninstall':
@@ -458,6 +515,24 @@ def perform_package(record, data):
             raise AptError('apt-operation-unconfirmed')
         owned.update(link for link in config.get('links', {}) if link in after and not candidate['before'][link])
     progress(request, 'completed', owned=sorted(owned))
+
+
+def perform_catalog_update(record, data):
+    candidate = catalog_update_plan(data)
+    if hash_data(candidate) != record['intent']['digest'] or not candidate['targets']:
+        raise AptError('apt-state-changed')
+    if not check_downloads(candidate['targets'], candidate['origins']) and candidate['needs_uri']:
+        raise AptError('apt-package-origin-ambiguous')
+    expected = expected_package_state(candidate)
+    if not expected:
+        raise AptError('apt-state-changed')
+    request = record['id']
+    progress(request, 'running', expected_installed=expected)
+    execute_package(candidate)
+    after = installed()
+    if any(after.get(name) != version for name, version in expected.items()):
+        raise AptError('apt-operation-unconfirmed')
+    progress(request, 'completed')
 
 
 def perform_source(record, data):
@@ -480,11 +555,12 @@ def public_catalog(admin):
     for name, config in data['packages'].items():
         local = observation.get('installed', {}).get(name)
         available = observation.get('candidates', {}).get(name)
+        outdated = observation.get('outdated', {}).get(name, bool(local and available and local != available))
         actions = ['refresh-package']
         if not busy and not data.get('error'):
             if local:
                 actions.append('uninstall')
-                if available and local != available:
+                if outdated:
                     actions.append('update')
             elif available:
                 actions.append('install')
@@ -492,13 +568,67 @@ def public_catalog(admin):
                          'repository_name': repos.get(config['repository'], {}).get('name'),
                          'links': list(config.get('links', {})), 'link_repositories': config.get('links', {}),
                          'metadata_revision': config.get('metadata_revision', 0),
-                         'local': local, 'candidate': available,
+                         'local': local, 'candidate': available, 'outdated': outdated,
                          'actions': actions if admin and not busy else [],
                          'checked_at': observation.get('at') if name in observation.get('installed', {}) else None,
                          'operations': receipts(data, 'package', name)})
     repositories = [{**repo, 'operations': receipts(data, 'source', repo['id'])} for repo in repos.values()]
     return {'admin': admin, 'packages': packages, 'repositories': repositories,
             'error': data.get('error'), 'busy': busy}
+
+
+def reconcile_package(operation):
+    if not operation or operation['state'] != 'unknown' or operation['intent']['kind'] not in {'package', 'catalog'}:
+        return
+    expected = operation.get('expected_installed')
+    if not expected:
+        return
+    try:
+        apt_config = source.run(['/usr/bin/apt-config', 'shell', 'status', 'Dir::State::status/f',
+                                 'no_locking', 'Debug::NoLocking/b']).splitlines()
+        if apt_config not in (["status='/var/lib/dpkg/status'"],
+                              ["status='/var/lib/dpkg/status'", "no_locking='false'"]):
+            return
+        # Match the POSIX locks held by APT and dpkg. Never create or truncate them.
+        with (DPKG_STATE / 'lock-frontend').open('r+b') as frontend, (DPKG_STATE / 'lock').open('r+b') as backend:
+            fcntl.lockf(frontend, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            fcntl.lockf(backend, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            if source.run(['/usr/bin/dpkg', '--audit']).strip():
+                return
+            local = installed()
+            if all(local.get(name) == version for name, version in expected.items()):
+                complete_observed_package(operation, expected)
+    except (AptError, OSError, ValueError):
+        return
+
+
+@transaction.atomic
+def complete_observed_package(operation, expected):
+    row = catalog(lock=True)
+    latest = next(iter(row.data.get('operations', [])), None)
+    if latest != operation:
+        return
+    if operation['intent']['action'] == 'uninstall':
+        package = row.data['packages'][operation['intent']['name']]
+        if 'owned_links' in package:
+            package['owned_links'] = [name for name in package['owned_links']
+                                      if name not in expected or expected[name] is not None]
+    latest.update(state='completed', error=None, at=now(), resolution='observed',
+                  interruption=operation['error'])
+    row.save(update_fields=['data'])
+
+
+def update_indexes():
+    source.run([source.GET, '-o', 'APT::Update::Error-Mode=any',
+                '-o', 'APT::Get::AllowUnauthenticated=false', 'update'], timeout=180)
+
+
+def refresh_catalog():
+    try:
+        update_indexes()
+    except AptError:
+        return False
+    return refresh()
 
 
 def refresh():
@@ -516,15 +646,17 @@ def refresh():
             if receipt['state'] == 'completed' and intent['kind'] == 'source' and intent['action'] != 'deactivate':
                 identifier = receipt.get('target', intent['name'])
                 checked[identifier] = max(receipt['at'], checked.get(identifier, ''))
+        candidates = {name: versions(name, repositories).get(config['repository'])
+                      for name, config in packages.items()}
         observation = {
             'at': now(),
             'repositories': [source.public_source(row, {'checked_at': checked.get(row['id'])})
                              for row in sorted(repositories.values(), key=lambda item: (item['name'].casefold(), item['suite']))],
             'installed': {name: local_all.get(name) for name in packages},
-            'candidates': {name: versions(name, repositories).get(config['repository'])
-                           for name, config in packages.items()},
+            'candidates': candidates,
+            'outdated': {name: newer(candidate, local_all.get(name)) for name, candidate in candidates.items()},
         }
-    except (AptError, OSError, ValueError):
+    except (AptError, OSError, ValueError, subprocess.SubprocessError):
         observation = None
     with transaction.atomic():
         row = catalog(lock=True)
@@ -534,29 +666,39 @@ def refresh():
             row.data['observation'] = observation
         row.data.update(error=None if observation is not None else 'apt-observation-unavailable', attempted_at=now())
         row.save(update_fields=['data'])
+    reconcile_package(next(iter(current.data.get('operations', [])), None))
+    return observation is not None
 
 
-def run_catalog():
+def run_catalog(*, refresh_all=False):
     row = catalog()
     data = row.data
     operation = next(iter(data.get('operations', [])), None)
     if operation and operation['state'] == 'running':
         progress(operation['id'], 'unknown', error='apt-operation-unconfirmed')
+        refresh()
     elif operation and operation['state'] == 'pending':
         try:
-            dispatch = perform_package if operation['intent']['kind'] == 'package' else perform_source
+            dispatch = {'package': perform_package, 'source': perform_source,
+                        'catalog': perform_catalog_update}[operation['intent']['kind']]
             dispatch(operation, data)
-        except (AptError, OSError, ValueError) as error:
+        except (AptError, OSError, ValueError, subprocess.SubprocessError) as error:
             recorded = catalog().data['operations'][0]
-            unknown = recorded['state'] == 'running' and str(error) in {'apt-timeout', 'apt-operation-unconfirmed'}
+            unknown = recorded['state'] == 'running' and (
+                operation['intent']['kind'] in {'package', 'catalog'}
+                or str(error) in {'apt-timeout', 'apt-operation-unconfirmed'}
+            )
             progress(operation['id'], 'unknown' if unknown else 'failed',
                      error=str(error) if isinstance(error, AptError) else 'apt-operation-failed')
-        refresh()
+        if operation['intent']['action'] != 'refresh-package':
+            refresh()
+    elif refresh_all:
+        return refresh_catalog()
     elif (data.get('attempted_at') or '') < (timezone.now() - timedelta(minutes=5)).isoformat():
         refresh()
 
 
-def cycle():
+def cycle(*, refresh_all=False):
     close_old_connections()
     try:
         with connection.cursor() as cursor:
@@ -564,7 +706,7 @@ def cycle():
             acquired, = cursor.fetchone()
             if acquired:
                 try:
-                    run_catalog()
+                    return run_catalog(refresh_all=refresh_all)
                 finally:
                     cursor.execute('SELECT pg_advisory_unlock(%s)', [WORKER_LOCK])
     finally:

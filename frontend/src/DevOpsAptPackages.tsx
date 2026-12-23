@@ -1,6 +1,7 @@
 import {useMutation,useQuery,useQueryClient} from '@tanstack/react-query'
 import {useEffect,useRef,useState,type KeyboardEvent,type ReactNode} from 'react'
 import {ActionIcon} from './Actions'
+import {PackageCatalogActions,PackageUpdateIndicator} from './SystemUpdate'
 import {api,ApiError} from './api'
 import {SessionTimestampCell} from './SessionLifecycle'
 import {filterTableRows,TableFiller,TableNavigation,tablePage,useTableSearch} from './TableNavigation'
@@ -17,7 +18,7 @@ type Receipt={id:string;action:Action;state:string;at:string;error:string|null}
 type Package={
   package:string;name:string;repository:string;repository_name:string|null;links:string[]
   link_repositories:Record<string,string>;metadata_revision:number
-  local:string|null;candidate:string|null;checked_at:string|null;actions:Action[];operations:Receipt[]
+  local:string|null;candidate:string|null;outdated:boolean;checked_at:string|null;actions:Action[];operations:Receipt[]
 }
 type Repository={
   id:string;name:string;uri:string;suite:string;components:string;architectures:string;key_url:string
@@ -277,10 +278,13 @@ function Packages({data,open}:{data?:Catalog;open:(selection:Selection)=>void}){
         <th scope="col">Version APT</th><th scope="col">État</th><th scope="col">Horodatage</th><th scope="col">Actions</th></tr></thead>
       <tbody>{rows.map(row=>{
         const details=(action?:Action)=>open({kind:'package',name:row.package,action})
-        return <tr key={row.package}>
+        return <tr key={row.package} className={row.outdated?'package-update-row':undefined}>
           <td><button className="text-button" type="button" onClick={()=>details()}>{row.name}</button><small>{row.package}</small></td>
           <td>{row.repository_name??'—'}</td><td>{row.local??'—'}</td><td>{row.candidate??'—'}</td>
-          <td data-label="État"><PackageState row={row} error={data?.error} open={()=>details()}/></td>
+          <td data-label="État"><div className="package-status-icons">
+            <PackageState row={row} error={data?.error} open={()=>details()}/>
+            {row.outdated&&<PackageUpdateIndicator open={()=>details()}/>}
+          </div></td>
           <SessionTimestampCell value={row.checked_at??''}/>
           <td><div className="session-actions">
             {data?.admin&&<Icon action="edit" click={()=>details('edit')}/>}
@@ -375,6 +379,7 @@ export function DevOpsAptPackages(){
   const pkg=selected?.kind==='package'?data?.packages.find(row=>row.package===selected.name):undefined
   const repo=selected?.kind==='source'?data?.repositories.find(row=>row.id===selected.name):undefined
   return <>
+    <PackageCatalogActions engine="apt"/>
     <nav className="table-tabs" role="tablist" aria-label="Gestion APT">
       {aptTabs.map(({id,label},index)=><button type="button" role="tab" id={`apt-tab-${id}`} key={id}
         aria-selected={tab===id} aria-controls="apt-panel" tabIndex={tab===id?0:-1}

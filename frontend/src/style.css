@@ -763,3 +763,97 @@ header .brand {
 }
 .devops-system-logo-flatpak { fill: #4a90d9; }
 .devops-system-inventory-link { align-self: flex-start; margin-top: auto; }
+
+:root {
+  --package-update-color: #80520c;
+  --package-update-bg: #fff3da;
+}
+:root[data-theme=dark] {
+  --package-update-color: #f7cc80;
+  --package-update-bg: #443620;
+}
+.monitor-table tbody tr.package-update-row > td {
+  background: var(--package-update-bg);
+}
+.package-status-icons,
+.package-catalog-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .45rem;
+}
+.section-heading:has(.package-catalog-actions) {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: .5rem;
+}
+.package-catalog-actions {
+  margin-inline-start: auto;
+  justify-content: flex-end;
+}
+.package-catalog-actions button {
+  display: inline-flex;
+  align-items: center;
+  gap: .35rem;
+  padding: .5rem .65rem;
+}
+.package-catalog-actions button:disabled {
+  color: var(--muted);
+  background: var(--surface-alt);
+  cursor: default;
+  opacity: 1;
+}
+.package-catalog-actions svg {
+  width: 1em;
+  height: 1em;
+}
+.package-status-icons .package-update-indicator {
+  width: auto;
+  height: auto;
+  min-height: 2.35rem;
+  gap: .35rem;
+  color: var(--package-update-color);
+  font-size: .8em;
+  text-align: start;
+}
+.package-update-overview :is(.package-update-menu,.package-update-results) {
+  list-style: none;
+  padding: 0;
+  display: grid;
+  gap: .45rem;
+}
+.package-update-overview .package-update-option {
+  display: flex;
+  width: 100%;
+  gap: .65rem;
+  align-items: center;
+  padding: .55rem;
+  border: 1px solid var(--border);
+  border-radius: .4rem;
+  color: var(--text);
+  text-align: start;
+}
+.package-update-option svg,
+.package-update-option .package-update-wordmark {
+  flex: 0 0 2rem;
+  width: 2rem;
+}
+.package-update-wordmark {
+  color: var(--accent-text);
+  font-weight: 750;
+  letter-spacing: .05em;
+}
+.package-update-overview small {
+  margin-block-start: .2rem;
+}
+.package-update-results li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: .4rem 1rem;
+  padding: .5rem 0;
+  border-block-end: 1px solid var(--border);
+  overflow-wrap: anywhere;
+}

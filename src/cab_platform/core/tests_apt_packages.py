@@ -1,6 +1,7 @@
 """Qualify the APT catalogue, limited plans and signed sources in isolation."""
 
 import hashlib
+from contextlib import contextmanager
 from importlib import import_module
 import json
 from pathlib import Path
@@ -45,6 +46,46 @@ class AptPackageTests(unittest.TestCase):
         self.assertEqual((row['name'], row['package'], row['local'], row['repository']), ('Codex', 'chatgpt', '1.2', repo))
         self.assertEqual(row['actions'], ['refresh-package', 'uninstall'])
         self.assertNotIn('owned_links', engine.catalog().data['packages']['chatgpt'])
+
+    def test_catalog_update_limits_targets_and_rejects_changed_plan(self):
+        data = engine.catalog().data
+        repo = data['packages']['chatgpt']['repository']
+        with patch.object(engine, 'installed', return_value={'chatgpt': '1.0', 'unmanaged': '1.0'}), \
+                patch.object(source, 'scan', return_value={repo: {'uri': source.OPENAI}}), \
+                patch.object(engine, 'versions', return_value={repo: '2.0'}), \
+                patch.object(engine, 'simulate', return_value=[
+                    {'action': 'Inst', 'package': 'dependency', 'version': '2.0'},
+                ]) as simulate:
+            plan = engine.catalog_update_plan(data)
+        simulate.assert_called_once_with('update', ['chatgpt=2.0'])
+        self.assertEqual([item['id'] for item in plan['updates']], ['chatgpt'])
+        self.assertFalse(engine.newer('1.0', '2.0'))
+        receipt = engine.queue('catalog', 'all', 'update', 'batch-update', True, engine.hash_data(plan),
+                               {'packages': ['chatgpt']})
+        self.assertEqual(engine.receipts(engine.catalog().data, 'package', 'chatgpt'), [receipt])
+        record = engine.catalog().data['operations'][0]
+        with patch.object(engine, 'catalog_update_plan', return_value={**plan, 'changes': []}), \
+                patch.object(engine, 'execute_package') as execute:
+            with self.assertRaisesRegex(source.AptError, 'apt-state-changed'):
+                engine.perform_catalog_update(record, data)
+            execute.assert_not_called()
+
+    def test_refresh_updates_indexes_before_reading_and_keeps_old_data_on_error(self):
+        engine.queue('package', 'chatgpt', 'refresh-package', 'manual-refresh', True, None)
+        with patch.object(engine, 'update_indexes', side_effect=source.AptError('apt-command-failed')), \
+                patch.object(engine, 'refresh') as refresh:
+            engine.run_catalog()
+        refresh.assert_not_called()
+        receipt = engine.catalog().data['operations'][0]
+        self.assertEqual((receipt['state'], receipt['error']), ('failed', 'apt-command-failed'))
+
+        calls = []
+        engine.queue('package', 'chatgpt', 'refresh-package', 'manual-retry', True, None)
+        with patch.object(engine, 'update_indexes', side_effect=lambda: calls.append('indexes')), \
+                patch.object(engine, 'refresh', side_effect=lambda: not calls.append('observation')):
+            engine.run_catalog()
+        self.assertEqual(calls, ['indexes', 'observation'])
+        self.assertEqual(engine.catalog().data['operations'][0]['state'], 'completed')
 
     def test_new_package_requires_real_index_and_explicit_choice(self):
         repositories = {'first': {'name': 'A'}, 'second': {'name': 'B'}}
@@ -127,6 +168,115 @@ class AptPackageTests(unittest.TestCase):
                 patch.object(engine, 'installed', return_value={'chatgpt': '1', 'linked': '1'}):
             engine.perform_package(operation, row.data)
         self.assertEqual(engine.catalog().data['packages']['chatgpt']['owned_links'], ['linked'])
+
+    @contextmanager
+    def package_observation(self, local, *, audit=''):
+        def command(argv):
+            if argv[0] == '/usr/bin/apt-config':
+                return "status='/var/lib/dpkg/status'\n"
+            if argv == ['/usr/bin/dpkg', '--audit']:
+                return audit
+            self.fail(f'Unexpected command: {argv}')
+
+        with tempfile.TemporaryDirectory() as name:
+            state = Path(name)
+            for lock in ('lock-frontend', 'lock'):
+                (state / lock).touch()
+            with patch.object(engine, 'DPKG_STATE', state, create=True), \
+                    patch.object(source, 'run', side_effect=command), \
+                    patch.object(source, 'scan', return_value={}), \
+                    patch.object(source, 'index_targets', return_value=[]), \
+                    patch.object(engine, 'installed', return_value=local), \
+                    patch.object(engine, 'versions', return_value={}):
+                yield
+
+    def test_interrupted_install_requires_full_plan_and_never_replays(self):
+        row = engine.catalog()
+        row.data['packages']['chatgpt']['links'] = {'linked': 'source'}
+        row.save(update_fields=['data'])
+        desired = {'chatgpt': '2', 'linked': '1'}
+        candidate = {'action': 'install', 'targets': ['chatgpt=2', 'linked=1'], 'desired': desired,
+                     'before': {'linked': None}, 'origins': {}, 'needs_uri': [],
+                     'changes': [{'action': 'Inst', 'package': 'recommended', 'version': '3'}]}
+        digest = engine.hash_data(candidate)
+        expected = {**desired, 'recommended': '3'}
+        engine.queue('package', 'chatgpt', 'install', 'original', True, digest)
+
+        def interrupted(_):
+            receipt = engine.catalog().data['operations'][0]
+            self.assertEqual((receipt['state'], receipt.get('expected_installed')), ('running', expected))
+            raise source.AptError('apt-command-failed')
+
+        with self.package_observation(desired), patch.object(engine, 'package_plan', return_value=candidate), \
+                patch.object(engine, 'check_downloads', return_value=True), \
+                patch.object(engine, 'execute_package', side_effect=interrupted) as execute:
+            engine.cycle()
+            self.assertEqual(execute.call_count, 1)
+
+        def assert_protected():
+            duplicate = engine.queue('package', 'chatgpt', 'install', 'original', True, digest)
+            self.assertEqual(duplicate['state'], 'unknown')
+            self.assertTrue(engine.public_catalog(True)['busy'])
+            with self.assertRaisesRegex(source.AptError, 'apt-operation-pending'):
+                engine.queue('source', 'fixture-source', 'refresh', 'next', True, 'digest')
+
+        assert_protected()
+        with self.package_observation(expected, audit='unpacked dependency'):
+            engine.refresh()
+        assert_protected()
+        with self.package_observation(expected), patch.object(engine.fcntl, 'lockf', side_effect=BlockingIOError):
+            engine.refresh()
+        assert_protected()
+        with self.package_observation(expected):
+            engine.refresh()
+            engine.refresh()
+        receipt = engine.queue('package', 'chatgpt', 'install', 'original', True, digest)
+        self.assertEqual(receipt['state'], 'completed')
+        row = engine.catalog()
+        self.assertEqual(row.data['operations'][0]['resolution'], 'observed')
+        self.assertNotIn('owned_links', row.data['packages']['chatgpt'])
+        self.assertEqual(engine.queue('source', 'fixture-source', 'refresh', 'next', True, 'digest')['state'],
+                         'pending')
+
+    def test_interrupted_removal_respects_worker_lock_and_observed_absence(self):
+        row = engine.catalog()
+        row.data['packages']['chatgpt']['owned_links'] = ['linked', 'retained']
+        row.save(update_fields=['data'])
+        engine.queue('package', 'chatgpt', 'uninstall', 'original', True, 'digest')
+        engine.progress('original', 'running', expected_installed={'chatgpt': None, 'linked': None})
+        competing = connection.copy()
+        self.addCleanup(competing.close)
+        try:
+            with competing.cursor() as cursor, self.package_observation({}):
+                cursor.execute('SELECT pg_advisory_lock(%s)', [engine.WORKER_LOCK])
+                engine.cycle()
+                self.assertEqual(engine.catalog().data['operations'][0]['state'], 'running')
+        finally:
+            competing.close()
+        with self.package_observation({'linked': '1'}):
+            engine.cycle()
+        self.assertEqual(engine.catalog().data['operations'][0]['state'], 'unknown')
+        with self.package_observation({}):
+            engine.refresh()
+        row = engine.catalog()
+        self.assertEqual(row.data['operations'][0]['state'], 'completed')
+        self.assertEqual(row.data['packages']['chatgpt']['owned_links'], ['retained'])
+
+    def test_legacy_and_repository_receipts_remain_protected(self):
+        for kind, name, action in [('package', 'chatgpt', 'update'), ('source', 'fixture-source', 'activate')]:
+            with self.subTest(kind=kind):
+                row = engine.catalog()
+                row.data['operations'] = []
+                row.save(update_fields=['data'])
+                engine.queue(kind, name, action, 'original', True, 'legacy')
+                engine.progress('original', 'running')
+                with self.package_observation({'chatgpt': '2'}):
+                    engine.cycle()
+                    engine.refresh()
+                state = engine.queue(kind, name, action, 'original', True, 'legacy')['state']
+                self.assertEqual(state, 'unknown')
+                with self.assertRaisesRegex(source.AptError, 'apt-operation-pending'):
+                    engine.queue('package', 'chatgpt', 'refresh-package', 'next', True, None)
 
     def test_source_scan_and_targeted_deactivation_preserve_other_suite(self):
         with tempfile.TemporaryDirectory() as name:
