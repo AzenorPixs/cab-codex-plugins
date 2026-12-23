@@ -8,14 +8,14 @@ Change : `manage-devops-package-updates` · état local : `archived`. Les valeur
 
 | Mesure | Valeur | Preuve ou limite |
 | --- | --- | --- |
-| Durée globale | N/A | Mesure absente ou périmètre exhaustif non identifiable |
-| Durée hors pauses et attentes | N/A | Mesure absente ou périmètre exhaustif non identifiable |
-| Tokens d’entrée | N/A | Mesure absente ou périmètre exhaustif non identifiable |
-| Tokens de sortie | N/A | Mesure absente ou périmètre exhaustif non identifiable |
-| Tokens de raisonnement | N/A | Mesure absente ou périmètre exhaustif non identifiable |
-| Tokens de cache lus | N/A | Mesure absente ou périmètre exhaustif non identifiable |
-| Tokens de cache écrits | N/A | Mesure absente ou périmètre exhaustif non identifiable |
-| Total natif des tokens | N/A | Mesure absente ou périmètre exhaustif non identifiable |
+| Durée globale | 2362.159639 | Bornes serveur et union des périodes fermées. |
+| Durée hors pauses et attentes | 2362.159639 | Bornes serveur et union des périodes fermées. |
+| Tokens d’entrée | 50163142 | Périodes CAB : bornes et empreintes de l’export. |
+| Tokens de sortie | 63845 | Périodes CAB : bornes et empreintes de l’export. |
+| Tokens de raisonnement | 15296 | Périodes CAB : bornes et empreintes de l’export. |
+| Tokens de cache lus | 49943557 | Périodes CAB : bornes et empreintes de l’export. |
+| Tokens de cache écrits | 0 | Périodes CAB : bornes et empreintes de l’export. |
+| Total natif des tokens | 50226987 | Périodes CAB : bornes et empreintes de l’export. |
 | Compactions achevées | N/A | Mesure absente ou périmètre exhaustif non identifiable |
 | Demandes d’autorisation distinctes | N/A | Mesure absente ou périmètre exhaustif non identifiable |
 | Demandes approuvées | N/A | Mesure absente ou périmètre exhaustif non identifiable |
@@ -29,7 +29,12 @@ Change : `manage-devops-package-updates` · état local : `archived`. Les valeur
 | coder | codex | N/A | N/A |
 
 
-Provenance : change-periods:6bc9d26dcd8b7b5b0df466185725f0d2e72c2a5295448706aecb05121f88ee52
+Provenance : change-periods:411aa6699d63980485524c2f145988827c69bdf1c9eb9748a8e94c59ccee7508
+
+| RUN | Rôle | Session | Fin native | Travail (s) | Entrants | Sortants | Cache lu | Cache écrit |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| SCM-DEVOPS-PACKAGE-UPDATES-20261223 | coder | 01a2a2be-fca3-7b70-aede-ef1182b83528 | 2026-12-23T17:26:40.844000+00:00 | 3333.8565369999997 | 90529116 | 97341 | 90171274 | 0 |
+
 
 ## 2. Messages et outils
 
@@ -91,18 +96,5 @@ Provenance : change-periods:6bc9d26dcd8b7b5b0df466185725f0d2e72c2a5295448706aecb
 | Total | N/A | Mesure absente ou périmètre exhaustif non identifiable |
 
 
-
-Mesures partielles en cours — aucune valeur ci-dessous ne vaut total complet.
-
-| RUN | SID | Compteur | Incrément observé | Couverture |
-| --- | --- | --- | --- | --- |
-| SCM-DEVOPS-PACKAGE-UPDATES-20261223 | 01a2a2be-fca3-7b70-aede-ef1182b83528 | tokens_cache_read | 40433204 | bounded |
-| SCM-DEVOPS-PACKAGE-UPDATES-20261223 | 01a2a2be-fca3-7b70-aede-ef1182b83528 | tokens_cache_write | 0 | bounded |
-| SCM-DEVOPS-PACKAGE-UPDATES-20261223 | 01a2a2be-fca3-7b70-aede-ef1182b83528 | tokens_input | 40618600 | bounded |
-| SCM-DEVOPS-PACKAGE-UPDATES-20261223 | 01a2a2be-fca3-7b70-aede-ef1182b83528 | tokens_output | 56403 | bounded |
-| SCM-DEVOPS-PACKAGE-UPDATES-20261223 | 01a2a2be-fca3-7b70-aede-ef1182b83528 | tokens_reasoning | 13582 | bounded |
-| SCM-DEVOPS-PACKAGE-UPDATES-20261223 | 01a2a2be-fca3-7b70-aede-ef1182b83528 | tokens_total | 40675003 | bounded |
-
-
 <!-- CAB_STATISTICS_CURRENT_END -->
-<!-- CAB_STATISTICS_DOCUMENT_V1 {"content_sha256": "3cfe31b269ecf64d2b3a5d6400bf470091c5611f4dbd22900488abd04062be09", "generated_at": "2026-12-23T16:44:41.611555+00:00", "revision": "3cfe31b269ecf64d2b3a5d6400bf470091c5611f4dbd22900488abd04062be09", "scope": "change"} -->
+<!-- CAB_STATISTICS_DOCUMENT_V1 {"content_sha256": "bae947457747264a12299a22743b3ab403e1adb269e1ee3e9c7431f38e496106", "generated_at": "2026-12-23T17:27:04.310483+00:00", "revision": "bae947457747264a12299a22743b3ab403e1adb269e1ee3e9c7431f38e496106", "scope": "change"} -->

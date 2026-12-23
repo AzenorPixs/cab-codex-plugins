@@ -177,8 +177,8 @@ function CatalogUpdateOverview({engine,close,resultsOnly=false}:{
 
 export function PackageUpdateIndicator({open}:{open:()=>void}){
   return <button type="button" className="lifecycle-icon package-update-indicator"
-    title="Mise à jour disponible" onClick={open}>
-    <ActionIcon path={updateIcon}/><span>Mise à jour disponible</span>
+    aria-label="Mise à jour disponible" title="Mise à jour disponible" onClick={open}>
+    <ActionIcon path={updateIcon}/>
   </button>
 }
 

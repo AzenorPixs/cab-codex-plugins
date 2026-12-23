@@ -5750,6 +5750,7 @@ Les titres de Système, Paquets, APT, Github et Flatpak MUST suivre la typograph
 - **WHEN** l'utilisateur consulte le tableau APT, Github ou Flatpak
 - **THEN** les états se présentent par un pictogramme avec un libellé accessible et une infobulle
 - **AND** un paquet installé à mettre à jour affiche les pictogrammes Installé et Mise à jour disponible sur une ligne au fond distinct
+- **AND** le libellé Mise à jour disponible reste accessible. Visuellement, il apparaît dans l’infobulle native au survol du pictogramme et n’occupe aucune place dans la cellule au repos.
 
 #### Scenario: Consulter les clés d'un dépôt APT
 

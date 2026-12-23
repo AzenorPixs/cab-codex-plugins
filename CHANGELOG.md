@@ -1,5 +1,9 @@
 # Historique des versions
 
+    - 2026-12-23-20-18 - fix-devops-package-update-tooltip
+        * Afficher le pictogramme de mise à jour sans libellé permanent dans les tableaux APT, Github et Flatpak.
+        * Conserver le nom accessible, l’infobulle native et l’ouverture de la fiche du paquet.
+
 ## 4.28.7 - 2026-12-23-17-18 - Publié
 
     - 2026-12-23-17-18 - resume-git-nv-on-attested-local-preimages

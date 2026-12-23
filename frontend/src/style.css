@@ -810,13 +810,7 @@ header .brand {
   height: 1em;
 }
 .package-status-icons .package-update-indicator {
-  width: auto;
-  height: auto;
-  min-height: 2.35rem;
-  gap: .35rem;
   color: var(--package-update-color);
-  font-size: .8em;
-  text-align: start;
 }
 .package-update-overview :is(.package-update-menu,.package-update-results) {
   list-style: none;
