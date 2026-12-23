@@ -1,5 +1,9 @@
 # Historique des versions
 
+    - 2026-12-23-21-45 - standardize-page-headings
+        * Harmoniser la typographie responsive des titres des pages et réduire de 6 px leur écart sous le menu horizontal.
+        * Reprendre l’en-tête de Fabrique sur la page Modèles et le style de Sessions pour le titre du tableau.
+
     - 2026-12-23-20-59 - align-apt-title-to-tabs-spacing
         * Aligner l’espace entre le titre APT et ses onglets sur celui des catalogues Github et Flatpak.
 

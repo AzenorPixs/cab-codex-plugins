@@ -557,7 +557,9 @@ export function ProjectTemplates({projectId, routeId, name}: {
     </>
   }
   return <>
-    <h1>Modèles du projet</h1>
+    <div className="section-heading">
+      <h2 className="eyebrow">Modèles du projet</h2>
+    </div>
     {catalogue.error && <p role="alert">{catalogue.error.message}</p>}
     {catalogue.isPending && <p role="status">Chargement des modèles du projet…</p>}
     <TemplateTable label="Catalogue des modèles du projet" models={catalogue.data?.models}

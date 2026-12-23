@@ -239,6 +239,8 @@ Web existant. La publication Debian et l’activation suivent leurs reçus CAB.
 
 ## Navigation Modèles
 
+[standardize-page-headings](openspec/changes/archive/2026-12-23-standardize-page-headings/), code non attribué. Typographie des titres, écart sous le menu et en-tête du catalogue Modèles. Le candidat a été contrôlé dans Chromium et Firefox à 390 et 1 440 px. OpenSpec strict est réussi. La publication Git à version constante suit son reçu CAB.
+
 [wrap-interface-tabs](openspec/changes/archive/2026-12-21-wrap-interface-tabs/), code non attribué. Retour à la ligne des onglets du lecteur et de la navigation. La fiche `.gitignore` a été validée sur le portail actif CAB 4.27.11. Chromium a contrôlé la disposition de quatre familles de barres avec la feuille CSS servie par le portail. Change archivé le 21 décembre 2026 après validation OpenSpec stricte (reçu CAB 3207). La publication suit le reçu Git.
 
 [fix-devops-regeneration-feedback](openspec/changes/archive/2026-12-18-fix-devops-regeneration-feedback/), code non attribué. Confirmation et actualisation du hash en arrière-plan qualifiées dans Chromium. Publication et activation suivent leurs reçus CAB.
