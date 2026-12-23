@@ -5738,6 +5738,8 @@ CAB MUST inventorier les sources actives de l'hôte et les définitions DIU, pui
 
 Les titres de Système, Paquets, APT, Github et Flatpak MUST suivre la typographie et l'espace sous le menu de la page Incidents. Le tableau APT MUST employer le modèle d'onglets de tableau CAB.
 
+La barre d’onglets du catalogue APT MUST commencer à la même distance verticale du bord inférieur du titre que les tableaux des catalogues Github et Flatpak à largeur de fenêtre et réglages d’interface identiques.
+
 #### Scenario: Consulter la synthèse Paquets
 
 - **WHEN** l'utilisateur ouvre Paquets
@@ -5750,7 +5752,6 @@ Les titres de Système, Paquets, APT, Github et Flatpak MUST suivre la typograph
 - **WHEN** l'utilisateur consulte le tableau APT, Github ou Flatpak
 - **THEN** les états se présentent par un pictogramme avec un libellé accessible et une infobulle
 - **AND** un paquet installé à mettre à jour affiche les pictogrammes Installé et Mise à jour disponible sur une ligne au fond distinct
-- **AND** le libellé Mise à jour disponible reste accessible. Visuellement, il apparaît dans l’infobulle native au survol du pictogramme et n’occupe aucune place dans la cellule au repos.
 
 #### Scenario: Consulter les clés d'un dépôt APT
 
@@ -5767,6 +5768,12 @@ Les titres de Système, Paquets, APT, Github et Flatpak MUST suivre la typograph
 
 - **WHEN** un administrateur ouvre un des trois catalogues
 - **THEN** les boutons Actualiser et Mettre à jour s’affichent à droite du titre du catalogue
+
+#### Scenario: Consulter les trois catalogues de paquets
+
+- **WHEN** l’utilisateur ouvre les catalogues APT, Github et Flatpak avec la même largeur de fenêtre et les mêmes réglages d’interface
+- **THEN** l’espace du titre APT à la barre d’onglets correspond à l’espace du titre au bord du tableau dans Github et Flatpak
+- **AND** les onglets APT Paquets et Dépôts restent sélectionnables au clavier
 
 ### Requirement: Inscription au catalogue des applications Flatpak
 

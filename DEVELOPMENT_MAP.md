@@ -1,6 +1,6 @@
 # DEVELOPMENT_MAP.md - Codex Approval Bridge
 
-Version : 4.28.7
+Version : 4.28.8
 
 
 ## Reprise de publication avant effet
@@ -254,6 +254,11 @@ Web existant. La publication Debian et l’activation suivent leurs reçus CAB.
 [add-template-navigation](openspec/changes/archive/2026-12-03-add-template-navigation/), code non attribué. Les vérifications du 3 décembre 2026 couvrent les huit fiches, le lecteur des quatre modèles embarqués, Chromium, Firefox et les routes Django. La publication et l’activation suivent les reçus CAB.
 
 ## Navigation DevOps
+
+[align-apt-title-to-tabs-spacing](openspec/changes/archive/2026-12-23-align-apt-title-to-tabs-spacing/), code non attribué.
+La qualification Chromium en atelier mesure le même écart sous le titre des
+trois catalogues à 390 et 1 440 px et vérifie la navigation clavier APT.
+La publication Git à version constante suit son reçu CAB.
 
 [add-devops-package-summary-actions](openspec/changes/archive/2026-12-23-add-devops-package-summary-actions/), code non attribué. Change archivé. Le RUN SCM-DEVOPS-PACKAGE-SUMMARY-ACTIONS-20261223 qualifie les actions des trois blocs à 390 et 1440 pixels dans Chromium et Firefox. La publication Git suit son reçu CAB.
 

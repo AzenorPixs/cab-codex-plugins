@@ -764,6 +764,10 @@ header .brand {
 .devops-system-logo-flatpak { fill: #4a90d9; }
 .devops-system-inventory-link { align-self: flex-start; margin-top: auto; }
 
+.table-tabs.apt-catalog-tabs {
+  margin-block-start: 0;
+}
+
 :root {
   --package-update-color: #80520c;
   --package-update-bg: #fff3da;

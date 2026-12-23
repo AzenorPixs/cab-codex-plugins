@@ -1,5 +1,8 @@
 # Historique des versions
 
+    - 2026-12-23-20-59 - align-apt-title-to-tabs-spacing
+        * Aligner l’espace entre le titre APT et ses onglets sur celui des catalogues Github et Flatpak.
+
     - 2026-12-23-20-47 - add-devops-package-summary-actions
         * Ajouter les icônes Actualiser et Mise à jour à droite des titres APT, GitHub et Flatpak dans l’accueil Paquets.
         * Réutiliser les parcours des catalogues et griser la mise à jour quand aucun paquet géré n’est éligible.

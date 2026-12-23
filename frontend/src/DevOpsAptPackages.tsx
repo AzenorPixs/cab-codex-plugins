@@ -380,7 +380,7 @@ export function DevOpsAptPackages(){
   const repo=selected?.kind==='source'?data?.repositories.find(row=>row.id===selected.name):undefined
   return <>
     <PackageCatalogActions engine="apt"/>
-    <nav className="table-tabs" role="tablist" aria-label="Gestion APT">
+    <nav className="table-tabs apt-catalog-tabs" role="tablist" aria-label="Gestion APT">
       {aptTabs.map(({id,label},index)=><button type="button" role="tab" id={`apt-tab-${id}`} key={id}
         aria-selected={tab===id} aria-controls="apt-panel" tabIndex={tab===id?0:-1}
         onClick={()=>setTab(id)} onKeyDown={event=>navigateTabs(event,index)}>{label}</button>)}
