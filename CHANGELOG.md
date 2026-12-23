@@ -1,5 +1,11 @@
 # Historique des versions
 
+## 4.28.2 - 2026-12-23-09-01 - Publié
+
+    - 2026-12-23-09-01 - reconcile-local-browser-stage-leases
+        * Restituer les baux Chromium et Firefox locaux sur vérification des reçus, des exécuteurs isolés et de l’atelier.
+        * Reprendre le passage du même RUN en protégeant les opérations incertaines et les baux étrangers.
+
 ## 4.28.1 - 2026-12-22-22-20 - Publié
 
     - 2026-12-22-22-20 - resume-deferred-session-worktree-retirement

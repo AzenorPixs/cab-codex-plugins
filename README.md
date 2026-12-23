@@ -1,6 +1,6 @@
 # Codex Approval Bridge — CAB
 
-Version : 4.28.0
+Version : 4.28.1
 
 ## Composants
 
@@ -159,6 +159,10 @@ Un RUN autorisé peut qualifier une image sur un banc Docker déclaré, réserv�
 Après Archivage, les nouveaux RUN nettoient leur atelier temporaire et vérifient la restitution des ressources de test avant Publication. CAB vérifie les reçus pour les bancs Docker et LXC utilisés. L’agent examine l’inventaire Git du projet et présente au développeur tout fichier qu’il propose de supprimer.
 
 ## Autonomie et atelier de test
+
+Les navigateurs locaux isolés disposent également d’une reprise CAB de la
+restitution. Elle vérifie les reçus du passage, l’arrêt des exécuteurs et
+l’absence de profils du navigateur dans l’atelier identifié.
 
 Le mandat **TED — Travail En Direct** autorise les opérations du périmètre
 validé dès son invocation. CAB établit le plan technique, expose la révision

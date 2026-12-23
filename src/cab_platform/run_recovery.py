@@ -5,6 +5,7 @@ from .core import commands as c
 from .core.models import Event, Operation
 from .postcommit_delivery_recovery import FINAL_RETIREMENT
 from .git_workspaces import SOURCE_PROJECTION
+from . import local_browser_recovery
 
 
 CONFIRM_JOURNAL = 'confirm-published-journal'
@@ -55,6 +56,9 @@ def choices(run, operation=None):
             pass
         else:
             offered.append({'action': RECONCILE_EXPIRED_WRITE, **proof})
+        browser_proof = local_browser_recovery.preview(run, current)
+        if browser_proof is not None:
+            offered.append(browser_proof)
         from .shared_delivery_recovery import KEY, refresh
         if run.configuration.get(KEY):
             try:
@@ -429,6 +433,8 @@ def apply(actor, data):
         c.require(refusal is not None, 'run-recovery-preview-stale')
         c.refuse_before_dispatch(operation, refusal)
         outcome = {'operation_state': operation.state, 'operation_receipt': operation.receipt_digest}
+    elif data['recovery'] == local_browser_recovery.ACTION:
+        outcome = local_browser_recovery.apply(run, plan['proof'], key)
     elif data['recovery'] == SOURCE_PROJECTION:
         from .git_workspaces import resume_published_projection
         outcome = resume_published_projection(run, plan['proof'], key)

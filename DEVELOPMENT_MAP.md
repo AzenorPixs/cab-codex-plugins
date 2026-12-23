@@ -1,6 +1,6 @@
 # DEVELOPMENT_MAP.md - Codex Approval Bridge
 
-Version : 4.28.0
+Version : 4.28.1
 
 
 ## Reprise de publication avant effet
@@ -1055,6 +1055,8 @@ rapport individuel validés. CI/CD, correctif DIU et CABU à vérifier séparém
 
 
 ## Ressources atelier SCM2.4.4
+
+[reconcile-local-browser-stage-leases](openspec/changes/archive/2026-12-23-reconcile-local-browser-stage-leases/), code non attribué. Change archivé. Le delta OpenSpec et les cinq contrôles d’atelier ont réussi. L’activation et la recette du RUN déclarant suivent les reçus CCAB.
 
 [expose-devops-resources-in-atelier](openspec/changes/archive/2026-11-07-expose-devops-resources-in-atelier/), code non attribué : inventaire DEVOPS, runtimes RO, catalogue et reprise idempotente. Qualification locale réelle Python/Cython/Nuitka et ressources locales ; preuves externes distinctes. Livraison et activation suivent leurs reçus.
 

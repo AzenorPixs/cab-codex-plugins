@@ -1,6 +1,6 @@
 # TECHNICAL.md — Codex Approval Bridge (CAB)
 
-Version : 4.28.0
+Version : 4.28.1
 
 ## Catalogue des modèles de projet
 
@@ -171,6 +171,12 @@ L’archive d’une livraison vérifiée fournit les tâches après publication 
 le worktree est retiré ou que la copie principale ne contient pas l’archive.
 
 ## Baux de ressources
+
+La reprise `reconcile-local-browser-leases` applique une preuve fraîche aux
+baux Chromium et Firefox locaux du même passage. Elle recoupe la génération,
+les reçus d’exécution locale, l’identité Linux des exécuteurs et l’atelier.
+Le reçu conserve les références originales et rend la demande rejouable
+sans effet supplémentaire. Les baux externes conservent leur protocole.
 
 L’épinglage des changes conserve une projection PostgreSQL par compte,
 projet et source OpenSpec. Electric reçoit un filtre d’accès au projet et
