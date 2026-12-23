@@ -308,20 +308,30 @@ def projection_boundary(current):
             'commit': current.commit_oid}
 
 
-def versioned_projection_candidate(current):
-    plan = current.plan
-    cleanup = plan.get('worktree_cleanup', {})
-    projection = plan.get('workspace_projection', {})
+def retained_local_projection(current):
+    cleanup = current.plan.get('worktree_cleanup', {})
+    projection = current.plan.get('workspace_projection', {})
     conflicts = projection.get('conflicts', [])
     return (
-        current.state == 'UNKNOWN' and not current.plan.get('preserve_version')
-        and plan.get('project_version_after_commit') is True and bool(current.tag_oid)
-        and cleanup.get('state') == 'RETAINED'
+        current.state == 'UNKNOWN' and cleanup.get('state') == 'RETAINED'
         and cleanup.get('reason') == 'git-alignment-projection-unconfirmed'
         and projection.get('state') == 'PENDING' and not projection.get('pending')
         and not projection.get('reason') and bool(conflicts)
         and all(item.get('reason') == 'local-edits-protected' for item in conflicts)
     )
+
+
+def versioned_projection_candidate(current):
+    return (not current.plan.get('preserve_version')
+            and current.plan.get('project_version_after_commit') is True and bool(current.tag_oid)
+            and retained_local_projection(current))
+
+
+def preserved_projection_candidate(current):
+    plan = current.plan
+    return (plan.get('scope') == 'change' and plan.get('git_only') is True
+            and plan.get('preserve_version') is True and not plan.get('project_version_after_commit')
+            and not current.tag_oid and retained_local_projection(current))
 
 
 def projection_git(current, *argv, data=None):
@@ -351,6 +361,22 @@ def projection_backup(current, path, captured, local):
         return raw, ref, oid
     c.require(local is not None, 'postcommit-local-projection-backup-missing', details={'path': path})
     return local, ref, None
+
+
+def verify_imported_projection(current, path, captured, target_sha):
+    from .git_workspaces import view
+    from .preexisting_git import fingerprint
+
+    workspace = view(current.run)
+    origin = current.git_index.origin
+    initial = workspace.get('initial_files', {}).get(path)
+    write_preimage = origin.get('git_write_capture', {}).get(path, {}).get('file')
+    c.require(workspace.get('state') == 'PREPARED' and initial == captured
+              and write_preimage and write_preimage['sha256'] == captured['sha256']
+              and path in origin.get('staged_sources', ())
+              and path in current.plan['git']['paths']
+              and fingerprint(workspace['root'], path)['sha256'] == target_sha,
+              'postcommit-local-projection-import-unproven', details={'path': path})
 
 
 def projection_file(current, conflict, captured, *, apply=False):
@@ -387,7 +413,13 @@ def projection_file(current, conflict, captured, *, apply=False):
                                     cwd=tmp, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=30)
         except subprocess.TimeoutExpired as error:
             raise c.Refused('postcommit-local-projection-merge-unavailable') from error
-    c.require(merged.returncode == 0 and merged.stdout == published, 'postcommit-local-projection-merge-divergent', details={'path': path})
+    if 1 <= merged.returncode <= 127 and preserved_projection_candidate(current):
+        # The qualified worktree already resolved an overlapping edit against
+        # the same imported bytes. Check that provenance before reusing it.
+        verify_imported_projection(current, path, captured, target_sha)
+    else:
+        c.require(merged.returncode == 0 and merged.stdout == published,
+                  'postcommit-local-projection-merge-divergent', details={'path': path})
     if apply and oid is None:
         oid = projection_git(current, '-c', 'core.fsync=all', 'hash-object', '-w', '--stdin',
                              data=local).decode('ascii').strip()
@@ -440,7 +472,7 @@ def versioned_projection_boundary(current):
     observed = projection_for_delivery(current)
     c.require(not observed.get('pending') and not observed.get('reason')
               and all(observed.get(key) == projection.get(key) for key in ('head', 'commit', 'parent', 'paths'))
-              and all(conflicts.get(item['path']) == item for item in observed['conflicts']),
+              and all(c.digest(conflicts.get(item['path'])) == c.digest(item) for item in observed['conflicts']),
               'postcommit-local-projection-still-protected', details={'conflicts': observed.get('conflicts', [])})
     initial = workspace.get('initial_files', {})
     files = [projection_file(current, conflicts[path], initial.get(path))[0] for path in names]
@@ -747,8 +779,9 @@ def snapshot(current):
         c.require(run.stage == 10 and workspace.get('registration') and workspace.get('root'),
                   'postcommit-cleanup-history-divergent')
         boundary = {'publication_workspace_boundary': c.digest(workspace)}
-    elif versioned_projection:
-        boundary = {'versioned_projection_boundary': versioned_projection_boundary(current)}
+    elif versioned_projection or preserved_projection_candidate(current):
+        key = 'versioned_projection_boundary' if versioned_projection else 'preserved_projection_boundary'
+        boundary = {key: versioned_projection_boundary(current)}
     elif versioned_cleanup:
         boundary = {'versioned_cleanup_boundary': versioned_cleanup_boundary(current)}
     elif current.state == 'PARTIAL':
@@ -907,8 +940,10 @@ def dispatch(actor, data):
                   'postcommit-recovery-snapshot-divergent')
         executor = identity(os.getpid())
         c.require(executor is not None, 'postcommit-worker-unavailable')
-        if 'versioned_projection_boundary' in before:
-            projected, verified = apply_versioned_projection(current, before['versioned_projection_boundary'])
+        projection_key = ('preserved_projection_boundary' if current.plan.get('preserve_version')
+                          else 'versioned_projection_boundary')
+        if projection_key in before:
+            projected, verified = apply_versioned_projection(current, before[projection_key])
             current.plan = {**current.plan, 'workspace_projection': projected,
                             'verified_local_projection_resume': request_id}
             c.require(c.revision(current.run) == current.plan.get('source_revision'),
@@ -925,9 +960,10 @@ def dispatch(actor, data):
                                               'completed_git_steps') if name in before},
         }
         resumed = PRESERVED_RESUMED if current.plan.get('preserve_version') else RESUMED
-        if 'versioned_projection_boundary' in before:
-            receipt['versioned_projection_boundary'] = verified
-            resumed = VERSIONED_PROJECTION_RESUMED
+        if projection_key in before:
+            receipt[projection_key] = verified
+            if projection_key == 'versioned_projection_boundary':
+                resumed = VERSIONED_PROJECTION_RESUMED
         if 'cleanup_lock_boundary' in before:
             resumed = CLEANUP_LOCK_RESUMED
         c.event(current.run, resumed, {

@@ -1,5 +1,11 @@
 # Historique des versions
 
+## 4.28.7 - 2026-12-23-17-18 - Publié
+
+    - 2026-12-23-17-18 - resume-git-nv-on-attested-local-preimages
+        * Reprendre une publication Git NV après le commit attesté lorsque les préimages locales qualifiées concordent.
+        * Vérifier les chevauchements sur les preuves d’import et d’indexation, puis protéger les fichiers divergents.
+
     - 2026-12-23-16-40 - manage-devops-package-updates
         * Afficher les paquets à mettre à jour et les actions groupées APT, Github et Flatpak.
         * Actualiser les index APT à la demande et planifier l’actualisation de chaque catalogue.

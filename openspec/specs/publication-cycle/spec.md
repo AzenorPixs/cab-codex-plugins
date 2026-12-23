@@ -1559,6 +1559,18 @@ ainsi que la provenance de chaque écriture indexée ou restante.
 - **THEN** CAB MUST pouvoir restituer le passage de publication et clore le RUN si le journal courant conserve l’historique attesté du reçu
 - **AND** CAB MUST préserver la copie de travail et refuser une projection initiale incomplète ou une avance insuffisamment prouvée
 
+#### Scenario: Terminer automatiquement une clôture locale
+
+- **WHEN** la clôture locale attend la fin d’une synchronisation statistique
+- **THEN** CAB MUST conserver le même RUN et la même demande de rapport et donner la priorité à leur reprise sur une nouvelle synchronisation automatique, sans retirer le verrou détenu
+- **AND** après le scellement CAB MUST tenter la restitution par la vérification d’index existante, sans commit ni publication
+
+#### Scenario: Reprendre une restitution après interruption ou concurrence
+
+- **WHEN** CAB redémarre après le scellement ou reçoit plusieurs demandes concurrentes de clôture du même RUN
+- **THEN** CAB MUST conserver un seul reçu de clôture et reprendre la restitution sur les preuves locales disponibles
+- **AND** CAB MUST conserver l’index et le motif de blocage si une preuve est divergente ou si un effet reste indéterminé
+
 ### Requirement: Reprise d’une publication Git sans tag sur commit attesté
 
 CAB MUST proposer un aperçu d’une livraison Git sous NV interrompue après son commit, y compris si certaines forges ont déjà confirmé l’envoi. Il MUST vérifier le commit, l’index, le reçu d’interruption ou la preuve de projection locale retenue, les dispenses de version ainsi que les branches et tags des forges sur le plan d’origine.
@@ -1580,6 +1592,15 @@ CAB MUST proposer un aperçu d’une livraison Git sous NV interrompue après so
 - **WHEN** les chemins redeviennent disponibles et les références locales et distantes concordent avec l’aperçu
 - **THEN** CAB MUST conserver la preuve initiale et reprendre la projection, puis les envois sur le même RUN, le même reçu et le même commit
 - **AND** CAB MUST revérifier les réservations et refuser toute divergence de chemin, de référence ou d’effet aval avant de poursuivre
+
+#### Scenario: Préimages locales importées avant le commit
+
+- **GIVEN** la projection locale est retenue sur des fichiers importés au début du worktree privé et le commit correspondant est attesté
+- **WHEN** les préimages, la fusion, les références et les réservations concordent avec l’aperçu sous verrou
+- **THEN** CAB MUST vérifier que la fusion avec les préimages produit exactement les objets du commit ou, si un chevauchement empêche la fusion textuelle, que l’import initial, la capture avant édition, l’index qualifié et le fichier final du worktree attestent ces mêmes objets
+- **AND** CAB MUST sauvegarder les contenus locaux avant de projeter les fichiers
+- **AND** CAB MUST reprendre le même reçu depuis le commit attesté en conservant la version, les tags et les preuves de forge
+- **AND** une divergence de contenu, une réservation étrangère ou un effet aval indéterminé MUST maintenir la protection du reçu.
 
 #### Scenario: Retrait du worktree après intégration de rapports attestés
 

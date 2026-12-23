@@ -2673,6 +2673,8 @@ CAB rapproche la preuve de projection locale retenue et le reçu du même
 commit avant de reprendre une publication Git NV. Le change complète le
 scénario d’interruption du worker archivé le 14 décembre 2026.
 
+[resume-git-nv-on-attested-local-preimages](openspec/changes/archive/2026-12-23-resume-git-nv-on-attested-local-preimages/), code non attribué. Change archivé. Correctif CCAB de la reprise GIT sous NV sur préimages attestées. Le reçu 589 a été vérifié en lecture seule avec le candidat. OpenSpec strict et six essais ont réussi. La livraison et l’activation suivent les reçus CAB.
+
 ## Reprise versionnée sur une préimage importée
 
 `recover-versioned-worktree-retirement` — code non attribué.
