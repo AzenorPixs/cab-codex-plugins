@@ -283,7 +283,7 @@ def _host_authorization(op):
 
 def _docker_result(op, bank, prepared):
     from django.db import transaction
-    from .docker_test_bank import qualify
+    from .docker_test_bank import QualificationError, browser_proof, qualify, recipe
     from .transports.external_runner import handle
 
     profile, packet = prepared['profile'], prepared['packet']
@@ -301,9 +301,18 @@ def _docker_result(op, bank, prepared):
         error=result.get('errorCode','remote-preflight-refused')
         if result.get('noEffect') is True and error in (
                 'REMOTE_INPUT_INVALID','REMOTE_IDENTITY_INVALID','REMOTE_TARGET_DIVERGENT'):
-            return {'state':'FAILED_TO_START','error':error,'docker_cleanup_verified':True}
+            refused = {'state':'FAILED_TO_START','error':error,'docker_cleanup_verified':True}
+            cleaned = browser_proof({'status': 'FAILED_TO_START', 'dockerClean': True},
+                                    recipe(op.request['argv']), 'cab-qual-' + packet['job_id'])
+            if cleaned is not None:
+                refused['browser_cleanup'] = cleaned
+            return refused
         return {'state':'UNKNOWN','error':error}
     status=result.get('status')
+    try:
+        cleaned = browser_proof(result, recipe(op.request['argv']), 'cab-qual-' + packet['job_id'])
+    except QualificationError as error:
+        return {'state': 'UNKNOWN', 'error': str(error)}
     expected=[{'path': item['path'], 'sha256': item['sha256']} for item in packet['files']]
     if result.get('artifacts') != expected:
         return {'state':'UNKNOWN','error':'docker-bank-source-artifacts-divergent'}
@@ -319,6 +328,8 @@ def _docker_result(op, bank, prepared):
                          'external-target-divergent')
         adapter['target_fingerprint']=fields['target_fingerprint']
         run.save(update_fields=['mandate'])
+    if cleaned is not None:
+        fields['browser_cleanup'] = cleaned
     return {**fields,'state':status,'docker_cleanup_verified':True}
 
 def execute_operation(operation_id):

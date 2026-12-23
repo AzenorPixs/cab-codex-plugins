@@ -558,7 +558,14 @@ def start_operation(actor,data,*,host_authorized=False,cleanup_qualification=Fal
     from cab_platform.stage_reservations import deployment_key, require_uses
     exclusive = [key for key in resources if not key.startswith('file:')]
     if docker_profile:
-        exclusive.append(docker_profile['resource_key'])
+        from cab_platform.docker_test_bank import browser_resources
+
+        browsers = browser_resources(data['argv'], docker_profile['resource_key'])
+        if browsers:
+            from cab_platform.stage_reservations import enabled
+
+            require(enabled(r), 'docker-browser-stage-reservation-required', 409)
+        exclusive.extend([docker_profile['resource_key'], *browsers])
     elif data['kind'] == 'external':
         exclusive.append(r.mandate['external_adapters'][data['adapter_id']]['resource_key'])
     if 'ted_environment' in data:
@@ -619,7 +626,10 @@ def operation_reservations(run, request):
     exclusive = [key for key in request.get('resources', []) if not key.startswith('file:')]
     docker_profile = docker_operation_profile(run, request)
     if docker_profile:
+        from cab_platform.docker_test_bank import browser_resources
+
         exclusive.append(docker_profile['resource_key'])
+        exclusive.extend(browser_resources(request['argv'], docker_profile['resource_key']))
     elif request['kind'] == 'external':
         exclusive.append(run.mandate['external_adapters'][request['adapter_id']]['resource_key'])
     ted_key = None
@@ -719,10 +729,29 @@ def release_docker_bank(op, receipt):
         resource_id=profile['resource_key'], fencing=receipt.get('fencing'), state='HELD',
     ).first()
     require(bank is not None, 'docker-bank-receipt-divergent')
-    bank.state = 'RELEASED'
-    bank.evidence = {'verification': op.receipt_digest, 'request_id': op.request_id}
-    bank.save(update_fields=['state', 'evidence'])
-    event(op.run, 'bank-released', {'lease_id': bank.pk, 'request_id': op.request_id})
+    from cab_platform.docker_test_bank import browser_resources
+
+    expected = browser_resources(op.request['argv'], bank.resource_id)
+    leases = []
+    proof = receipt.get('browser_cleanup')
+    if expected and proof:
+        require(proof.get('browsers') == [key.rsplit('/', 1)[1] for key in expected],
+                'docker-browser-receipt-divergent')
+        acquired = dict(Lease.objects.filter(operation=op, resource_id__in=expected,
+                                              state='RELEASED').values_list('resource_id', 'fencing'))
+        leases = list(Lease.objects.select_for_update().filter(
+            run=op.run, operation__isnull=True, resource_id__in=expected,
+            state='HELD', stage_attempt=bank.stage_attempt,
+        ))
+        require(len(leases) == len(expected) and all(lease.fencing == acquired.get(lease.resource_id)
+                                                    for lease in leases), 'docker-browser-receipt-divergent')
+    for lease in [bank, *leases]:
+        lease.state = 'RELEASED'
+        lease.evidence = {'verification': op.receipt_digest, 'request_id': op.request_id}
+        if lease != bank:
+            lease.evidence['workspace'] = proof
+        lease.save(update_fields=['state', 'evidence'])
+        event(op.run, 'bank-released', {'lease_id': lease.pk, 'request_id': op.request_id})
 
 
 @transaction.atomic

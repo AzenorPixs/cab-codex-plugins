@@ -19,6 +19,7 @@ COMMAND = 'cab-docker-qualify'
 CONFIG = Path('/etc/cab/docker-test-banks.json')
 IDENTIFIER = re.compile(r'[a-z0-9][a-z0-9_.-]{0,62}')
 ENV_NAME = re.compile(r'[A-Za-z_][A-Za-z0-9_]{0,127}')
+BROWSERS = {'chromium', 'firefox'}
 HEADER_NAME = re.compile(r'[A-Za-z0-9-]{1,63}')
 
 
@@ -51,7 +52,7 @@ def recipe(argv):
         if len(argv) != 2:
             raise ValueError
         data = json.loads(argv[1], object_pairs_hook=unique_fields)
-        if set(data) - {'bank', 'files', 'dockerfile', 'build_args', 'port', 'path', 'json_field'}:
+        if set(data) - {'bank', 'files', 'dockerfile', 'build_args', 'port', 'path', 'json_field', 'browsers'}:
             raise ValueError
         if not isinstance(data['bank'], str) or not IDENTIFIER.fullmatch(data['bank']):
             raise ValueError
@@ -73,9 +74,31 @@ def recipe(argv):
             raise ValueError
         if 'json_field' in data and not re.fullmatch(r'[A-Za-z0-9_.-]{1,63}', data['json_field']):
             raise ValueError
+        browsers = data.get('browsers', [])
+        if (not isinstance(browsers, list) or not all(isinstance(item, str) and item in BROWSERS for item in browsers)
+                or len(set(browsers)) != len(browsers)):
+            raise ValueError
         return {**data, 'build_args': build_args}
     except (ValueError, KeyError, TypeError):
         raise QualificationError('docker-bank-recipe-invalid') from None
+
+
+def browser_resources(argv, resource):
+    bank = bench_id(resource)
+    return ['browser:' + bank + '/' + name for name in sorted(recipe(argv).get('browsers', []))]
+
+
+def browser_proof(result, check, label):
+    browsers = sorted(check.get('browsers', []))
+    if not browsers:
+        return None
+    proof = result.get('browser_cleanup')
+    expected = {'browsers': browsers, 'cleanup': label, 'verification': label}
+    if result.get('dockerClean') is True and proof == expected:
+        return proof
+    if result.get('dockerClean') is True and result['status'] == 'FAILED_TO_START':
+        return {'browsers': browsers, 'no_effect': True}
+    raise QualificationError('docker-browser-cleanup-unverified')
 
 
 def read_protected(path):
@@ -291,6 +314,20 @@ def cleanup(docker, label, builder_attempted):
             raise QualificationError('docker-bank-cleanup-unverified')
 
 
+def verify_browser_cleanup(docker, label):
+    docker.verify(5)
+    sources = (
+        ['buildx', 'ls', '--format', '{{.Name}}'],
+        ['container', 'ls', '-aq', '--filter', 'name=^/' + label + '$'],
+        ['image', 'ls', '-aq', '--filter', 'reference=' + label],
+    )
+    for index, command in enumerate(sources):
+        observed = docker.call(command, 5, 'docker-browser-cleanup-unverified', stdout=True)
+        present = label.encode() in observed.splitlines() if index == 0 else bool(observed.strip())
+        if present:
+            raise QualificationError('docker-browser-cleanup-unverified')
+
+
 def qualify(name, attempt, argv, work, timeout_ms, client_home, lock_directory, *, allow_isolated=False):
     try:
         check = recipe(argv)
@@ -345,11 +382,17 @@ def execute(docker, *, label, check, headers, platform, timeout_ms):
         exit_code, error_code = 1, str(error)
     try:
         cleanup(docker, label, builder_attempted)
+        browsers = sorted(check.get('browsers', []))
+        if browsers:
+            verify_browser_cleanup(docker, label)
     except QualificationError as error:
         return {'status': 'UNKNOWN', 'exitCode': exit_code, 'errorCode': str(error),
                 'controlErrorCode': error_code, 'dockerClean': False}
     if error_code == 'docker-bank-command-unconfirmed':
         return {'status': 'UNKNOWN', 'exitCode': exit_code,
                 'errorCode': error_code, 'dockerClean': False}
-    return {'status': 'COMPLETED', 'exitCode': exit_code, 'errorCode': error_code,
-            'dockerClean': True, 'platform': platform}
+    result = {'status': 'COMPLETED', 'exitCode': exit_code, 'errorCode': error_code,
+              'dockerClean': True, 'platform': platform}
+    if browsers:
+        result['browser_cleanup'] = {'browsers': browsers, 'cleanup': label, 'verification': label}
+    return result

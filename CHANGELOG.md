@@ -1,5 +1,19 @@
 # Historique des versions
 
+## 4.28.4 - 2026-12-23-12-01 - Publié
+
+    - 2026-12-23-12-01 - reconcile-external-browser-stage-leases
+        * Lier les baux Chromium et Firefox au banc Docker et à la tentative de qualification.
+        * Vérifier séparément le nettoyage de la recette avant de restituer les baux associés et conserver les preuves.
+
+    - 2026-12-23-11-40 - complete-local-finalization-and-index-release
+        * Reprendre la clôture locale après contention statistique et libérer l’index privé après scellement.
+        * Conserver le même reçu en cas de concurrence et reprendre la restitution après interruption.
+
+    - 2026-12-23-11-14 - reconcile-interrupted-apt-package-receipts
+        * Réconcilier un reçu de paquets APT interrompu après vérification de toutes les postconditions du plan.
+        * Préserver les reçus indéterminés et les protections contre les mutations concurrentes.
+
     - 2026-12-23-10-51 - edit-devops-package-metadata-and-home
         * Faire revenir Maison à l’accueil Paquets depuis les quatre routes du catalogue.
         * Ouvrir les fiches d’édition APT, Github et Flatpak dans la colonne Actions et enregistrer leurs métadonnées validées.

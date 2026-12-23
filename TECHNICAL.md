@@ -1,6 +1,6 @@
 # TECHNICAL.md — Codex Approval Bridge (CAB)
 
-Version : 4.28.1
+Version : 4.28.3
 
 ## Catalogue des modèles de projet
 
@@ -171,6 +171,12 @@ L’archive d’une livraison vérifiée fournit les tâches après publication 
 le worktree est retiré ou que la copie principale ne contient pas l’archive.
 
 ## Baux de ressources
+
+Une recette Docker peut déclarer Chromium et Firefox. Les clés des baux
+dérivent du nom du banc et du navigateur. Le broker retire les ressources
+de la tentative puis vérifie leur absence séparément. Le reçu durable de
+l’opération lie ces preuves aux fences des seuls baux utilisés. Un reçu
+incertain conserve les protections, même après l’échéance.
 
 La reprise `reconcile-local-browser-leases` applique une preuve fraîche aux
 baux Chromium et Firefox locaux du même passage. Elle recoupe la génération,
@@ -3074,6 +3080,13 @@ source. Le worker compare le plan confirmé à la simulation courante, contrôle
 les actions au passage APT vers dpkg et relève ensuite l’état installé.
 L'installation suit les recommandations APT. La désinstallation limite le
 plan aux paquets retirables et vérifie l’usage partagé des liens.
+
+Avant une mutation de paquets, le reçu enregistre les versions et retraits
+attendus du plan confirmé. Pour réconcilier un reçu indéterminé, le worker
+vérifie ces postconditions sous les verrous APT et dpkg, après un audit dpkg
+sans anomalie. La réconciliation conserve le reçu et ne rejoue pas le plan.
+Elle n’attribue pas à CAB l’installation des liens uniquement observés.
+Les reçus sans postconditions vérifiables restent protégés.
 
 Le worker distinct relève les sources `.list` et Deb822, préconfigure les
 modèles DIU et utilise un trousseau dédié lors d'un ajout. Un index signé
