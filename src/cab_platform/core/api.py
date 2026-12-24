@@ -2918,6 +2918,9 @@ def command(request,body:Command):
                 run.configuration={**run.configuration,'reminder_orchestrator_thread':thread}
                 run.save(update_fields=['configuration'])
         return {**run_data(run), 'catalog_actions': run.configuration['catalog_actions']} if 'catalog_actions' in run.configuration else run_data(run)
+    if name in ('run.local_replacement.preview', 'run.local_replacement.apply'):
+        from .run_replacement import reconcile_local
+        return reconcile_local(actor, data, apply=name.endswith('.apply'))
     if name=='run.cancel_replaced':
         from .run_replacement import reconcile
         return reconcile(actor,data)

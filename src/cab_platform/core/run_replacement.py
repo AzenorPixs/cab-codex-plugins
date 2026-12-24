@@ -167,6 +167,117 @@ def reconcile(actor, data):
     return cancelled(run,successor,actor,c.identifier(data['request_id']))
 
 
+def local_replacement_proof(run, successor):
+    from .run_lifecycle import active_change, archive_state, guard, terminal_proof
+
+    c.require(run.pk != successor.pk and run.mode == successor.mode == 'direct'
+              and run.actor_id == successor.actor_id and run.project_id == successor.project_id
+              and run.coding_session_id is not None and run.coding_session_id == successor.coding_session_id
+              and run.session_id == successor.session_id and run.created < successor.created
+              and run.mandate.get('native_source')
+              and run.mandate.get('native_source') == successor.mandate.get('native_source'),
+              'run-local-replacement-identity-divergent')
+    native = run.mandate['native_source']
+    c.require(isinstance(native, dict) and isinstance(native.get('source_file'), str)
+              and bool(native['source_file'])
+              and c.resolve_native(run.actor, run.project, run.session_id,
+                               {'source_file': native['source_file']}, run=run) == native,
+              'run-local-replacement-identity-divergent')
+    protocol = run.configuration.get('stage_protocol', {})
+    passage = protocol.get('current') or {}
+    c.require(run.state == 'WORKING' and run.suspension == 'PAUSE'
+              and run.cycle_steps == 12 and run.stage == passage.get('stage')
+              and run.stage in (2, 3, 4, 5) and not run.review
+              and not run.mandate.get('native_frozen_at') and not run.mandate.get('legacy_snapshot_id'),
+              'run-local-replacement-phase-protected')
+    guard(run)
+    c.require(not active_change(run).exists()
+              and not any(step.get('reservations', {}).get('write_paths')
+                          for step in protocol.get('active', {}).values())
+              and not Event.objects.filter(run=run, kind='git-writes-finished').exists()
+              and not run.operation_set.exists() and not run.git_effects.exists()
+              and not run.finalization_evidence.exists()
+              and not GitSessionIndex.objects.filter(initial_run=run).exists()
+              and not GitFileReservation.objects.filter(stage_run=run, active=True).exists()
+              and not ResourceReservation.objects.filter(run=run).exists()
+              and not GitDelivery.objects.filter(run=run).exists()
+              and not TerminalGitCommit.objects.filter(run=run).exists()
+              and not Workshop.objects.filter(run=run).exists()
+              and not SessionArchive.objects.filter(run=run).exists(),
+              'run-local-replacement-effects-protected')
+    criteria = run.mandate.get('criteria', [])
+    paths = run.mandate.get('paths', [])
+    successor_paths = successor.mandate.get('paths', [])
+    c.require(criteria and set(criteria) <= set(successor.mandate.get('criteria', []))
+              and paths and all(any(path == base or path.startswith(base + '/') for base in successor_paths)
+                                for path in paths), 'run-local-replacement-scope-uncovered')
+    c.require(successor.state == 'CLOSED', 'run-local-replacement-successor-not-closed')
+    closure = terminal_proof(successor)['receipt']
+    archive, _ = archive_state(successor)
+    plan = FinalizationPlan.objects.filter(run=successor, phase='CLOSED').first()
+    c.require(closure.get('kind') == 'policy' and closure.get('branch') == 'TERMINÉ'
+              and closure.get('delivered') is False and plan is not None and plan.receipt == closure
+              and plan.policy.get('nature') == 'development'
+              and not any(rule['kind'] == 'publication' for rule in plan.policy.get('requirements', ()))
+              and not GitDelivery.objects.filter(run=successor).exists(),
+              'run-local-replacement-successor-unverified')
+    checks = plan.policy.get('checks', [])
+    covered = {criterion for check in checks for criterion in check['criteria']}
+    qualified = {proof.get('rule_id') for proof in closure.get('proofs', [])}
+    c.require(checks and set(criteria) <= covered
+              and {check['id'] for check in checks} <= qualified,
+              'run-local-replacement-successor-unverified')
+    return {
+        'run_id': successor.run_id, 'previous_run_id': run.run_id, 'project_id': run.project_id,
+        'generation': run.generation, 'successor_generation': successor.generation,
+        'state': CANCELLED, 'disposition': 'superseded-before-implementation',
+        'stage': run.stage, 'closure_receipt': closure['receipt_id'], 'archive_path': archive,
+        'framing_digest': run.mandate.get('framing_digest'),
+        'successor_framing_digest': successor.mandate.get('framing_digest'),
+        'stage_snapshot': c.digest(protocol), 'executed': False,
+    }
+
+
+@transaction.atomic
+def reconcile_local(actor, data, *, apply=False):
+    """Prendre acte d’un remplacement avant travaux, sans retirer le RUN ni son journal."""
+    fields = {'project_id', 'run_id', 'replacement_run_id'}
+    if apply:
+        fields |= {'request_id', 'expected_digest', 'authorization'}
+    c.require(set(data) == fields, 'run-local-replacement-fields-invalid', 400)
+    Actor.objects.select_for_update().get(pk=actor.pk)
+    run = c.run_scope(actor, data['run_id'], data['project_id'], lock=True, owner=False)
+    c.require(actor.pk == run.actor_id or actor.role == 'admin', 'run-replacement-authority-required', 403)
+    if apply:
+        key = c.identifier(data['request_id'])
+        authorization = data['authorization']
+        c.require(isinstance(authorization, str) and 20 <= len(authorization.strip()) <= 2000,
+                  'run-local-replacement-authorization-required', 400)
+        previous = Event.objects.filter(run=run, kind='run-superseded-before-implementation',
+                                        data__request_id=key).first()
+        if previous:
+            c.require(previous.data['input_digest'] == c.digest(data), 'run-replacement-conflict', 409)
+            return previous.data['receipt']
+    successor = c.run_scope(actor, data['replacement_run_id'], data['project_id'], lock=True, owner=False)
+    proof = local_replacement_proof(run, successor)
+    digest = c.digest(proof)
+    if not apply:
+        return {'proof': proof, 'digest': digest, 'effects_issued': False}
+    c.require(data['expected_digest'] == digest, 'run-local-replacement-preview-stale', 409)
+    from cab_platform.logging import redact
+    receipt = {**proof, 'request_id': key, 'authority': actor.pk, 'history_preserved': True}
+    run.configuration = {**run.configuration, 'replacement': receipt}
+    run.state = CANCELLED
+    run.suspension = ''
+    run.save(update_fields=['state', 'suspension', 'configuration', 'updated'])
+    SessionArchive.objects.create(run=run, actor=actor, request_id=key, evidence={'replacement': receipt})
+    c.event(run, 'run-superseded-before-implementation', {
+        'request_id': key, 'input_digest': c.digest(data), 'authorization': redact(authorization.strip()),
+        'receipt': receipt,
+    })
+    return receipt
+
+
 @transaction.atomic
 def link_recovery(actor, data):
     """Relie un blocage conservé à une reprise achevée sur preuves."""

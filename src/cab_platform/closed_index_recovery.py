@@ -236,6 +236,68 @@ def cumulative_publication(run, head, name, indexed, entry, base_head, options, 
             'published_oid': published[1], 'sha256': local, 'local_mode': mode}
 
 
+def local_journal_action(run, raw):
+    from .core.models import Event, FinalizationPlan
+    from .publication_changelog import parse
+
+    stage = run.configuration.get('stage_protocol', {}).get('active', {}).get('11', {})
+    action = stage.get('changelog', {})
+    policy = FinalizationPlan.objects.filter(run=run, phase='CLOSED').first()
+    c.require(stage.get('validated') and action.get('state') == 'COMPLETED'
+              and action.get('sha256') == fingerprint_bytes(raw)
+              and action.get('heading') is None and not action.get('artifact_publication')
+              and policy and policy.policy.get('nature') == 'development'
+              and not any(item['kind'] == 'publication' for item in policy.policy.get('requirements', ()))
+              and not GitDelivery.objects.filter(run=run).exists(), 'closed-index-local-journal-unproven')
+    receipt = terminal_proof(run)['receipt']
+    c.require(receipt.get('branch') == 'TERMINÉ' and receipt.get('delivered') is False
+              and policy.receipt == receipt, 'closed-index-local-journal-unproven')
+    evidence = Event.objects.filter(
+        run=run, kind='stage-action-declared', data__result__action='changelog',
+        data__result__attempt=stage.get('attempt'), data__result__state='COMPLETED',
+        data__result__sha256=action['sha256'],
+    )
+    c.require(evidence.count() == 1, 'closed-index-local-journal-unproven')
+    try:
+        # The local action prepends one pending entry. Preserve every byte of the remaining journal.
+        header, body = raw.split(b'\n\n', 1)
+        _, remainder = body.split(b'\n\n', 1)
+        previous = header + b'\n\n' + remainder
+        history = parse(raw)
+        entry = history[0][1].pop(0)
+        c.require(entry[:2] == action.get('change') and entry[1] == run.change
+                  and history == parse(previous) and c.digest(history) == action.get('history'),
+                  'closed-index-local-journal-unproven')
+    except (ValueError, IndexError) as error:
+        raise c.Refused('closed-index-local-journal-unproven') from error
+    return previous, {'run_id': run.run_id, 'receipt_id': receipt['receipt_id'],
+                      'action_id': evidence.get().pk, 'sha256': action['sha256']}
+
+
+def local_journal_extension(run, root, indexed, local):
+    from .core.models import Run
+
+    current = read_journal(root)
+    c.require(fingerprint_bytes(current) == local, 'closed-index-local-journal-unproven')
+    _, original = local_journal_action(run, indexed)
+    proofs = []
+    for _ in range(MAX_FILES):
+        if current == indexed:
+            return {'disposition': 'locally-extended', 'sha256': fingerprint_bytes(indexed),
+                    'local_sha256': local, 'original_action': original, 'local_actions': list(reversed(proofs))}
+        candidates = Run.objects.filter(
+            project_id=run.project_id, state='CLOSED',
+            configuration__stage_protocol__active__11__changelog__sha256=fingerprint_bytes(current),
+        ).exclude(pk=run.pk)
+        c.require(candidates.count() == 1, 'closed-index-local-journal-unproven')
+        current, proof = local_journal_action(candidates.get(), current)
+        c.require(proof['action_id'] > original['action_id']
+                  and (not proofs or proof['action_id'] < proofs[-1]['action_id']),
+                  'closed-index-local-journal-unproven')
+        proofs.append(proof)
+    raise c.Refused('closed-index-local-journal-unproven')
+
+
 def staged_write(run, source, root, head, name, mode_oid, options, env, private, *,
                  filemode=True, base_head=None):
     from .session_delivery import _git
@@ -261,8 +323,17 @@ def staged_write(run, source, root, head, name, mode_oid, options, env, private,
     except c.Refused:
         if not (indexed is not None and local is not None and same_mode and base_head):
             raise
-    return {'path': name, **cumulative_publication(
-        run, head, name, indexed, mode_oid, base_head, options, env, local, mode)}
+    try:
+        return {'path': name, **cumulative_publication(
+            run, head, name, indexed, mode_oid, base_head, options, env, local, mode)}
+    except c.Refused as publication_error:
+        if name != PATH:
+            raise
+        try:
+            proof = local_journal_extension(run, root, indexed, local)
+        except c.Refused:
+            raise publication_error from None
+        return {'path': name, 'local_mode': mode, **proof}
 
 
 def git_uses_filemode(git, project, options, env):
@@ -349,6 +420,9 @@ def release(run, proof, request_id):
                'index_sha256': proof['index_sha256'], 'source_revision': proof['source_revision'],
                'closure_receipt': proof['closure_receipt'], 'index_preserved': True,
                'effects_issued': False}
+    journal = next((item for item in proof.get('files', ()) if item['disposition'] == 'locally-extended'), None)
+    if journal:
+        receipt['local_journal_proof'] = journal
     index.state = 'RELEASED'
     index.origin = {**index.origin, 'release': receipt}
     index.save(update_fields=['state','origin','updated'])

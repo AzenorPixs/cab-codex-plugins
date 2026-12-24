@@ -6,7 +6,7 @@ import {TabBar} from './InterfaceSettings'
 import {useRunElectric} from './useRunElectric'
 import {StageOverview,StageCumulativeSummary,CycleIterations,stageDuration,type StageMetrics,type CycleSummary} from './StageOverview'
 import {api} from './api'
-import {ClosedRecoveryLink,reasonText,runStateLabel,runProtection,type ClosedRecovery} from './SessionLifecycle'
+import {ClosedRecoveryLink,reasonText,runStateLabel,runProtection,type ClosedRecovery,type RunReplacement} from './SessionLifecycle'
 
 export const cycleStages=['Initialisation','Prévol','Analyse','Cadrage','Spécification','Implémentation','Vérifications','Revue','Archivage','Statistiques','Clôture']
 const versionStages=[...cycleStages.slice(0,5),'Lecture du skill Version',...cycleStages.slice(5)]
@@ -22,7 +22,7 @@ const tabs = [
   {id:'cycle',label:'Étapes du cycle'},
   {id:'change',label:'Change'},
 ] as const
-type RunData={closed_recovery?:ClosedRecovery|null;mode?:string;cycle_summary?:CycleSummary;stage_progress?:{validated_without_action?:number[]};replacement?:{run_id:string}|null;run_id:string;session_id:string;change:string;state:string;suspension:string;monitor:{stage_protocol?:{current:{stage:number;attempt:number;validated:boolean}|null;reports:{stage:number;attempt:number;state:string;error?:string}[]}|null;last_reminder?:{message:string;state:string;at:string}|null;stage:number|null;cycle_steps?:number;stages?:string[];phase:string|null;pending_requests:number|null;native_activity:{source:string;observed_at:string}|null;current_mandate:{id:string;paths:string[];criteria:string[]}|null;terminal_gate:Record<string,unknown>|null;last_proven_milestone:{label:string;at:string}|null;waiting_cause:string|null;blocking_runs:string[];change_record:{identifier:string;source_path:string;source_state:string;tasks:Task[];tasks_done:number|null;tasks_total:number|null;tasks_sha256:string;observed_at:string|null;source_kind?:'project'|'worktree'|'published';source_commit?:string}|null}}
+type RunData={closed_recovery?:ClosedRecovery|null;mode?:string;cycle_summary?:CycleSummary;stage_progress?:{validated_without_action?:number[]};replacement?:RunReplacement|null;run_id:string;session_id:string;change:string;state:string;suspension:string;monitor:{stage_protocol?:{current:{stage:number;attempt:number;validated:boolean}|null;reports:{stage:number;attempt:number;state:string;error?:string}[]}|null;last_reminder?:{message:string;state:string;at:string}|null;stage:number|null;cycle_steps?:number;stages?:string[];phase:string|null;pending_requests:number|null;native_activity:{source:string;observed_at:string}|null;current_mandate:{id:string;paths:string[];criteria:string[]}|null;terminal_gate:Record<string,unknown>|null;last_proven_milestone:{label:string;at:string}|null;waiting_cause:string|null;blocking_runs:string[];change_record:{identifier:string;source_path:string;source_state:string;tasks:Task[];tasks_done:number|null;tasks_total:number|null;tasks_sha256:string;observed_at:string|null;source_kind?:'project'|'worktree'|'published';source_commit?:string}|null}}
 export function RunView({projectId,runId,routeId}:{projectId:string;runId:string;routeId?:string}){
   const live=useRunElectric(projectId,runId)
   const [selectedStage,setSelectedStage]=useState(0)
@@ -35,11 +35,11 @@ export function RunView({projectId,runId,routeId}:{projectId:string;runId:string
   const query=useQuery({queryKey:['run',projectId,runId],queryFn:()=>api<RunData>('run?'+new URLSearchParams({project_id:projectId,run_id:runId}))})
   if(query.isPending)return <p role="status">Chargement du RUN…</p>
   if(query.error)return <p role="alert">RUN indisponible : {query.error.message}</p>
-  if(query.data.replacement){
+  if(query.data.replacement&&query.data.replacement.disposition!=='superseded-before-implementation'){
     const replacement=query.data.replacement
     return <article className="run-view">
       <Link to="/projects/$projectId/sessions" params={{projectId:routeId||projectId}} search={{status:"archived"}} className="action-link">← Archives</Link>
-      <div className="run-heading"><h1>{runId}</h1><span className="badge">{runStateLabel(query.data.state)}</span></div>
+      <div className="run-heading"><h1>{runId}</h1><span className="badge">{runStateLabel(query.data.state,query.data.suspension,query.data.replacement)}</span></div>
       <p>Replacement · <Link to="/projects/$projectId/runs/$runId" params={{projectId:routeId||projectId,runId:replacement.run_id}}>{replacement.run_id}</Link></p>
     </article>
   }
@@ -130,6 +130,9 @@ export function RunView({projectId,runId,routeId}:{projectId:string;runId:string
   ]
   return <article className="run-view run-view-detail">
     <Link to="/projects/$projectId/sessions" params={{projectId:routeId||projectId}} className="action-link">← Sessions du projet</Link>
+    {run.replacement&&<p><span className="badge">{runStateLabel(run.state,run.suspension,run.replacement)}</span>{' '}
+      <Link to="/projects/$projectId/runs/$runId" params={{projectId:routeId||projectId,runId:run.replacement.run_id}}>Replacement</Link>
+    </p>}
     {run.closed_recovery&&<p><ClosedRecoveryLink projectId={routeId||projectId} recovery={run.closed_recovery}/></p>}
     {!live&&<p role="status" className="configuration-help">Synchronisation temps réel…</p>}
     <section className="run-session-block">

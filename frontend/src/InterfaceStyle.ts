@@ -22,6 +22,10 @@ const groups:StyleGroup[]=['blocs','columns','menus','tables','titles','top_bar'
 const pageSizes={binaries:10,sessions:10,archives:10,incidents:10}
 export type TableName=keyof typeof pageSizes
 
+function isTablePageSize(group:StyleGroup,key:string){
+  return group==='tables'&&key.startsWith('page_')
+}
+
 export function nearestProfile(width:number){
   return profiles.reduce((best,item)=>Math.abs(item.width-width)<Math.abs(best.width-width)?item:best)
 }
@@ -47,7 +51,7 @@ export function styleAtWidth(base:ComponentStyle,overrides:ProfileStyles,width:n
     for(const key of Object.keys(current)){
       const [a,b]=[start[key],end[key]]
       if(typeof a==='number'&&typeof b==='number'&&key!=='columns'&&key!=='stack_width'
-          &&!key.startsWith('page_')&&!key.endsWith('weight'))current[key]=a+(b-a)*ratio
+          &&!isTablePageSize(group,key)&&!key.endsWith('weight'))current[key]=a+(b-a)*ratio
     }
     style[group]=current
   }
@@ -75,7 +79,7 @@ export function applyComponentStyle(root:HTMLElement,style:ComponentStyle,width:
   root.toggleAttribute('data-custom-tabs-hover',style.menus?.tabs_hover!==undefined)
   for(const group of groups){
     for(const [key,value] of Object.entries(style[group]||{})){
-      if(!/^[a-z_]+$/.test(key)||key==='stack_width'||key.startsWith('page_'))continue
+      if(!/^[a-z_]+$/.test(key)||key==='stack_width'||isTablePageSize(group,key))continue
       const unit=key==='columns'||key.endsWith('weight')?'':'px'
       const css=typeof value==='number'&&Number.isFinite(value)?`${value}${unit}`:
         typeof value==='string'&&/^#[\da-f]{6}$/i.test(value)?value:

@@ -1571,6 +1571,13 @@ ainsi que la provenance de chaque écriture indexée ou restante.
 - **THEN** CAB MUST conserver un seul reçu de clôture et reprendre la restitution sur les preuves locales disponibles
 - **AND** CAB MUST conserver l’index et le motif de blocage si une preuve est divergente ou si un effet reste indéterminé
 
+#### Scenario: Avance locale attestée du journal
+
+- **WHEN** des actions Changelog de RUNs clôturés sans livraison ont ajouté des entrées au journal local après la capture de l’index
+- **THEN** CAB MUST vérifier une chaîne non ambiguë d’empreintes des entrées et de leurs reçus jusqu’au journal courant
+- **AND** CAB MUST conserver les deux index, le journal, leurs références et les reçus de clôture
+- **AND** CAB MUST refuser l’application si l’aperçu est devenu périmé ou si une divergence ou un effet indéterminé subsiste.
+
 ### Requirement: Reprise d’une publication Git sans tag sur commit attesté
 
 CAB MUST proposer un aperçu d’une livraison Git sous NV interrompue après son commit, y compris si certaines forges ont déjà confirmé l’envoi. Il MUST vérifier le commit, l’index, le reçu d’interruption ou la preuve de projection locale retenue, les dispenses de version ainsi que les branches et tags des forges sur le plan d’origine.

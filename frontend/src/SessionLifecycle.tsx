@@ -69,7 +69,9 @@ const runStates:Record<string,string>={
   BLOCKING:'Stopping',BLOCKED:'Blocked',CLOSED:'Closed',CANCELLED_BEFORE_START:'Cancelled before start',
 }
 const protections:Record<string,string>={STOP:'Stopped',PAUSE:'Paused',IMPORT_PROTECTED:'Import protected'}
-export function runStateLabel(state:string,suspension=''){
+export type RunReplacement = {run_id:string;disposition?:string}
+export function runStateLabel(state:string,suspension='',replacement?:RunReplacement|null){
+  if(state==='CANCELLED_BEFORE_START'&&replacement?.disposition==='superseded-before-implementation')return 'Replaced'
   return (suspension==='STOP'||suspension==='PAUSE'?protections[suspension]:runStates[state])||'Unknown'
 }
 export function runProtection(suspension:string){return suspension==='IMPORT_PROTECTED'?protections[suspension]:null}
@@ -396,7 +398,7 @@ export function SessionCycleCells({totals}:{totals?:SessionCycleTotals}){
   return <><td data-label="Durée">{cycleDuration(totals?.duration_seconds,totals?.duration_complete)}</td>
     <td data-label="Coût">{formatCostValue(totals?.total_cost)||'—'}</td></>
 }
-export type ArchivedSession={replacement?:{run_id:string}|null;project_id:string;run_id:string;session_id:string;change:string;lot_code?:string|null;state:string;suspension?:string;mode?:string;stage:number|null;cycle_steps?:number;cycle_profile?:string;tasks_done?:number|null;tasks_total?:number|null;cycle_totals?:SessionCycleTotals;stage_progress?:SessionStageProgress;archived_at:string}
+export type ArchivedSession={replacement?:RunReplacement|null;project_id:string;run_id:string;session_id:string;change:string;lot_code?:string|null;state:string;suspension?:string;mode?:string;stage:number|null;cycle_steps?:number;cycle_profile?:string;tasks_done?:number|null;tasks_total?:number|null;cycle_totals?:SessionCycleTotals;stage_progress?:SessionStageProgress;archived_at:string}
 type ArchivePage={sessions:ArchivedSession[];page:number;total_pages:number;total:number;has_next:boolean}
 export function SessionArchives({projectId,routeId,projects=[]}:{projectId?:string;routeId?:string;projects?:Project[]}){
   const pageSize=useTablePageSize('archives')
@@ -456,7 +458,7 @@ export function ArchivedSessionRow({row,project,routeId,showProject,totals,progr
       <SessionLotCell code={lotCode}/>
       <td data-label="Change">{row.change}</td>
       <td data-label="Profil">{sessionProfileLabel(row.mode)}</td>
-      <td data-label="État"><span className="badge">{runStateLabel(row.state,row.suspension)}</span>{runProtection(row.suspension||'')&&<small className="protection-label">{runProtection(row.suspension||'')}</small>}{row.replacement&&<small><Link to="/projects/$projectId/runs/$runId" params={{projectId:route,runId:row.replacement.run_id}}>Replacement</Link></small>}</td>
+      <td data-label="État"><span className="badge">{runStateLabel(row.state,row.suspension,row.replacement)}</span>{runProtection(row.suspension||'')&&<small className="protection-label">{runProtection(row.suspension||'')}</small>}{row.replacement&&<small><Link to="/projects/$projectId/runs/$runId" params={{projectId:route,runId:row.replacement.run_id}}>Replacement</Link></small>}</td>
       <SessionStageCell progress={progress??readSessionStageProgress(row.stage_progress)}/>
       <td data-label="Tâches validées">{sessionTasksLabel(row.mode,row.tasks_done,row.tasks_total)}</td>
       <SessionTimestampCell value={row.archived_at}/>

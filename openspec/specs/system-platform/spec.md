@@ -2896,8 +2896,16 @@ et indicateurs visuels. Le bandeau MUST proposer un mode de défilement
 et les menus MUST distinguer navigation latérale et onglets horizontaux.
 
 #### Scenario: Application d’un réglage de disposition
+
 - **WHEN** l’administrateur règle la largeur latérale ou l’espace d’un titre
 - **THEN** les composants concernés appliquent la valeur avec l’échelle responsive de la page.
+
+#### Scenario: Régler l’espace au-dessus du titre
+
+- **WHEN** un réglage d’espace au-dessus du titre est défini pour les pages concernées
+- **THEN** le titre concerné MUST appliquer la valeur effective, y compris zéro
+- **AND** CAB MUST interpoler l’espace entre deux profils qui définissent une valeur
+- **AND** en l’absence de personnalisation, le titre MUST reprendre sa présentation de référence.
 
 ### Requirement: Présentation des tableaux administratifs et projets
 
@@ -3009,6 +3017,14 @@ jusqu’au retrait autorisé.
 - **THEN** CAB MUST retirer le RUN initial et ses ressources privées admissibles en conservant le SID partagé, les preuves du successeur et le reçu du retrait
 - **AND** CAB MUST différer le retrait tant qu’un état divergent, un bail ou un effet non réconcilié protège le RUN initial
 - **AND** CAB MUST pouvoir reprendre le même retrait après une interruption sans supprimer un autre RUN
+
+#### Scenario: Clôturer un cadrage remplacé après une qualification locale
+
+- **WHEN** le propriétaire désigne un RUN direct mis en pause avant implémentation et un successeur clos et qualifié sur le même projet et SID natif
+- **THEN** CAB MUST accepter un successeur sans livraison si ses critères et ses chemins couvrent le cadrage d’origine
+- **AND** CAB MUST vérifier l’absence de travail métier ou d’effet non réconcilié du prédécesseur et enregistrer un reçu de remplacement lié au successeur
+- **AND** CAB MUST conserver le RUN initial, les étapes effectivement validées, les mesures et les reçus, même si les identifiants de change diffèrent
+- **AND** une demande identique MUST retrouver son reçu et un aperçu devenu divergent MUST être refusé.
 
 ### Requirement: Routage des RUN directs concurrents du même SID
 

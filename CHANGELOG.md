@@ -1,5 +1,13 @@
 # Historique des versions
 
+## 4.28.9 - 2026-12-24-07-38 - Publié
+
+    - 2026-12-24-07-38 - deliver-local-session-and-catalogues
+        * Restituer les index privés après une avance locale attestée du journal et permettre l’archivage des RUNs clos.
+        * Terminer un RUN remplacé avant implémentation en conservant ses étapes, ses reçus et le lien vers son successeur.
+        * Appliquer l’espace configurable au-dessus des titres, y compris zéro, et interpoler les valeurs entre les profils de résolution.
+        * Contrôler dans Chromium et Firefox l’alignement des catalogues APT, Github et Flatpak et la navigation clavier APT.
+
     - 2026-12-23-21-45 - standardize-page-headings
         * Harmoniser la typographie responsive des titres des pages et réduire de 6 px leur écart sous le menu horizontal.
         * Reprendre l’en-tête de Fabrique sur la page Modèles et le style de Sessions pour le titre du tableau.

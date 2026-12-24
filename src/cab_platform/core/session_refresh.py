@@ -272,6 +272,7 @@ def _check(actor, scope, run, section):
             'session-refresh-index-proof-missing': 'Les reçus du RUN ne contiennent ni chemin indexé ni écriture permettant le rapprochement.',
             'session-refresh-untracked-index-delta': 'L’index contient un changement absent des chemins enregistrés par CAB.',
             'session-refresh-publication-proof-missing': 'Aucune livraison vérifiée ne couvre l’ensemble des écritures de cet index.',
+            'closed-index-local-divergence': 'Le fichier local diverge et les reçus CAB ne prouvent pas la conservation de la version indexée.',
             'closure-effects-protected': 'Une opération ou une ressource encore protégée empêche la réconciliation.',
         }
         detail = explanations.get(error.code, f'CAB a refusé le contrôle ({error.code}).')
