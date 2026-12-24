@@ -128,6 +128,43 @@ def archive_index(run, *, lock=False):
     return index
 
 
+def blocked_archive_proof(run):
+    """Observe the sealed closure and its documents without retiring any source."""
+    from hashlib import sha256
+    from django.utils import timezone
+    from cab_platform.git_workspaces import source_root, view as worktree_view
+    from .models import GitFileReservation, ResourceReservation
+
+    receipt = run.review.get('closure', {})
+    c.require(run.mode in ('direct', 'piloted') and not run.suspension
+              and receipt.get('branch') == 'BLOQUÉ' and receipt.get('receipt_id')
+              and Event.objects.filter(run=run, kind='run-closed', data=receipt).exists(),
+              'terminal-audit-missing')
+    c.require(not GitFileReservation.objects.filter(active=True, stage_run=run).exists()
+              and not GitFileReservation.objects.filter(active=True, git_index__initial_run=run).exists()
+              and not ResourceReservation.objects.filter(run=run, expires__gt=timezone.now()).exists(),
+              'session-reservation-protected')
+    root = source_root(run)
+    workspace = worktree_view(run)
+    if workspace['state'] == 'PREPARED':
+        c.require(receipt.get('source') == {'root': workspace['root'], 'identity': workspace['identity']},
+                  'blocked-archive-source-divergent')
+    else:
+        c.require(not receipt.get('source'), 'blocked-archive-source-divergent')
+    directory = active_change(run)
+    for name, path, digest in (
+        ('STATISTICS.md', receipt.get('report'), receipt.get('sha256')),
+        ('BLOCKERS.md', receipt.get('blockers', {}).get('path'), receipt.get('blockers', {}).get('sha256')),
+    ):
+        expected = directory / name
+        c.require(path == expected.relative_to(root).as_posix() and digest,
+                  'blocked-archive-documents-divergent')
+        raw, _ = read_source(root, c.safe_path(root, path), 8 * 1024 * 1024)
+        c.require(raw.strip() and sha256(raw).hexdigest() == digest,
+                  'blocked-archive-documents-divergent', details={'path': path})
+    return {'kind': 'blocked', 'receipt': receipt}
+
+
 def evaluate(run, *, lock_archive_index=False):
     result={'project_id':run.project_id,'run_id':run.run_id,'state':run.state,'suspension':run.suspension,'action':'blocked','reasons':[],'archive_allowed':False,'historical':False}
     from .models import FinalizationPlan
@@ -146,7 +183,7 @@ def evaluate(run, *, lock_archive_index=False):
         from cab_platform.finalization_contract import next_actions
         result.update(action='configure',reasons=['finalization-contract-required'],next_actions=next_actions(['finalization-contract-required'],{}))
         result['evaluation_digest']=c.digest(result);return result
-    if plan and run.state!='CLOSED':
+    if plan and run.state not in ('CLOSED', 'BLOCKED'):
         from .run_finalization import view
         status=view(run,plan)
         return {**result,'action':'finalize' if status['phase']=='READY' else 'waiting','reasons':status['missing'],'finalization':status}
@@ -156,7 +193,7 @@ def evaluate(run, *, lock_archive_index=False):
             issue=closed_change_issue(run)
             c.require(issue is None,issue)
         if SessionArchive.objects.filter(run=run).exists():result['action']='archived';return result
-        if run.state == 'CLOSED':
+        if run.state in ('CLOSED', 'BLOCKED'):
             index = archive_index(run, lock=lock_archive_index)
             if index is not None:
                 result['archive_index'] = index
@@ -164,6 +201,10 @@ def evaluate(run, *, lock_archive_index=False):
                     blocked = Event.objects.filter(run=run, kind='post-closure-index-blocked').order_by('-pk').first()
                     result['post_close_index'] = blocked.data if blocked else {'reason': ARCHIVE_INDEX_OPEN}
                 c.require(index['state'] != 'OPEN', ARCHIVE_INDEX_OPEN, details={'index': index})
+        if run.state == 'BLOCKED':
+            proof = blocked_archive_proof(run)
+            result.update(action='closed', terminal=proof, archive_allowed=True)
+            return {**result, 'evaluation_digest': c.digest(result)}
         if run.mode=='service':
             result['tasks_applicable']=False
             try:
@@ -240,12 +281,12 @@ def archive_session(actor,data):
     run=scoped(actor,data,lock=True);request=c.identifier(data['request_id'])
     existing=SessionArchive.objects.filter(run=run).first()
     if existing:
-        c.require(existing.request_id==request and existing.evidence['evaluation']['evaluation_digest']==data.get('evaluation_digest'),'session-archive-receipt-conflict')
+        c.require(existing.request_id==request and existing.evidence.get('evaluation', {}).get('evaluation_digest') == data.get('evaluation_digest'),'session-archive-receipt-conflict')
         return {'archived':True,'request_id':request,'run_id':run.run_id,'at':existing.created.isoformat()}
     evaluation=evaluate(run, lock_archive_index=True)
     if ARCHIVE_INDEX_OPEN in evaluation['reasons']:
         raise c.Refused(ARCHIVE_INDEX_OPEN, details={'index': evaluation['archive_index']})
-    c.require(run.state=='CLOSED' and evaluation['archive_allowed'],'session-not-archivable')
+    c.require(run.state in ('CLOSED', 'BLOCKED') and evaluation['archive_allowed'],'session-not-archivable')
     c.require(data.get('evaluation_digest')==evaluation['evaluation_digest'],'closure-evaluation-stale')
     row=SessionArchive.objects.create(run=run,actor=actor,request_id=request,evidence={'identity':{'project_id':run.project_id,'run_id':run.run_id,'session_id':run.session_id,'generation':run.generation},'evaluation':evaluation})
     c.event(run,'session-archived',{'request_id':request,'archive_id':row.pk})

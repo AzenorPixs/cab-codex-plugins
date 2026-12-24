@@ -1,5 +1,10 @@
 # Historique des versions
 
+## 4.28.10 - 2026-12-24-12-26 - Publié
+
+    - 2026-12-24-12-26 - archive-attested-blocked-runs
+        * Archiver les sessions clôturées sur blocage après vérification de leur reçu et de leurs rapports, en conservant leurs étapes et leur historique.
+
 ## 4.28.9 - 2026-12-24-07-38 - Publié
 
     - 2026-12-24-07-38 - deliver-local-session-and-catalogues

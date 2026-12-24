@@ -5527,6 +5527,13 @@ CAB MUST résoudre le bilan de blocage et le rapport statistique du change à pa
 - **THEN** CAB renvoie le reçu d’origine
 - **AND** une intention divergente ou une écriture encore incertaine ne déclenche aucun nouveau rapport
 
+#### Scenario: Archiver un RUN dont le blocage est attesté
+
+- **WHEN** le propriétaire ou une autorité CAB demande explicitement l’archivage d’un RUN BLOCKED
+- **THEN** CAB MUST vérifier le reçu terminal, ses rapports et leurs empreintes, ainsi que l’absence de bail, d’index ouvert ou d’effet indéterminé
+- **AND** CAB MUST archiver sa session en conservant le statut BLOCKED, la progression, les reçus, les index et les sources du RUN
+- **AND** CAB MUST refuser un aperçu périmé et retrouver le reçu lors d’une demande identique.
+
 ### Requirement: Édition des squelettes locaux depuis le catalogue du projet
 
 Les administrateurs MUST pouvoir éditer BUILD.md, PROJECT.md, TECHNICAL.md et README.md depuis les fiches de Modèles du projet avec l’éditeur du catalogue général. L’édition MUST rester locale au projet.
