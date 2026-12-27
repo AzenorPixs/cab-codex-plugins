@@ -1,5 +1,10 @@
 # Historique des versions
 
+## 4.28.12 - 2026-12-27-23-47 - Publié
+
+    - 2026-12-27-23-47 - reopen-attested-blocked-verification
+        * Rouvrir un RUN direct bloqué à Vérifications avant publication en conservant ses mandats, son passage et ses reçus.
+
     - 2026-12-27-23-08 - move-flatpak-engine-switch-after-update
         * Placer le 0/1 du catalogue Flatpak tout à droite, immédiatement après Mettre à jour.
 

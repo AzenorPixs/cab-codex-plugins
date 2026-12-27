@@ -3013,6 +3013,9 @@ def command(request,body:Command):
     if name in ('run.inspect_restored_ted_recovery', 'run.resume_restored_ted_recovery'):
         from .run_replacement import recover_restored_ted_run
         return recover_restored_ted_run(actor, data, resume=name.startswith('run.resume_'))
+    if name in ('run.inspect_blocked_verification', 'run.reopen_blocked_verification'):
+        from .blocked_verification_recovery import command as blocked_verification
+        return blocked_verification(actor, data, apply=name == 'run.reopen_blocked_verification')
     if name in ('run.inspect_expired_write_recovery', 'run.resume_expired_write_recovery'):
         from .run_replacement import recover_expired_write
         return recover_expired_write(actor, data, resume=name.startswith('run.resume_'))
