@@ -1,4 +1,4 @@
-Version : 4.28.5
+Version : 4.28.10
 
 La migration `0039_ccab_incident_table` renomme la table des incidents en `ccab`. Elle conserve les identifiants, relations, preuves, claims et résolutions. Sauvegarder avant migration et vérifier l’empreinte canonique complète du registre avant/après à une frontière coordonnée.
 
@@ -128,6 +128,22 @@ même RUN au passage d’implémentation, avec le reçu précédent et les baux
 recouvrés. Une restauration stateful interrompue entre le reçu du contrôleur
 et l’enregistrement du parcours peut être rapprochée par son journal exact.
 La nouvelle révision doit repasser la qualification avant tout report.
+
+### Reprendre un RUN direct clôturé après restauration TED Web
+
+Après un échec de recette, une restauration TED confirmée et une clôture
+bloquée avant publication, l’administrateur local utilise
+`run.inspect_restored_ted_recovery` pour obtenir l’empreinte des preuves,
+puis `run.resume_restored_ted_recovery` avec `project_id`, `run_id`,
+`evidence_digest`, un `request_id` stable et la référence `authorization`.
+CAB exige une source, un index et des reçus concordants, sans opération
+incertaine ni réservation active. Il conserve le reçu de clôture et retourne
+le passage 6 du même RUN. L’autorité du RUN y reprend les réservations,
+actualise au besoin le worktree et utilise `ted_host rebase` avec
+`after_restore=true`. À paquet inchangé, la révision restaurée doit
+correspondre exactement au nouveau prévol. La nouvelle génération exige ses
+propres vérifications. Aucune restauration ou livraison antérieure n’est
+réémise.
 
 ### Remédiation d’une livraison CICDF avec artefacts
 

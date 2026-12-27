@@ -23,6 +23,8 @@ Version : 4.28.10
 
 [refine-session-tables-and-show-lot-code](openspec/changes/archive/2026-12-14-refine-session-tables-and-show-lot-code/), code non attribué. Change archivé. Révision active validée visuellement, contrôles techniques TED réussis et report vérifié.
 
+[resume-blocked-runs-after-ted-restoration](openspec/changes/archive/2026-12-27-resume-blocked-runs-after-ted-restoration/), code non attribué. Reprise du même RUN direct après clôture bloquée et restauration TED attestée. Incident CCAB-TED-RESTORED-RUN-RESUME-20261227, OpenSpec strict et 28 tests PostgreSQL réussis. Livraison et activation à vérifier sur leurs reçus CAB.
+
 ## Plans TED PostgreSQL successifs
 
 [requalify-ted-after-attested-source-advance](openspec/changes/archive/2026-12-22-requalify-ted-after-attested-source-advance/), code non attribué. Reprise d’une base de paquet attestée par des reports TED successifs et de sources fusionnées via CAB. Le retour déclarant suit le RUN d’origine après CABU.

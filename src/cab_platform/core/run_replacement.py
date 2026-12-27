@@ -476,6 +476,112 @@ def recover_expired_write(actor, data, *, resume=False):
     return receipt
 
 
+RESTORED_TED = 'resume-restored-ted-run'
+RESTORED_TED_RESUMED = 'restored-ted-run-resumed'
+
+
+def restored_ted_run_plan(run):
+    from cab_platform import ted_host
+    from cab_platform.git_workspaces import view
+    from cab_platform.publication_boundary import frozen
+    from cab_platform.stage_reservations import current
+    from .run_lifecycle import blocked_archive_proof, guard
+
+    entry = current(run)
+    c.require(run.mode == 'direct' and run.state == 'BLOCKED' and not run.suspension
+              and run.stage in (6, 7, 8) and entry.get('stage') == run.stage
+              and set(run.review) == {'closure'} and not run.configuration.get('closed_recovery')
+              and not run.mandate.get('native_frozen_at') and not run.mandate.get('legacy_snapshot_id')
+              and not frozen(run), 'restored-ted-run-protected')
+    guard(run)
+    c.require(run.change_record_id and run.coding_session_id
+              and not GitDelivery.objects.filter(run=run).exists()
+              and not TerminalGitCommit.objects.filter(run=run).exists()
+              and not SessionArchive.objects.filter(run=run).exists()
+              and not run.git_effects.exists()
+              and not GitFileReservation.objects.filter(git_index__change=run.change_record, active=True).exists(),
+              'restored-ted-run-effects-protected')
+    c.require(not Run.objects.filter(change_record_id=run.change_record_id).exclude(pk=run.pk)
+              .exclude(state__in=TERMINAL).exists(), 'restored-ted-run-concurrent')
+    workspace = view(run)
+    c.require(workspace['state'] == 'PREPARED', 'restored-ted-run-worktree-unavailable')
+    index = GitSessionIndex.objects.filter(change_id=run.change_record_id,
+                                           session_id=run.coding_session_id).first()
+    c.require(index is not None and index.state == 'PENDING' and index.base_head == workspace['base'],
+              'restored-ted-run-index-protected')
+    closure = blocked_archive_proof(run)['receipt']
+    record = ted_host.state(run)
+    c.require(ted_host.live_contract(run) and ted_host.selected(run)
+              and record.get('profile') == ted_host.ted_web.PROFILE
+              and record.get('state') == 'RESTORED', 'restored-ted-run-restoration-required')
+    ted_host.restored_web_preflight(run, record)
+    restored = Event.objects.filter(run=run, kind='ted-confirm_live_restore',
+                                    data__digest=c.digest(record)).order_by('-pk').first()
+    closed = Event.objects.filter(run=run, kind='run-closed', data=closure).first()
+    c.require(restored is not None and closed is not None and restored.pk < closed.pk,
+              'restored-ted-run-closure-divergent')
+    failures = {}
+    for operation in run.operation_set.filter(state='COMPLETED', created__lt=restored.created,
+                                             request__phase='verification', request__kind='local',
+                                             request__generation=run.generation,
+                                             receipt__execution_environment='ted-host'):
+        receipt = operation.receipt
+        if (type(receipt.get('exit_code')) is int and receipt['exit_code'] != 0
+                and receipt.get('dispatched') is True
+                and operation.request.get('ted_environment')
+                and operation.request['ted_environment'] == receipt.get('ted_environment')
+                and operation.receipt_digest == c.digest(receipt)):
+            failures[operation.request_id] = operation.receipt_digest
+    c.require(bool(failures), 'restored-ted-run-failed-check-required')
+    return {'run_id': run.run_id, 'session_id': run.session_id, 'generation': run.generation,
+            'stage': run.stage, 'attempt': entry['attempt'], 'framing_digest': run.mandate['framing_digest'],
+            'worktree': workspace['identity'], 'base': workspace['base'], 'index': index.pk,
+            'source_revision': c.revision(run), 'restoration_event': restored.pk,
+            'restoration_digest': c.digest(record), 'failed_checks': failures, 'closure': closure}
+
+
+@transaction.atomic
+def recover_restored_ted_run(actor, data, *, resume=False):
+    from cab_platform.resource_reservations import git_guard, resource_guard
+
+    c.require(actor.active and actor.role == 'admin' and actor.uid == 0,
+              'restored-ted-run-admin-required', 403)
+    fields = {'project_id', 'run_id'}
+    if resume:
+        fields |= {'request_id', 'evidence_digest', 'authorization'}
+    c.require(set(data) == fields, 'restored-ted-run-fields-invalid', 400)
+    git_guard()
+    resource_guard()
+    run = c.run_scope(actor, data['run_id'], data['project_id'], lock=True, owner=False)
+    if not resume:
+        proof = restored_ted_run_plan(run)
+        return {**proof, 'evidence_digest': c.digest(proof), 'effects_issued': False}
+
+    key = c.identifier(data['request_id'])
+    fingerprint = c.digest(data)
+    prior = Event.objects.filter(run=run, kind=RESTORED_TED_RESUMED, data__request_id=key).first()
+    if prior:
+        c.require(prior.data['fingerprint'] == fingerprint, 'restored-ted-run-request-conflict')
+        return prior.data['receipt']
+    authorization = data['authorization']
+    c.require(isinstance(authorization, str) and 20 <= len(authorization.strip()) <= 2000,
+              'restored-ted-run-authorization-required', 400)
+    proof = restored_ted_run_plan(run)
+    c.require(c.digest(proof) == data['evidence_digest'], 'restored-ted-run-preview-stale')
+    closure = proof['closure']
+    run.configuration = {**run.configuration, 'recovered_blocked_receipt': closure['receipt_id']}
+    run.configuration.pop('blocked_closure', None)
+    run.review = {}
+    run.state = 'WORKING'
+    run.save(update_fields=['state', 'review', 'configuration', 'updated'])
+    result = {'state': run.state, 'run_id': run.run_id, 'session_id': run.session_id,
+              'stage': 6, 'restart': run.stage == 6, 'original_closure': closure['receipt_id']}
+    c.event(run, RESTORED_TED_RESUMED, {'request_id': key, 'fingerprint': fingerprint,
+                                       'authority': actor.pk, 'authorization': authorization,
+                                       'proof': proof, 'receipt': result})
+    return result
+
+
 WORKTREE_ACCESS = 'resume-worktree-verification-access'
 
 

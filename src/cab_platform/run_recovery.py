@@ -395,7 +395,17 @@ def command(actor, action, data):
                       for item in actions if item['action'] == FINAL_RETIREMENT]
         projection = [{'action': item['action'], 'delivery_id': item['delivery_id'],
                        'projection': item['projection']} for item in actions if item['action'] == SOURCE_PROJECTION]
-        return {'actions': actions, 'next_actions': projection or retirement or publication_next_actions(run),
+        restored = []
+        if run.state == 'BLOCKED':
+            from .core.run_replacement import RESTORED_TED, restored_ted_run_plan
+            try:
+                restored_ted_run_plan(run)
+            except (c.Refused, OSError, ValueError):
+                pass
+            else:
+                restored = [{'action': RESTORED_TED, 'stage': 6, 'authority': 'local-administrator',
+                             'command': 'run.inspect_restored_ted_recovery'}]
+        return {'actions': actions, 'next_actions': projection or retirement or restored or publication_next_actions(run),
                 'effects_issued': False}
     if action == 'preview':
         if data['recovery'] == PREVIEW_CICDF:

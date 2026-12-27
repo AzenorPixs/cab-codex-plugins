@@ -2014,8 +2014,11 @@ def refresh_web_preflight(run, record, args):
     adapter = resolve_web_adapter(run, record)
     c.require(adapter == record['web_adapter'], 'ted-web-adapter-changed')
     version, marker = ted_web.version(adapter)
-    c.require(version == source_version(run) and marker != record['marker_digest']
-              and delivery_version_order(version) > delivery_version_order(record['version']),
+    same_restored_version = (after_restore and record['state'] == 'RESTORED'
+                             and version == record['version'] and marker == record['marker_digest'])
+    newer_version = (marker != record['marker_digest']
+                     and delivery_version_order(version) > delivery_version_order(record['version']))
+    c.require(version == source_version(run) and (same_restored_version or newer_version),
               'ted-rebase-version-divergent')
 
     if restored:
@@ -2034,6 +2037,12 @@ def refresh_web_preflight(run, record, args):
         raise c.Refused('ted-restore-point-unavailable') from error
     c.require(updated['version'] == version and updated['marker_digest'] == marker
               and updated['web_adapter'] == adapter, 'ted-rebase-version-divergent')
+    if same_restored_version:
+        c.require(updated['web_baseline'] == record['web_baseline']
+                  and updated.get('stateful_baseline') == record.get('stateful_baseline'),
+                  'ted-rebase-restored-baseline-divergent')
+    if after_restore:
+        updated['web_slot_epoch'] = candidate.name
     for path, item in edited.items():
         target = updated['files'][path]
         c.require(target['baseline'] == item['baseline'], 'ted-source-drift:' + path)

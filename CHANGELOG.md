@@ -1,5 +1,12 @@
 # Historique des versions
 
+## 4.28.11 - 2026-12-27-13-02 - Publié
+
+    - 2026-12-27-13-02 - resume-blocked-runs-after-ted-restoration
+        * Rouvrir le même RUN après une restauration TED attestée et une clôture bloquée avant publication.
+        * Vérifier les reçus, les réservations et le worktree et conserver les preuves antérieures.
+        * Renouveler à version constante un candidat TED Web restauré lorsque ses préimages concordent.
+
     - 2026-12-27-11-45 - select-apt-repositories-by-debian-release
         * Sélectionner les dépôts prédéfinis et filtrer leurs suites selon la Debian de l’hôte, avec profils Trixie et Forky.
         * Proposer MongoDB Community, Tailscale, Debian Multimedia, PostgreSQL PGDG, Kubernetes, Caddy, Microsoft Packages, GitLab, NodeSource, MariaDB et Claude Code selon les publications vérifiées.
