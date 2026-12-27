@@ -1,5 +1,10 @@
 # Historique des versions
 
+    - 2026-12-27-11-45 - select-apt-repositories-by-debian-release
+        * Sélectionner les dépôts prédéfinis et filtrer leurs suites selon la Debian de l’hôte, avec profils Trixie et Forky.
+        * Proposer MongoDB Community, Tailscale, Debian Multimedia, PostgreSQL PGDG, Kubernetes, Caddy, Microsoft Packages, GitLab, NodeSource, MariaDB et Claude Code selon les publications vérifiées.
+        * Retirer Webmin Sarge du tableau et conserver les sources APT locales et la provenance des paquets.
+
     - 2026-12-27-10-57 - refine-devops-package-table-status
         * Afficher la suite et l’état des dépôts APT dans des colonnes dédiées, préserver la clé GPG entière et tronquer les URL longues.
         * Harmoniser les pictogrammes Installé et Absent dans les catalogues APT, Github et Flatpak.

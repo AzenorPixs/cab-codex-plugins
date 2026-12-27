@@ -5,6 +5,7 @@ from functools import lru_cache
 import hashlib
 import os
 from pathlib import Path
+import platform
 import re
 import shlex
 import subprocess
@@ -23,21 +24,23 @@ TOKEN = re.compile(r'[A-Za-z0-9][A-Za-z0-9._+/-]*')
 FINGERPRINT = re.compile(r'(?:[0-9A-F]{40}|[0-9A-F]{64})')
 KEY_LIMIT = 1024 * 1024
 OPENAI = 'https://persistent.oaistatic.com/codex-app-prod/linux/deb'
-DIU = (
-    ('Debian', 'http://deb.debian.org/debian', 'trixie', 'main contrib non-free non-free-firmware', '', ''),
-    ('Debian Updates', 'http://deb.debian.org/debian', 'trixie-updates', 'main', '', ''),
-    ('Debian Backports', 'http://deb.debian.org/debian', 'trixie-backports', 'main', '', ''),
-    ('Debian Security', 'http://security.debian.org/debian-security', 'trixie-security', 'main', '', ''),
-    ('Proxmox VE', 'http://download.proxmox.com/debian/pve', 'trixie', 'pve-no-subscription', '',
-     'https://enterprise.proxmox.com/debian/proxmox-release-trixie.gpg'),
+KUBERNETES_PUBLIC = 'https://pkgs.k8s.io/core:/stable:/v1.38/deb'
+KUBERNETES = 'https://prod-cdn.packages.k8s.io/repositories/isv:/kubernetes:/core:/stable:/v1.38/deb'
+CADDY = 'https://dl.cloudsmith.io/public/caddy/stable/deb/debian'
+NODESOURCE = 'https://deb.nodesource.com'
+MARIADB = 'https://mirrors.ircam.fr/pub/mariadb/repo/11.8/debian'
+CLAUDE_CODE = 'https://downloads.claude.ai/claude-code/apt/stable'
+NODE_BRANCHES = (22, 24, 26)
+INDEPENDENT_SOURCES = (
+    ('Kubernetes 1.38', KUBERNETES, '/', '', '', KUBERNETES + '/Release.key'),
+    ('Caddy', CADDY, 'any-version', 'main', '', 'https://dl.cloudsmith.io/public/caddy/stable/gpg.key'),
+    ('Claude Code', CLAUDE_CODE, 'stable', 'main', '', 'https://downloads.claude.ai/keys/claude-code.asc'),
     ('CrowdSec', 'http://packagecloud.io/crowdsec/crowdsec/any', 'any', 'main', '',
      'https://packagecloud.io/crowdsec/crowdsec/gpgkey'),
     ('Docker', 'https://download.docker.com/linux/debian', 'trixie', 'stable', '',
      'https://download.docker.com/linux/debian/gpg'),
     ('LemonLDAP', 'https://lemonldap-ng.org/deb', '2.0', 'main', 'amd64',
      'https://lemonldap-ng.org/lemonldap-debian-packages-pub.gpg'),
-    ('NodeSource', 'https://deb.nodesource.com/node_24.x', 'nodistro', 'main', 'amd64',
-     'https://deb.nodesource.com/gpgkey/nodesource-repo.gpg.key'),
     ('NVIDIA CUDA', 'https://developer.download.nvidia.com/compute/cuda/repos/debian13/x86_64', '/', '', 'amd64',
      'https://developer.download.nvidia.com/compute/cuda/repos/debian13/x86_64/8793F200.pub'),
     ('NVIDIA Container Toolkit', 'https://nvidia.github.io/libnvidia-container/stable/deb/amd64', '/', '', 'amd64',
@@ -46,17 +49,154 @@ DIU = (
      'https://packages.microsoft.com/keys/microsoft.asc'),
     ('Wazuh', 'https://packages.wazuh.com/4.x/apt', 'stable', 'main', 'amd64',
      'https://packages.wazuh.com/key/GPG-KEY-WAZUH'),
-    ('Webmin', 'http://download.webmin.com/download/repository', 'sarge', 'contrib', '',
-     'https://download.webmin.com/jcameron-key.asc'),
-    ('OpenAI', OPENAI, 'stable', 'main', 'amd64', ''),
-    *((f'MongoDB {v}', 'http://repo.mongodb.org/apt/debian', f'bookworm/mongodb-org/{v}', 'main', 'amd64',
-       f'https://www.mongodb.org/static/pgp/server-{v}.asc') for v in ('4.4', '5.0', '6.0', '7.0', '8.0')),
+    ('OpenAI', OPENAI, 'stable', 'main', '', ''),
 )
 TRUSTED_KEYS = {
     'deb.debian.org': '/usr/share/keyrings/debian-archive-keyring.gpg',
     'security.debian.org': '/usr/share/keyrings/debian-archive-keyring.gpg',
+    'www.deb-multimedia.org': '/usr/share/keyrings/deb-multimedia-keyring.pgp',
+    'deb-multimedia.org': '/usr/share/keyrings/deb-multimedia-keyring.pgp',
     'persistent.oaistatic.com': '/usr/share/keyrings/chatgpt-archive-keyring.gpg',
 }
+
+
+DEBIAN_SUITES = ('trixie', 'forky')
+RELEASE_REPOSITORIES = {
+    ('repo.mongodb.org', '/apt/debian'): 'mongodb',
+    ('repo.mongodb.com', '/apt/debian'): 'mongodb',
+    ('download.proxmox.com', '/debian/pve'): 'direct',
+    ('enterprise.proxmox.com', '/debian/pve'): 'direct',
+    ('pkgs.tailscale.com', '/stable/debian'): 'direct',
+    ('pkgs.tailscale.com', '/unstable/debian'): 'direct',
+    ('www.deb-multimedia.org', ''): 'direct',
+    ('deb-multimedia.org', ''): 'direct',
+    ('apt.postgresql.org', '/pub/repos/apt'): 'pgdg',
+    ('packages.gitlab.com', '/runner/gitlab-runner/debian'): 'direct',
+    ('packages.gitlab.com', '/gitlab/gitlab-ce/debian'): 'direct',
+    ('packages.gitlab.com', '/gitlab/gitlab-ee/debian'): 'direct',
+    ('mirrors.ircam.fr', '/pub/mariadb/repo/11.8/debian'): 'mariadb-11.8',
+}
+
+
+def debian_release() -> dict[str, str]:
+    try:
+        release = platform.freedesktop_os_release()
+    except OSError:
+        return {}
+    return release if release.get('ID') == 'debian' else {}
+
+
+def debian_codename(release: dict[str, str] | None = None) -> str | None:
+    if release is None:
+        release = debian_release()
+    codename = release.get('VERSION_CODENAME')
+    return codename if codename in DEBIAN_SUITES else None
+
+
+def debian_archive_suites(codename: str) -> tuple[str, ...]:
+    return codename, f'{codename}-updates', f'{codename}-backports', f'{codename}-security'
+
+
+def release_family(uri: str) -> str | None:
+    address = urlsplit(uri)
+    host = address.hostname or ''
+    path = address.path.rstrip('/')
+    if host.endswith('.debian.org') and path in ('/debian', '/debian-security'):
+        return 'debian'
+    if host == 'packages.microsoft.com' and re.fullmatch(r'/debian/[0-9]+/prod', path):
+        return 'microsoft'
+    if host in ('deb.mariadb.org', 'mirror.mariadb.org', 'dlm.mariadb.com'):
+        series = re.search(r'/(\d+\.\d+)/', path)
+        if series and path.endswith('/debian'):
+            return 'mariadb-' + series[1]
+    return RELEASE_REPOSITORIES.get((host, path))
+
+
+def source_matches_release(row: dict, codename: str | None) -> bool:
+    uri, suite = row.get('uri', ''), row['suite']
+    if urlsplit(uri).hostname in ('download.webmin.com', 'www.webmin.com', 'webmin.com') and suite == 'sarge':
+        return False
+    if not codename:
+        return True
+    family = release_family(uri)
+    if family == 'debian':
+        return suite in debian_archive_suites(codename)
+    if family == 'mongodb':
+        return suite.partition('/')[0] == codename
+    if family == 'pgdg':
+        return suite == f'{codename}-pgdg'
+    if family == 'microsoft':
+        version = {'trixie': '13', 'forky': '14'}[codename]
+        return suite == codename and urlsplit(uri).path.rstrip('/') == f'/debian/{version}/prod'
+    if family and family.startswith('mariadb-'):
+        return suite == codename
+    return family != 'direct' or suite == codename
+
+
+def predefined_sources(codename: str | None, debian_version: str = ''):
+    independent = INDEPENDENT_SOURCES
+    major = debian_version.partition('.')[0]
+    architecture = {'x86_64': 'amd64', 'aarch64': 'arm64'}.get(platform.machine())
+    if architecture and (codename or (major.isdecimal() and int(major) >= 13)):
+        independent += tuple(
+            (f'NodeSource {branch}.x', f'{NODESOURCE}/node_{branch}.x', 'nodistro', 'main',
+             architecture, f'{NODESOURCE}/gpgkey/nodesource-repo.gpg.key')
+            for branch in NODE_BRANCHES
+        )
+    if not codename:
+        return independent
+    base, updates, backports, security = debian_archive_suites(codename)
+    sources = (
+        ('Debian', 'http://deb.debian.org/debian', base, 'main contrib non-free non-free-firmware', '', ''),
+        ('Debian Updates', 'http://deb.debian.org/debian', updates, 'main', '', ''),
+        ('Debian Backports', 'http://deb.debian.org/debian', backports, 'main', '', ''),
+        ('Debian Security', 'http://security.debian.org/debian-security', security, 'main', '', ''),
+        ('Tailscale', 'https://pkgs.tailscale.com/stable/debian', codename, 'main', '',
+         f'https://pkgs.tailscale.com/stable/debian/{codename}.noarmor.gpg'),
+        ('Debian Multimedia', 'https://www.deb-multimedia.org', codename, 'main non-free', '', ''),
+        ('PostgreSQL PGDG', 'https://apt.postgresql.org/pub/repos/apt', f'{codename}-pgdg', 'main', '',
+         'https://www.postgresql.org/media/keys/ACCC4CF8.asc'),
+        ('GitLab Runner', 'https://packages.gitlab.com/runner/gitlab-runner/debian', codename, 'main', '',
+         'https://packages.gitlab.com/runner/gitlab-runner/gpgkey'),
+    )
+    if codename == 'trixie':
+        sources += (
+            ('Proxmox VE', 'http://download.proxmox.com/debian/pve', codename, 'pve-no-subscription', '',
+             'https://enterprise.proxmox.com/debian/proxmox-release-trixie.gpg'),
+            ('Microsoft Packages (.NET, PowerShell)', 'https://packages.microsoft.com/debian/13/prod',
+             codename, 'main', '', 'https://packages.microsoft.com/keys/microsoft-2025.asc'),
+            ('GitLab CE', 'https://packages.gitlab.com/gitlab/gitlab-ce/debian', codename, 'main', '',
+             'https://packages.gitlab.com/gitlab/gitlab-ce/gpgkey'),
+            ('GitLab EE', 'https://packages.gitlab.com/gitlab/gitlab-ee/debian', codename, 'main', '',
+             'https://packages.gitlab.com/gitlab/gitlab-ee/gpgkey'),
+            ('MariaDB Community 11.8', MARIADB, codename, 'main', '',
+             'https://mariadb.org/mariadb_release_signing_key.asc'),
+        )
+        if platform.machine() == 'x86_64':
+            sources += (('MongoDB 9.0', 'https://repo.mongodb.org/apt/debian', f'{codename}/mongodb-org/9.0',
+                         'main', 'amd64', 'https://pgp.mongodb.com/server-9.asc'),)
+    return independent + sources
+
+
+def maintained_nodesource(uri: str) -> bool:
+    address = urlsplit(uri)
+    return address.hostname == 'deb.nodesource.com' and any(
+        address.path.rstrip('/') == f'/node_{branch}.x' for branch in NODE_BRANCHES
+    )
+
+
+def release_source_key(uri: str, suite: str) -> tuple[str, str, str] | None:
+    if maintained_nodesource(uri):
+        return 'nodesource', urlsplit(uri).path.rstrip('/'), suite
+    if uri in (KUBERNETES, KUBERNETES_PUBLIC):
+        return 'kubernetes', '', suite
+    family = release_family(uri)
+    if family == 'debian' or (family and family.startswith('mariadb-')):
+        return family, '', suite
+    if family:
+        address = urlsplit(uri)
+        return address.hostname.removeprefix('www.'), address.path.rstrip('/'), suite
+    return None
 
 
 class AptError(RuntimeError):
@@ -182,8 +322,17 @@ def scan(root=APT):
                                           'architectures': entry.get('architectures', ''),
                                           'signed_by': entry.get('signed-by', ''),
                                           'key_url': entry.get('x-cab-key-url', '')}
-    for name, uri, suite, components, arch, key_url in DIU:
+    release_sources = {}
+    for row in result.values():
+        release_key = release_source_key(row['uri'], row['suite'])
+        if release_key:
+            release_sources.setdefault(release_key, row['id'])
+    release = debian_release()
+    definitions = predefined_sources(debian_codename(release), release.get('VERSION_ID', ''))
+    for name, uri, suite, components, arch, key_url in definitions:
         identifier = source_id(uri, suite)
+        if identifier not in result:
+            identifier = release_sources.get(release_source_key(uri, suite), identifier)
         if identifier in result:
             result[identifier].update(name=name, key_url=result[identifier]['key_url'] or key_url)
         else:
@@ -288,6 +437,28 @@ def public_source(row, state):
     result.update(keys=keys, configurable=len(row['refs']) <= 1, checked_at=state.get('checked_at'), operations=state.get('operations', []),
                   error=error or state.get('error'))
     return result
+
+
+def catalogue_source(row: dict) -> bool:
+    uri = row.get('uri', '')
+    return (uri in (KUBERNETES, KUBERNETES_PUBLIC, CADDY, CLAUDE_CODE) or maintained_nodesource(uri)
+            or release_family(uri) is not None)
+
+
+def catalogue_repositories(observed):
+    """Refresh release-specific rows for display without changing stored APT observations."""
+    codename = debian_codename()
+    visible = {row['id']: row for row in observed if source_matches_release(row, codename)}
+    try:
+        current = scan()
+    except OSError:
+        return sorted(visible.values(), key=lambda row: (row['name'].casefold(), row['suite']))
+    rows = {identifier: row for identifier, row in visible.items() if not catalogue_source(row)}
+    for identifier, row in current.items():
+        if catalogue_source(row) and source_matches_release(row, codename):
+            rows[identifier] = public_source(row, visible.get(identifier, {}))
+    visible = rows
+    return sorted(visible.values(), key=lambda row: (row['name'].casefold(), row['suite']))
 
 
 def source_form(data):

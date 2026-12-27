@@ -1,6 +1,6 @@
 # Codex Approval Bridge — CAB
 
-Version : 4.28.7
+Version : 4.28.10
 
 ## Composants
 
@@ -119,6 +119,17 @@ exact du paquet et une liste de paquets liés. L’installation inclut les
 recommandations. La confirmation de désinstallation expose les paquets liés
 retirables et les motifs de conservation. Une fiche de dépôt parcourt ses
 index et affiche la clé de signature disponible.
+Les dépôts prédéfinis liés à Debian suivent le nom de code de l’hôte,
+Trixie ou Forky, selon les suites publiées par chaque fournisseur.
+Le tableau masque les suites des autres versions pour les familles concernées.
+L’activation reste une action explicite qui vérifie la signature de l’index.
+Debian Multimedia utilise le trousseau fourni par son paquet
+`deb-multimedia-keyring`. Kubernetes et Caddy utilisent leurs suites propres. CAB propose le CDN
+officiel de Kubernetes pour vérifier son index signé. Sur Debian 13 et
+ultérieures, NodeSource propose les branches maintenues 22.x, 24.x et 26.x
+via la suite nodistro. Ces dépôts fournissent le même paquet nodejs.
+MariaDB Community 11.8 suit la suite Trixie du dépôt officiel, via le
+miroir IRCAM. Claude Code utilise son dépôt APT officiel stable.
 
 La page Flatpak affiche le catalogue CAB, préconfiguré avec NotepadNext et
 Postman. Un administrateur peut ajouter une application par son nom et son

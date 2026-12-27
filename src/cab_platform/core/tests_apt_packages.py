@@ -7,6 +7,7 @@ import json
 from pathlib import Path
 import subprocess
 import tempfile
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
@@ -374,3 +375,134 @@ class AptPackageTests(unittest.TestCase):
             self.assertIn('Inst cab-test-recommended ', plan)
             self.assertRaises(source.AptError, source.validate_index,
                               definition.replace(str(key), str(root / 'missing.gpg')))
+
+
+class AptRepositorySuiteTests(unittest.TestCase):
+    def test_predefined_sources_follow_supported_debian_release(self):
+        for codename, expected in {
+            'trixie': {
+                'MongoDB 9.0': 'trixie/mongodb-org/9.0',
+                'Proxmox VE': 'trixie',
+                'Microsoft Packages (.NET, PowerShell)': 'trixie',
+                'GitLab CE': 'trixie',
+                'GitLab EE': 'trixie',
+                'MariaDB Community 11.8': 'trixie',
+            },
+            'forky': {},
+        }.items():
+            with self.subTest(codename=codename), patch.object(source.platform, 'machine', return_value='x86_64'):
+                common = {
+                    'Debian': codename, 'Debian Updates': f'{codename}-updates',
+                    'Debian Backports': f'{codename}-backports', 'Debian Security': f'{codename}-security',
+                    'Tailscale': codename, 'Debian Multimedia': codename, 'PostgreSQL PGDG': f'{codename}-pgdg',
+                    'GitLab Runner': codename, 'Kubernetes 1.38': '/', 'Caddy': 'any-version',
+                    'Claude Code': 'stable',
+                }
+                seeds = {row[0]: row[2] for row in source.predefined_sources(codename)}
+                for label, suite in (common | expected).items():
+                    self.assertEqual(seeds[label], suite)
+                self.assertNotIn('Webmin', seeds)
+                for label in ('MongoDB 9.0', 'Proxmox VE', 'Microsoft Packages (.NET, PowerShell)',
+                              'GitLab CE', 'GitLab EE', 'MariaDB Community 11.8'):
+                    self.assertEqual(label in seeds, label in expected)
+
+    def test_mongodb_server_is_seeded_only_for_published_architecture(self):
+        with patch.object(source.platform, 'machine', return_value='aarch64'):
+            arm = source.predefined_sources('trixie')
+        self.assertNotIn('MongoDB 9.0', {row[0] for row in arm})
+        with patch.object(source.platform, 'machine', return_value='x86_64'):
+            amd = source.predefined_sources('trixie')
+        mongo, = (row for row in amd if row[0] == 'MongoDB 9.0')
+        self.assertEqual(mongo[4], 'amd64')
+
+    def test_nodesource_seeds_only_the_maintained_branches_from_debian_13(self):
+        for codename, version, machine, expected_arch in (
+            ('trixie', '13', 'x86_64', 'amd64'), ('forky', '', 'aarch64', 'arm64'),
+            (None, '15', 'x86_64', 'amd64'), (None, '12', 'x86_64', None),
+        ):
+            with self.subTest(codename=codename, version=version), \
+                    patch.object(source.platform, 'machine', return_value=machine):
+                rows = [row for row in source.predefined_sources(codename, version)
+                        if row[1].startswith(source.NODESOURCE + '/')]
+                expected = [('NodeSource 22.x', 'nodistro', expected_arch),
+                            ('NodeSource 24.x', 'nodistro', expected_arch),
+                            ('NodeSource 26.x', 'nodistro', expected_arch)] if expected_arch else []
+                self.assertEqual([(row[0], row[2], row[4]) for row in rows], expected)
+
+    def test_debian_identity_requires_a_supported_debian_codename(self):
+        for identity, expected in (
+            ({'ID': 'debian', 'VERSION_CODENAME': 'forky'}, 'forky'),
+            ({'ID': 'debian', 'VERSION_CODENAME': 'trixie'}, 'trixie'),
+            ({'ID': 'debian', 'VERSION_CODENAME': 'bookworm'}, None),
+            ({'ID': 'ubuntu', 'VERSION_CODENAME': 'trixie'}, None),
+        ):
+            with self.subTest(identity=identity), patch.object(
+                    source.platform, 'freedesktop_os_release', return_value=identity):
+                self.assertEqual(source.debian_codename(), expected)
+
+    def test_table_hides_other_releases_and_preserves_local_sources_and_provenance(self):
+        with tempfile.TemporaryDirectory() as name:
+            root = Path(name)
+            sources = root / 'sources.list'
+            original = (
+                'deb https://deb.debian.org/debian trixie main\n'
+                'deb http://deb.debian.org/debian forky main\n'
+                'deb https://repo.mongodb.org/apt/debian bookworm/mongodb-org/8.0 main\n'
+                'deb https://download.webmin.com/download/repository sarge contrib\n'
+                'deb https://packages.microsoft.com/debian/13/prod trixie main\n'
+                f'deb {source.KUBERNETES_PUBLIC} /\n'
+                'deb https://deb.nodesource.com/node_24.x nodistro main\n'
+                'deb https://deb.mariadb.org/11.8/debian trixie main\n'
+            )
+            sources.write_text(original)
+            scan = source.scan
+            trixie_id = source.source_id('https://deb.debian.org/debian', 'trixie')
+            forky_id = source.source_id('http://deb.debian.org/debian', 'forky')
+            for codename, expected, hidden in (
+                ('trixie', trixie_id, forky_id), ('forky', forky_id, trixie_id),
+            ):
+                with (
+                    self.subTest(codename=codename),
+                    patch.object(source, 'debian_codename', return_value=codename),
+                    patch.object(source, 'scan', side_effect=lambda: scan(root)),
+                    patch.object(source, 'installed_keys', return_value=[]),
+                ):
+                    observed = [source.public_source(row, {}) for row in source.scan().values()]
+                    data = {'packages': {'example': {'name': 'Example', 'repository': hidden}},
+                            'observation': {'repositories': observed}}
+                    with patch.object(engine, 'catalog', return_value=SimpleNamespace(data=data)):
+                        table = engine.public_catalog(False)
+                    rows = {row['id']: row for row in table['repositories']}
+                    self.assertTrue(rows[expected]['active'])
+                    self.assertEqual(rows[expected]['name'], 'Debian')
+                    self.assertEqual(sum(row['name'] == 'Debian' for row in rows.values()), 1)
+                    kubernetes = [row for row in rows.values() if row['name'] == 'Kubernetes 1.38']
+                    self.assertEqual(len(kubernetes), 1)
+                    self.assertEqual(kubernetes[0]['uri'], source.KUBERNETES_PUBLIC)
+                    self.assertTrue(kubernetes[0]['active'])
+                    node24 = source.source_id('https://deb.nodesource.com/node_24.x', 'nodistro')
+                    self.assertTrue(rows[node24]['active'])
+                    self.assertEqual(rows[node24]['name'], 'NodeSource 24.x')
+                    mariadb = source.source_id('https://deb.mariadb.org/11.8/debian', 'trixie')
+                    rows_maria = [row for row in rows.values() if row['name'] == 'MariaDB Community 11.8']
+                    self.assertEqual([row['id'] for row in rows_maria], [mariadb] if codename == 'trixie' else [])
+                    self.assertNotIn(hidden, rows)
+                    self.assertNotIn('sarge', {row['suite'] for row in rows.values()})
+                    self.assertFalse(any(row['suite'].startswith('bookworm/') for row in rows.values()))
+                    self.assertEqual(table['packages'][0]['repository'], hidden)
+                    self.assertTrue(table['packages'][0]['repository_name'])
+                    self.assertIn(hidden, source.scan())
+                    self.assertEqual(sources.read_text(), original)
+
+    def test_cached_rows_from_other_release_are_hidden_when_local_scan_fails(self):
+        observed = [
+            {'id': 'old', 'name': 'Debian', 'uri': 'http://deb.debian.org/debian', 'suite': 'trixie'},
+            {'id': 'webmin', 'name': 'Webmin', 'uri': 'http://download.webmin.com/download/repository', 'suite': 'sarge'},
+            {'id': 'current', 'name': 'GitLab Runner',
+             'uri': 'https://packages.gitlab.com/runner/gitlab-runner/debian', 'suite': 'forky'},
+            {'id': 'independent', 'name': 'Example', 'uri': 'https://example.org/debian', 'suite': 'stable'},
+        ]
+        with patch.object(source, 'debian_codename', return_value='forky'), \
+                patch.object(source, 'scan', side_effect=OSError):
+            rows = source.catalogue_repositories(observed)
+        self.assertEqual({row['id'] for row in rows}, {'current', 'independent'})

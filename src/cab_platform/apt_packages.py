@@ -572,7 +572,8 @@ def public_catalog(admin):
                          'actions': actions if admin and not busy else [],
                          'checked_at': observation.get('at') if name in observation.get('installed', {}) else None,
                          'operations': receipts(data, 'package', name)})
-    repositories = [{**repo, 'operations': receipts(data, 'source', repo['id'])} for repo in repos.values()]
+    repositories = [{**repo, 'operations': receipts(data, 'source', repo['id'])}
+                    for repo in source.catalogue_repositories(repos.values())]
     return {'admin': admin, 'packages': packages, 'repositories': repositories,
             'error': data.get('error'), 'busy': busy}
 
