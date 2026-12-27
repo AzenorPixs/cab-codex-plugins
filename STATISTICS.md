@@ -59370,6 +59370,111 @@ Provenance : change-periods:4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f
 <!-- CAB_STATISTICS_DOCUMENT_V1 {"content_sha256": "64a89ecff6394bf3b208b2d59c3ee6e4e9d6e39025baac1cd6f0ff7eead42573", "generated_at": "2026-12-27T17:14:53.972499+00:00", "revision": "64a89ecff6394bf3b208b2d59c3ee6e4e9d6e39025baac1cd6f0ff7eead42573", "scope": "change"} -->
 
 
+## Change `manage-flatpak-engine-and-system-remotes` — openspec/changes/archive/2026-12-27-manage-flatpak-engine-and-system-remotes/STATISTICS.md
+
+
+# Statistiques du change — manage-flatpak-engine-and-system-remotes
+
+<!-- CAB_STATISTICS_CURRENT_V1 -->
+
+Change : `manage-flatpak-engine-and-system-remotes` · état local : `archived`. Les valeurs absentes restent N/A.
+
+## 1. Statistiques générales et décisions
+
+| Mesure | Valeur | Preuve ou limite |
+| --- | --- | --- |
+| Durée globale | 2290.762063 | Bornes serveur et union des périodes fermées. |
+| Durée hors pauses et attentes | 2290.762063 | Bornes serveur et union des périodes fermées. |
+| Tokens d’entrée | 49654611 | Périodes CAB : bornes et empreintes de l’export. |
+| Tokens de sortie | 69837 | Périodes CAB : bornes et empreintes de l’export. |
+| Tokens de raisonnement | 18585 | Périodes CAB : bornes et empreintes de l’export. |
+| Tokens de cache lus | 49457143 | Périodes CAB : bornes et empreintes de l’export. |
+| Tokens de cache écrits | 0 | Périodes CAB : bornes et empreintes de l’export. |
+| Total natif des tokens | 49724448 | Périodes CAB : bornes et empreintes de l’export. |
+| Compactions achevées | N/A | Mesure absente ou périmètre exhaustif non identifiable |
+| Demandes d’autorisation distinctes | N/A | Mesure absente ou périmètre exhaustif non identifiable |
+| Demandes approuvées | N/A | Mesure absente ou périmètre exhaustif non identifiable |
+| Demandes refusées | N/A | Mesure absente ou périmètre exhaustif non identifiable |
+| Demandes expirées | N/A | Mesure absente ou périmètre exhaustif non identifiable |
+| Demandes annulées | N/A | Mesure absente ou périmètre exhaustif non identifiable |
+
+
+| Rôle | Agent | Modèle | Raisonnement |
+| --- | --- | --- | --- |
+| coder | codex | N/A | N/A |
+
+
+Provenance : change-periods:1845dea725951502500a2dcdf513a7afabd5792e77816dddfb8a5fdab61c1ff1
+
+| RUN | Rôle | Session | Fin native | Travail (s) | Entrants | Sortants | Cache lu | Cache écrit |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| SCM-FLATPAK-ENGINE-20261227 | coder | 01a2b85b-1b32-74b1-8aa9-a3190078267a | 2026-12-27T21:49:50.197000+00:00 | 2333.750538 | 50039616 | 70286 | 49835729 | 0 |
+
+
+## 2. Messages et outils
+
+| Mesure | Valeur | Preuve ou limite |
+| --- | --- | --- |
+| Messages des codeurs | N/A | Mesure absente ou périmètre exhaustif non identifiable |
+| Messages utilisateur | N/A | Mesure absente ou périmètre exhaustif non identifiable |
+| Messages assistant | N/A | Mesure absente ou périmètre exhaustif non identifiable |
+| Appels d’outils des codeurs | N/A | Mesure absente ou périmètre exhaustif non identifiable |
+| Appels terminés | N/A | Mesure absente ou périmètre exhaustif non identifiable |
+| Erreurs techniques | N/A | Mesure absente ou périmètre exhaustif non identifiable |
+| Appels en cours | N/A | Mesure absente ou périmètre exhaustif non identifiable |
+
+
+## 3. Fichiers et tâches
+
+| Mesure | Valeur | Preuve ou limite |
+| --- | --- | --- |
+| Écritures effectivement exécutées | N/A | Mesure absente ou périmètre exhaustif non identifiable |
+| Fichiers distincts touchés par change | N/A | Mesure absente ou périmètre exhaustif non identifiable |
+
+
+## 4. Commandes et validations
+
+| Mesure | Valeur | Preuve ou limite |
+| --- | --- | --- |
+| Commandes exécutées | N/A | Mesure absente ou périmètre exhaustif non identifiable |
+| Commandes réussies | N/A | Mesure absente ou périmètre exhaustif non identifiable |
+| Commandes en échec | N/A | Mesure absente ou périmètre exhaustif non identifiable |
+| Tests exécutés dans le bilan final | 120 | Reçus de runners unittest terminés, référencés par la revue ; aucune déclaration LLM. |
+| Tests finaux réussis | 120 | Reçus de runners unittest terminés, référencés par la revue ; aucune déclaration LLM. |
+| Tests finaux échoués | 0 | Reçus de runners unittest terminés, référencés par la revue ; aucune déclaration LLM. |
+| Fichiers ayant passé un contrôle syntaxique | N/A | Mesure absente ou périmètre exhaustif non identifiable |
+| Validations OpenSpec standard réussies | N/A | Mesure absente ou périmètre exhaustif non identifiable |
+| Validations OpenSpec standard échouées | N/A | Mesure absente ou périmètre exhaustif non identifiable |
+| Validations OpenSpec strictes réussies | N/A | Mesure absente ou périmètre exhaustif non identifiable |
+| Validations OpenSpec strictes échouées | N/A | Mesure absente ou périmètre exhaustif non identifiable |
+| Tâches OpenSpec prouvées et terminées | 8 | Cases locales de tasks.md ; ne valent pas validation du RUN. |
+
+
+## 5. Accès web
+
+| Mesure | Valeur | Preuve ou limite |
+| --- | --- | --- |
+| Appels aux outils web | N/A | Mesure absente ou périmètre exhaustif non identifiable |
+| Appels web réussis | N/A | Mesure absente ou périmètre exhaustif non identifiable |
+| Recherches web | N/A | Mesure absente ou périmètre exhaustif non identifiable |
+| Consultations web | N/A | Mesure absente ou périmètre exhaustif non identifiable |
+
+
+## 6. Synthèse et couverture
+
+| Mesure | Valeur | Preuve ou limite |
+| --- | --- | --- |
+| Écritures de fichiers | N/A | Mesure absente ou périmètre exhaustif non identifiable |
+| Commandes | N/A | Mesure absente ou périmètre exhaustif non identifiable |
+| Web | N/A | Mesure absente ou périmètre exhaustif non identifiable |
+| Autres outils | N/A | Mesure absente ou périmètre exhaustif non identifiable |
+| Total | N/A | Mesure absente ou périmètre exhaustif non identifiable |
+
+
+<!-- CAB_STATISTICS_CURRENT_END -->
+<!-- CAB_STATISTICS_DOCUMENT_V1 {"content_sha256": "e1f5d277a02b8bed9b2c3e261a0d8b92bec0a191aece23ab0235676968c3c9d1", "generated_at": "2026-12-27T21:50:35.151430+00:00", "revision": "e1f5d277a02b8bed9b2c3e261a0d8b92bec0a191aece23ab0235676968c3c9d1", "scope": "change"} -->
+
+
 ## Change `manage-flatpak-packages-from-devops` — openspec/changes/archive/2026-12-22-manage-flatpak-packages-from-devops/STATISTICS.md
 
 
@@ -114343,4 +114448,4 @@ Provenance : run-periods:4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f111
 
 <!-- CAB_STATISTICS_CURRENT_END -->
 <!-- CAB_STATISTICS_DOCUMENT_V1 {"content_sha256": "e875d7f00ec378d657dce2ce16642dfa83d1d7abd3706e4a2ec163f470616b25", "generated_at": "2026-12-14T07:23:26.169286+00:00", "revision": "e875d7f00ec378d657dce2ce16642dfa83d1d7abd3706e4a2ec163f470616b25", "scope": "run"} -->
-<!-- CAB_STATISTICS_DOCUMENT_V1 {"content_sha256": "17421c4a8d38dad10454d1ad96311271f822407021d0d2a210bd48051ad5b0b7", "generated_at": "2026-12-27T19:03:06.708714+00:00", "revision": "17421c4a8d38dad10454d1ad96311271f822407021d0d2a210bd48051ad5b0b7", "scope": "project"} -->
+<!-- CAB_STATISTICS_DOCUMENT_V1 {"content_sha256": "96722cd3728233347249a54401888553f548f1737f3afc23968a83ad75583808", "generated_at": "2026-12-27T21:50:45.803273+00:00", "revision": "96722cd3728233347249a54401888553f548f1737f3afc23968a83ad75583808", "scope": "project"} -->

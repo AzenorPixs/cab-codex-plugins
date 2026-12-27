@@ -136,7 +136,8 @@ La page Flatpak affiche les onglets **Paquet** et **Dépôts**. NotepadNext
 et Postman sont préconfigurés sur Flathub. Un administrateur peut confirmer
 l’ajout d’un dépôt système signé et utiliser ce dépôt comme origine d’une
 application. Le bloc Flatpak de la page Paquets affiche l’état réel du moteur.
-Son interrupteur ouvre l’Overview APT et Flathub. La désinstallation du paquet
+Le même interrupteur est disponible juste après **Actualiser** sur la page du
+catalogue Flatpak. Il ouvre l’Overview APT et Flathub. La désinstallation du paquet
 Debian conserve les applications, leurs données et les dépôts. Lorsque le
 moteur est indisponible, le catalogue reste consultable en lecture seule.
 

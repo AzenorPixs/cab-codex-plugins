@@ -1,5 +1,9 @@
 # Historique des versions
 
+    - 2026-12-27-22-51 - add-flatpak-engine-switch-to-catalogue
+        * Afficher le 0/1 après Actualiser dans le catalogue Flatpak et réutiliser l’état hôte et l’Overview du bloc Paquets.
+        * Garder la réactivation accessible lorsque les actions du catalogue sont désactivées.
+
     - 2026-12-27-21-45 - manage-flatpak-engine-and-system-remotes
         * Afficher l’état réel du moteur Flatpak et confirmer son activation ou son retrait dans la page Paquets.
         * Configurer Flathub système et les intégrations Debian des bureaux détectés, avec conservation des applications, de leurs données et des dépôts au retrait.

@@ -376,7 +376,8 @@ export function DevOpsFlatpakPackages(){
   const {rows,current,pages}=tablePage(sortPackageRows(filtered,row=>[row.name,row.application]),navigation.page)
   const selectedRow=packages.find(row=>row.application===selected?.application)
   return <>
-    {writable&&<PackageCatalogActions engine="flatpak"/>}
+    <PackageCatalogActions engine="flatpak" disabled={!writable}
+      afterRefresh={<FlatpakEngineSwitch data={query.isSuccess?query.data:undefined}/>}/>
     {query.isError&&<p role="alert">Impossible de lire le catalogue Flatpak.</p>}
     <nav className="table-tabs apt-catalog-tabs" role="tablist" aria-label="Gestion Flatpak">
       {(['packages','repositories'] as const).map((id,index)=><button type="button" role="tab" id={'flatpak-tab-'+id}
@@ -390,6 +391,7 @@ export function DevOpsFlatpakPackages(){
         }}>{index?'Dépôts':'Paquet'}</button>)}
     </nav>
     <section role="tabpanel" id={'flatpak-panel-'+tab} aria-labelledby={'flatpak-tab-'+tab}>
+    {query.data?.admin&&<FlatpakEngineState engine={query.isSuccess?query.data.engine:undefined}/>}
     {query.data&&!writable&&query.data.engine.state!=='active'&&
       <p role="status">Le moteur Flatpak est indisponible. Le catalogue est en lecture seule.</p>}
     {tab==='repositories'?<Repositories data={query.data}/>:<>

@@ -125,6 +125,14 @@ async function measureCatalogues(routes, aptTabs, profiles, verifyStatus) {
           style.fontWeight === (custom ? '650' : '800') && style.marginBottom === (custom ? '7px' : '0px'),
         label + ' / style du titre ' + [style.fontSize, style.fontWeight, style.marginBottom])
         const rect = element => element.getBoundingClientRect()
+        if (engine === 'flatpak' && verifyStatus && actions) {
+          const toggle = actions.querySelector('[role="switch"]')
+          const refresh = toggle?.previousElementSibling
+          check(refresh?.textContent.trim() === 'Actualiser', label + ' / ordre Actualiser, 0/1')
+          check(toggle.nextElementSibling?.textContent.trim() === 'Mettre à jour', label + ' / ordre avant Mettre à jour')
+          check(rect(toggle).left >= rect(refresh).right - 1 &&
+            rect(toggle).top < rect(refresh).bottom, label + ' / placement horizontal du 0/1')
+        }
         const below = () => rect(target).top - rect(heading).bottom
         const result = {
           width, profile, engine, below:below(), above:rect(heading).top - rect(menu).bottom,
@@ -279,24 +287,43 @@ async function measureCatalogues(routes, aptTabs, profiles, verifyStatus) {
       }
       throw new Error(description)
     }
-    const home = await visit('/devops/system/packages')
-    const toggle = await until('Interrupteur Flatpak absent', () =>
-      home.querySelector('#devops-system-flatpak + .catalog-provider-actions [role="switch"]:not([disabled])'))
+    const path = '/devops/flatpak/packages/flatpak'
+    const selector = '.package-catalog-actions [role="switch"]:not([disabled])'
+    const catalogue = await visit(path)
+    const toggle = await until('Interrupteur du catalogue Flatpak absent', () => catalogue.querySelector(selector))
     check(toggle.getAttribute('aria-checked') === 'true', 'Flatpak actif sur l’hôte')
+    const confirmation = (page, label) => until('Overview indisponible', () =>
+      [...page.querySelectorAll('dialog[open] button:not([disabled])')].find(button => button.textContent === label))
     toggle.click()
-    const confirm = await until('Overview de désactivation indisponible', () =>
-      [...home.querySelectorAll('dialog[open] button:not([disabled])')].find(button => button.textContent === 'Confirmer'))
-    check(toggle.getAttribute('aria-checked') === 'true', 'Pas de bascule avant confirmation')
-    check(confirm.closest('dialog').textContent.includes('dépôts sont conservés'), 'Overview des données conservées')
-    confirm.click()
+    const cancel = await confirmation(catalogue, 'Annuler')
+    cancel.click()
+    await until('Overview encore ouvert après annulation', () => !catalogue.querySelector('dialog[open]'))
+    check(toggle.getAttribute('aria-checked') === 'true', 'Annulation sans bascule')
+    toggle.click()
+    const disable = await confirmation(catalogue, 'Confirmer')
+    check(disable.closest('dialog').textContent.includes('dépôts sont conservés'), 'Overview des données conservées')
+    disable.click()
     check(toggle.getAttribute('aria-checked') === 'true', 'Pas de bascule avant observation')
     await until('Flatpak désactivé après observation', () => toggle.getAttribute('aria-checked') === 'false')
-    const catalogue = await visit('/devops/flatpak/packages/flatpak')
-    const table = await until('Catalogue Flatpak encore consultable', () =>
-      catalogue.querySelector('table[aria-label="Paquets Flatpak"] tbody')?.textContent.includes('Fixture Flatpak') &&
-      catalogue.querySelector('table[aria-label="Paquets Flatpak"]'))
+    check(toggle.previousElementSibling.disabled && toggle.nextElementSibling.disabled,
+      'Actualiser et Mettre à jour désactivés à 0')
+    const table = catalogue.querySelector('table[aria-label="Paquets Flatpak"]')
+    check(table?.textContent.includes('Fixture Flatpak'), 'Catalogue toujours consultable')
     check(!table.querySelector('[aria-label="Éditer"], [aria-label="Actualiser"]'), 'Catalogue en lecture seule')
     check(!catalogue.querySelector('form[aria-label="Ajouter un paquet Flatpak"]'), 'Ajout protégé moteur absent')
+    const home = await visit('/devops/system/packages')
+    const homeSelector = '#devops-system-flatpak + .catalog-provider-actions [role="switch"]:not([disabled])'
+    const homeToggle = await until('Interrupteur du bloc Flatpak absent', () => home.querySelector(homeSelector))
+    check(homeToggle.getAttribute('aria-checked') === 'false', 'Le bloc Paquets reflète le même état 0')
+    const reopened = await visit(path)
+    const enableToggle = await until('Réactivation depuis le catalogue indisponible', () => reopened.querySelector(selector))
+    enableToggle.click()
+    const enable = await confirmation(reopened, 'Confirmer')
+    check(enable.closest('dialog').textContent.includes('Flathub au niveau système'), 'Même Overview d’activation')
+    enable.click()
+    await until('Flatpak activé après observation', () => enableToggle.getAttribute('aria-checked') === 'true')
+    check(!enableToggle.previousElementSibling.disabled && !enableToggle.nextElementSibling.disabled,
+      'Actions du catalogue disponibles à 1')
     frame.remove()
   }
   return results
@@ -353,10 +380,10 @@ async function checkBrowser(dist, binary, options, verifyStatus) {
         let body = ''
         for await (const chunk of req) body += chunk
         const plan = JSON.parse(body)
-        assert.equal(plan.action, 'uninstall')
+        assert.equal(plan.action, engineState === 'active' ? 'uninstall' : 'install')
         assert.equal(plan.confirmed, true)
-        setTimeout(() => { engineState = 'absent' }, 300)
-        json({id:plan.request_id,action:'uninstall',state:'pending',error:null})
+        setTimeout(() => { engineState = plan.action === 'install' ? 'active' : 'absent' }, 300)
+        json({id:plan.request_id,action:plan.action,state:'pending',error:null})
       } else if (req.method === 'GET' && /^\/api\/v1\/devops\/apt-repositories\/[^/]+\/packages$/.test(path)) {
         json({items:[], page:1, total:0})
       } else if (req.method === 'GET' && /^\/assets\/[\w.-]+\.(js|css)$/.test(path)) {
