@@ -182,8 +182,8 @@ export function PackageUpdateIndicator({open}:{open:()=>void}){
   </button>
 }
 
-export function PackageCatalogActions({engine,compactTarget,disabled=false,afterRefresh}:{
-  engine:Engine;compactTarget?:RefObject<HTMLDivElement|null>;disabled?:boolean;afterRefresh?:ReactNode
+export function PackageCatalogActions({engine,compactTarget,disabled=false,afterUpdate}:{
+  engine:Engine;compactTarget?:RefObject<HTMLDivElement|null>;disabled?:boolean;afterUpdate?:ReactNode
 }){
   const client=useQueryClient()
   const status=useCatalogStatus()
@@ -207,17 +207,17 @@ export function PackageCatalogActions({engine,compactTarget,disabled=false,after
   const refreshLabel=refreshState?.state==='pending'?'Actualisation demandée…':
     refreshState?.state==='failed'?'Actualisation incomplète. Le dernier relevé disponible est conservé.':''
   const controls=status.data?.admin&&<div className={compactTarget?'package-catalog-actions package-catalog-actions-compact':'package-catalog-actions'}
-    style={afterRefresh?{flexWrap:'nowrap',whiteSpace:'nowrap'}:undefined}>
+    style={afterUpdate?{flexWrap:'nowrap',whiteSpace:'nowrap'}:undefined}>
     <button className="secondary-button" type="button" onClick={()=>refresh.mutate()}
       aria-label={compactTarget?'Actualiser':undefined} title={compactTarget?'Actualiser':undefined}
       disabled={disabled||refresh.isPending||refreshState?.state==='pending'}>
       <ActionIcon path={refreshIcon}/>{!compactTarget&&'Actualiser'}
     </button>
-    {afterRefresh}
     <button type="button" disabled={disabled||!status.data.counts[engine]} onClick={()=>setView('plan')}
       aria-label={compactTarget?'Mise à jour':undefined} title={compactTarget?'Mise à jour':undefined}>
       <ActionIcon path={updateIcon}/>{!compactTarget&&'Mettre à jour'}
     </button>
+    {afterUpdate}
   </div>
   return <>{!compactTarget&&<span ref={marker} hidden/>}
     {heading?createPortal(controls,heading):controls}

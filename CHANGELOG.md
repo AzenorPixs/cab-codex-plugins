@@ -1,5 +1,8 @@
 # Historique des versions
 
+    - 2026-12-27-23-08 - move-flatpak-engine-switch-after-update
+        * Placer le 0/1 du catalogue Flatpak tout à droite, immédiatement après Mettre à jour.
+
     - 2026-12-27-22-51 - add-flatpak-engine-switch-to-catalogue
         * Afficher le 0/1 après Actualiser dans le catalogue Flatpak et réutiliser l’état hôte et l’Overview du bloc Paquets.
         * Garder la réactivation accessible lorsque les actions du catalogue sont désactivées.

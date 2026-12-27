@@ -272,6 +272,8 @@ La publication Git à version constante suit son reçu CAB.
 
 [refine-devops-package-table-status](openspec/changes/archive/2026-12-27-refine-devops-package-table-status/), code non attribué. Colonnes Suite et État des dépôts APT, clé GPG entière, URL tronquée et pictogrammes des catalogues. OpenSpec strict, Chromium, Firefox, TypeScript et report TED vérifiés. La publication Git suit son reçu CAB.
 
+[move-flatpak-engine-switch-after-update](openspec/changes/archive/2026-12-28-move-flatpak-engine-switch-after-update/), code non attribué. Interrupteur 0/1 après Mettre à jour, à droite de la barre d’actions Flatpak. Chromium et Firefox à 390 et 1 440 px et report TED attestés. La publication Git suit son reçu CAB.
+
 [add-flatpak-engine-switch-to-catalogue](openspec/changes/archive/2026-12-27-add-flatpak-engine-switch-to-catalogue/), code non attribué. Bascule 0/1 après Actualiser dans le catalogue Flatpak, état hôte et confirmation partagés avec le bloc Paquets. Chromium et Firefox à 390 et 1 440 px et report TED attestés. La publication Git suit son reçu CAB.
 
 [manage-flatpak-engine-and-system-remotes](openspec/changes/archive/2026-12-27-manage-flatpak-engine-and-system-remotes/), code non attribué. État observé du moteur Flatpak, activation APT et Flathub système, retrait sans purge et dépôts multiples. Validation du portail actif par TED, 40 tests sur PostgreSQL isolé et scénario Chromium et Firefox. La publication Git suit son reçu CAB.

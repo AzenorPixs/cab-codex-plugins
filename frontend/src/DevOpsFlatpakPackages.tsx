@@ -377,7 +377,7 @@ export function DevOpsFlatpakPackages(){
   const selectedRow=packages.find(row=>row.application===selected?.application)
   return <>
     <PackageCatalogActions engine="flatpak" disabled={!writable}
-      afterRefresh={<FlatpakEngineSwitch data={query.isSuccess?query.data:undefined}/>}/>
+      afterUpdate={<FlatpakEngineSwitch data={query.isSuccess?query.data:undefined}/>}/>
     {query.isError&&<p role="alert">Impossible de lire le catalogue Flatpak.</p>}
     <nav className="table-tabs apt-catalog-tabs" role="tablist" aria-label="Gestion Flatpak">
       {(['packages','repositories'] as const).map((id,index)=><button type="button" role="tab" id={'flatpak-tab-'+id}

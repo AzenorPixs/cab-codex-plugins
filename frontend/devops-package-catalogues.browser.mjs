@@ -127,11 +127,12 @@ async function measureCatalogues(routes, aptTabs, profiles, verifyStatus) {
         const rect = element => element.getBoundingClientRect()
         if (engine === 'flatpak' && verifyStatus && actions) {
           const toggle = actions.querySelector('[role="switch"]')
-          const refresh = toggle?.previousElementSibling
-          check(refresh?.textContent.trim() === 'Actualiser', label + ' / ordre Actualiser, 0/1')
-          check(toggle.nextElementSibling?.textContent.trim() === 'Mettre à jour', label + ' / ordre avant Mettre à jour')
-          check(rect(toggle).left >= rect(refresh).right - 1 &&
-            rect(toggle).top < rect(refresh).bottom, label + ' / placement horizontal du 0/1')
+          const update = toggle?.previousElementSibling
+          const refresh = update?.previousElementSibling
+          check(refresh?.textContent.trim() === 'Actualiser' && update.textContent.trim() === 'Mettre à jour',
+            label + ' / ordre Actualiser, Mettre à jour, 0/1')
+          check(toggle === actions.lastElementChild && rect(toggle).left >= rect(update).right - 1 &&
+            rect(toggle).top < rect(update).bottom, label + ' / 0/1 tout à droite de Mettre à jour')
         }
         const below = () => rect(target).top - rect(heading).bottom
         const result = {
@@ -305,7 +306,7 @@ async function measureCatalogues(routes, aptTabs, profiles, verifyStatus) {
     disable.click()
     check(toggle.getAttribute('aria-checked') === 'true', 'Pas de bascule avant observation')
     await until('Flatpak désactivé après observation', () => toggle.getAttribute('aria-checked') === 'false')
-    check(toggle.previousElementSibling.disabled && toggle.nextElementSibling.disabled,
+    check(toggle.previousElementSibling.disabled && toggle.previousElementSibling.previousElementSibling.disabled,
       'Actualiser et Mettre à jour désactivés à 0')
     const table = catalogue.querySelector('table[aria-label="Paquets Flatpak"]')
     check(table?.textContent.includes('Fixture Flatpak'), 'Catalogue toujours consultable')
@@ -322,7 +323,7 @@ async function measureCatalogues(routes, aptTabs, profiles, verifyStatus) {
     check(enable.closest('dialog').textContent.includes('Flathub au niveau système'), 'Même Overview d’activation')
     enable.click()
     await until('Flatpak activé après observation', () => enableToggle.getAttribute('aria-checked') === 'true')
-    check(!enableToggle.previousElementSibling.disabled && !enableToggle.nextElementSibling.disabled,
+    check(!enableToggle.previousElementSibling.disabled && !enableToggle.previousElementSibling.previousElementSibling.disabled,
       'Actions du catalogue disponibles à 1')
     frame.remove()
   }

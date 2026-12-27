@@ -6120,7 +6120,7 @@ CAB MUST classer les tableaux des trois moteurs sur la colonne Application / Paq
 
 ### Requirement: Cycle de vie du moteur Flatpak système
 
-CAB MUST afficher le même 0/1 à droite du titre du bloc Flatpak et après Actualiser dans le catalogue, selon l’état réellement observé sur l’hôte. Seul un administrateur MUST pouvoir confirmer un changement dans un Overview présentant les effets APT et Flatpak. CAB MUST distinguer l’absence, la configuration incomplète et l’observation indisponible. CAB MUST limiter les catalogues à la consultation si le moteur est indisponible, y compris via API, et conserver les derniers relevés.
+CAB MUST afficher le même 0/1 à droite du titre du bloc Flatpak et après Mettre à jour dans le catalogue, selon l’état réellement observé sur l’hôte. Seul un administrateur MUST pouvoir confirmer un changement dans un Overview présentant les effets APT et Flatpak. CAB MUST distinguer l’absence, la configuration incomplète et l’observation indisponible. CAB MUST limiter les catalogues à la consultation si le moteur est indisponible, y compris via API, et conserver les derniers relevés.
 
 #### Scenario: Activer le moteur Flatpak
 
@@ -6144,7 +6144,7 @@ CAB MUST afficher le même 0/1 à droite du titre du bloc Flatpak et après Actu
 #### Scenario: Consulter et utiliser la bascule depuis le catalogue
 
 - **WHEN** un administrateur ouvre le catalogue Flatpak à 390 ou 1440 pixels
-- **THEN** l’ordre des actions est Actualiser, interrupteur 0/1 et Mettre à jour
+- **THEN** l’ordre des actions est Actualiser, Mettre à jour et interrupteur 0/1 tout à droite
 - **AND** l’interrupteur ouvre le même Overview que le bloc Flatpak de la page Paquets
 - **AND** le dernier état observé reste affiché pendant la confirmation et la bascule suit le nouveau relevé de l’hôte
 
