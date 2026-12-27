@@ -1,5 +1,8 @@
 # Historique des versions
 
+    - 2026-12-27-18-59 - show-psql-in-apt-linked-packages
+        * Préremplir les paquets liés additionnels avec psql dans chaque fiche PostgreSQL et conserver le nom APT versionné à l’enregistrement.
+
     - 2026-12-27-17-54 - restrict-devops-postgresql-catalogue
         * Limiter PostgreSQL aux majeures 16 à 19 et permettre l’édition et l’actualisation de chaque variante depuis le catalogue APT.
         * Classer les tableaux APT, Github et Flatpak par application puis paquet.

@@ -6098,7 +6098,8 @@ Sur Debian 13, CAB MUST gérer uniquement les serveurs PostgreSQL 16, 17, 18 et 
 
 - **WHEN** un administrateur édite une ligne PostgreSQL
 - **THEN** CAB MUST identifier la variante par sa clé de catalogue et permettre l’édition du libellé et des paquets liés additionnels
-- **AND** CAB conserve le nom du paquet serveur, son dépôt et le lien obligatoire vers son client psql
+- **AND** le champ Paquets liés additionnels MUST être prérempli avec psql suivi des autres liens enregistrés
+- **AND** CAB conserve le nom du paquet serveur, son dépôt et le lien obligatoire vers son paquet client versionné en traduisant l’alias psql
 - **AND** l’enregistrement vérifie les révisions et laisse les opérations de paquets indépendantes
 
 #### Scenario: Actualiser depuis une ligne PostgreSQL

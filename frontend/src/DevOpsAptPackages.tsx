@@ -267,12 +267,17 @@ function EditPackage({row,busy,close}:{row:Package;busy:boolean;close:()=>void})
   const client=useQueryClient()
   const [expectedRevision]=useState(row.metadata_revision)
   const requiredLink=row.postgresql?'postgresql-client-'+row.postgresql.major:null
-  const [initialLinks]=useState(row.links.filter(link=>link!==requiredLink).join(', '))
+  const [initialLinks]=useState(requiredLink
+    ? ['psql',...row.links.filter(link=>link!==requiredLink)].join(', ')
+    : row.links.join(', '))
   const [draft,setDraft]=useState<PackageDraft>(()=>({
     name:row.name,package:row.package,linked:initialLinks,
     repositories:{...row.link_repositories,[row.package]:row.repository},
   }))
-  const linked=[requiredLink,draft.linked].filter(Boolean).join(', ')
+  const linked=requiredLink
+    ? draft.linked.split(',').map(link=>link.trim()==='psql'?requiredLink:link.trim()).join(', ')
+    : draft.linked
+  const requiredLinkMissing=requiredLink!==null&&!linked.split(',').some(link=>link.trim()===requiredLink)
   const discovery=useMutation({
     mutationFn:()=>api<{options:Options}>(endpoint+'/discover',{
       ...draft,linked,repositories:{},variant:row.postgresql?row.id:undefined,
@@ -300,14 +305,15 @@ function EditPackage({row,busy,close}:{row:Package;busy:boolean;close:()=>void})
     <dl><dt>Paquet APT</dt><dd>{row.package}</dd><dt>Dépôt enregistré</dt><dd>{row.repository_name??'—'}</dd></dl>
     <form onSubmit={event=>{
       event.preventDefault()
-      if(!pending&&!busy&&!mustVerify&&!choicesMissing)save.mutate()
+      if(!pending&&!busy&&!mustVerify&&!choicesMissing&&!requiredLinkMissing)save.mutate()
     }}>
       <label>Nom de l’application <input required maxLength={120} value={draft.name} disabled={pending}
         onChange={event=>setDraft({...draft,name:event.target.value})}/></label>
       {requiredLink&&<p>Paquet lié obligatoire · {requiredLink} (psql)</p>}
       <label>{requiredLink?'Paquets liés additionnels':'Paquets liés'} (séparés par des virgules) <input value={draft.linked} disabled={pending}
         onChange={event=>{setDraft({...draft,linked:event.target.value});discovery.reset()}}/></label>
-      <button type="button" className="secondary-button" disabled={pending||busy||!draft.name.trim()}
+      {requiredLinkMissing&&<p role="status">Conservez psql dans la liste des paquets liés.</p>}
+      <button type="button" className="secondary-button" disabled={pending||busy||requiredLinkMissing||!draft.name.trim()}
         onClick={()=>discovery.mutate()}>Vérifier les dépôts</button>
       {Object.entries(discovery.data?.options??{}).map(([name,choices])=><label key={name}>
         Dépôt pour {name} <select required disabled={pending} value={draft.repositories[name]??''}
@@ -316,7 +322,7 @@ function EditPackage({row,busy,close}:{row:Package;busy:boolean;close:()=>void})
           {choices.map(choice=><option key={choice.id} value={choice.id}>{choice.name} · {choice.version}</option>)}
         </select>
       </label>)}
-      <button type="submit" disabled={pending||busy||mustVerify||choicesMissing}>Enregistrer</button>
+      <button type="submit" disabled={pending||busy||mustVerify||choicesMissing||requiredLinkMissing}>Enregistrer</button>
     </form>
     {busy&&<p role="status">{message('apt-operation-pending')}</p>}
     {(save.isError||discovery.isError)&&<p role="alert">{message(save.error??discovery.error)}</p>}
