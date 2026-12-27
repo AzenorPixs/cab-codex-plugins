@@ -1,5 +1,9 @@
 # Historique des versions
 
+    - 2026-12-27-10-57 - refine-devops-package-table-status
+        * Afficher la suite et l’état des dépôts APT dans des colonnes dédiées, préserver la clé GPG entière et tronquer les URL longues.
+        * Harmoniser les pictogrammes Installé et Absent dans les catalogues APT, Github et Flatpak.
+
 ## 4.28.10 - 2026-12-24-12-26 - Publié
 
     - 2026-12-24-12-26 - archive-attested-blocked-runs

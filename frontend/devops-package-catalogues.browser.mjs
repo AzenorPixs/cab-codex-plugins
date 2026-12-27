@@ -21,7 +21,9 @@ const catalogues = {
         checked_at:date, actions:[], operations:[], links:[]},
     ], repositories:[
       {id:'debian', name:'Debian', uri:'https://example.org/debian', suite:'trixie',
-        active:true, configurable:true, checked_at:date, keys:[], operations:[]},
+        active:true, configurable:true, checked_at:date,
+        keys:[{fingerprint:'1234567890ABCDEF1234567890ABCDEF12345678', expires:'2027-12-22'}],
+        operations:[]},
     ],
   },
   github: {packages:[
@@ -36,9 +38,37 @@ const catalogues = {
   ]},
 }
 
-async function measureCatalogues(routes, aptTabs, profiles) {
+for (const {engine} of routes) {
+  const [installed] = catalogues[engine].packages
+  catalogues[engine].packages.push({...installed, name:'Fixture absente', local:null,
+    package:'fixture-absent', repository:'fixture/absent', url:'https://github.com/fixture/absent',
+    application:'org.example.Absent'})
+}
+catalogues.apt.repositories.push(
+  {...catalogues.apt.repositories[0], id:'mongodb', name:'MongoDB', suite:'trixie/mongodb-org/8.0',
+    uri:'https://example.org/' + 'long-depot-path/'.repeat(40)},
+  {...catalogues.apt.repositories[0], id:'nvidia', name:'NVIDIA', suite:'/', active:false},
+)
+
+async function measureCatalogues(routes, aptTabs, profiles, verifyStatus) {
   function check(condition, message) {
     if (!condition) throw new Error(message)
+  }
+
+  function checkPresence(table, window, label) {
+    for (const [status, color] of [['Installé', null], ['Absent', 'rgb(255, 255, 255)']]) {
+      const icon = table.querySelector('.package-status-icons [aria-label="' + status + '"]')
+      check(icon?.title === status, label + ' / libellé ' + status)
+      const computed = window.getComputedStyle(icon)
+      const path = icon.querySelector('path')?.getAttribute('d')
+      if (color) {
+        check(path === 'M5 12h14' && computed.color === color &&
+          computed.backgroundColor !== computed.color, label + ' / tiret blanc')
+      } else {
+        const [red, green, blue] = computed.color.match(/\d+/g).map(Number)
+        check(path === 'm4 12 5 5L20 6' && green > red && green > blue, label + ' / coche verte')
+      }
+    }
   }
 
   const results = []
@@ -72,6 +102,9 @@ async function measureCatalogues(routes, aptTabs, profiles) {
         await page.fonts.ready
         await new Promise(done => frame.contentWindow.requestAnimationFrame(done))
         check(frame.contentWindow.innerWidth === width, label + ' / largeur inattendue')
+        if (verifyStatus) {
+          checkPresence(page.querySelector('table[aria-label="' + table + '"]'), frame.contentWindow, label)
+        }
         const style = frame.contentWindow.getComputedStyle(heading)
         const custom = profile === 'custom'
         check(style.fontSize === (custom ? '29px' : width === 390 ? '30px' : '36px') &&
@@ -105,6 +138,30 @@ async function measureCatalogues(routes, aptTabs, profiles) {
             }))
             await new Promise(done => frame.contentWindow.requestAnimationFrame(done))
             checkTab(to, tableLabel)
+            if (verifyStatus && to === 1) {
+              const repositories = panel.querySelector('table')
+              const headers = [...repositories.querySelectorAll('th')].map(cell => cell.textContent)
+              check(headers.join('|') === 'Nom du dépôt|URL du dépôt|Suite|Clé GPG|État|Horodatage|Actions',
+                label + ' / ordre des colonnes')
+              const rows = [...repositories.querySelectorAll('tbody tr')].slice(0, 3)
+              const suites = rows.map(row => row.cells[2].textContent)
+              check(suites.join('|') === 'trixie|8.0|-', label + ' / suites ' + suites.join('|'))
+              check(rows.every(row => row.cells[0].children.length === 1), label + ' / nom seul')
+              const url = rows[1].cells[1].querySelector('span')
+              check(url.title === url.textContent && url.clientWidth > 0 && url.scrollWidth > url.clientWidth &&
+                frame.contentWindow.getComputedStyle(url).textOverflow === 'ellipsis', label + ' / URL longue')
+              const key = rows[0].cells[3]
+              const fingerprint = key.querySelector('span')
+              const expiration = key.querySelector('small')
+              check(fingerprint?.textContent === '1234567890ABCDEF1234567890ABCDEF12345678' &&
+                expiration?.textContent?.startsWith('Valide jusqu’au '), label + ' / contenu Clé GPG')
+              for (const line of [fingerprint, expiration]) {
+                check(line.clientWidth > 0 && line.scrollWidth <= line.clientWidth &&
+                  frame.contentWindow.getComputedStyle(line).textOverflow !== 'ellipsis',
+                label + ' / Clé GPG entière')
+              }
+              checkPresence(repositories, frame.contentWindow, label + ' / dépôts')
+            }
           }
         }
         results.push(result)
@@ -115,7 +172,7 @@ async function measureCatalogues(routes, aptTabs, profiles) {
   return results
 }
 
-async function checkBrowser(dist, binary, options) {
+async function checkBrowser(dist, binary, options, verifyStatus) {
   const index = await readFile(join(dist, 'index.html'))
   const profile = await mkdtemp(join(tmpdir(), 'cab-catalogues-profile-'))
   let finish
@@ -134,7 +191,7 @@ async function checkBrowser(dist, binary, options) {
         respond('text/html', '<!doctype html><meta charset="utf-8"><script defer src="/verification.js"></script>')
       } else if (path === '/verification.js' && req.method === 'GET') {
         respond('text/javascript',
-          '(' + measureCatalogues.toString() + ')(' + [routes, aptTabs, profiles].map(value => JSON.stringify(value)).join(',') +
+          '(' + measureCatalogues.toString() + ')(' + [routes, aptTabs, profiles, verifyStatus].map(value => JSON.stringify(value)).join(',') +
           ').then(results => ({results}), error => ({error:error.message})).then(value => fetch("/result", {method:"POST",body:JSON.stringify(value)}))')
       } else if (path === '/result' && req.method === 'POST') {
         let body = ''
@@ -227,8 +284,8 @@ const [candidate, parent, ...extra] = process.argv.slice(2)
 assert.ok(candidate && !extra.length,
   'Usage : node devops-package-catalogues.browser.mjs <build candidat> [build parent]')
 for (const [binary, options] of browsers) {
-  const previous = parent ? await checkBrowser(resolve(parent), binary, options) : null
-  const current = await checkBrowser(resolve(candidate), binary, options)
+  const previous = parent ? await checkBrowser(resolve(parent), binary, options, false) : null
+  const current = await checkBrowser(resolve(candidate), binary, options, true)
   verifyResults(current, previous, binary)
   console.log(binary, JSON.stringify({candidate:current, parent:previous}))
 }

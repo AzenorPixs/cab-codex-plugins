@@ -8,7 +8,6 @@ import {filterTableRows,TableFiller,TableNavigation,tablePage,useTableSearch} fr
 
 const endpoint='devops/apt-packages'
 const aptTabs=[{id:'packages',label:'Paquets'},{id:'sources',label:'Dépôts'}] as const
-const keyLine={display:'block',maxInlineSize:'22ch',overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'} as const
 const labels={
   install:'Installer',update:'Mettre à jour',uninstall:'Désinstaller','refresh-package':'Actualiser',
   add:'Ajouter un dépôt',edit:'Éditer',activate:'Activer le dépôt',deactivate:'Désactiver le dépôt',refresh:'Actualiser',
@@ -313,8 +312,8 @@ function RepositoryKey({row,open}:{row:Repository;open:()=>void}){
   const key=row.keys[0]
   if(!key)return <>—</>
   const value=<>
-    <span style={keyLine} title={key.fingerprint}>{key.fingerprint}</span>
-    {key.expires&&<small style={keyLine}>Valide jusqu’au {new Date(key.expires).toLocaleDateString('fr-FR')}</small>}
+    <span title={key.fingerprint}>{key.fingerprint}</span>
+    {key.expires&&<small>Valide jusqu’au {new Date(key.expires).toLocaleDateString('fr-FR')}</small>}
   </>
   const label=`Afficher les ${row.keys.length} clés GPG de ${row.name}`
   return row.keys.length>1?<button type="button" className="text-button" aria-label={label} title={label}
@@ -326,25 +325,32 @@ function Repositories({data,open}:{data?:Catalog;open:(selection:Selection)=>voi
   const filtered=filterTableRows(data?.repositories??[],navigation.query,row=>[row.name,row.uri,row.suite,row.active?'Actif':'Désactivé'])
   const {rows,current,pages}=tablePage(filtered,navigation.page)
   return <>
-    <div className="table-wrap"><table className="monitor-table" aria-label="Dépôts APT">
-      <thead><tr><th scope="col">Nom du dépôt</th><th scope="col">URL du dépôt</th><th scope="col">Clé GPG</th>
+    <div className="table-wrap"><table className="monitor-table apt-repositories-table" aria-label="Dépôts APT">
+      <thead><tr><th scope="col">Nom du dépôt</th><th scope="col" className="apt-repository-url">URL du dépôt</th>
+        <th scope="col">Suite</th><th scope="col">Clé GPG</th><th scope="col">État</th>
         <th scope="col">Horodatage</th><th scope="col">Actions</th></tr></thead>
       <tbody>{rows.map(row=>{
         const details=(action?:Action)=>open({kind:'source',name:row.id,action})
         return <tr key={row.id}>
-          <td><button className="text-button" type="button" onClick={()=>details()}>{row.name}</button>
-            <small>{row.suite} · {row.active?'Actif':'Désactivé'}</small></td>
-          <td>{row.uri}</td>
-          <td data-label="Clé GPG"><RepositoryKey row={row} open={()=>details()}/></td>
+          <td data-label="Nom du dépôt"><button className="text-button" type="button" onClick={()=>details()}>{row.name}</button></td>
+          <td className="apt-repository-url" data-label="URL du dépôt"><span title={row.uri}>{row.uri}</span></td>
+          <td data-label="Suite">{row.suite.slice(row.suite.lastIndexOf('/')+1)||'-'}</td>
+          <td className="apt-repository-key" data-label="Clé GPG"><RepositoryKey row={row} open={()=>details()}/></td>
+          <td data-label="État"><div className="package-status-icons">
+            <button type="button" className={'lifecycle-icon '+(row.active?'ready':'')}
+              aria-label={row.active?'Installé':'Absent'} title={row.active?'Installé':'Absent'} onClick={()=>details()}>
+              <ActionIcon path={row.active?'m4 12 5 5L20 6':'M5 12h14'}/>
+            </button>
+          </div></td>
           <SessionTimestampCell value={row.checked_at??''}/>
-          <td><div className="session-actions">{data?.admin&&<>
+          <td data-label="Actions"><div className="session-actions">{data?.admin&&<>
             <Icon action="refresh" disabled={data.busy||!row.active} click={()=>details('refresh')}/>
             <Icon action="edit" disabled={data.busy||!row.configurable} click={()=>details('edit')}/>
             <Icon action={row.active?'deactivate':'activate'} disabled={data.busy||!row.configurable}
               click={()=>details(row.active?'deactivate':'activate')}/>
           </>}</div></td>
         </tr>
-      })}<TableFiller count={rows.length} columns={5} empty={data?'Aucun résultat.':'Chargement des dépôts…'}/></tbody>
+      })}<TableFiller count={rows.length} columns={7} empty={data?'Aucun résultat.':'Chargement des dépôts…'}/></tbody>
     </table></div>
     <TableNavigation {...navigation} {...{current,pages}} total={filtered.length}
       label="Navigation des dépôts APT" searchLabel="Rechercher un dépôt"/>

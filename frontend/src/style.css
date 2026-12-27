@@ -817,6 +817,30 @@ header .brand {
   height: 2rem;
   padding: 0;
 }
+.package-status-icons .lifecycle-icon[aria-label="Absent"] {
+  color: #fff;
+  background: #56636b;
+  border-color: #56636b;
+}
+:root:not([data-compact-tables]) .apt-repositories-table .apt-repository-url {
+  width: 100%;
+  max-width: 0;
+  min-width: 7rem;
+}
+.apt-repository-key :is(span, small) {
+  display: block;
+  white-space: nowrap;
+}
+:root[data-compact-tables] .apt-repository-key :is(span, small) {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.apt-repository-url > span {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .package-status-icons .package-update-indicator {
   color: var(--package-update-color);
 }
