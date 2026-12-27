@@ -4,7 +4,7 @@ import {ActionIcon} from './Actions'
 import {PackageCatalogActions,PackageUpdateIndicator} from './SystemUpdate'
 import {api,ApiError} from './api'
 import {SessionTimestampCell} from './SessionLifecycle'
-import {filterTableRows,TableFiller,TableNavigation,tablePage,useTableSearch} from './TableNavigation'
+import {filterTableRows,sortPackageRows,TableFiller,TableNavigation,tablePage,useTableSearch} from './TableNavigation'
 
 export const endpoint='devops/apt-packages'
 const aptTabs=[{id:'packages',label:'Paquets'},{id:'sources',label:'Dépôts'}] as const
@@ -63,6 +63,8 @@ const diagnostics:Record<string,string>={
   'apt-observation-unavailable':'Le relevé APT est indisponible. Le dernier relevé est conservé.',
   'apt-operation-pending':'Une autre opération APT est en cours ou son effet reste à vérifier.',
   'apt-source-inactive':'Préparez le dépôt et ses index avant de confirmer l’opération.',
+  'apt-postgresql-managed-catalog':'Les serveurs PostgreSQL de cette Debian sont définis par le catalogue CAB.',
+  'apt-postgresql-identity-fixed':'Le paquet serveur, son dépôt et le lien psql restent associés à la variante.',
   'apt-postgresql-used-by-cab':'Ce serveur PostgreSQL est utilisé par CAB.',
   'apt-postgresql-source-unknown':'La provenance du paquet PostgreSQL installé est indéterminée.',
   'apt-postgresql-source-changed':'La provenance locale a changé depuis le dernier relevé.',
@@ -159,6 +161,9 @@ export function Confirmation({selection,repository,busy}:{selection:Selection;re
     </form>}
     {!editing&&action!=='refresh-package'&&!result&&<button type="button" disabled={busy||preview.isPending}
       onClick={()=>preview.mutate()}>Préparer · {labels[action]}</button>}
+    {action==='refresh-package'&&selection.kind==='postgresql'&&repository&&!repository.active&&
+      <p>Le dépôt {repository.name} est inactif. Actualiser relève les paquets locaux et les index actifs.
+        L’activation du dépôt fait l’objet d’une confirmation distincte.</p>}
     {result&&<div>
       {action==='prepare-source'&&<p>{result.activation?'Le dépôt sera activé et ses index signés seront actualisés.':
         'Les index signés du dépôt seront actualisés.'}</p>}
@@ -261,13 +266,17 @@ function AddPackage(){
 function EditPackage({row,busy,close}:{row:Package;busy:boolean;close:()=>void}){
   const client=useQueryClient()
   const [expectedRevision]=useState(row.metadata_revision)
-  const [initialLinks]=useState(row.links.join(', '))
+  const requiredLink=row.postgresql?'postgresql-client-'+row.postgresql.major:null
+  const [initialLinks]=useState(row.links.filter(link=>link!==requiredLink).join(', '))
   const [draft,setDraft]=useState<PackageDraft>(()=>({
     name:row.name,package:row.package,linked:initialLinks,
     repositories:{...row.link_repositories,[row.package]:row.repository},
   }))
+  const linked=[requiredLink,draft.linked].filter(Boolean).join(', ')
   const discovery=useMutation({
-    mutationFn:()=>api<{options:Options}>(endpoint+'/discover',{...draft,repositories:{}}),
+    mutationFn:()=>api<{options:Options}>(endpoint+'/discover',{
+      ...draft,linked,repositories:{},variant:row.postgresql?row.id:undefined,
+    }),
     onSuccess:({options})=>setDraft(current=>{
       const repositories:Record<string,string>={}
       for(const [name,choices] of Object.entries(options)){
@@ -279,8 +288,8 @@ function EditPackage({row,busy,close}:{row:Package;busy:boolean;close:()=>void})
     }),
   })
   const save=useMutation({
-    mutationFn:()=>api(endpoint+'/'+encodeURIComponent(row.package)+'/metadata',{
-      name:draft.name,linked:draft.linked,repositories:draft.repositories,expected_revision:expectedRevision,
+    mutationFn:()=>api(endpoint+'/'+encodeURIComponent(row.id??row.package)+'/metadata',{
+      name:draft.name,linked,repositories:draft.repositories,expected_revision:expectedRevision,
     }),
     onSuccess:async()=>{await client.invalidateQueries({queryKey:[endpoint]});close()},
   })
@@ -295,7 +304,8 @@ function EditPackage({row,busy,close}:{row:Package;busy:boolean;close:()=>void})
     }}>
       <label>Nom de l’application <input required maxLength={120} value={draft.name} disabled={pending}
         onChange={event=>setDraft({...draft,name:event.target.value})}/></label>
-      <label>Paquets liés (séparés par des virgules) <input value={draft.linked} disabled={pending}
+      {requiredLink&&<p>Paquet lié obligatoire · {requiredLink} (psql)</p>}
+      <label>{requiredLink?'Paquets liés additionnels':'Paquets liés'} (séparés par des virgules) <input value={draft.linked} disabled={pending}
         onChange={event=>{setDraft({...draft,linked:event.target.value});discovery.reset()}}/></label>
       <button type="button" className="secondary-button" disabled={pending||busy||!draft.name.trim()}
         onClick={()=>discovery.mutate()}>Vérifier les dépôts</button>
@@ -316,10 +326,10 @@ function EditPackage({row,busy,close}:{row:Package;busy:boolean;close:()=>void})
 function Packages({data,open}:{data?:Catalog;open:(selection:Selection)=>void}){
   const navigation=useTableSearch()
   const filtered=filterTableRows(data?.packages??[],navigation.query,row=>[row.name,row.package,row.repository_name,row.local,row.candidate])
-  const {rows,current,pages}=tablePage(filtered,navigation.page)
+  const {rows,current,pages}=tablePage(sortPackageRows(filtered,row=>[row.name,row.package,row.postgresql?.source]),navigation.page)
   return <>
     <div className="table-wrap"><table className="monitor-table" aria-label="Paquets APT gérés">
-      <thead><tr><th scope="col">Application<br/>Paquet</th><th scope="col">Dépôt</th><th scope="col">Version locale</th>
+      <thead><tr><th scope="col" aria-sort="ascending">Application<br/>Paquet</th><th scope="col">Dépôt</th><th scope="col">Version locale</th>
         <th scope="col">Version APT</th><th scope="col">État</th><th scope="col">Horodatage</th><th scope="col">Actions</th></tr></thead>
       <tbody>{rows.map(row=>{
         const details=(action?:Action)=>open({kind:row.postgresql?'postgresql':'package',name:row.id??row.package,action})
@@ -332,7 +342,7 @@ function Packages({data,open}:{data?:Catalog;open:(selection:Selection)=>void}){
           </div></td>
           <SessionTimestampCell value={row.checked_at??''}/>
           <td><div className="session-actions">
-            {data?.admin&&!row.postgresql&&<Icon action="edit" click={()=>details('edit')}/>}
+            {data?.admin&&<Icon action="edit" click={()=>details('edit')}/>}
             {row.actions.map(action=><Icon key={action} action={action} click={()=>details(action)}/>)}
           </div></td>
         </tr>
@@ -512,8 +522,8 @@ export function DevOpsAptPackages(){
       </>}
     </div>
     {data?.admin&&<AddPackage/>}
-    {selected?.kind==='package'&&selected.action==='edit'?
-      data?.admin&&pkg&&<EditPackage key={pkg.package} row={pkg} busy={data.busy} close={()=>setSelected(undefined)}/>:
+    {selected?.kind!=='source'&&selected?.action==='edit'?
+      data?.admin&&pkg&&<EditPackage key={pkg.id??pkg.package} row={pkg} busy={data.busy} close={()=>setSelected(undefined)}/>:
       selected&&<Dialog title={pkg?.name??repo?.name??'Ajouter un dépôt'} close={()=>setSelected(undefined)}>
       {pkg&&<>
         <dl><dt>Paquet</dt><dd>{pkg.package}</dd><dt>Dépôt</dt><dd>{pkg.repository_name??'—'}</dd>
@@ -521,7 +531,7 @@ export function DevOpsAptPackages(){
         <Receipts items={pkg.operations}/>
       </>}
       {repo&&<RepositoryDetails repository={repo} showIndex={!selected.action}/>}
-      {selected.action&&data?.admin&&<Confirmation selection={selected} repository={repo} busy={data.busy}/>}
+      {selected.action&&data?.admin&&<Confirmation selection={selected} repository={repo??data.repositories.find(row=>row.id===pkg?.repository)} busy={data.busy}/>}
     </Dialog>}
   </>
 }

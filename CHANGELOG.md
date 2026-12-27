@@ -1,5 +1,10 @@
 # Historique des versions
 
+    - 2026-12-27-17-54 - restrict-devops-postgresql-catalogue
+        * Limiter PostgreSQL aux majeures 16 à 19 et permettre l’édition et l’actualisation de chaque variante depuis le catalogue APT.
+        * Classer les tableaux APT, Github et Flatpak par application puis paquet.
+        * Aligner les blocs sur deux colonnes, lier le titre et le logo à la version officielle et accentuer le titre du serveur installé.
+
     - 2026-12-27-17-09 - manage-devops-postgresql-versions
         * Gérer les serveurs PostgreSQL depuis la rubrique Base de Données de DevOps, avec un bloc 17 unique et un sélecteur Debian/PGDG.
         * Confirmer les plans APT, contrôler les versions du serveur et de psql, et conserver les données des clusters au retrait.

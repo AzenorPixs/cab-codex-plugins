@@ -27,9 +27,7 @@ DPKG_STATE = Path('/var/lib/dpkg')
 PROTECTED = {'pending', 'running', 'unknown'}
 PACKAGE_ACTIONS = {'install', 'update', 'uninstall', 'refresh-package'}
 POSTGRES_ACTIONS = PACKAGE_ACTIONS | {'prepare-source', 'switch-source', 'downgrade-source'}
-PGDG_SUPPORTED = frozenset(('15', '16', '17', '18', '19'))
-PGDG_MAJORS = ('8.2', '8.3', '8.4', '9.0', '9.1', '9.2', '9.3', '9.4', '9.5', '9.6',
-               '10', '11', '12', '13', '14', '15', '16', '17', '18', '19')
+POSTGRES_MAJORS = ('16', '17', '18', '19')
 POSTGRES_PACKAGE = re.compile(r'postgresql-([1-9][0-9]*(?:\.[0-9]+)?)')
 POSTGRES_PREFERENCE = source.APT / 'preferences.d' / 'cab-postgresql-17.pref'
 SOURCE_ACTIONS = {'add', 'edit', 'activate', 'deactivate', 'refresh'}
@@ -144,6 +142,8 @@ def creation_plan(name, primary, linked, choices):
 
 @transaction.atomic
 def register(name, primary, linked, choices):
+    if source.debian_codename() == 'trixie' and POSTGRES_PACKAGE.fullmatch(normalized(package_name(primary))):
+        raise AptError('apt-postgresql-managed-catalog')
     row = catalog(lock=True)
     data = row.data
     if any(normalized(primary) == normalized(key) for key in data['packages']):
@@ -320,7 +320,7 @@ def package_plan(primary, action, data):
             'desired': dict(target.split('=', 1) for target in targets if '=' in target)}
 
 
-def postgres_variants(repositories, majors=PGDG_MAJORS):
+def postgres_variants(repositories, metadata=None):
     if source.debian_codename() != 'trixie':
         return {}
     pgdg = next((key for key, row in repositories.items()
@@ -329,31 +329,90 @@ def postgres_variants(repositories, majors=PGDG_MAJORS):
                    if row['name'] == 'Debian' and row['suite'] == 'trixie'), None)
     variants = {}
     for family, repository, versions_for_family in (
-            ('debian', debian, ('17',)), ('pgdg', pgdg, majors)):
+            ('debian', debian, ('17',)), ('pgdg', pgdg, POSTGRES_MAJORS)):
         if not repository:
             continue
         for major in versions_for_family:
             package = f'postgresql-{major}'
-            variants[f'{package}--{family}'] = {
-                'package': package, 'major': major, 'family': family,
-                'repository': repository, 'links': {f'postgresql-client-{major}': repository},
-            }
+            key = f'{package}--{family}'
+            saved = (metadata or {}).get(key, {})
+            client = f'postgresql-client-{major}'
+            links = {**saved.get('links', {}), client: repository}
+            variants[key] = {'package': package, 'major': major, 'family': family,
+                             'repository': repository, 'links': links,
+                             'name': saved.get('name', f'PostgreSQL {major}'),
+                             'metadata_revision': saved.get('metadata_revision', 0)}
     return variants
 
 
-def postgres_managed_majors(repositories, indexes):
-    pgdg = next((row for row in repositories.values()
-                 if row['name'] == 'PostgreSQL PGDG' and row['suite'] == 'trixie-pgdg'), None)
-    if not pgdg or not pgdg['active']:
-        return PGDG_MAJORS
-    found = set()
-    for identifier, filename in indexes:
-        if identifier != pgdg['id']:
+def postgres_config(name, data, repositories):
+    config = postgres_variants(repositories, data.get('postgresql_metadata')).get(name)
+    if config is None:
+        raise AptError('apt-package-not-registered')
+    return config
+
+
+def postgres_links(config, linked, choices, repositories):
+    primary = config['package']
+    client = f"postgresql-client-{config['major']}"
+    origin = config['repository']
+    packages = package_list(linked)
+    if (client not in packages or choices.get(client, origin) != origin
+            or choices.get(primary, origin) != origin):
+        raise AptError('apt-postgresql-identity-fixed')
+    if len({primary, *map(normalized, packages)}) != len(packages) + 1:
+        raise AptError('apt-linked-package-duplicate')
+    selected, options = {client: origin}, {}
+    for package in packages:
+        if package == client:
             continue
-        stat = filename.stat()
-        rows = source.package_index(filename, stat.st_mtime_ns, stat.st_size)
-        found.update(match[1] for package, _, _ in rows if (match := POSTGRES_PACKAGE.fullmatch(package)))
-    return tuple(sorted(found, key=lambda major: tuple(map(int, major.split('.'))))) or PGDG_MAJORS
+        candidates = versions(package, repositories)
+        hint = choices.get(package) or config['links'].get(package)
+        if hint and hint not in candidates:
+            raise AptError('apt-package-repository-changed')
+        if not candidates:
+            raise AptError('apt-package-not-in-active-index')
+        selected[package] = hint or (next(iter(candidates)) if len(candidates) == 1 else '')
+        options[package] = [{'id': key, 'name': repositories[key]['name'], 'version': version}
+                            for key, version in candidates.items()]
+    return selected, options
+
+
+def discover_postgres(name, variant, linked, choices):
+    repositories = source.scan()
+    config = postgres_config(variant, catalog().data, repositories)
+    _, options = postgres_links(config, linked, choices, repositories)
+    return {'name': display_name(name), 'package': config['package'], 'options': options}
+
+
+@transaction.atomic
+def update_postgres_metadata(variant, name, linked, choices, expected_revision):
+    name = display_name(name)
+    row = catalog(lock=True)
+    data = row.data
+    repositories = source.scan()
+    config = postgres_config(variant, data, repositories)
+    revision = config['metadata_revision']
+    if revision != expected_revision:
+        raise AptError('apt-package-metadata-changed')
+    if any(item['state'] in PROTECTED for item in data.get('operations', [])):
+        raise AptError('apt-operation-pending')
+    old = config['links']
+    packages = package_list(linked)
+    unchanged = set(packages) == set(old) and all(choices.get(key, value) == value for key, value in old.items())
+    if choices.get(config['package'], config['repository']) != config['repository']:
+        raise AptError('apt-postgresql-identity-fixed')
+    links = old if unchanged else postgres_links(config, linked, choices, repositories)[0]
+    if any(not choice for choice in links.values()):
+        raise AptError('apt-package-repository-required')
+    if name != config['name'] or links != old:
+        data.setdefault('postgresql_metadata', {})[variant] = {'name': name, 'links': links,
+                                                               'metadata_revision': revision + 1}
+        if links != old:
+            data.get('observation', {}).get('postgresql', {}).pop(variant, None)
+            data.pop('attempted_at', None)
+        row.save(update_fields=['data'])
+    return {'id': variant, 'package': config['package']}
 
 
 def postgres_origins(config, repositories):
@@ -364,8 +423,14 @@ def postgres_origins(config, repositories):
             {'trixie', 'trixie-security', 'trixie-updates'}}
 
 
+def postgres_target_origins(package, config, repositories):
+    if package in {config['package'], f"postgresql-client-{config['major']}"}:
+        return postgres_origins(config, repositories)
+    return {config['links'][package]}
+
+
 def postgres_candidate(package, config, repositories):
-    allowed = postgres_origins(config, repositories)
+    allowed = postgres_target_origins(package, config, repositories)
     candidates = versions(package, repositories)
     return next(((key, version) for key, version in candidates.items() if key in allowed), (None, None))
 
@@ -433,9 +498,7 @@ def postgres_protect_cab(major, clusters):
 
 def postgres_plan(name, action, data):
     repositories = source.scan()
-    config = data.get('postgresql', {}).get(name) or postgres_variants(repositories).get(name)
-    if config is None:
-        raise AptError('apt-package-not-registered')
+    config = postgres_config(name, data, repositories)
     package = config['package']
     repository = repositories.get(config['repository'])
     if repository is None:
@@ -488,7 +551,7 @@ def postgres_plan(name, action, data):
                 raise AptError('apt-postgresql-downgrade-confirmation-required')
         desired[target] = version
         origins[target] = repositories[identity]['uri']
-        if any(candidate == version and key not in postgres_origins(config, repositories)
+        if any(candidate == version and key not in postgres_target_origins(target, config, repositories)
                for key, candidate in versions(target, repositories).items()):
             raise AptError('apt-package-origin-ambiguous')
     targets = [f'{target}={version}' for target, version in desired.items()]
@@ -584,6 +647,8 @@ def catalog_update_plan(data):
     repositories = source.scan()
     updates, desired, origins, needs_uri = [], {}, {}, []
     for name, config in sorted(data['packages'].items()):
+        if source.debian_codename() == 'trixie' and POSTGRES_PACKAGE.fullmatch(normalized(name)):
+            continue
         if name not in local:
             continue
         candidates = versions(name, repositories)
@@ -670,8 +735,7 @@ def queue(kind, name, action, request, confirmed, expected, source_data=None):
         if name not in row.data['packages']:
             raise AptError('apt-package-not-registered')
     elif kind == 'postgresql' and action == 'refresh-package':
-        if name not in row.data.get('postgresql', {}):
-            raise AptError('apt-package-not-registered')
+        postgres_config(name, row.data, source.scan())
     elif not expected:
         raise AptError('apt-confirmation-required')
     receipt = {'id': request, 'intent': intent, 'state': 'pending', 'at': now(), 'error': None}
@@ -827,8 +891,8 @@ def perform_source(record, data):
     progress(request, 'completed', target=candidate['target'])
 
 
-def postgres_observation(repositories, local, indexes):
-    variants = postgres_variants(repositories, postgres_managed_majors(repositories, indexes))
+def postgres_observation(repositories, local, metadata):
+    variants = postgres_variants(repositories, metadata)
     if not variants:
         return {}, {}
     observations = {}
@@ -850,7 +914,9 @@ def postgres_observation(repositories, local, indexes):
 def public_postgres(data, repositories, admin, busy):
     raw = data.get('observation', {})
     observations = raw.get('postgresql', {})
-    variants = data.get('postgresql') if 'postgresql' in data else postgres_variants(repositories)
+    variants = postgres_variants(repositories, data.get('postgresql_metadata'))
+    if 'postgresql' in data:
+        variants = {key: config for key, config in variants.items() if key in data['postgresql']}
     rows = []
     for key, config in variants.items():
         major = config['major']
@@ -858,10 +924,10 @@ def public_postgres(data, repositories, admin, busy):
         local = observed.get('local')
         family = observed.get('family')
         repository = repositories.get(config['repository'], {})
-        actions = []
+        actions = ['refresh-package'] if admin and not busy else []
         if admin and not busy and not data.get('error') and observed:
             if local and family == config['family']:
-                actions += ['refresh-package', 'uninstall']
+                actions.append('uninstall')
                 if observed['outdated']:
                     actions.append('update')
             elif not observed['active'] or not observed['candidate']:
@@ -875,14 +941,15 @@ def public_postgres(data, repositories, admin, busy):
                                for target, current in targets) else 'switch-source')
         clusters = [cluster for cluster in raw.get('postgresql_clusters', []) if cluster['major'] == major]
         rows.append({
-            'id': key, 'package': config['package'], 'name': f'PostgreSQL {major}',
+            'id': key, 'package': config['package'], 'name': config['name'],
             'repository': config['repository'], 'repository_name': repository.get('name'),
-            'links': list(config['links']), 'link_repositories': config['links'], 'metadata_revision': 0,
+            'links': list(config['links']), 'link_repositories': config['links'],
+            'metadata_revision': config['metadata_revision'],
             'local': local, 'candidate': observed.get('candidate'), 'checked_at': raw.get('at'),
             'outdated': observed.get('outdated', False), 'actions': actions,
             'operations': receipts(data, 'postgresql', key),
             'postgresql': {'major': major, 'source': config['family'], 'local_source': family,
-                           'observed': bool(observed), 'supported': major in PGDG_SUPPORTED,
+                           'observed': bool(observed), 'supported': True,
                            'clusters': clusters, 'binary': f'/usr/lib/postgresql/{major}/bin/postgres',
                            'checked_links': observed.get('links', {})},
         })
@@ -896,6 +963,8 @@ def public_catalog(admin):
     busy = any(item['state'] in PROTECTED for item in data.get('operations', []))
     repos = {row['id']: row for row in observation.get('repositories', [])}
     for name, config in data['packages'].items():
+        if source.debian_codename() == 'trixie' and POSTGRES_PACKAGE.fullmatch(normalized(name)):
+            continue
         local = observation.get('installed', {}).get(name)
         available = observation.get('candidates', {}).get(name)
         outdated = observation.get('outdated', {}).get(name, bool(local and available and local != available))
@@ -1003,17 +1072,18 @@ def refresh():
             'outdated': {name: newer(candidate, local_all.get(name)) for name, candidate in candidates.items()},
         }
         try:
-            variants, observations = postgres_observation(repositories, local_all, indexes)
+            variants, observations = postgres_observation(repositories, local_all, current.data.get('postgresql_metadata'))
             clusters = postgres_clusters(measure=True) if variants else []
         except (AptError, OSError, ValueError, subprocess.SubprocessError):
-            variants = current.data.get('postgresql', postgres_variants(repositories))
+            variants = postgres_variants(repositories, current.data.get('postgresql_metadata'))
             observations, clusters = {}, []
         observation.update(postgresql=observations, postgresql_clusters=clusters)
     except (AptError, OSError, ValueError, subprocess.SubprocessError):
         observation = None
     with transaction.atomic():
         row = catalog(lock=True)
-        if row.data['packages'] != current.data['packages']:
+        if (row.data['packages'] != current.data['packages']
+                or row.data.get('postgresql_metadata') != current.data.get('postgresql_metadata')):
             return
         if observation is not None:
             row.data['observation'] = observation

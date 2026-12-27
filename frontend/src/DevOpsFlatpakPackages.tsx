@@ -4,7 +4,7 @@ import {ActionIcon} from './Actions'
 import {PackageCatalogActions,PackageUpdateIndicator} from './SystemUpdate'
 import {api,ApiError} from './api'
 import {SessionTimestampCell} from './SessionLifecycle'
-import {filterTableRows,TableFiller,TableNavigation,tablePage,useTableSearch} from './TableNavigation'
+import {filterTableRows,sortPackageRows,TableFiller,TableNavigation,tablePage,useTableSearch} from './TableNavigation'
 
 const endpoint='devops/flatpak-packages'
 const labels={install:'Installer',update:'Mettre à jour',uninstall:'Désinstaller'} as const
@@ -235,7 +235,7 @@ export function DevOpsFlatpakPackages(){
   const filtered=filterTableRows(packages,navigation.query,row=>[
     row.name,row.application,row.local?.version,row.remote?.version,row.error,
   ])
-  const {rows,current,pages}=tablePage(filtered,navigation.page)
+  const {rows,current,pages}=tablePage(sortPackageRows(filtered,row=>[row.name,row.application]),navigation.page)
   const selectedRow=packages.find(row=>row.application===selected?.application)
   return <>
     <PackageCatalogActions engine="flatpak"/>
@@ -243,7 +243,7 @@ export function DevOpsFlatpakPackages(){
     <div className="table-wrap">
       <table className="monitor-table" aria-label="Paquets Flatpak">
         <thead><tr>
-          <th scope="col">Application<br/>Paquet</th>
+          <th scope="col" aria-sort="ascending">Application<br/>Paquet</th>
           <th scope="col">Version Locale</th><th scope="col">Version Flathub</th>
           <th scope="col">État</th><th scope="col">Horodatage</th><th scope="col">Actions</th>
         </tr></thead>

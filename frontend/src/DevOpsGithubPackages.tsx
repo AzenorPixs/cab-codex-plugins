@@ -4,7 +4,7 @@ import {ActionIcon} from './Actions'
 import {PackageCatalogActions,PackageUpdateIndicator} from './SystemUpdate'
 import {api,ApiError} from './api'
 import {SessionTimestampCell} from './SessionLifecycle'
-import {filterTableRows,TableFiller,TableNavigation,tablePage,useTableSearch} from './TableNavigation'
+import {filterTableRows,sortPackageRows,TableFiller,TableNavigation,tablePage,useTableSearch} from './TableNavigation'
 
 type Action='install'|'update'|'uninstall'
 type Asset={tag:string;version:string;name:string;sha256:string;size:number}
@@ -237,7 +237,7 @@ export function DevOpsGithubPackages(){
   const filtered=filterTableRows(packages,navigation.query,row=>[
     row.name,row.repository,row.local?.version,row.remote?.version,row.error,
   ])
-  const {rows,current,pages}=tablePage(filtered,navigation.page)
+  const {rows,current,pages}=tablePage(sortPackageRows(filtered,row=>[row.name,row.repository]),navigation.page)
   const selectedRow=packages.find(row=>row.repository===selected?.repository)
   const editedRow=packages.find(row=>row.repository===editing)
   function add(event:FormEvent<HTMLFormElement>){
@@ -251,7 +251,7 @@ export function DevOpsGithubPackages(){
     <div className="table-wrap">
       <table className="monitor-table" aria-label="Paquets Github">
         <thead><tr>
-          <th scope="col">Application<br/>Paquet</th>
+          <th scope="col" aria-sort="ascending">Application<br/>Paquet</th>
           <th scope="col">Version Locale</th><th scope="col">Version Github</th>
           <th scope="col">État</th><th scope="col">Horodatage</th><th scope="col">Actions</th>
         </tr></thead>

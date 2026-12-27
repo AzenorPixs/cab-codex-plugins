@@ -11,6 +11,7 @@ type Variant=Package & {id:string;postgresql:NonNullable<Package['postgresql']>}
 type Family=Variant['postgresql']['source']
 const familyName:Record<Family,string>={debian:'Debian',pgdg:'PGDG'}
 const refreshIcon='M20 6v5h-5M4 18v-5h5m-4-1a7 7 0 0 1 12-5l3 4m-16 2 3 4a7 7 0 0 0 12-5'
+const fieldLinkStyle={color:'var(--accent-text)'}
 const measures=new Intl.NumberFormat('fr-FR',{maximumFractionDigits:1})
 function sizeLabel(size:number|null){
   if(size===null) return 'Indisponible'
@@ -19,7 +20,9 @@ function sizeLabel(size:number|null){
   return measures.format(size/1024**unit)+' '+units[unit]
 }
 function Field({label,children}:{label:string;children:ReactNode}){
-  return <div><dt>{label}</dt><dd style={{overflowWrap:'anywhere'}}>{children}</dd></div>
+  return <div style={{gridTemplateColumns:'min(8ch,30%) minmax(0,1fr)'}}>
+    <dt>{label}</dt><dd style={{overflowWrap:'anywhere',minInlineSize:0}}>{children}</dd>
+  </div>
 }
 function isVariant(row:Package):row is Variant{
   return Boolean(row.postgresql&&typeof row.id==='string'&&typeof row.postgresql.major==='string'&&
@@ -67,8 +70,12 @@ function Card({variants,catalog}:{variants:Variant[];catalog:Catalog}){
     <div className="forge-heading" style={{flexWrap:'wrap'}}>
       <div className="forge-heading-main">
         <h2 id={'pg-title-'+major}>
-          <RepositoryLogo name="PostgreSQL"/>
-          {title}
+          <a href={'https://www.postgresql.org/docs/'+major+'/'} target="_blank" rel="noreferrer"
+            style={{display:'inline-flex',alignItems:'center',gap:10,color:local?'var(--accent-text)':'var(--text)'}}>
+            <RepositoryLogo name="PostgreSQL"/>
+            <span style={local?{background:'color-mix(in srgb,var(--accent-text) 18%,var(--surface))',
+              borderRadius:4,paddingInline:5}:undefined}>{title}</span>
+          </a>
         </h2>
         {!supported&&<span className="muted">Fin de support</span>}
         {variant.outdated&&<button type="button" className="cab-update-control"
@@ -93,17 +100,16 @@ function Card({variants,catalog}:{variants:Variant[];catalog:Catalog}){
     {unknown&&<p id={major==='17'?'pg-source-unknown':undefined} role="status">Provenance locale indéterminée</p>}
     {refresh.isError&&<p role="alert">{message(refresh.error)}</p>}
     {currentReceipt?.error&&<p role="status">{message(currentReceipt.error)}</p>}
-    <div className="forge-card-content agent-administration-grid">
+    <div className="forge-card-content">
       <dl className="project-configuration-values">
-        <Field label="Type"><Link to="/devops/system/packages/apt">APT</Link></Field>
+        <Field label="Type"><Link className="text-button" style={fieldLinkStyle} to="/devops/system/packages/apt">APT</Link></Field>
         <Field label="Paquet">{variant.package}</Field>
         <Field label="Source">{repository?<button type="button" className="text-button"
           onClick={()=>setShowRepository(true)}>{repository.name}</button>:familyName[variant.postgresql.source]}</Field>
-        <Field label="Binaire"><code>{binary}</code></Field>
-      </dl>
-      <dl className="project-configuration-values">
+        <Field label="Binaire"><code style={{display:'block',whiteSpace:'nowrap',overflowX:'auto'}}>{binary}</code></Field>
         <Field label="Version">{local??variant.candidate??'—'}</Field>
-        <Field label="Licence"><button type="button" className="text-button" onClick={()=>setShowLicence(true)}>PostgreSQL</button></Field>
+        <Field label="Licence"><button type="button" className="text-button" style={fieldLinkStyle}
+          onClick={()=>setShowLicence(true)}>PostgreSQL</button></Field>
         <Field label="Donnée">{clusters.length?clusters.map(item=><div key={item.name}><code>{item.directory}</code></div>):'—'}</Field>
         <Field label="Taille">{clusters.length?clusters.map(item=><div key={item.name}>{sizeLabel(item.size)}</div>):'—'}</Field>
       </dl>

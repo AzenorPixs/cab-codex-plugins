@@ -6040,7 +6040,19 @@ CAB MUST sélectionner les définitions de dépôts Debian, MongoDB Community, P
 
 ### Requirement: Gestion des serveurs PostgreSQL dans DevOps
 
-Sur Debian 13, CAB MUST afficher un bloc par majeure PostgreSQL installable sur l’architecture locale, par ordre croissant, et identifier les versions en fin de support. Le bloc MUST présenter la source, le paquet APT, le binaire, la version complète, la licence et les chemins et tailles des clusters observables. Le lien APT MUST ouvrir le catalogue du moteur, la source MUST ouvrir l’Overview du dépôt et la licence MUST ouvrir la fiche PostgreSQL de CAB.
+Sur Debian 13, CAB MUST gérer uniquement les serveurs PostgreSQL 16, 17, 18 et 19 dans son catalogue et afficher leurs blocs par ordre croissant.
+
+#### Scenario: Consulter les informations d’un bloc
+
+- **WHEN** l’utilisateur consulte un bloc PostgreSQL
+- **THEN** CAB présente sa source, le paquet APT, le binaire, la version complète, la licence et les chemins et tailles des clusters observables
+- **AND** APT ouvre le catalogue du moteur, la source ouvre son Overview et la licence ouvre la fiche PostgreSQL de CAB
+- **AND** le bloc présente une colonne de libellés et une colonne de valeurs rapprochée. Le chemin du binaire reste sur une ligne
+
+#### Scenario: Retirer une majeure du catalogue
+
+- **WHEN** une majeure cesse d’être gérée dans le catalogue
+- **THEN** CAB conserve les paquets locaux, données et reçus existants
 
 #### Scenario: Consulter PostgreSQL 17
 
@@ -6075,3 +6087,32 @@ Sur Debian 13, CAB MUST afficher un bloc par majeure PostgreSQL installable sur 
 - **WHEN** un administrateur confirme le retrait d’une version PostgreSQL admissible
 - **THEN** CAB protège les clusters utilisés par CAB, exclut la purge et le retrait automatique et conserve les données et la configuration
 - **AND** CAB conserve les informations observables sur les données du cluster après le retrait
+
+#### Scenario: Consulter la documentation officielle
+
+- **WHEN** l’utilisateur active le logo ou le titre d’un bloc PostgreSQL
+- **THEN** le lien MUST ouvrir la documentation officielle de la majeure du bloc
+- **AND** CAB affiche le titre en surbrillance lorsque le paquet serveur est installé localement
+
+#### Scenario: Éditer une variante dans le tableau APT
+
+- **WHEN** un administrateur édite une ligne PostgreSQL
+- **THEN** CAB MUST identifier la variante par sa clé de catalogue et permettre l’édition du libellé et des paquets liés additionnels
+- **AND** CAB conserve le nom du paquet serveur, son dépôt et le lien obligatoire vers son client psql
+- **AND** l’enregistrement vérifie les révisions et laisse les opérations de paquets indépendantes
+
+#### Scenario: Actualiser depuis une ligne PostgreSQL
+
+- **WHEN** un administrateur actualise une variante dans le tableau APT
+- **THEN** CAB MUST permettre le relevé que le paquet soit installé ou absent
+- **AND** CAB actualise les index actifs et vérifie les versions des paquets liés
+- **AND** CAB indique le dépôt inactif et réserve son activation à une confirmation distincte
+
+### Requirement: Classement des tableaux de paquets DevOps
+
+CAB MUST classer les tableaux des trois moteurs sur la colonne Application / Paquet.
+
+#### Scenario: Classer les applications avant pagination
+
+- **WHEN** l’utilisateur consulte les paquets APT, Github ou Flatpak
+- **THEN** CAB MUST classer les résultats par nom d’application puis par nom ou identifiant du paquet affiché, avant pagination

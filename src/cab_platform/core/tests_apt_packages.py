@@ -44,17 +44,71 @@ class AptPackageTests(unittest.TestCase):
         local = {'postgresql-17': '17.12-0+deb13u1', 'postgresql-client-17': '17.11-0+deb13u1'}
         candidates = {'security': '17.12-0+deb13u1', 'pgdg': '17.12-1.pgdg13+1'}
         with (patch.object(source, 'debian_codename', return_value='trixie'),
-              patch.object(engine, 'postgres_managed_majors', return_value=('17',)),
               patch.object(engine, 'versions', return_value=candidates)):
-            variants, observation = engine.postgres_observation(repos, local, [])
-            self.assertEqual(list(variants), ['postgresql-17--debian', 'postgresql-17--pgdg'])
+            variants, observation = engine.postgres_observation(repos, local, {})
+            self.assertEqual({row['major'] for row in variants.values()}, {'16', '17', '18', '19'})
+            self.assertEqual(len(variants), 5)
             data = {'postgresql': variants, 'observation': {'postgresql': observation}}
-            debian, pgdg = engine.public_postgres(data, repos, True, False)
+            debian, pgdg = [row for row in engine.public_postgres(data, repos, True, False)
+                            if row['package'] == 'postgresql-17']
         self.assertEqual(debian['local'], pgdg['local'])
         self.assertEqual(pgdg['postgresql']['local_source'], 'debian')
         self.assertIn('update', debian['actions'])
         self.assertIn('switch-source', pgdg['actions'])
         self.assertEqual(pgdg['links'], ['postgresql-client-17'])
+
+    def test_postgres_metadata_and_refresh_are_independent_for_the_two_variants(self):
+        repos = {
+            'debian': {'id': 'debian', 'name': 'Debian', 'suite': 'trixie', 'active': True},
+            'pgdg': {'id': 'pgdg', 'name': 'PostgreSQL PGDG', 'suite': 'trixie-pgdg', 'active': False},
+        }
+        with (patch.object(source, 'scan', return_value=repos),
+              patch.object(source, 'debian_codename', return_value='trixie'),
+              patch.object(engine, 'installed', return_value={}),
+              patch.object(engine, 'versions', return_value={})):
+            client = 'postgresql-client-17'
+            engine.update_postgres_metadata('postgresql-17--pgdg', 'Serveur PGDG', client, {}, 0)
+            data = engine.catalog().data
+            rows = {row['id']: row for row in engine.public_postgres(data, repos, True, False)}
+            self.assertEqual(len(rows), 5)
+            self.assertEqual(rows['postgresql-17--debian']['name'], 'PostgreSQL 17')
+            self.assertEqual(rows['postgresql-17--pgdg']['name'], 'Serveur PGDG')
+            self.assertEqual(rows['postgresql-17--pgdg']['metadata_revision'], 1)
+            self.assertEqual(rows['postgresql-17--pgdg']['actions'], ['refresh-package'])
+            with self.assertRaisesRegex(engine.AptError, 'apt-package-metadata-changed'):
+                engine.update_postgres_metadata('postgresql-17--pgdg', 'Obsolète', client, {}, 0)
+            with self.assertRaisesRegex(engine.AptError, 'apt-postgresql-identity-fixed'):
+                engine.update_postgres_metadata('postgresql-17--pgdg', 'Serveur PGDG', '', {}, 1)
+            with self.assertRaisesRegex(engine.AptError, 'apt-postgresql-identity-fixed'):
+                engine.update_postgres_metadata('postgresql-17--pgdg', 'Serveur PGDG', client,
+                                                {client: 'debian'}, 1)
+            receipt = engine.queue('postgresql', 'postgresql-17--pgdg', 'refresh-package',
+                                   'postgres-refresh', True, None)
+            self.assertEqual(receipt['state'], 'pending')
+            with self.assertRaisesRegex(engine.AptError, 'apt-operation-pending'):
+                engine.update_postgres_metadata('postgresql-17--debian', 'Nouveau', client, {}, 0)
+            with (patch.object(engine, 'update_indexes') as update, patch.object(engine, 'refresh', return_value=True),
+                  patch.object(source, 'write_source') as write, patch.object(engine, 'execute_package') as execute):
+                engine.perform_postgres(engine.catalog().data['operations'][0], data)
+                update.assert_called_once()
+                write.assert_not_called()
+                execute.assert_not_called()
+
+    def test_obsolete_variant_is_not_exposed_or_admitted_from_a_cached_catalog(self):
+        repos = {'pgdg': {'id': 'pgdg', 'name': 'PostgreSQL PGDG', 'suite': 'trixie-pgdg', 'active': True}}
+        with (patch.object(source, 'scan', return_value=repos),
+              patch.object(source, 'debian_codename', return_value='trixie')):
+            variants = engine.postgres_variants(repos)
+            self.assertEqual({item['major'] for item in variants.values()}, {'16', '17', '18', '19'})
+            variants['postgresql-15--pgdg'] = {'major': '15', 'package': 'postgresql-15', 'family': 'pgdg',
+                                               'repository': 'pgdg', 'links': {}}
+            historic = {'id': 'historic', 'intent': {'kind': 'postgresql', 'name': 'postgresql-15--pgdg'}}
+            data = {'postgresql': variants, 'operations': [historic]}
+            rows = engine.public_postgres(data, repos, True, False)
+            self.assertNotIn('postgresql-15', {row['package'] for row in rows})
+            self.assertEqual(data['operations'], [historic])
+            with self.assertRaisesRegex(engine.AptError, 'apt-package-not-registered'):
+                engine.postgres_plan('postgresql-15--pgdg', 'install', data)
 
     def test_postgresql_source_change_requires_explicit_downgrade_and_is_idempotent(self):
         repos = {

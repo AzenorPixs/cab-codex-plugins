@@ -21,6 +21,17 @@ export function filterTableRows<Row>(rows:Row[],query:string,content:(row:Row)=>
   }):rows
 }
 
+const packageOrder=new Intl.Collator('fr',{numeric:true,sensitivity:'base'})
+
+export function sortPackageRows<Row>(rows:Row[],keys:(row:Row)=>[string,string,string?]){
+  return [...rows].sort((left,right)=>{
+    const [leftName,leftPackage,leftSource='']=keys(left)
+    const [rightName,rightPackage,rightSource='']=keys(right)
+    return packageOrder.compare(leftName,rightName)||packageOrder.compare(leftPackage,rightPackage)||
+      packageOrder.compare(leftSource,rightSource)
+  })
+}
+
 export function tablePage<Row>(rows:Row[],page:number,size=tablePageLimit){
   const pages=Math.max(1,Math.ceil(rows.length/size))
   const current=Math.min(page,pages)

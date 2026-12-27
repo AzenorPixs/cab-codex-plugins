@@ -1853,6 +1853,7 @@ def operate_flatpak_package(request, application: str, body: FlatpakPackageOpera
 
 
 class AptRegistration(Schema):
+    variant: str | None = None
     name: str
     package: str
     linked: str = ''
@@ -1910,6 +1911,9 @@ def list_apt_packages(request):
 def discover_apt_package(request, body: AptRegistration):
     from cab_platform.apt_packages import creation_plan
     principal(request, admin=True)
+    if body.variant is not None:
+        from cab_platform.apt_packages import discover_postgres
+        return apt_result(discover_postgres, body.name, body.variant, body.linked, body.repositories)
     return apt_result(creation_plan, body.name, body.package, body.linked, body.repositories)
 
 
@@ -1925,6 +1929,10 @@ def edit_apt_package(request, package: str, body: AptPackageEdit):
     from cab_platform.apt_packages import update_metadata
 
     principal(request, admin=True)
+    if package.endswith(('--debian', '--pgdg')) and package.startswith('postgresql-'):
+        from cab_platform.apt_packages import update_postgres_metadata
+        return apt_result(update_postgres_metadata, package, body.name, body.linked, body.repositories,
+                          body.expected_revision)
     return apt_result(update_metadata, package, body.name, body.linked, body.repositories,
                       body.expected_revision)
 
