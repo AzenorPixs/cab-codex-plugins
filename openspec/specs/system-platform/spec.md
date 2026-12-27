@@ -5956,6 +5956,16 @@ Le catalogue Modèles d’un projet MUST afficher sous le menu le nom et la vers
 
 Le tableau des dépôts APT MUST afficher Suite après URL et État avant Horodatage. En mode tableau, Nom du dépôt MUST avoir une largeur fixe et Suite MUST se dimensionner selon la valeur la plus large. Les noms et les suites MUST rester lisibles en entier. L’URL MUST se réduire en priorité et afficher une ellipse sur débordement, avec accès à l’adresse complète.
 
+Les dépôts MUST afficher Logo en première colonne, avec la marque reconnue ou un pictogramme de dépôt générique.
+
+#### Scenario: Identifier visuellement les dépôts APT
+
+- **WHEN** l’utilisateur consulte les dépôts APT
+- **THEN** la colonne Logo précède Nom du dépôt
+- **AND** les variantes d’un même fournisseur utilisent le même logo
+- **AND** un nom sans correspondance affiche un pictogramme de dépôt générique
+- **AND** les logos sont servis avec le portail et restent visibles en mode tableau et en mode compact
+
 #### Scenario: Lire le nom d’un dépôt dans le tableau
 
 - **WHEN** la typographie standard est utilisée en mode tableau

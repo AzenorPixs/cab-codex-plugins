@@ -1,6 +1,6 @@
 # Codex Approval Bridge — CAB
 
-Version : 4.28.10
+Version : 4.28.11
 
 ## Composants
 
@@ -118,7 +118,8 @@ onglets. Codex correspond au paquet `chatgpt`. Le formulaire accepte le nom
 exact du paquet et une liste de paquets liés. L’installation inclut les
 recommandations. La confirmation de désinstallation expose les paquets liés
 retirables et les motifs de conservation. Une fiche de dépôt parcourt ses
-index et affiche la clé de signature disponible.
+index et affiche la clé de signature disponible. Dans l’onglet Dépôts, la première
+colonne affiche le logo associé au nom du dépôt ou un pictogramme générique.
 Les dépôts prédéfinis liés à Debian suivent le nom de code de l’hôte,
 Trixie ou Forky, selon les suites publiées par chaque fournisseur.
 Le tableau masque les suites des autres versions pour les familles concernées.

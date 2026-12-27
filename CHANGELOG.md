@@ -1,5 +1,8 @@
 # Historique des versions
 
+    - 2026-12-27-13-49 - add-apt-repository-logos
+        * Afficher le logo associé au dépôt dans la première colonne du tableau APT et un pictogramme générique lorsque le nom est inconnu.
+
     - 2026-12-27-13-15 - fix-apt-repository-name-column-width
         * Stabiliser la largeur de Nom du dépôt pour afficher Microsoft Packages (.NET, PowerShell) sur une ligne et replier les noms plus longs sans troncature.
         * Ajuster la colonne Suite à sa valeur la plus large pour garder chaque suite sur une ligne.

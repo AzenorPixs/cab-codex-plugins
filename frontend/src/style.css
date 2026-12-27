@@ -822,6 +822,18 @@ header .brand {
   background: #56636b;
   border-color: #56636b;
 }
+.apt-repository-logo-icon {
+  display: block;
+  width: 1.5rem;
+  height: 1.5rem;
+}
+:root:not([data-compact-tables]) .apt-repositories-table .apt-repository-logo {
+  width: 1px;
+  text-align: center;
+}
+:root:not([data-compact-tables]) .apt-repository-logo-icon {
+  margin-inline: auto;
+}
 .apt-repository-name > .text-button {
   max-width: 100%;
   white-space: normal;

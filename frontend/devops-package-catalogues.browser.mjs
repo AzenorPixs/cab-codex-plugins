@@ -53,6 +53,7 @@ catalogues.apt.repositories.push(
   {...catalogues.apt.repositories[0], id:'long-name',
     name:'Dépôt de composants et outils pour la gestion des applications et des mises à jour de sécurité',
     suite:'trixie-security'},
+  {...catalogues.apt.repositories[0], id:'debian-updates', name:'debian Updates', suite:'trixie-updates'},
 )
 
 async function measureCatalogues(routes, aptTabs, profiles, verifyStatus) {
@@ -146,19 +147,28 @@ async function measureCatalogues(routes, aptTabs, profiles, verifyStatus) {
             if (verifyStatus && to === 1) {
               const repositories = panel.querySelector('table')
               const headers = [...repositories.querySelectorAll('th')].map(cell => cell.textContent)
-              check(headers.join('|') === 'Nom du dépôt|URL du dépôt|Suite|Clé GPG|État|Horodatage|Actions',
+              check(headers.join('|') === 'Logo|Nom du dépôt|URL du dépôt|Suite|Clé GPG|État|Horodatage|Actions',
                 label + ' / ordre des colonnes')
-              const rows = [...repositories.querySelectorAll('tbody tr')].slice(0, 5)
-              const suites = rows.map(row => row.cells[2].textContent)
+              const allRows = [...repositories.querySelectorAll('tbody tr')]
+              const logos = allRows.slice(0, 6).map(row => row.cells[0].querySelector('svg'))
+              check(logos.map(logo => logo?.querySelector('title')?.textContent).join('|') ===
+                'Debian|MongoDB|NVIDIA|Microsoft|Dépôt APT|Debian', label + ' / marques et pictogramme générique')
+              check(logos.every(logo => logo.getAttribute('aria-hidden') === 'true' &&
+                logo.getBoundingClientRect().width > 0 && logo.getBoundingClientRect().height > 0),
+              label + ' / logos visibles et décoratifs')
+              check(logos[0].querySelector('path').getAttribute('d') === logos[5].querySelector('path').getAttribute('d'),
+                label + ' / même logo pour les variantes Debian')
+              const rows = allRows.slice(0, 5)
+              const suites = rows.map(row => row.querySelector('.apt-repository-suite').textContent)
               check(suites.join('|') === 'trixie|8.0|-|trixie|trixie-security', label + ' / suites ' + suites.join('|'))
-              check(rows.every(row => row.cells[0].children.length === 1), label + ' / nom seul')
+              check(rows.every(row => row.querySelector('.apt-repository-name').children.length === 1), label + ' / nom seul')
               const rects = element => {
                 const range = page.createRange()
                 range.selectNodeContents(element)
                 return [...range.getClientRects()]
               }
               const lineCount = element => new Set(rects(element).map(rectangle => Math.round(rectangle.top))).size
-              const nameButtons = rows.map(row => row.cells[0].querySelector('button'))
+              const nameButtons = rows.map(row => row.querySelector('.apt-repository-name button'))
               check(nameButtons[2].textContent === 'NVIDIA Container Toolkit' && lineCount(nameButtons[2]) === 1,
                 label + ' / nom NVIDIA sur une ligne')
               check(nameButtons[3].textContent === 'Microsoft Packages (.NET, PowerShell)' &&
@@ -168,15 +178,15 @@ async function measureCatalogues(routes, aptTabs, profiles, verifyStatus) {
                 label + ' / retour à la ligne du nom long')
               check(nameButtons.every(button => button.scrollWidth <= button.clientWidth),
                 label + ' / noms complets')
-              check(rows.every(row => lineCount(row.cells[2].querySelector('span')) === 1),
+              check(rows.every(row => lineCount(row.querySelector('.apt-repository-suite span')) === 1),
                 label + ' / suites sur une seule ligne')
               if (width === 1440) {
-                const nameColumn = rows[0].cells[0]
+                const nameColumn = rows[0].querySelector('.apt-repository-name')
                 const nameWidth = rect(nameColumn).width
-                const suiteColumn = rows[0].cells[2]
+                const suiteColumn = rows[0].querySelector('.apt-repository-suite')
                 const suiteWidth = rect(suiteColumn).width
                 const maxSuiteWidth = Math.max(...rows.map(row => {
-                  const cell = row.cells[2]
+                  const cell = row.querySelector('.apt-repository-suite')
                   const style = frame.contentWindow.getComputedStyle(cell)
                   return rects(cell.querySelector('span'))[0].width +
                     parseFloat(style.paddingLeft) + parseFloat(style.paddingRight)
@@ -206,10 +216,10 @@ async function measureCatalogues(routes, aptTabs, profiles, verifyStatus) {
                   check(!page.querySelector('dialog[open]'), label + ' / fermeture de la fiche')
                 }
               }
-              const url = rows[1].cells[1].querySelector('span')
+              const url = rows[1].querySelector('.apt-repository-url span')
               check(url.title === url.textContent && url.clientWidth > 0 && url.scrollWidth > url.clientWidth &&
                 frame.contentWindow.getComputedStyle(url).textOverflow === 'ellipsis', label + ' / URL longue')
-              const key = rows[0].cells[3]
+              const key = rows[0].querySelector('.apt-repository-key')
               const fingerprint = key.querySelector('span')
               const expiration = key.querySelector('small')
               check(fingerprint?.textContent === '1234567890ABCDEF1234567890ABCDEF12345678' &&
