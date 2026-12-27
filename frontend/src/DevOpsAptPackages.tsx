@@ -6,30 +6,40 @@ import {api,ApiError} from './api'
 import {SessionTimestampCell} from './SessionLifecycle'
 import {filterTableRows,TableFiller,TableNavigation,tablePage,useTableSearch} from './TableNavigation'
 
-const endpoint='devops/apt-packages'
+export const endpoint='devops/apt-packages'
 const aptTabs=[{id:'packages',label:'Paquets'},{id:'sources',label:'Dépôts'}] as const
 const labels={
   install:'Installer',update:'Mettre à jour',uninstall:'Désinstaller','refresh-package':'Actualiser',
+  'prepare-source':'Préparer le dépôt','switch-source':'Changer de source','downgrade-source':'Confirmer le retour de version',
   add:'Ajouter un dépôt',edit:'Éditer',activate:'Activer le dépôt',deactivate:'Désactiver le dépôt',refresh:'Actualiser',
 } as const
-type Action=keyof typeof labels
+export type Action=keyof typeof labels
 type Receipt={id:string;action:Action;state:string;at:string;error:string|null}
-type Package={
+export type Package={
+  id?:string
+  postgresql?:{
+    major:string;source:'debian'|'pgdg';local_source:'debian'|'pgdg'|null;observed:boolean
+    supported:boolean;binary:string;clusters:{name:string;directory:string;size:number|null;status:string;port:string}[]
+    checked_links:Record<string,{local:string|null;candidate:string|null}>
+  }
   package:string;name:string;repository:string;repository_name:string|null;links:string[]
   link_repositories:Record<string,string>;metadata_revision:number
   local:string|null;candidate:string|null;outdated:boolean;checked_at:string|null;actions:Action[];operations:Receipt[]
 }
-type Repository={
+export type Repository={
   id:string;name:string;uri:string;suite:string;components:string;architectures:string;key_url:string
   active:boolean;configurable:boolean;checked_at:string|null;keys:{fingerprint:string;expires:string|null}[]
   operations:Receipt[];error:string|null
 }
-type Catalog={admin:boolean;busy:boolean;packages:Package[];repositories:Repository[];error:string|null}
-type Selection={kind:'package'|'source';name:string;action?:Action}
+export type Catalog={admin:boolean;busy:boolean;packages:Package[];repositories:Repository[];error:string|null}
+export type Selection={kind:'package'|'source'|'postgresql';name:string;action?:Action}
 type PackageDraft={name:string;package:string;linked:string;repositories:Record<string,string>}
 type Options=Record<string,{id:string;name:string;version:string}[]>
 type SourceInput={name:string;uri:string;suite:string;components:string;architectures:string;key_url:string;fingerprint:string}
-type Plan={digest:string;plan:{targets?:string[];kept?:Record<string,string>;changes?:{action:string;package:string;version:string|null}[]}}
+type Plan={digest:string;plan:{
+  before?:string|null;activation?:unknown
+  clusters?:{name:string;directory:string;status:string;port:string}[]
+  targets?:string[];kept?:Record<string,string>;changes?:{action:string;package:string;version:string|null}[]}}
 
 const diagnostics:Record<string,string>={
   'apt-package-not-in-active-index':'Ce paquet ne figure dans aucun index APT actif.',
@@ -52,6 +62,15 @@ const diagnostics:Record<string,string>={
   'apt-key-unavailable':'Métadonnées de clé indisponibles.',
   'apt-observation-unavailable':'Le relevé APT est indisponible. Le dernier relevé est conservé.',
   'apt-operation-pending':'Une autre opération APT est en cours ou son effet reste à vérifier.',
+  'apt-source-inactive':'Préparez le dépôt et ses index avant de confirmer l’opération.',
+  'apt-postgresql-used-by-cab':'Ce serveur PostgreSQL est utilisé par CAB.',
+  'apt-postgresql-source-unknown':'La provenance du paquet PostgreSQL installé est indéterminée.',
+  'apt-postgresql-source-changed':'La provenance locale a changé depuis le dernier relevé.',
+  'apt-postgresql-downgrade-confirmation-required':'Préparez et confirmez le retour à la version proposée.',
+  'apt-postgresql-extensions-unverified':'La compatibilité des extensions installées doit être vérifiée avant le changement de source.',
+  'apt-postgresql-cluster-unavailable':'L’état des clusters PostgreSQL reste à vérifier.',
+  'apt-postgresql-preference-conflict':'Une préférence APT locale empêche CAB d’appliquer la provenance choisie.',
+  'apt-postgresql-other-major':'Le plan modifierait une autre majeure PostgreSQL.',
   'apt-operation-unconfirmed':'L’effet de l’opération reste à vérifier.',
   'apt-command-failed':'APT a refusé la commande ou la source.',
 }
@@ -67,10 +86,13 @@ const icons:Record<Action,string>={
   activate:'M12 2v10m5-7a8 8 0 1 1-10 0',
   deactivate:'M5 5l14 14m-2-14a8 8 0 0 1 2 10M5 9a8 8 0 0 0 10 10',
   refresh:'M20 6v5h-5M4 18v-5h5m-4-1a7 7 0 0 1 12-5l3 4m-16 2 3 4a7 7 0 0 0 12-5',
+  'prepare-source':'M4 5h16v13H4zM6 9h12m-9 5h6',
+  'switch-source':'M3 8h17m-4-4 4 4-4 4M21 16H4m4-4-4 4 4 4',
+  'downgrade-source':'M12 3v15m-5-5 5 5 5-5',
   'refresh-package':'M20 6v5h-5M4 18v-5h5m-4-1a7 7 0 0 1 12-5l3 4m-16 2 3 4a7 7 0 0 0 12-5',
 }
 
-function message(error:unknown){
+export function message(error:unknown){
   if(error instanceof ApiError) return diagnostics[error.code]??error.code
   if(typeof error==='string') return diagnostics[error]??error
   return 'Impossible de joindre le moteur APT.'
@@ -82,7 +104,7 @@ function Icon({action,click,disabled}:{action:Action;click:()=>void;disabled?:bo
   return <button type="button" className="lifecycle-icon" aria-label={labels[action]} title={labels[action]}
     onClick={click} disabled={disabled}><ActionIcon path={icons[action]}/></button>
 }
-function Dialog({title,close,children,closeLabel='Fermer',saving=false}:{
+export function Dialog({title,close,children,closeLabel='Fermer',saving=false}:{
   title:string;close:()=>void;children:ReactNode;closeLabel?:string;saving?:boolean
 }){
   const ref=useRef<HTMLDialogElement>(null)
@@ -94,7 +116,7 @@ function Dialog({title,close,children,closeLabel='Fermer',saving=false}:{
     <p><button type="button" className="secondary-button" disabled={saving} onClick={close}>{closeLabel}</button></p>
   </dialog>
 }
-function Receipts({items}:{items:Receipt[]}){
+export function Receipts({items}:{items:Receipt[]}){
   return items.length>0&&<section aria-label="Opérations">
     <h3>Opérations</h3>
     {items.map(item=><details key={item.id}>
@@ -106,7 +128,7 @@ function Receipts({items}:{items:Receipt[]}){
   </section>
 }
 
-function Confirmation({selection,repository,busy}:{selection:Selection;repository?:Repository;busy:boolean}){
+export function Confirmation({selection,repository,busy}:{selection:Selection;repository?:Repository;busy:boolean}){
   const action=selection.action
   const path=actionPath(selection)
   const client=useQueryClient()
@@ -138,6 +160,14 @@ function Confirmation({selection,repository,busy}:{selection:Selection;repositor
     {!editing&&action!=='refresh-package'&&!result&&<button type="button" disabled={busy||preview.isPending}
       onClick={()=>preview.mutate()}>Préparer · {labels[action]}</button>}
     {result&&<div>
+      {action==='prepare-source'&&<p>{result.activation?'Le dépôt sera activé et ses index signés seront actualisés.':
+        'Les index signés du dépôt seront actualisés.'}</p>}
+      {selection.kind==='postgresql'&&action==='uninstall'&&<p>Les données et les configurations sont conservées.</p>}
+      {selection.kind==='postgresql'&&result.before&&<p>Version installée · {result.before}</p>}
+      {selection.kind==='postgresql'&&result.clusters?.map(cluster=><p key={cluster.name}>
+        {cluster.name} · port {cluster.port} · {cluster.directory}
+        {action!=='uninstall'&&result.targets?.length&&cluster.status.startsWith('online')?' · redémarrage prévu':null}
+      </p>)}
       {result.changes&&<ul>{result.changes.map((item,index)=><li key={index}>
         {item.action==='Remv'?'Retirer':'Installer'} {item.package} {item.version}
       </li>)}</ul>}
@@ -173,6 +203,22 @@ function RepositoryIndex({repository}:{repository:Repository}){
     </table></div>
     <TableNavigation {...navigation} current={query.data?.page??1} pages={Math.max(1,Math.ceil(total/10))}
       total={total} label="Navigation des paquets du dépôt" searchLabel="Rechercher dans le dépôt"/>
+  </>
+}
+
+export function RepositoryDetails({repository,showIndex=true}:{repository:Repository;showIndex?:boolean}){
+  return <>
+    <p>{repository.uri} · {repository.suite}</p>
+    {repository.error&&<p role="status">{message(repository.error)}</p>}
+    <Receipts items={repository.operations}/>
+    {showIndex&&<>
+      <h3>Clés GPG</h3>
+      {repository.keys.length?<dl>{repository.keys.map(key=><div key={key.fingerprint}>
+        <dt style={{overflowWrap:'anywhere'}}>{key.fingerprint}</dt>
+        <dd>{key.expires?'Valide jusqu’au '+new Date(key.expires).toLocaleDateString('fr-FR'):'Date de validité indisponible'}</dd>
+      </div>)}</dl>:<p>Aucune clé relevée.</p>}
+      <RepositoryIndex repository={repository}/>
+    </>}
   </>
 }
 
@@ -276,8 +322,8 @@ function Packages({data,open}:{data?:Catalog;open:(selection:Selection)=>void}){
       <thead><tr><th scope="col">Application<br/>Paquet</th><th scope="col">Dépôt</th><th scope="col">Version locale</th>
         <th scope="col">Version APT</th><th scope="col">État</th><th scope="col">Horodatage</th><th scope="col">Actions</th></tr></thead>
       <tbody>{rows.map(row=>{
-        const details=(action?:Action)=>open({kind:'package',name:row.package,action})
-        return <tr key={row.package} className={row.outdated?'package-update-row':undefined}>
+        const details=(action?:Action)=>open({kind:row.postgresql?'postgresql':'package',name:row.id??row.package,action})
+        return <tr key={row.id??row.package} className={row.outdated?'package-update-row':undefined}>
           <td><button className="text-button" type="button" onClick={()=>details()}>{row.name}</button><small>{row.package}</small></td>
           <td>{row.repository_name??'—'}</td><td>{row.local??'—'}</td><td>{row.candidate??'—'}</td>
           <td data-label="État"><div className="package-status-icons">
@@ -286,7 +332,7 @@ function Packages({data,open}:{data?:Catalog;open:(selection:Selection)=>void}){
           </div></td>
           <SessionTimestampCell value={row.checked_at??''}/>
           <td><div className="session-actions">
-            {data?.admin&&<Icon action="edit" click={()=>details('edit')}/>}
+            {data?.admin&&!row.postgresql&&<Icon action="edit" click={()=>details('edit')}/>}
             {row.actions.map(action=><Icon key={action} action={action} click={()=>details(action)}/>)}
           </div></td>
         </tr>
@@ -369,7 +415,7 @@ const repositoryImageLogos = [
     src:'data:image/png;base64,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'},
 ]
 
-function RepositoryLogo({name}:{name:string}){
+export function RepositoryLogo({name}:{name:string}){
   const repositoryName=name.trim()
   const image=repositoryImageLogos.find(item=>item.name.test(repositoryName))
   if(image) return <img className="apt-repository-logo-icon" src={image.src} alt="" title={image.label}/>
@@ -447,7 +493,7 @@ export function DevOpsAptPackages(){
     },networkMode:'always',refetchInterval:5000,
   })
   const data=query.data
-  const pkg=selected?.kind==='package'?data?.packages.find(row=>row.package===selected.name):undefined
+  const pkg=selected&&selected.kind!=='source'?data?.packages.find(row=>(row.id??row.package)===selected.name):undefined
   const repo=selected?.kind==='source'?data?.repositories.find(row=>row.id===selected.name):undefined
   return <>
     <PackageCatalogActions engine="apt"/>
@@ -474,19 +520,7 @@ export function DevOpsAptPackages(){
           <dt>Paquets liés</dt><dd>{pkg.links.join(', ')||'—'}</dd></dl>
         <Receipts items={pkg.operations}/>
       </>}
-      {repo&&<>
-        <p>{repo.uri} · {repo.suite}</p>
-        {repo.error&&<p role="status">{message(repo.error)}</p>}
-        <Receipts items={repo.operations}/>
-        {!selected.action&&<>
-          <h3>Clés GPG</h3>
-          {repo.keys.length?<dl>{repo.keys.map(key=><div key={key.fingerprint}>
-            <dt style={{overflowWrap:'anywhere'}}>{key.fingerprint}</dt>
-            <dd>{key.expires?'Valide jusqu’au '+new Date(key.expires).toLocaleDateString('fr-FR'):'Date de validité indisponible'}</dd>
-          </div>)}</dl>:<p>Aucune clé relevée.</p>}
-          <RepositoryIndex repository={repo}/>
-        </>}
-      </>}
+      {repo&&<RepositoryDetails repository={repo} showIndex={!selected.action}/>}
       {selected.action&&data?.admin&&<Confirmation selection={selected} repository={repo} busy={data.busy}/>}
     </Dialog>}
   </>

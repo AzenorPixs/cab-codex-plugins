@@ -35,6 +35,73 @@ class AptPackageTests(unittest.TestCase):
             self.create.database_backwards('cab_core', editor, self.after, self.before)
         self.assertNotIn('devops_apt_catalog', connection.introspection.table_names())
 
+    def test_postgresql_variants_share_the_local_server_and_track_client_updates(self):
+        repos = {
+            'debian': {'id': 'debian', 'name': 'Debian', 'suite': 'trixie', 'active': True},
+            'security': {'id': 'security', 'name': 'Debian Security', 'suite': 'trixie-security', 'active': True},
+            'pgdg': {'id': 'pgdg', 'name': 'PostgreSQL PGDG', 'suite': 'trixie-pgdg', 'active': True},
+        }
+        local = {'postgresql-17': '17.12-0+deb13u1', 'postgresql-client-17': '17.11-0+deb13u1'}
+        candidates = {'security': '17.12-0+deb13u1', 'pgdg': '17.12-1.pgdg13+1'}
+        with (patch.object(source, 'debian_codename', return_value='trixie'),
+              patch.object(engine, 'postgres_managed_majors', return_value=('17',)),
+              patch.object(engine, 'versions', return_value=candidates)):
+            variants, observation = engine.postgres_observation(repos, local, [])
+            self.assertEqual(list(variants), ['postgresql-17--debian', 'postgresql-17--pgdg'])
+            data = {'postgresql': variants, 'observation': {'postgresql': observation}}
+            debian, pgdg = engine.public_postgres(data, repos, True, False)
+        self.assertEqual(debian['local'], pgdg['local'])
+        self.assertEqual(pgdg['postgresql']['local_source'], 'debian')
+        self.assertIn('update', debian['actions'])
+        self.assertIn('switch-source', pgdg['actions'])
+        self.assertEqual(pgdg['links'], ['postgresql-client-17'])
+
+    def test_postgresql_source_change_requires_explicit_downgrade_and_is_idempotent(self):
+        repos = {
+            'debian': {'id': 'debian', 'name': 'Debian', 'suite': 'trixie', 'active': True, 'uri': 'http://deb.debian.org/debian'},
+            'pgdg': {'id': 'pgdg', 'name': 'PostgreSQL PGDG', 'suite': 'trixie-pgdg', 'active': True,
+                     'uri': 'https://apt.postgresql.org/pub/repos/apt'},
+        }
+        local = {'postgresql-17': '17.12-1.pgdg13+1', 'postgresql-client-17': '17.12-1.pgdg13+1'}
+        versions = {'debian': '17.12-0+deb13u1', 'pgdg': '17.12-1.pgdg13+1'}
+        with (patch.object(source, 'scan', return_value=repos),
+              patch.object(source, 'debian_codename', return_value='trixie'),
+              patch.object(engine, 'installed', return_value=local),
+              patch.object(engine, 'postgres_clusters', return_value=[]),
+              patch.object(engine, 'versions', return_value=versions),
+              patch.object(engine, 'simulate', return_value=[])):
+            with self.assertRaisesRegex(engine.AptError, 'apt-postgresql-downgrade-confirmation-required'):
+                engine.postgres_plan('postgresql-17--debian', 'switch-source', {})
+            plan = engine.postgres_plan('postgresql-17--debian', 'downgrade-source', {})
+            self.assertIn('--allow-downgrades', engine.command_args(plan['action'], plan['targets']))
+            self.assertEqual(set(plan['desired']), set(local))
+            self.assertEqual(engine.postgres_plan('postgresql-17--pgdg', 'switch-source', {})['targets'], [])
+            fingerprint = engine.hash_data(plan)
+            receipt = engine.queue('postgresql', 'postgresql-17--debian', 'downgrade-source', 'pg-switch',
+                                   True, fingerprint)
+            self.assertEqual(engine.queue('postgresql', 'postgresql-17--debian', 'downgrade-source',
+                                          'pg-switch', True, fingerprint), receipt)
+            with self.assertRaisesRegex(engine.AptError, 'apt-request-conflict'):
+                engine.queue('postgresql', 'postgresql-17--pgdg', 'switch-source', 'pg-switch', True, fingerprint)
+
+    def test_postgresql_removal_preserves_clients_and_protects_the_cab_cluster(self):
+        from django.conf import settings
+        repos = {'debian': {'id': 'debian', 'name': 'Debian', 'suite': 'trixie', 'active': True}}
+        local = {'postgresql-17': '17.12-0+deb13u1', 'postgresql-client-17': '17.12-0+deb13u1'}
+        removed = [{'action': 'Remv', 'package': 'postgresql-17', 'version': None}]
+        with (patch.object(source, 'scan', return_value=repos),
+              patch.object(source, 'debian_codename', return_value='trixie'),
+              patch.object(engine, 'installed', return_value=local),
+              patch.object(engine, 'postgres_clusters', return_value=[]) as clusters,
+              patch.object(engine, 'simulate', return_value=removed)):
+            plan = engine.postgres_plan('postgresql-17--debian', 'uninstall', {})
+            self.assertEqual(plan['targets'], ['postgresql-17'])
+            self.assertIn('postgresql-client-17', plan['kept'])
+            self.assertNotIn('purge', engine.command_args(plan['action'], plan['targets']))
+            clusters.return_value = [{'major': '17', 'port': str(settings.DATABASES['default']['PORT'])}]
+            with self.assertRaisesRegex(engine.AptError, 'apt-postgresql-used-by-cab'):
+                engine.postgres_plan('postgresql-17--debian', 'uninstall', {})
+
     def test_seed_and_first_observation_adopt_codex(self):
         repo = source.source_id(source.OPENAI, 'stable')
         with patch.object(engine, 'installed', return_value={'chatgpt': '1.2'}), \

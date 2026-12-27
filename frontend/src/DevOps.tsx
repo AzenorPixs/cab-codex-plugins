@@ -2,6 +2,7 @@ import {useQuery} from '@tanstack/react-query'
 import {Link,Outlet,useRouterState} from '@tanstack/react-router'
 import {useRef,type ReactNode,type RefObject} from 'react'
 import {api} from './api'
+import {DevOpsDatabase} from './DevOpsDatabase'
 import {DevOpsAptPackages} from './DevOpsAptPackages'
 import {DevOpsFlatpakPackages} from './DevOpsFlatpakPackages'
 import {DevOpsGithubPackages} from './DevOpsGithubPackages'
@@ -63,11 +64,16 @@ export function DevOpsLanguages(){
   </>
 }
 
-export function DevOpsSection({title}:{title?:string}){
+export function DevOpsSection({title,children}:{title?:string;children?:ReactNode}){
   return <>
     <nav className="project-tabs" aria-label="Navigation DevOps"><DevOpsHomeLink/></nav>
     {title&&<h1>{title}</h1>}
+    {children}
   </>
+}
+
+export function DevOpsDatabaseSection(){
+  return <DevOpsSection title="Base de Données"><DevOpsDatabase/></DevOpsSection>
 }
 
 export const devOpsPackages=[

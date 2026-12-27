@@ -1944,7 +1944,7 @@ def list_apt_repository_packages(request, identifier: str, query: str = '', page
 def plan_apt_operation(request, kind: str, name: str, body: AptPlanInput):
     from cab_platform.apt_packages import plan
     principal(request, admin=True)
-    commands.require(kind in {'package', 'source'}, 'apt-action-invalid', 400)
+    commands.require(kind in {'package', 'source', 'postgresql'}, 'apt-action-invalid', 400)
     return apt_result(plan, kind, name, body.action, body.source.model_dump() if body.source else None)
 
 
@@ -1952,7 +1952,7 @@ def plan_apt_operation(request, kind: str, name: str, body: AptPlanInput):
 def queue_apt_operation(request, kind: str, name: str, body: AptOperationInput):
     from cab_platform.apt_packages import queue
     principal(request, admin=True)
-    commands.require(kind in {'package', 'source'}, 'apt-action-invalid', 400)
+    commands.require(kind in {'package', 'source', 'postgresql'}, 'apt-action-invalid', 400)
     return apt_result(queue, kind, name, body.action, body.request_id, body.confirmed, body.digest,
                       body.source.model_dump() if body.source else None)
 

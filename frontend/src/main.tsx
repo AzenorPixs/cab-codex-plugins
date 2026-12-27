@@ -1,6 +1,6 @@
 import {TemplatesLayout, TemplatesHome, TemplatePage, ProjectTemplates, TemplateLicenses, LicenseCatalogueLayout, licenseCategories} from './Templates'
 import {ActionsPage, ExportActions} from './Actions'
-import {DevOpsLayout,DevOpsLanguages,DevOpsSection,DevOpsSystem,DevOpsPackagesLayout,DevOpsPackagesHome,DevOpsPackage,devOpsSections,devOpsLanguages} from './DevOps'
+import {DevOpsLayout,DevOpsLanguages,DevOpsSection,DevOpsDatabaseSection,DevOpsSystem,DevOpsPackagesLayout,DevOpsPackagesHome,DevOpsPackage,devOpsSections,devOpsLanguages} from './DevOps'
 import {filterTableRows,TableFiller,TableNavigation,tablePage,useTableSearch} from './TableNavigation'
 import {agentCatalogPages} from './AgentCatalog'
 import {useEffect,useRef,useState,type FormEvent} from 'react'
@@ -237,7 +237,7 @@ const indexRoute=createRoute({getParentRoute:()=>rootRoute,path:'/',component:Ho
 const devOpsRoute=createRoute({getParentRoute:()=>rootRoute,path:'/devops',component:()=> <Gate><DevOpsLayout/></Gate>})
 const devOpsHomeRoute=createRoute({getParentRoute:()=>devOpsRoute,path:'/',component:DevOpsSection})
 const devOpsSectionRoutes=devOpsSections.map(([path,label])=>createRoute({
-  getParentRoute:()=>devOpsRoute,path,component:()=> <DevOpsSection title={label}/>,
+  getParentRoute:()=>devOpsRoute,path,component:path==='database'?DevOpsDatabaseSection:()=> <DevOpsSection title={label}/>,
 }))
 const devOpsProjectsRoute=createRoute({
   getParentRoute:()=>devOpsRoute,path:'projects',

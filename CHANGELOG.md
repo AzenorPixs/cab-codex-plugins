@@ -1,5 +1,9 @@
 # Historique des versions
 
+    - 2026-12-27-17-09 - manage-devops-postgresql-versions
+        * Gérer les serveurs PostgreSQL depuis la rubrique Base de Données de DevOps, avec un bloc 17 unique et un sélecteur Debian/PGDG.
+        * Confirmer les plans APT, contrôler les versions du serveur et de psql, et conserver les données des clusters au retrait.
+
     - 2026-12-27-14-28 - complete-apt-lemonldap-wazuh-logos
         * Afficher les logos officiels de LemonLDAP, Wazuh et CrowdSec dans le tableau des dépôts APT.
 
