@@ -5954,7 +5954,18 @@ Le catalogue Modèles d’un projet MUST afficher sous le menu le nom et la vers
 
 ### Requirement: Suites et états dans les tableaux de paquets
 
-Le tableau des dépôts APT MUST afficher Suite après URL du dépôt et État avant Horodatage. La première colonne MUST afficher le nom du dépôt sur sa seule ligne de contenu. En largeur réduite, la colonne URL du dépôt MUST absorber la réduction en priorité et tronquer une URL débordante par une ellipse sur une ligne, avec accès à l’adresse complète.
+Le tableau des dépôts APT MUST afficher Suite après URL et État avant Horodatage. En mode tableau, Nom du dépôt MUST avoir une largeur fixe et Suite MUST se dimensionner selon la valeur la plus large. Les noms et les suites MUST rester lisibles en entier. L’URL MUST se réduire en priorité et afficher une ellipse sur débordement, avec accès à l’adresse complète.
+
+#### Scenario: Lire le nom d’un dépôt dans le tableau
+
+- **WHEN** la typographie standard est utilisée en mode tableau
+- **THEN** Microsoft Packages (.NET, PowerShell) et NVIDIA Container Toolkit tiennent sur une seule ligne
+
+#### Scenario: Lire un nom de dépôt long
+
+- **WHEN** la longueur d’un nom dépasse la largeur de la colonne Nom du dépôt
+- **THEN** le nom s’affiche en entier sur plusieurs lignes dans la même cellule
+- **AND** l’utilisateur peut ouvrir la fiche du dépôt depuis ce nom
 
 #### Scenario: Consulter la suite d’un dépôt APT
 
@@ -5962,6 +5973,7 @@ Le tableau des dépôts APT MUST afficher Suite après URL du dépôt et État a
 - **THEN** la cellule Suite présente la partie située après la dernière barre oblique
 - **AND** la cellule affiche un tiret si cette partie est vide
 - **AND** une suite sans barre oblique est présentée telle quelle
+- **AND** chaque valeur de Suite s’affiche sur une seule ligne et la plus large détermine la largeur de sa colonne en mode tableau
 
 #### Scenario: Lire entièrement la clé GPG dans le tableau
 

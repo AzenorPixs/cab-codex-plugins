@@ -327,14 +327,16 @@ function Repositories({data,open}:{data?:Catalog;open:(selection:Selection)=>voi
   return <>
     <div className="table-wrap"><table className="monitor-table apt-repositories-table" aria-label="Dépôts APT">
       <thead><tr><th scope="col">Nom du dépôt</th><th scope="col" className="apt-repository-url">URL du dépôt</th>
-        <th scope="col">Suite</th><th scope="col">Clé GPG</th><th scope="col">État</th>
+        <th scope="col" className="apt-repository-suite">Suite</th><th scope="col">Clé GPG</th><th scope="col">État</th>
         <th scope="col">Horodatage</th><th scope="col">Actions</th></tr></thead>
       <tbody>{rows.map(row=>{
         const details=(action?:Action)=>open({kind:'source',name:row.id,action})
         return <tr key={row.id}>
-          <td data-label="Nom du dépôt"><button className="text-button" type="button" onClick={()=>details()}>{row.name}</button></td>
+          <td className="apt-repository-name" data-label="Nom du dépôt"><button className="text-button" type="button" onClick={()=>details()}>{row.name}</button></td>
           <td className="apt-repository-url" data-label="URL du dépôt"><span title={row.uri}>{row.uri}</span></td>
-          <td data-label="Suite">{row.suite.slice(row.suite.lastIndexOf('/')+1)||'-'}</td>
+          <td className="apt-repository-suite" data-label="Suite">
+            <span>{row.suite.slice(row.suite.lastIndexOf('/')+1)||'-'}</span>
+          </td>
           <td className="apt-repository-key" data-label="Clé GPG"><RepositoryKey row={row} open={()=>details()}/></td>
           <td data-label="État"><div className="package-status-icons">
             <button type="button" className={'lifecycle-icon '+(row.active?'ready':'')}

@@ -47,7 +47,12 @@ for (const {engine} of routes) {
 catalogues.apt.repositories.push(
   {...catalogues.apt.repositories[0], id:'mongodb', name:'MongoDB', suite:'trixie/mongodb-org/8.0',
     uri:'https://example.org/' + 'long-depot-path/'.repeat(40)},
-  {...catalogues.apt.repositories[0], id:'nvidia', name:'NVIDIA', suite:'/', active:false},
+  {...catalogues.apt.repositories[0], id:'nvidia', name:'NVIDIA Container Toolkit', suite:'/', active:false},
+  {...catalogues.apt.repositories[0], id:'microsoft', name:'Microsoft Packages (.NET, PowerShell)',
+    uri:'https://packages.microsoft.com/debian/13/prod', suite:'trixie'},
+  {...catalogues.apt.repositories[0], id:'long-name',
+    name:'Dépôt de composants et outils pour la gestion des applications et des mises à jour de sécurité',
+    suite:'trixie-security'},
 )
 
 async function measureCatalogues(routes, aptTabs, profiles, verifyStatus) {
@@ -143,10 +148,64 @@ async function measureCatalogues(routes, aptTabs, profiles, verifyStatus) {
               const headers = [...repositories.querySelectorAll('th')].map(cell => cell.textContent)
               check(headers.join('|') === 'Nom du dépôt|URL du dépôt|Suite|Clé GPG|État|Horodatage|Actions',
                 label + ' / ordre des colonnes')
-              const rows = [...repositories.querySelectorAll('tbody tr')].slice(0, 3)
+              const rows = [...repositories.querySelectorAll('tbody tr')].slice(0, 5)
               const suites = rows.map(row => row.cells[2].textContent)
-              check(suites.join('|') === 'trixie|8.0|-', label + ' / suites ' + suites.join('|'))
+              check(suites.join('|') === 'trixie|8.0|-|trixie|trixie-security', label + ' / suites ' + suites.join('|'))
               check(rows.every(row => row.cells[0].children.length === 1), label + ' / nom seul')
+              const rects = element => {
+                const range = page.createRange()
+                range.selectNodeContents(element)
+                return [...range.getClientRects()]
+              }
+              const lineCount = element => new Set(rects(element).map(rectangle => Math.round(rectangle.top))).size
+              const nameButtons = rows.map(row => row.cells[0].querySelector('button'))
+              check(nameButtons[2].textContent === 'NVIDIA Container Toolkit' && lineCount(nameButtons[2]) === 1,
+                label + ' / nom NVIDIA sur une ligne')
+              check(nameButtons[3].textContent === 'Microsoft Packages (.NET, PowerShell)' &&
+                (page.documentElement.hasAttribute('data-compact-tables') || lineCount(nameButtons[3]) === 1),
+              label + ' / nom Microsoft sur une ligne en mode tableau')
+              check(nameButtons[4].textContent.endsWith('des mises à jour de sécurité') && lineCount(nameButtons[4]) > 1,
+                label + ' / retour à la ligne du nom long')
+              check(nameButtons.every(button => button.scrollWidth <= button.clientWidth),
+                label + ' / noms complets')
+              check(rows.every(row => lineCount(row.cells[2].querySelector('span')) === 1),
+                label + ' / suites sur une seule ligne')
+              if (width === 1440) {
+                const nameColumn = rows[0].cells[0]
+                const nameWidth = rect(nameColumn).width
+                const suiteColumn = rows[0].cells[2]
+                const suiteWidth = rect(suiteColumn).width
+                const maxSuiteWidth = Math.max(...rows.map(row => {
+                  const cell = row.cells[2]
+                  const style = frame.contentWindow.getComputedStyle(cell)
+                  return rects(cell.querySelector('span'))[0].width +
+                    parseFloat(style.paddingLeft) + parseFloat(style.paddingRight)
+                }))
+                check(Math.abs(suiteWidth - maxSuiteWidth) <= 2,
+                  label + ' / largeur de Suite ' + [suiteWidth, maxSuiteWidth].join(' / '))
+                frame.style.width = '1360px'
+                await new Promise(done => frame.contentWindow.requestAnimationFrame(done))
+                check(Math.abs(rect(nameColumn).width - nameWidth) <= 0.2 &&
+                  Math.abs(rect(suiteColumn).width - suiteWidth) <= 0.2,
+                  label + ' / largeur stable des colonnes à 1 360 px')
+                frame.style.width = width + 'px'
+                await new Promise(done => frame.contentWindow.requestAnimationFrame(done))
+              }
+              if (width === 1440 && profile === 'default') {
+                for (const button of nameButtons.slice(2)) {
+                  button.click()
+                  const dialogDeadline = performance.now() + 1000
+                  let dialog = page.querySelector('dialog[open]')
+                  while (!dialog && performance.now() < dialogDeadline) {
+                    await new Promise(done => setTimeout(done, 20))
+                    dialog = page.querySelector('dialog[open]')
+                  }
+                  check(dialog?.getAttribute('aria-label') === button.textContent, label + ' / fiche du dépôt')
+                  dialog.querySelector('button.secondary-button').click()
+                  await new Promise(done => frame.contentWindow.requestAnimationFrame(done))
+                  check(!page.querySelector('dialog[open]'), label + ' / fermeture de la fiche')
+                }
+              }
               const url = rows[1].cells[1].querySelector('span')
               check(url.title === url.textContent && url.clientWidth > 0 && url.scrollWidth > url.clientWidth &&
                 frame.contentWindow.getComputedStyle(url).textOverflow === 'ellipsis', label + ' / URL longue')
@@ -212,6 +271,8 @@ async function checkBrowser(dist, binary, options, verifyStatus) {
       } else if (req.method === 'GET' && /^\/api\/v1\/devops\/(apt|github|flatpak)-packages$/.test(path)) {
         const engine = path.split('/').at(-1).split('-')[0]
         json({...catalogues[engine], admin})
+      } else if (req.method === 'GET' && /^\/api\/v1\/devops\/apt-repositories\/[^/]+\/packages$/.test(path)) {
+        json({items:[], page:1, total:0})
       } else if (req.method === 'GET' && /^\/assets\/[\w.-]+\.(js|css)$/.test(path)) {
         respond(path.endsWith('.css') ? 'text/css' : 'text/javascript', await readFile(join(dist, path)))
       } else if (req.method === 'GET' && routes.some(route => route.path === path)) {

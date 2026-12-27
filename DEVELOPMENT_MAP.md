@@ -1,6 +1,6 @@
 # DEVELOPMENT_MAP.md - Codex Approval Bridge
 
-Version : 4.28.10
+Version : 4.28.11
 
 
 ## Reprise de publication avant effet
@@ -267,6 +267,8 @@ La publication Git à version constante suit son reçu CAB.
 [add-devops-package-summary-actions](openspec/changes/archive/2026-12-23-add-devops-package-summary-actions/), code non attribué. Change archivé. Le RUN SCM-DEVOPS-PACKAGE-SUMMARY-ACTIONS-20261223 qualifie les actions des trois blocs à 390 et 1440 pixels dans Chromium et Firefox. La publication Git suit son reçu CAB.
 
 [select-apt-repositories-by-debian-release](openspec/changes/archive/2026-12-27-select-apt-repositories-by-debian-release/), code non attribué. Dépôts prédéfinis et tableau APT sélectionnés selon Debian Trixie ou Forky. OpenSpec strict, 19 tests APT sur PostgreSQL isolé, index signés et report TED vérifiés. La publication Git suit son reçu CAB.
+
+[fix-apt-repository-name-column-width](openspec/changes/archive/2026-12-27-fix-apt-repository-name-column-width/), code non attribué. Largeur stable de Nom du dépôt, Microsoft sur une ligne et Suite ajustée à sa valeur la plus large. Recette Chromium et Firefox et report TED attestés sur le premier RUN repris. La publication Git suit son reçu CAB.
 
 [refine-devops-package-table-status](openspec/changes/archive/2026-12-27-refine-devops-package-table-status/), code non attribué. Colonnes Suite et État des dépôts APT, clé GPG entière, URL tronquée et pictogrammes des catalogues. OpenSpec strict, Chromium, Firefox, TypeScript et report TED vérifiés. La publication Git suit son reçu CAB.
 

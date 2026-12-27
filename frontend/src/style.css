@@ -822,6 +822,28 @@ header .brand {
   background: #56636b;
   border-color: #56636b;
 }
+.apt-repository-name > .text-button {
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: start;
+}
+:root:not([data-compact-tables]) .apt-repositories-table .apt-repository-name {
+  --apt-repository-name-width: calc(22em + 2 * var(--ui-tables-inline-padding, 20px));
+  width: var(--apt-repository-name-width);
+  min-width: var(--apt-repository-name-width);
+  max-width: var(--apt-repository-name-width);
+}
+.apt-repository-suite {
+  white-space: nowrap;
+}
+:root:not([data-compact-tables]) .apt-repositories-table .apt-repository-suite {
+  width: 1px;
+}
+:root[data-compact-tables] .apt-repository-suite > span {
+  display: block;
+  overflow-x: auto;
+}
 :root:not([data-compact-tables]) .apt-repositories-table .apt-repository-url {
   width: 100%;
   max-width: 0;
