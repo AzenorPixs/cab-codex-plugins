@@ -18,6 +18,11 @@ REVISION = {'ref': f'app/{APP}/x86_64/stable', 'version': '3.0', 'commit': 'a' *
 
 class FlatpakRegistrationTests(unittest.TestCase):
     def setUp(self):
+        access = patch.object(engine, 'require_application_access', return_value={
+            'example': {'active': True, 'signed': True, 'url': 'https://example.org/repo'},
+        })
+        access.start()
+        self.addCleanup(access.stop)
         migration = import_module('cab_platform.core.migrations.0097_flatpak_packages').Migration
         self.create, seed = migration.operations
         self.before = ProjectState()
@@ -37,7 +42,7 @@ class FlatpakRegistrationTests(unittest.TestCase):
         with patch.object(engine, 'observe', return_value=result) as observe, \
                 patch.object(engine, 'apply') as apply:
             entry = engine.register(' ' + APP + ' ', ' GIMP ')
-        observe.assert_called_once_with(APP)
+        observe.assert_called_once_with(APP, origin='flathub', source_url=None)
         apply.assert_not_called()
         self.assertEqual(entry['name'], 'GIMP')
         self.assertEqual(entry['remote'], REVISION)
@@ -49,7 +54,7 @@ class FlatpakRegistrationTests(unittest.TestCase):
             engine.register(APP, 'GIMP')
             with self.assertRaisesRegex(engine.FlatpakPackageError, 'flatpak-already-registered'):
                 engine.register(APP, 'Nouveau libellé')
-        observe.assert_called_once_with(APP)
+        observe.assert_called_once_with(APP, origin='flathub', source_url=None)
         row = FlatpakPackage.objects.get(pk=APP)
         self.assertEqual(row.data['name'], 'GIMP')
         self.assertEqual(engine.public_row(row)['actions'], ['uninstall'])
@@ -76,3 +81,11 @@ class FlatpakRegistrationTests(unittest.TestCase):
                 subprocess.CompletedProcess(['remotes'], 0, stdout='flathub\n'), missing]):
             with self.assertRaisesRegex(engine.FlatpakPackageError, 'flatpak-application-not-found'):
                 engine.published(REVISION['ref'])
+
+    def test_registration_pins_the_selected_system_origin(self):
+        revision = {**REVISION, 'origin': 'example'}
+        with patch.object(engine, 'observe', return_value=engine.Snapshot(None, revision)) as observe:
+            entry = engine.register(APP, 'GIMP', 'example')
+        observe.assert_called_once_with(APP, origin='example', source_url='https://example.org/repo')
+        self.assertEqual(entry['origin'], 'example')
+        self.assertEqual(FlatpakPackage.objects.get(pk=APP).data['source_url'], 'https://example.org/repo')

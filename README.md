@@ -132,11 +132,13 @@ via la suite nodistro. Ces dépôts fournissent le même paquet nodejs.
 MariaDB Community 11.8 suit la suite Trixie du dépôt officiel, via le
 miroir IRCAM. Claude Code utilise son dépôt APT officiel stable.
 
-La page Flatpak affiche le catalogue CAB, préconfiguré avec NotepadNext et
-Postman. Un administrateur peut ajouter une application par son nom et son
-identifiant exact sur Flathub, puis confirmer une opération système depuis
-le tableau. Le relevé des autres applications reste disponible dans l'API
-d'inventaire système.
+La page Flatpak affiche les onglets **Paquet** et **Dépôts**. NotepadNext
+et Postman sont préconfigurés sur Flathub. Un administrateur peut confirmer
+l’ajout d’un dépôt système signé et utiliser ce dépôt comme origine d’une
+application. Le bloc Flatpak de la page Paquets affiche l’état réel du moteur.
+Son interrupteur ouvre l’Overview APT et Flathub. La désinstallation du paquet
+Debian conserve les applications, leurs données et les dépôts. Lorsque le
+moteur est indisponible, le catalogue reste consultable en lecture seule.
 
 
 L’onglet Github conserve ses métadonnées et ses reçus dans la table

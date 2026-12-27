@@ -1,6 +1,6 @@
 # TECHNICAL.md — Codex Approval Bridge (CAB)
 
-Version : 4.28.7
+Version : 4.28.11
 
 ## Catalogue des modèles de projet
 
@@ -3075,8 +3075,14 @@ dernières observations locale et Flathub et leurs reçus. L'API administrateur
 d'inscription vérifie la référence stable avant de créer l'entrée unique
 du catalogue. L'installation est confirmée séparément. Le worker Flatpak
 compare les révisions d'une référence système stable et conserve les derniers
-résultats valides en cas d'échec. Le client et le remote système sont des
-prérequis existants. L'administration confirme l'intention à la révision
+résultats valides en cas d'échec. CAB observe le paquet Debian et le remote
+système Flathub pour afficher la disponibilité du moteur. L’activation
+combine un plan APT avec les recommandations et les intégrations détectées,
+puis assure Flathub système. Le retrait APT conserve les applications,
+leurs données et les remotes. L’origine d’une nouvelle entrée est vérifiée
+sur le remote sélectionné. Les entrées historiques utilisent Flathub.
+Le moteur APT conserve les reçus de configuration et la dernière observation
+des dépôts système. L'administration confirme l'intention à la révision
 affichée. Une opération interrompue reste protégée et peut être réconciliée
 par observation de l'état attendu.
 

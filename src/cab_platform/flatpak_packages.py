@@ -1,9 +1,15 @@
 """CAB catalogue and confirmed operations for system Flatpak applications."""
 
+import base64
+import configparser
 import re
 import subprocess
+import tempfile
 from dataclasses import dataclass
 from datetime import timedelta
+from pathlib import Path
+from urllib.error import URLError
+from urllib.request import urlopen
 
 from django.db import close_old_connections, connection, transaction
 from django.utils import timezone
@@ -13,6 +19,9 @@ from .core.models import FlatpakPackage
 
 FLATPAK = '/usr/bin/flatpak'
 REMOTE = 'flathub'
+FLATHUB_URL = 'https://dl.flathub.org/repo/'
+FLATHUB_DESCRIPTOR = FLATHUB_URL + 'flathub.flatpakrepo'
+REMOTE_NAME = re.compile(r'[A-Za-z0-9][A-Za-z0-9_-]{0,62}')
 BRANCH = 'stable'
 ACTIONS = {'install', 'update', 'uninstall'}
 PROTECTED = {'pending', 'running', 'unknown'}
@@ -60,6 +69,130 @@ def command(*args, mutation=False):
         raise FlatpakPackageError(code) from error
 
 
+def origin_name(value):
+    if not isinstance(value, str) or not REMOTE_NAME.fullmatch(value):
+        raise FlatpakPackageError('flatpak-remote-name-invalid')
+    return value
+
+
+def system_remotes():
+    from .apt_sources import AptError, url
+
+    result = {}
+    output = command('remotes', '--system', '--show-disabled', '--columns=name,url:f,options')
+    for line in output.splitlines():
+        name, _, fields = line.partition('\t')
+        location, _, options = fields.partition('\t')
+        if not REMOTE_NAME.fullmatch(name):
+            continue
+        try:
+            location = url(location)
+        except AptError:
+            location = None
+        flags = options.split(',')
+        result[name] = {'name': name, 'url': location, 'active': 'disabled' not in flags,
+                        'signed': 'no-gpg-verify' not in flags}
+    return result
+
+
+def engine_state():
+    try:
+        package = subprocess.run(
+            ['/usr/bin/dpkg-query', '-W', '-f=${db:Status-Status}', '--', 'flatpak'],
+            capture_output=True, text=True, timeout=3,
+            env={'PATH': '/usr/bin:/bin', 'LC_ALL': 'C'},
+        )
+        if package.stderr.startswith('dpkg-query: no packages found matching flatpak') or (
+                package.returncode == 0 and package.stdout in {'not-installed', 'config-files'}):
+            return 'absent', {}
+        if package.returncode or package.stdout != 'installed' or not Path(FLATPAK).is_file():
+            return 'unavailable', {}
+        remotes = system_remotes()
+    except (FlatpakPackageError, OSError, subprocess.SubprocessError):
+        return 'unavailable', {}
+    flathub = remotes.get(REMOTE)
+    if flathub and (flathub['url'] != FLATHUB_URL.rstrip('/') or not flathub['signed']):
+        return 'conflict', remotes
+    return ('active' if flathub and flathub['active'] else 'incomplete'), remotes
+
+
+def ensure_flathub():
+    state, remotes = engine_state()
+    if state == 'incomplete':
+        if REMOTE in remotes:
+            command('remote-modify', '--system', '--enable', '--', REMOTE, mutation=True)
+        else:
+            command('remote-add', '--system', '--if-not-exists', '--from', '--',
+                    REMOTE, FLATHUB_DESCRIPTOR, mutation=True)
+    if engine_state()[0] != 'active':
+        raise FlatpakPackageError('flatpak-engine-unconfirmed')
+
+
+def lock_engine():
+    with connection.cursor() as cursor:
+        cursor.execute('SELECT pg_try_advisory_xact_lock(%s)', [WORKER_LOCK])
+        acquired, = cursor.fetchone()
+    if not acquired:
+        raise FlatpakPackageError('flatpak-operation-pending')
+
+
+def require_application_access():
+    from .apt_packages import catalog, flatpak_busy
+
+    lock_engine()
+    state, remotes = engine_state()
+    if state != 'active':
+        raise FlatpakPackageError('flatpak-engine-inactive')
+    if flatpak_busy(catalog().data):
+        raise FlatpakPackageError('flatpak-operation-pending')
+    return remotes
+
+
+def require_idle_applications():
+    if any(item['state'] in PROTECTED for data in FlatpakPackage.objects.values_list('data', flat=True)
+           for item in data.get('operations', [])):
+        raise FlatpakPackageError('flatpak-operation-pending')
+
+
+def remote_descriptor(name, descriptor):
+    from .apt_sources import AptError, key_details, url
+
+    origin_name(name)
+    if name == REMOTE:
+        raise FlatpakPackageError('flatpak-remote-reserved')
+    try:
+        address = url(descriptor, key=True)
+        with urlopen(address, timeout=12) as response:
+            url(response.geturl(), key=True)
+            data = response.read(64 * 1024 + 1)
+        if len(data) > 64 * 1024:
+            raise ValueError
+        parser = configparser.ConfigParser(interpolation=None)
+        parser.read_string(data.decode('utf-8'))
+        repo = parser['Flatpak Repo']
+        location = url(url(repo['Url'], key=True))
+        encoded_key = ''.join(repo['GPGKey'].split())
+        key = base64.b64decode(encoded_key, validate=True)
+        keys = key_details(key)
+        if not any(item['usable'] for item in keys):
+            raise ValueError
+    except (AptError, URLError, OSError, UnicodeError, ValueError, KeyError,
+            configparser.Error) as error:
+        raise FlatpakPackageError('flatpak-remote-descriptor-invalid') from error
+    return {'name': name, 'descriptor': address, 'url': location, 'keys': keys}, key
+
+
+def install_remote(plan, key):
+    with tempfile.NamedTemporaryFile() as public_key:
+        public_key.write(key)
+        public_key.flush()
+        command('remote-add', '--system', '--no-authenticator-install',
+                f'--gpg-import={public_key.name}', '--', plan['name'], plan['url'], mutation=True)
+    row = system_remotes().get(plan['name'])
+    if not row or not row['active'] or not row['signed'] or row['url'] != plan['url']:
+        raise FlatpakPackageError('flatpak-remote-unconfirmed')
+
+
 def system_ref(application):
     arch = command('--default-arch').strip()
     if not re.fullmatch(r'[A-Za-z0-9_]+', arch):
@@ -82,26 +215,26 @@ def installed(ref):
     return None
 
 
-def published(ref):
+def published(ref, origin=REMOTE):
     remotes = command('remotes', '--system', '--columns=name').splitlines()
-    if REMOTE not in remotes:
+    if origin not in remotes:
         raise FlatpakPackageError('flatpak-remote-unavailable')
     try:
-        info = command('remote-info', '--system', REMOTE, '--', ref)
+        info = command('remote-info', '--system', origin, '--', ref)
     except FlatpakPackageError as error:
         cause = error.__cause__
         if isinstance(cause, subprocess.CalledProcessError) and (cause.stderr or '').startswith(
-                f"error: No such ref '{ref}' in remote {REMOTE}"):
+                f"error: No such ref '{ref}' in remote {origin}"):
             raise FlatpakPackageError('flatpak-application-not-found') from error
         raise
     fields = dict(re.findall(r'^\s*(Ref|Version|Commit):[ \t]*([^\n]+)$', info, re.MULTILINE))
     commit = fields.get('Commit', '').strip()
     if fields.get('Ref', '').strip() != ref or not COMMIT.fullmatch(commit):
         raise FlatpakPackageError('flatpak-source-unavailable')
-    return {'ref': ref, 'commit': commit, 'version': fields.get('Version', '').strip() or None, 'origin': REMOTE}
+    return {'ref': ref, 'commit': commit, 'version': fields.get('Version', '').strip() or None, 'origin': origin}
 
 
-def observe(application, *, with_remote=True):
+def observe(application, *, with_remote=True, origin=REMOTE, source_url=None):
     try:
         ref = system_ref(application)
     except FlatpakPackageError as error:
@@ -113,14 +246,18 @@ def observe(application, *, with_remote=True):
         local_error = str(error)
     if with_remote:
         try:
-            remote = published(ref)
+            if origin != REMOTE:
+                current = system_remotes().get(origin)
+                if not current or not current['active'] or not current['signed'] or current['url'] != source_url:
+                    raise FlatpakPackageError('flatpak-remote-unavailable')
+            remote = published(ref, origin)
         except FlatpakPackageError as error:
             remote_error = str(error)
     return Snapshot(local, remote, local_error, remote_error)
 
 
-def action_options(local, remote, local_ready, remote_ready):
-    if not local_ready or (local and local['origin'] != REMOTE):
+def action_options(local, remote, local_ready, remote_ready, origin=REMOTE):
+    if not local_ready or (local and local['origin'] != origin):
         return []
     if not local:
         return ['install'] if remote_ready and remote else []
@@ -130,14 +267,15 @@ def action_options(local, remote, local_ready, remote_ready):
     return actions
 
 
-def public_row(row):
+def public_row(row, *, writable=True):
     data = row.data
     local, remote = data.get('local'), data.get('remote')
     receipts = data.get('operations', [])
+    origin = data.get('origin', REMOTE)
     actions = action_options(local, remote, 'local' in data and not data.get('local_error'),
-                             not data.get('remote_error'))
+                             not data.get('remote_error'), origin) if writable else []
     return {
-        'application': row.application, 'name': data['name'], 'local': local, 'remote': remote,
+        'application': row.application, 'name': data['name'], 'origin': origin, 'local': local, 'remote': remote,
         'metadata_revision': data.get('metadata_revision', 0),
         'checked_at': data.get('checked_at'), 'attempted_at': data.get('attempted_at'),
         'error': data.get('local_error') or data.get('remote_error'),
@@ -153,17 +291,26 @@ def display_name(name):
     return name
 
 
-def register(application, name):
+@transaction.atomic
+def register(application, name, origin=REMOTE):
+    remotes = require_application_access()
+    origin_name(origin)
     application, name = application.strip(), display_name(name)
     if len(application) > 255 or not APPLICATION_ID.fullmatch(application):
         raise FlatpakPackageError('flatpak-application-invalid')
     if FlatpakPackage.objects.filter(pk=application).exists():
         raise FlatpakPackageError('flatpak-already-registered')
-    snapshot = observe(application)
+    metadata = {'name': name, 'origin': origin}
+    if origin != REMOTE:
+        remote = remotes.get(origin)
+        if not remote or not remote['active'] or not remote['signed'] or not remote['url']:
+            raise FlatpakPackageError('flatpak-remote-unavailable')
+        metadata['source_url'] = remote['url']
+    snapshot = observe(application, origin=origin, source_url=metadata.get('source_url'))
     if snapshot.remote_error or not snapshot.remote:
         raise FlatpakPackageError(snapshot.remote_error or 'flatpak-source-unavailable')
     row, created = FlatpakPackage.objects.get_or_create(
-        application=application, defaults={'data': observations({'name': name}, snapshot)},
+        application=application, defaults={'data': observations(metadata, snapshot)},
     )
     if not created:
         raise FlatpakPackageError('flatpak-already-registered')
@@ -172,6 +319,7 @@ def register(application, name):
 
 @transaction.atomic
 def update_metadata(application, name, expected_revision):
+    require_application_access()
     name = display_name(name)
     row = FlatpakPackage.objects.select_for_update().get(pk=application)
     data = row.data
@@ -188,6 +336,7 @@ def update_metadata(application, name, expected_revision):
 
 @transaction.atomic
 def queue_refresh(application):
+    require_application_access()
     row = FlatpakPackage.objects.select_for_update().get(pk=application)
     row.data = {**row.data, 'refresh_pending': True}
     row.save(update_fields=['data'])
@@ -202,6 +351,7 @@ def revision(item):
 def queue_operation(application, action, request_id, confirmed, expected_local, expected_remote):
     if action not in ACTIONS or not confirmed or not REQUEST_ID.fullmatch(request_id):
         raise FlatpakPackageError('flatpak-confirmation-required')
+    require_application_access()
     row = FlatpakPackage.objects.select_for_update().get(pk=application)
     intent = {'action': action, 'local': expected_local, 'remote': expected_remote}
     operations = row.data.get('operations', [])
@@ -255,19 +405,19 @@ def store_result(application, *, snapshot=None, operation=None, with_remote=True
     row.save(update_fields=['data'])
 
 
-def reached(action, snapshot, commit):
+def reached(action, snapshot, commit, origin=REMOTE):
     local = snapshot.local
     if snapshot.local_error:
         return False
     if action == 'uninstall':
         return local is None
-    return bool(local and local['origin'] == REMOTE and local['commit'] == commit)
+    return bool(local and local['origin'] == origin and local['commit'] == commit)
 
 
-def apply(action, ref, commit):
+def apply(action, ref, commit, origin=REMOTE):
     flags = ['--system', '--noninteractive']
     if action == 'install':
-        command('install', *flags, REMOTE, '--', ref, mutation=True)
+        command('install', *flags, origin, '--', ref, mutation=True)
     elif action == 'update':
         command('update', *flags, f'--commit={commit}', '--', ref, mutation=True)
     else:
@@ -279,30 +429,31 @@ def perform(row, operation):
     intent = operation['intent']
     action = intent['action']
     with_remote = action != 'uninstall'
-    before = observe(application, with_remote=with_remote)
+    origin = row.data.get('origin', REMOTE)
+    before = observe(application, with_remote=with_remote, origin=origin, source_url=row.data.get('source_url'))
     state, error = 'completed', None
     if before.error:
         state, error = 'failed', before.error
-    elif reached(action, before, intent['remote']):
+    elif reached(action, before, intent['remote'], origin):
         pass
     elif (revision(before.local) != intent['local'] or
           (with_remote and revision(before.remote) != intent['remote'])):
         state, error = 'failed', 'flatpak-state-changed'
-    elif action not in action_options(before.local, before.remote, True, with_remote):
+    elif action not in action_options(before.local, before.remote, True, with_remote, origin):
         state, error = 'failed', 'flatpak-action-unavailable'
     else:
         target = before.remote if with_remote else before.local
         store_result(application, operation={**operation, 'state': 'running',
                                              'updated_at': timezone.now().isoformat()})
         try:
-            apply(action, target['ref'], intent['remote'])
+            apply(action, target['ref'], intent['remote'], origin)
         except FlatpakOperationUnknown as failure:
             state, error = 'unknown', str(failure)
         except FlatpakPackageError as failure:
             state, error = 'failed', str(failure)
         after = observe(application, with_remote=False)
         before = Snapshot(after.local, before.remote, after.local_error, before.remote_error)
-        if state == 'completed' and not reached(action, before, intent['remote']):
+        if state == 'completed' and not reached(action, before, intent['remote'], origin):
             state, error = 'unknown', 'flatpak-operation-unconfirmed'
     store_result(application, snapshot=before, with_remote=with_remote,
                  operation={**operation, 'state': state, 'error': error,
@@ -310,6 +461,10 @@ def perform(row, operation):
 
 
 def run_catalog(*, refresh_all=False):
+    from .apt_packages import catalog, flatpak_busy
+
+    if engine_state()[0] != 'active' or flatpak_busy(catalog().data):
+        return False if refresh_all else None
     cutoff = (timezone.now() - timedelta(minutes=5)).isoformat()
     rows = list(FlatpakPackage.objects.order_by('application'))
     if refresh_all and any(row.data.get('operations', [{}])[0].get('state') in ('running', 'pending')
@@ -324,11 +479,12 @@ def run_catalog(*, refresh_all=False):
             store_result(row.application, operation={**latest, 'state': 'unknown',
                          'error': 'flatpak-operation-unconfirmed', 'updated_at': timezone.now().isoformat()})
         elif refresh_all or row.data.get('refresh_pending') or (row.data.get('attempted_at') or '') < cutoff:
-            snapshot = observe(row.application)
+            origin = row.data.get('origin', REMOTE)
+            snapshot = observe(row.application, origin=origin, source_url=row.data.get('source_url'))
             verified = None
             if latest and latest['state'] == 'unknown':
                 intent = latest['intent']
-                if reached(intent['action'], snapshot, intent['remote']):
+                if reached(intent['action'], snapshot, intent['remote'], origin):
                     verified = {**latest, 'state': 'completed', 'error': None,
                                 'updated_at': timezone.now().isoformat()}
             store_result(row.application, snapshot=snapshot, operation=verified)

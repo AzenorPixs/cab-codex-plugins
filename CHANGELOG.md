@@ -1,5 +1,10 @@
 # Historique des versions
 
+    - 2026-12-27-21-45 - manage-flatpak-engine-and-system-remotes
+        * Afficher l’état réel du moteur Flatpak et confirmer son activation ou son retrait dans la page Paquets.
+        * Configurer Flathub système et les intégrations Debian des bureaux détectés, avec conservation des applications, de leurs données et des dépôts au retrait.
+        * Gérer les applications et leurs dépôts dans deux onglets et protéger les actions lorsque le moteur est indisponible.
+
     - 2026-12-27-18-59 - show-psql-in-apt-linked-packages
         * Préremplir les paquets liés additionnels avec psql dans chaque fiche PostgreSQL et conserver le nom APT versionné à l’enregistrement.
 

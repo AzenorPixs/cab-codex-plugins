@@ -1779,6 +1779,7 @@ def operate_github_package(request, owner: str, repository: str, body: GithubPac
 class FlatpakRegistration(Schema):
     name: Annotated[str, Field(min_length=1, max_length=120)]
     application: Annotated[str, Field(min_length=1, max_length=255)]
+    origin: Annotated[str, Field(min_length=1, max_length=63)] = 'flathub'
 
 
 class FlatpakPackageEdit(Schema):
@@ -1796,12 +1797,16 @@ class FlatpakPackageOperation(Schema):
 
 @api.get('/devops/flatpak-packages')
 def list_flatpak_packages(request):
+    from cab_platform.apt_packages import catalog, observe_flatpak
     from cab_platform.flatpak_packages import public_row
     from .models import FlatpakPackage
 
     actor = principal(request)
-    response = JsonResponse({'admin': actor.role == 'admin', 'packages': [
-        public_row(row) for row in FlatpakPackage.objects.order_by('application')
+    admin = actor.role == 'admin'
+    engine = observe_flatpak(catalog().data)
+    writable = admin and engine['state'] == 'active' and not engine['busy']
+    response = JsonResponse({'admin': admin, 'writable': writable, 'engine': engine, 'packages': [
+        public_row(row, writable=writable) for row in FlatpakPackage.objects.order_by('application')
     ]})
     response['Cache-Control'] = 'no-store'
     return response
@@ -1824,7 +1829,7 @@ def register_flatpak_package(request, body: FlatpakRegistration):
     from cab_platform.flatpak_packages import register
 
     principal(request, admin=True)
-    return flatpak_package_result(register, body.application, body.name)
+    return flatpak_package_result(register, body.application, body.name, body.origin)
 
 
 @api.post('/devops/flatpak-packages/{application}/metadata')
@@ -1850,6 +1855,65 @@ def operate_flatpak_package(request, application: str, body: FlatpakPackageOpera
     principal(request, admin=True)
     return flatpak_package_result(queue_operation, application, body.action, body.request_id,
                                  body.confirmed, body.expected_local, body.expected_remote)
+
+
+class FlatpakEnginePlan(Schema):
+    action: str
+
+
+class FlatpakRemotePlan(Schema):
+    name: Annotated[str, Field(min_length=1, max_length=63)]
+    descriptor: Annotated[str, Field(min_length=1, max_length=1024)]
+
+
+class FlatpakConfirmation(Schema):
+    request_id: Annotated[str, Field(pattern=r'^[A-Za-z0-9_-]{1,80}$')]
+    confirmed: StrictBool
+    digest: Annotated[str, Field(pattern=r'^[a-f0-9]{64}$')]
+
+
+class FlatpakEngineConfirmation(FlatpakConfirmation, FlatpakEnginePlan):
+    pass
+
+
+class FlatpakRemoteConfirmation(FlatpakConfirmation, FlatpakRemotePlan):
+    pass
+
+
+@api.post('/devops/flatpak-engine/plan')
+def plan_flatpak_engine(request, body: FlatpakEnginePlan):
+    from cab_platform.apt_packages import plan
+
+    principal(request, admin=True)
+    return flatpak_package_result(apt_result, plan, 'flatpak-engine', 'flatpak', body.action)
+
+
+@api.post('/devops/flatpak-engine/operations')
+def queue_flatpak_engine(request, body: FlatpakEngineConfirmation):
+    from cab_platform.apt_packages import queue
+
+    principal(request, admin=True)
+    return flatpak_package_result(apt_result, queue, 'flatpak-engine', 'flatpak', body.action,
+                                 body.request_id, body.confirmed, body.digest)
+
+
+@api.post('/devops/flatpak-repositories/plan')
+def plan_flatpak_repository(request, body: FlatpakRemotePlan):
+    from cab_platform.apt_packages import plan
+
+    principal(request, admin=True)
+    return flatpak_package_result(apt_result, plan, 'flatpak-remote', body.name, 'add',
+                                 {'descriptor': body.descriptor})
+
+
+@api.post('/devops/flatpak-repositories/operations')
+def queue_flatpak_repository(request, body: FlatpakRemoteConfirmation):
+    from cab_platform.apt_packages import queue
+
+    principal(request, admin=True)
+    return flatpak_package_result(apt_result, queue, 'flatpak-remote', body.name, 'add',
+                                 body.request_id, body.confirmed, body.digest,
+                                 {'descriptor': body.descriptor})
 
 
 class AptRegistration(Schema):
@@ -1983,6 +2047,10 @@ def package_catalog_rows(engine, *, lock=False):
 def package_update_details(engine, rows):
     from cab_platform import flatpak_packages, github_packages
 
+    if engine == 'flatpak':
+        from cab_platform.apt_packages import catalog, flatpak_busy
+        if flatpak_packages.engine_state()[0] != 'active' or flatpak_busy(catalog().data):
+            return []
     details = []
     for row in rows:
         view = (github_packages.public_row(row) if engine == 'github'
@@ -1996,7 +2064,7 @@ def package_update_details(engine, rows):
             observed = {'local': local['version'], 'target': remote['version'], 'asset': remote['sha256']}
         else:
             local_commit, remote_commit = local['commit'], remote['commit']
-            if local['origin'] != flatpak_packages.REMOTE or local_commit == remote_commit:
+            if local['origin'] != view['origin'] or local_commit == remote_commit:
                 continue
             observed = {'local': local.get('version') or local_commit, 'target': remote.get('version') or remote_commit,
                         'local_commit': local_commit, 'target_commit': remote_commit}
@@ -2027,6 +2095,9 @@ def check_package_engine(engine):
     commands.require(engine in PACKAGE_ENGINES, 'package-engine-invalid', 404)
     if engine == 'github':
         commands.require(writes_allowed(), 'github-package-qualification-active', 409)
+    if engine == 'flatpak':
+        from cab_platform.flatpak_packages import require_application_access
+        flatpak_package_result(require_application_access)
 
 
 @api.post('/devops/package-updates/{engine}/refresh')
@@ -2058,6 +2129,7 @@ def package_update_plan(engine, *, lock=False):
 
 
 @api.get('/devops/package-updates/{engine}/plan')
+@transaction.atomic
 def plan_package_catalog_update(request, engine: str):
     principal(request, admin=True)
     check_package_engine(engine)

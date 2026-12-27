@@ -1,6 +1,8 @@
 """Qualification du catalogue Flatpak sur une base isolée et un client simulé."""
 
 from importlib import import_module
+from types import SimpleNamespace
+import subprocess
 import unittest
 from unittest.mock import patch
 
@@ -11,6 +13,8 @@ from cab_platform import flatpak_packages as engine
 from .models import FlatpakPackage
 
 
+REAL_ENGINE_STATE = engine.engine_state
+REAL_REQUIRE_ACCESS = engine.require_application_access
 NOTEPAD = 'com.github.dail8859.NotepadNext'
 POSTMAN = 'com.getpostman.Postman'
 REF = f'app/{NOTEPAD}/x86_64/stable'
@@ -20,6 +24,13 @@ REMOTE = {**LOCAL, 'commit': 'b' * 64}
 
 class FlatpakPackageTests(unittest.TestCase):
     def setUp(self):
+        for mock in (
+            patch.object(engine, 'require_application_access'),
+            patch.object(engine, 'engine_state', return_value=('active', {})),
+            patch('cab_platform.apt_packages.catalog', return_value=SimpleNamespace(data={})),
+        ):
+            mock.start()
+            self.addCleanup(mock.stop)
         migration = import_module('cab_platform.core.migrations.0097_flatpak_packages').Migration
         self.create, seed = migration.operations
         self.before = ProjectState()
@@ -151,3 +162,32 @@ class FlatpakPackageTests(unittest.TestCase):
                 'flathub\n', f'  Ref: {REF}\n  Version: v0.15\n  Commit: {REMOTE["commit"]}\n',
         ]):
             self.assertEqual(engine.observe(NOTEPAD), engine.Snapshot(LOCAL, REMOTE))
+
+    def test_read_only_row_preserves_last_verified_observation(self):
+        engine.store_result(NOTEPAD, snapshot=engine.Snapshot(LOCAL, REMOTE))
+        view = engine.public_row(self.row(), writable=False)
+        self.assertEqual(view['actions'], [])
+        self.assertEqual(view['local'], LOCAL)
+
+    def test_switch_uses_observed_package_and_remote(self):
+        remote = {'name': 'flathub', 'url': 'https://dl.flathub.org/repo',
+                  'active': True, 'signed': True}
+        with patch.object(engine.Path, 'is_file', return_value=True), \
+                patch.object(engine.subprocess, 'run', return_value=SimpleNamespace(
+                    returncode=0, stdout='installed', stderr='')) as dpkg, \
+                patch.object(engine, 'system_remotes', return_value={'flathub': remote}) as remotes:
+            self.assertEqual(REAL_ENGINE_STATE()[0], 'active')
+            remotes.return_value = {'flathub': {**remote, 'active': False}}
+            self.assertEqual(REAL_ENGINE_STATE()[0], 'incomplete')
+            remotes.return_value = {'flathub': {**remote, 'url': 'https://example.org/repo'}}
+            self.assertEqual(REAL_ENGINE_STATE()[0], 'conflict')
+            dpkg.return_value = subprocess.CompletedProcess([], 0, stdout='config-files', stderr='')
+            self.assertEqual(REAL_ENGINE_STATE(), ('absent', {}))
+
+    def test_absence_blocks_mutations_before_any_catalogue_access(self):
+        with patch.object(engine, 'lock_engine'), \
+                patch.object(engine, 'engine_state', return_value=('absent', {})), \
+                patch('cab_platform.apt_packages.catalog') as catalog:
+            with self.assertRaisesRegex(engine.FlatpakPackageError, 'flatpak-engine-inactive'):
+                REAL_REQUIRE_ACCESS()
+        catalog.assert_not_called()

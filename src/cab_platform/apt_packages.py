@@ -13,7 +13,7 @@ from urllib.parse import unquote, urlsplit
 from django.db import close_old_connections, connection, transaction
 from django.utils import timezone
 
-from . import apt_sources as source
+from . import apt_sources as source, flatpak_packages as flatpak
 from .apt_sources import AptError
 from .core.models import AptCatalog
 
@@ -23,6 +23,30 @@ VERSION = re.compile(r'[0-9][A-Za-z0-9.+:~_-]*')
 REQUEST = re.compile(r'[A-Za-z0-9_-]{1,80}')
 WORKER_LOCK = 703019
 CATALOG = 'system'
+FLATPAK_PACKAGE = 'flatpak'
+FLATPAK_LINKS = ('bubblewrap', 'fuse3', 'xdg-dbus-proxy')
+FLATPAK_DESKTOPS = {
+    'gnome-shell': ('gnome-software-plugin-flatpak', 'xdg-desktop-portal-gnome'),
+    'plasma-desktop': ('plasma-discover-backend-flatpak', 'kde-config-flatpak', 'xdg-desktop-portal-kde'),
+    'cinnamon': ('xdg-desktop-portal-xapp',),
+    'mate-session-manager': ('xdg-desktop-portal-xapp',),
+    'xfce4-session': ('xdg-desktop-portal-xapp',),
+    'lxqt-session': ('xdg-desktop-portal-lxqt',),
+    'phosh': ('xdg-desktop-portal-phosh',),
+    'hyprland': ('xdg-desktop-portal-hyprland',),
+    'sway': ('xdg-desktop-portal-wlr', 'xdg-desktop-portal-gtk'),
+    'gnome-software': ('gnome-software-plugin-flatpak',),
+    'plasma-discover': ('plasma-discover-backend-flatpak',),
+    'budgie-desktop': ('xdg-desktop-portal-gtk',),
+    'lxsession': ('xdg-desktop-portal-gtk',),
+    'i3-wm': ('xdg-desktop-portal-gtk',),
+    'labwc': ('xdg-desktop-portal-wlr', 'xdg-desktop-portal-gtk'),
+    'wayfire': ('xdg-desktop-portal-wlr', 'xdg-desktop-portal-gtk'),
+    'river': ('xdg-desktop-portal-wlr', 'xdg-desktop-portal-gtk'),
+    'niri': ('xdg-desktop-portal-gnome', 'xdg-desktop-portal-gtk'),
+}
+FLATPAK_INTEGRATIONS = {'gnome-software-plugin-flatpak', 'plasma-discover-backend-flatpak', 'kde-config-flatpak'}
+FLATPAK_KINDS = {'flatpak-engine', 'flatpak-remote'}
 DPKG_STATE = Path('/var/lib/dpkg')
 PROTECTED = {'pending', 'running', 'unknown'}
 PACKAGE_ACTIONS = {'install', 'update', 'uninstall', 'refresh-package'}
@@ -705,20 +729,99 @@ def source_plan(identifier, action, values, data):
             'active': row['active'] if row else False}
 
 
+def flatpak_busy(data):
+    return any(item['intent']['kind'] in FLATPAK_KINDS and item['state'] in PROTECTED
+               for item in data.get('operations', []))
+
+
+def flatpak_origin(package, repositories):
+    debian = {key: row for key, row in repositories.items()
+              if source.release_family(row.get('uri', '')) == 'debian'}
+    return next(iter(versions(package, debian)), None)
+
+
+def flatpak_config(repositories):
+    origin = flatpak_origin(FLATPAK_PACKAGE, repositories)
+    links = {name: flatpak_origin(name, repositories) for name in FLATPAK_LINKS}
+    if not origin or not all(links.values()):
+        raise AptError('apt-package-source-unavailable')
+    return {'name': 'Flatpak', 'repository': origin, 'links': links}
+
+
+def flatpak_engine_plan(action, data):
+    if action not in {'install', 'uninstall'}:
+        raise AptError('apt-action-invalid')
+    local = installed()
+    state, remotes = flatpak.engine_state()
+    if state == 'unavailable' or (action == 'install' and state == 'conflict'):
+        raise AptError('flatpak-engine-' + state)
+    if action == 'install':
+        repositories = source.scan()
+        config = data['packages'].get(FLATPAK_PACKAGE) or flatpak_config(repositories)
+        integrations = {name for desktop, names in FLATPAK_DESKTOPS.items() if desktop in local
+                        for name in names}
+        selected = {name: flatpak_origin(name, repositories) for name in sorted(integrations)}
+        linked = {**config['links'], **{name: origin for name, origin in selected.items() if origin}}
+        entries = {**data['packages'], FLATPAK_PACKAGE: {**config, 'links': linked}}
+        candidate = package_plan(FLATPAK_PACKAGE, action, {**data, 'packages': entries})
+        candidate['integrations'] = sorted(name for name, origin in selected.items() if origin)
+    else:
+        targets = [FLATPAK_PACKAGE] if FLATPAK_PACKAGE in local else []
+        changes = simulate(action, targets) if targets else []
+        if any(item['action'] != 'Remv' or normalized(item['package']) not in
+               FLATPAK_INTEGRATIONS | {FLATPAK_PACKAGE} for item in changes):
+            raise AptError('apt-package-removal-outside-plan')
+        candidate = {'action': action, 'package': FLATPAK_PACKAGE, 'targets': targets,
+                     'changes': changes, 'desired': {},
+                     'integrations': sorted(normalized(item['package']) for item in changes
+                                            if normalized(item['package']) in FLATPAK_INTEGRATIONS),
+                     'before': {name: local.get(name) for name in (FLATPAK_PACKAGE, *FLATPAK_INTEGRATIONS)}}
+    applications = [] if state == 'absent' else flatpak.command(
+        'list', '--system', '--app', '--columns=application').splitlines()
+    return {**candidate, 'engine_state': state, 'flathub': remotes.get(flatpak.REMOTE),
+            'applications': sorted(applications)}
+
+
+def observe_flatpak(data):
+    state, remotes = flatpak.engine_state()
+    flathub = {'name': flatpak.REMOTE, 'url': flatpak.FLATHUB_URL, 'active': False, 'signed': True}
+    if state == 'absent':
+        remotes = {name: {**remote, 'active': None}
+                   for name, remote in data.get('flatpak_remotes', {}).items()}
+    remotes = {flatpak.REMOTE: flathub, **remotes}
+    return {'state': state, 'busy': flatpak_busy(data), 'repositories': list(remotes.values()),
+            'operations': [public_receipt(item) for item in data.get('operations', [])
+                           if item['intent']['kind'] in FLATPAK_KINDS]}
+
+
+def flatpak_remote_plan(name, values):
+    state, remotes = flatpak.engine_state()
+    if state != 'active':
+        raise AptError('flatpak-engine-inactive')
+    if name in remotes:
+        raise AptError('flatpak-remote-already-exists')
+    return flatpak.remote_descriptor(name, values.get('descriptor', ''))
+
+
 def plan(kind, name, action, source_data=None):
     data = catalog().data
     candidate = {'package': lambda: package_plan(name, action, data),
                  'postgresql': lambda: postgres_plan(name, action, data),
-                 'source': lambda: source_plan(name, action, source_data or {}, data)}[kind]()
+                 'source': lambda: source_plan(name, action, source_data or {}, data),
+                 'flatpak-engine': lambda: flatpak_engine_plan(action, data),
+                 'flatpak-remote': lambda: flatpak_remote_plan(name, source_data or {})[0]}[kind]()
     return {'plan': candidate, 'digest': hash_data(candidate)}
 
 
 @transaction.atomic
 def queue(kind, name, action, request, confirmed, expected, source_data=None):
     allowed = {'catalog': {'update'}, 'package': PACKAGE_ACTIONS,
-               'postgresql': POSTGRES_ACTIONS, 'source': SOURCE_ACTIONS}[kind]
+               'postgresql': POSTGRES_ACTIONS, 'source': SOURCE_ACTIONS,
+               'flatpak-engine': {'install', 'uninstall'}, 'flatpak-remote': {'add'}}[kind]
     if action not in allowed:
         raise AptError('apt-action-invalid')
+    if kind == 'package' and normalized(name) == FLATPAK_PACKAGE and action in {'install', 'uninstall'}:
+        raise AptError('flatpak-engine-use-switch')
     if not confirmed or not REQUEST.fullmatch(request):
         raise AptError('apt-confirmation-required')
     row = catalog(lock=True)
@@ -731,6 +834,10 @@ def queue(kind, name, action, request, confirmed, expected, source_data=None):
             return public_receipt(operation)
     if any(item['state'] in PROTECTED for item in operations):
         raise AptError('apt-operation-pending')
+    if kind in FLATPAK_KINDS:
+        flatpak.lock_engine()
+        if kind == 'flatpak-engine' and action == 'uninstall':
+            flatpak.require_idle_applications()
     if kind == 'package' and action == 'refresh-package':
         if name not in row.data['packages']:
             raise AptError('apt-package-not-registered')
@@ -756,7 +863,7 @@ def receipts(data, kind, name):
 
 
 @transaction.atomic
-def progress(request, state, *, error=None, target=None, owned=None, expected_installed=None):
+def progress(request, state, *, error=None, target=None, owned=None, expected_installed=None, expected_remote=None):
     row = catalog(lock=True)
     for operation in row.data['operations']:
         if operation['id'] == request:
@@ -765,6 +872,8 @@ def progress(request, state, *, error=None, target=None, owned=None, expected_in
                 operation['target'] = target
             if expected_installed is not None:
                 operation['expected_installed'] = expected_installed
+            if expected_remote is not None:
+                operation['expected_remote'] = expected_remote
             if owned is not None:
                 row.data['packages'][operation['intent']['name']]['owned_links'] = owned
             break
@@ -854,6 +963,51 @@ def perform_package(record, data):
             raise AptError('apt-operation-unconfirmed')
         owned.update(link for link in config.get('links', {}) if link in after and not candidate['before'][link])
     progress(request, 'completed', owned=sorted(owned))
+
+
+@transaction.atomic
+def record_flatpak_remotes(remotes):
+    row = catalog(lock=True)
+    row.data['flatpak_remotes'] = remotes
+    row.save(update_fields=['data'])
+
+
+def perform_flatpak(record, data):
+    intent, request = record['intent'], record['id']
+    with connection.cursor() as cursor:
+        cursor.execute('SELECT pg_try_advisory_lock(%s)', [flatpak.WORKER_LOCK])
+        acquired, = cursor.fetchone()
+        if not acquired:
+            return
+        try:
+            if intent['kind'] == 'flatpak-remote':
+                candidate, key = flatpak_remote_plan(intent['name'], intent['values'])
+                if hash_data(candidate) != intent['digest']:
+                    raise AptError('flatpak-state-changed')
+                progress(request, 'running', expected_remote=candidate['url'])
+                flatpak.install_remote(candidate, key)
+                remotes = flatpak.system_remotes()
+            else:
+                candidate = flatpak_engine_plan(intent['action'], data)
+                if hash_data(candidate) != intent['digest']:
+                    raise AptError('flatpak-state-changed')
+                remotes = flatpak.engine_state()[1]
+                targets = candidate['targets']
+                if targets and candidate['action'] == 'install':
+                    if not check_downloads(targets, candidate['origins']) and candidate['needs_uri']:
+                        raise AptError('apt-package-origin-ambiguous')
+                progress(request, 'running', expected_installed=expected_package_state(candidate))
+                if targets:
+                    execute_package(candidate)
+                if candidate['action'] == 'install':
+                    flatpak.ensure_flathub()
+                    remotes = flatpak.system_remotes()
+                elif FLATPAK_PACKAGE in installed() or flatpak.engine_state()[0] != 'absent':
+                    raise AptError('flatpak-engine-unconfirmed')
+            record_flatpak_remotes(remotes)
+            progress(request, 'completed')
+        finally:
+            cursor.execute('SELECT pg_advisory_unlock(%s)', [flatpak.WORKER_LOCK])
 
 
 def perform_catalog_update(record, data):
@@ -971,10 +1125,11 @@ def public_catalog(admin):
         actions = ['refresh-package']
         if not busy and not data.get('error'):
             if local:
-                actions.append('uninstall')
+                if name != FLATPAK_PACKAGE:
+                    actions.append('uninstall')
                 if outdated:
                     actions.append('update')
-            elif available:
+            elif available and name != FLATPAK_PACKAGE:
                 actions.append('install')
         packages.append({'package': name, 'name': config['name'], 'repository': config['repository'],
                          'repository_name': repos.get(config['repository'], {}).get('name'),
@@ -992,9 +1147,29 @@ def public_catalog(admin):
 
 
 def reconcile_package(operation):
-    if not operation or operation['state'] != 'unknown' or operation['intent']['kind'] not in {'package', 'catalog'}:
+    if not operation or operation['state'] != 'unknown' or operation['intent']['kind'] not in (
+            {'package', 'catalog'} | FLATPAK_KINDS):
         return
     expected = operation.get('expected_installed')
+    intent = operation['intent']
+    if intent['kind'] == 'flatpak-engine':
+        state, remotes = flatpak.engine_state()
+        if intent['action'] == 'uninstall' and state == 'absent':
+            progress(operation['id'], 'completed')
+        elif intent['action'] == 'install' and state == 'active' and expected == {}:
+            record_flatpak_remotes(remotes)
+            progress(operation['id'], 'completed')
+        elif intent['action'] == 'install' and state == 'incomplete' and expected == {}:
+            progress(operation['id'], 'failed', error='flatpak-engine-incomplete')
+        if state != 'active' and not (state == 'incomplete' and expected):
+            return
+    if intent['kind'] == 'flatpak-remote':
+        _, remotes = flatpak.engine_state()
+        remote = remotes.get(intent['name'])
+        if remote and remote['active'] and remote['signed'] and remote['url'] == operation.get('expected_remote'):
+            record_flatpak_remotes(remotes)
+            progress(operation['id'], 'completed')
+        return
     if not expected:
         return
     try:
@@ -1011,7 +1186,13 @@ def reconcile_package(operation):
                 return
             local = installed()
             if all(local.get(name) == version for name, version in expected.items()):
-                complete_observed_package(operation, expected)
+                if intent['kind'] == 'flatpak-engine':
+                    if flatpak.engine_state()[0] == 'active':
+                        progress(operation['id'], 'completed')
+                    elif flatpak.engine_state()[0] == 'incomplete':
+                        progress(operation['id'], 'failed', error='flatpak-engine-incomplete')
+                else:
+                    complete_observed_package(operation, expected)
     except (AptError, OSError, ValueError):
         return
 
@@ -1050,7 +1231,12 @@ def refresh():
     try:
         repositories = source.scan()
         local_all = installed()
-        packages = current.data['packages']
+        packages = current.data['packages'].copy()
+        if FLATPAK_PACKAGE not in packages:
+            try:
+                packages[FLATPAK_PACKAGE] = flatpak_config(repositories)
+            except AptError:
+                pass
         checked = {}
         indexes = source.index_targets()
         for identifier, index in indexes:
@@ -1086,6 +1272,7 @@ def refresh():
                 or row.data.get('postgresql_metadata') != current.data.get('postgresql_metadata')):
             return
         if observation is not None:
+            row.data['packages'] = packages
             row.data['observation'] = observation
             row.data['postgresql'] = variants
         row.data.update(error=None if observation is not None else 'apt-observation-unavailable', attempted_at=now())
@@ -1104,16 +1291,20 @@ def run_catalog(*, refresh_all=False):
     elif operation and operation['state'] == 'pending':
         try:
             dispatch = {'package': perform_package, 'source': perform_source,
-                        'catalog': perform_catalog_update, 'postgresql': perform_postgres}[operation['intent']['kind']]
+                        'catalog': perform_catalog_update, 'postgresql': perform_postgres,
+                        'flatpak-engine': perform_flatpak, 'flatpak-remote': perform_flatpak
+                        }[operation['intent']['kind']]
             dispatch(operation, data)
-        except (AptError, OSError, ValueError, subprocess.SubprocessError) as error:
+        except (AptError, flatpak.FlatpakPackageError, OSError, ValueError, subprocess.SubprocessError) as error:
             recorded = catalog().data['operations'][0]
             unknown = recorded['state'] == 'running' and (
                 operation['intent']['kind'] in {'package', 'catalog', 'postgresql'}
+                or isinstance(error, flatpak.FlatpakOperationUnknown)
+                or (operation['intent']['kind'] == 'flatpak-engine' and str(error) == 'apt-command-failed')
                 or str(error) in {'apt-timeout', 'apt-operation-unconfirmed'}
             )
             progress(operation['id'], 'unknown' if unknown else 'failed',
-                     error=str(error) if isinstance(error, AptError) else 'apt-operation-failed')
+                     error=str(error) if isinstance(error, (AptError, flatpak.FlatpakPackageError)) else 'apt-operation-failed')
         if operation['intent']['action'] != 'refresh-package':
             refresh()
     elif refresh_all:

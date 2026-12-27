@@ -4,7 +4,7 @@ import {useRef,type ReactNode,type RefObject} from 'react'
 import {api} from './api'
 import {DevOpsDatabase} from './DevOpsDatabase'
 import {DevOpsAptPackages} from './DevOpsAptPackages'
-import {DevOpsFlatpakPackages} from './DevOpsFlatpakPackages'
+import {DevOpsFlatpakPackages,FlatpakEngineState,FlatpakEngineSwitch,useFlatpakCatalog} from './DevOpsFlatpakPackages'
 import {DevOpsGithubPackages} from './DevOpsGithubPackages'
 import {ArtifactLogo} from './ProjectConfiguration'
 import {PackageCatalogActions} from './SystemUpdate'
@@ -96,13 +96,14 @@ function SystemInfo({label,children}:{label:string;children?:ReactNode}){
   return <div><dt>{label}</dt><dd>{children??'Indisponible'}</dd></div>
 }
 
-function SystemCard({id,title,icon,children,actions}:{
-  id:string;title:ReactNode;icon:ReactNode;children:ReactNode;actions?:RefObject<HTMLDivElement|null>
+function SystemCard({id,title,icon,children,actions,control}:{
+  id:string;title:ReactNode;icon:ReactNode;children:ReactNode;actions?:RefObject<HTMLDivElement|null>;control?:ReactNode
 }){
   return <article className="agent-card forge-card devops-system-card" aria-labelledby={id}>
     <div className="forge-heading">
       <h2 id={id}>{icon}{title}</h2>
-      {actions&&<div ref={actions}/>}
+      {control?<div className="catalog-provider-actions"><div ref={actions}/>{control}</div>:
+        actions&&<div ref={actions}/>}
     </div>
     <div className="forge-card-content">{children}</div>
   </article>
@@ -174,6 +175,7 @@ function PackageSummary({category,to}:{category:PackageCategory;to:(typeof devOp
     },
     refetchInterval:5000,
   })
+  const flatpak=useFlatpakCatalog(category==='flatpak')
   const summary=query.data
   const checkedAt=summary?.latest
   const hasReading=Boolean(checkedAt||summary?.empty||summary?.installed)
@@ -181,8 +183,10 @@ function PackageSummary({category,to}:{category:PackageCategory;to:(typeof devOp
     <svg className={`forge-logo devops-system-logo-${category}`} viewBox="0 0 24 24" aria-hidden="true">
       <path d={packageLogos[category]}/>
     </svg>
-  return <SystemCard id={`devops-system-${category}`} title={<Link className="text-button" to={to}>{info.name}</Link>} icon={icon} actions={actions}>
-    <PackageCatalogActions engine={category} compactTarget={actions}/>
+  return <SystemCard id={`devops-system-${category}`} title={<Link className="text-button" to={to}>{info.name}</Link>} icon={icon} actions={actions}
+    control={category==='flatpak'&&<FlatpakEngineSwitch data={flatpak.isSuccess?flatpak.data:undefined}/>}>
+    {(category!=='flatpak'||flatpak.data?.writable)&&<PackageCatalogActions engine={category} compactTarget={actions}/>}
+    {category==='flatpak'&&<FlatpakEngineState engine={flatpak.isSuccess?flatpak.data.engine:undefined}/>}
     <dl className="project-configuration-values" aria-busy={query.isPending}>
       <SystemInfo label="Type">{info.kind}</SystemInfo>
       <SystemInfo label="Source">Catalogue CAB</SystemInfo>

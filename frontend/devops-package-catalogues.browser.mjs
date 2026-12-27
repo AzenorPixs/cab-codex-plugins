@@ -31,8 +31,11 @@ const catalogues = {
       member:null, major:null, metadata_revision:1, local:{version:'1'}, remote:null, checked_at:date,
       operations:[], outdated:false, error:null},
   ]},
-  flatpak: {packages:[
-    {application:'org.example.App', name:'Fixture Flatpak', metadata_revision:1,
+  flatpak: {engine:{state:'active',busy:false,operations:[],repositories:[
+    {name:'flathub',url:'https://dl.flathub.org/repo',active:true,signed:true},
+    {name:'example',url:'https://example.org/repo',active:true,signed:true},
+  ]},packages:[
+    {application:'org.example.App', origin:'flathub', name:'Fixture Flatpak', metadata_revision:1,
       local:{version:'1', commit:'fixture', ref:'app/example', origin:'flathub'}, remote:null,
       checked_at:date, error:null, actions:[], refresh_pending:false, operations:[]},
   ]},
@@ -98,7 +101,9 @@ async function measureCatalogues(routes, aptTabs, profiles, verifyStatus) {
           heading = page.querySelector('.project-identity h1')
           menu = page.querySelector('nav[aria-label="Sources de paquets"]')
           const catalogue = page.querySelector('table[aria-label="' + table + '"]')
-          target = engine === 'apt' ? page.querySelector(aptTabs) : catalogue?.closest('.table-wrap')
+          target = engine === 'apt' ? page.querySelector(aptTabs) :
+            engine === 'flatpak' && verifyStatus ? page.querySelector('[aria-label="Gestion Flatpak"]') :
+              catalogue?.closest('.table-wrap')
           actions = page.querySelector('.section-heading .package-catalog-actions')
           if (heading?.textContent === title && menu && target &&
               catalogue?.querySelector('tbody')?.textContent.includes(row) &&
@@ -245,9 +250,53 @@ async function measureCatalogues(routes, aptTabs, profiles, verifyStatus) {
             }
           }
         }
+        if (engine === 'flatpak' && verifyStatus) {
+          page.getElementById('flatpak-tab-repositories').click()
+          await new Promise(resolve => setTimeout(resolve, 50))
+          const deposits = page.querySelector('[aria-label="Dépôts Flatpak"]')
+          check(deposits?.textContent.includes('Flathub') && deposits?.textContent.includes('example'), label + ' / dépôts système')
+        }
         results.push(result)
       }
     }
+    frame.remove()
+  }
+  if (verifyStatus) {
+    const frame = document.createElement('iframe')
+    document.body.append(frame)
+    async function visit(path) {
+      const loaded = new Promise(done => frame.addEventListener('load', done, {once:true}))
+      frame.src = path + '?profile=lifecycle'
+      await loaded
+      return frame.contentDocument
+    }
+    async function until(description, lookup) {
+      const deadline = performance.now() + 9000
+      while (performance.now() < deadline) {
+        const value = lookup()
+        if (value) return value
+        await new Promise(done => setTimeout(done, 40))
+      }
+      throw new Error(description)
+    }
+    const home = await visit('/devops/system/packages')
+    const toggle = await until('Interrupteur Flatpak absent', () =>
+      home.querySelector('#devops-system-flatpak + .catalog-provider-actions [role="switch"]:not([disabled])'))
+    check(toggle.getAttribute('aria-checked') === 'true', 'Flatpak actif sur l’hôte')
+    toggle.click()
+    const confirm = await until('Overview de désactivation indisponible', () =>
+      [...home.querySelectorAll('dialog[open] button:not([disabled])')].find(button => button.textContent === 'Confirmer'))
+    check(toggle.getAttribute('aria-checked') === 'true', 'Pas de bascule avant confirmation')
+    check(confirm.closest('dialog').textContent.includes('dépôts sont conservés'), 'Overview des données conservées')
+    confirm.click()
+    check(toggle.getAttribute('aria-checked') === 'true', 'Pas de bascule avant observation')
+    await until('Flatpak désactivé après observation', () => toggle.getAttribute('aria-checked') === 'false')
+    const catalogue = await visit('/devops/flatpak/packages/flatpak')
+    const table = await until('Catalogue Flatpak encore consultable', () =>
+      catalogue.querySelector('table[aria-label="Paquets Flatpak"] tbody')?.textContent.includes('Fixture Flatpak') &&
+      catalogue.querySelector('table[aria-label="Paquets Flatpak"]'))
+    check(!table.querySelector('[aria-label="Éditer"], [aria-label="Actualiser"]'), 'Catalogue en lecture seule')
+    check(!catalogue.querySelector('form[aria-label="Ajouter un paquet Flatpak"]'), 'Ajout protégé moteur absent')
     frame.remove()
   }
   return results
@@ -257,6 +306,7 @@ async function checkBrowser(dist, binary, options, verifyStatus) {
   const index = await readFile(join(dist, 'index.html'))
   const profile = await mkdtemp(join(tmpdir(), 'cab-catalogues-profile-'))
   let finish
+  let engineState = 'active'
   const report = new Promise(done => { finish = done })
   const server = createServer(async (req, res) => {
     const respond = (mime, body) => res.writeHead(200, {
@@ -266,7 +316,7 @@ async function checkBrowser(dist, binary, options, verifyStatus) {
     try {
       const url = new URL(req.url, 'http://127.0.0.1')
       const browserProfile = new URL(req.headers.referer ?? 'http://127.0.0.1').searchParams.get('profile')
-      const admin = browserProfile === 'admin' || browserProfile === 'custom'
+      const admin = ['admin', 'custom', 'lifecycle'].includes(browserProfile)
       const path = url.pathname
       if (path === '/verification' && req.method === 'GET') {
         respond('text/html', '<!doctype html><meta charset="utf-8"><script defer src="/verification.js"></script>')
@@ -292,12 +342,26 @@ async function checkBrowser(dist, binary, options, verifyStatus) {
         json({projects:[]})
       } else if (req.method === 'GET' && /^\/api\/v1\/devops\/(apt|github|flatpak)-packages$/.test(path)) {
         const engine = path.split('/').at(-1).split('-')[0]
-        json({...catalogues[engine], admin})
+        const catalogue = catalogues[engine]
+        const lifecycle = engine === 'flatpak' && browserProfile === 'lifecycle'
+        const state = lifecycle ? {engine:{...catalogue.engine,state:engineState}} : {}
+        json({...catalogue, ...state, admin, writable:admin && (!lifecycle || engineState === 'active')})
+      } else if (path === '/api/v1/devops/flatpak-engine/plan' && req.method === 'POST') {
+        json({digest:'fixture',plan:{changes:[{action:'Remv',package:'flatpak',version:null}],
+          integrations:[],applications:['org.example.App']}})
+      } else if (path === '/api/v1/devops/flatpak-engine/operations' && req.method === 'POST') {
+        let body = ''
+        for await (const chunk of req) body += chunk
+        const plan = JSON.parse(body)
+        assert.equal(plan.action, 'uninstall')
+        assert.equal(plan.confirmed, true)
+        setTimeout(() => { engineState = 'absent' }, 300)
+        json({id:plan.request_id,action:'uninstall',state:'pending',error:null})
       } else if (req.method === 'GET' && /^\/api\/v1\/devops\/apt-repositories\/[^/]+\/packages$/.test(path)) {
         json({items:[], page:1, total:0})
       } else if (req.method === 'GET' && /^\/assets\/[\w.-]+\.(js|css)$/.test(path)) {
         respond(path.endsWith('.css') ? 'text/css' : 'text/javascript', await readFile(join(dist, path)))
-      } else if (req.method === 'GET' && routes.some(route => route.path === path)) {
+      } else if (req.method === 'GET' && (path === '/devops/system/packages' || routes.some(route => route.path === path))) {
         respond('text/html', index)
       } else {
         res.writeHead(404).end()

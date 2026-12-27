@@ -272,6 +272,8 @@ La publication Git à version constante suit son reçu CAB.
 
 [refine-devops-package-table-status](openspec/changes/archive/2026-12-27-refine-devops-package-table-status/), code non attribué. Colonnes Suite et État des dépôts APT, clé GPG entière, URL tronquée et pictogrammes des catalogues. OpenSpec strict, Chromium, Firefox, TypeScript et report TED vérifiés. La publication Git suit son reçu CAB.
 
+[manage-flatpak-engine-and-system-remotes](openspec/changes/archive/2026-12-27-manage-flatpak-engine-and-system-remotes/), code non attribué. État observé du moteur Flatpak, activation APT et Flathub système, retrait sans purge et dépôts multiples. Validation du portail actif par TED, 40 tests sur PostgreSQL isolé et scénario Chromium et Firefox. La publication Git suit son reçu CAB.
+
 [fix-devops-package-update-tooltip](openspec/changes/archive/2026-12-23-fix-devops-package-update-tooltip/), code non attribué. Change archivé. Correctif du pictogramme partagé dans la colonne État d’APT, Github et Flatpak. OpenSpec strict, TypeScript/Vite et six scénarios Chromium et Firefox réussis. Publication Git à version constante selon les reçus CAB.
 
 [manage-devops-package-updates](openspec/changes/archive/2026-12-23-manage-devops-package-updates/), code non attribué. Change archivé. Périmètre validé le 23 décembre 2026 pour les actualisations APT, Github et Flatpak, les opérations groupées et l’Overview du bandeau. OpenSpec strict, 25 tests moteurs et six scénarios Chromium réussis. Portail et runtime qualifiés et report TED reçu en 4.28.6. Publication Git en attente de son reçu.

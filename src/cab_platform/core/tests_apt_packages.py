@@ -159,7 +159,8 @@ class AptPackageTests(unittest.TestCase):
     def test_seed_and_first_observation_adopt_codex(self):
         repo = source.source_id(source.OPENAI, 'stable')
         with patch.object(engine, 'installed', return_value={'chatgpt': '1.2'}), \
-                patch.object(engine, 'versions', return_value={repo: '1.2'}), \
+                patch.object(engine, 'versions', side_effect=lambda name, repos: {repo: '1.2'}
+                             if name == 'chatgpt' and repo in repos else {}), \
                 patch.object(source, 'scan', return_value={repo: {'id': repo, 'name': 'OpenAI', 'suite': 'stable'}}), \
                 patch.object(source, 'index_targets', return_value=[]), \
                 patch.object(source, 'public_source', side_effect=lambda row, state: row):
@@ -496,6 +497,24 @@ class AptPackageTests(unittest.TestCase):
             self.assertIn('Inst cab-test-recommended ', plan)
             self.assertRaises(source.AptError, source.validate_index,
                               definition.replace(str(key), str(root / 'missing.gpg')))
+
+    def test_flatpak_removal_declares_required_integration_without_autoremove(self):
+        changes = [{'action': 'Remv', 'package': name, 'version': None}
+                   for name in ('flatpak', 'gnome-software-plugin-flatpak')]
+        with patch.object(engine, 'installed', return_value={'flatpak': '1', 'bubblewrap': '1'}), \
+                patch.object(engine.flatpak, 'engine_state', return_value=('active', {})), \
+                patch.object(engine.flatpak, 'command', return_value='org.example.App\n'), \
+                patch.object(engine, 'simulate', return_value=changes) as simulate:
+            plan = engine.flatpak_engine_plan('uninstall', engine.catalog().data)
+            simulate.assert_called_once_with('uninstall', ['flatpak'])
+            self.assertEqual(plan['integrations'], ['gnome-software-plugin-flatpak'])
+            self.assertEqual(plan['applications'], ['org.example.App'])
+            self.assertEqual(plan['targets'], ['flatpak'])
+            self.assertIn('APT::Get::AutomaticRemove=false', engine.command_args('uninstall', ['flatpak']))
+            simulate.return_value = [*changes, {'action': 'Remv', 'package': 'unrelated', 'version': None}]
+            with self.assertRaisesRegex(engine.AptError, 'apt-package-removal-outside-plan'):
+                engine.flatpak_engine_plan('uninstall', engine.catalog().data)
+
 
 
 class AptRepositorySuiteTests(unittest.TestCase):
