@@ -1,5 +1,8 @@
 # Historique des versions
 
+    - 2026-12-27-14-28 - complete-apt-lemonldap-wazuh-logos
+        * Afficher les logos officiels de LemonLDAP, Wazuh et CrowdSec dans le tableau des dépôts APT.
+
     - 2026-12-27-13-49 - add-apt-repository-logos
         * Afficher le logo associé au dépôt dans la première colonne du tableau APT et un pictogramme générique lorsque le nom est inconnu.
 

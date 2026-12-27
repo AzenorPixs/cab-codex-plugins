@@ -5963,6 +5963,7 @@ Les dépôts MUST afficher Logo en première colonne, avec la marque reconnue ou
 - **WHEN** l’utilisateur consulte les dépôts APT
 - **THEN** la colonne Logo précède Nom du dépôt
 - **AND** les variantes d’un même fournisseur utilisent le même logo
+- **AND** LemonLDAP, Wazuh et CrowdSec affichent leur visuel officiel
 - **AND** un nom sans correspondance affiche un pictogramme de dépôt générique
 - **AND** les logos sont servis avec le portail et restent visibles en mode tableau et en mode compact
 

@@ -54,6 +54,9 @@ catalogues.apt.repositories.push(
     name:'Dépôt de composants et outils pour la gestion des applications et des mises à jour de sécurité',
     suite:'trixie-security'},
   {...catalogues.apt.repositories[0], id:'debian-updates', name:'debian Updates', suite:'trixie-updates'},
+  {...catalogues.apt.repositories[0], id:'lemonldap', name:'LemonLDAP'},
+  {...catalogues.apt.repositories[0], id:'wazuh', name:'Wazuh'},
+  {...catalogues.apt.repositories[0], id:'crowdsec', name:'CrowdSec'},
 )
 
 async function measureCatalogues(routes, aptTabs, profiles, verifyStatus) {
@@ -158,6 +161,15 @@ async function measureCatalogues(routes, aptTabs, profiles, verifyStatus) {
               label + ' / logos visibles et décoratifs')
               check(logos[0].querySelector('path').getAttribute('d') === logos[5].querySelector('path').getAttribute('d'),
                 label + ' / même logo pour les variantes Debian')
+              const officialLogos = allRows.slice(6, 9).map(row => row.cells[0].querySelector('img'))
+              check(officialLogos.map(logo => logo?.title).join('|') === 'LemonLDAP::NG|Wazuh|CrowdSec',
+                label + ' / marques officielles')
+              await Promise.all(officialLogos.map(logo => logo.decode()))
+              check(new Set(officialLogos.map(logo => logo.src)).size === 3 && officialLogos.every(logo =>
+                logo.getAttribute('alt') === '' && logo.src.startsWith('data:image/png;base64,') &&
+                logo.naturalWidth > 0 && logo.getBoundingClientRect().width > 0 &&
+                logo.getBoundingClientRect().height > 0),
+              label + ' / trois images locales distinctes et visibles')
               const rows = allRows.slice(0, 5)
               const suites = rows.map(row => row.querySelector('.apt-repository-suite').textContent)
               check(suites.join('|') === 'trixie|8.0|-|trixie|trixie-security', label + ' / suites ' + suites.join('|'))
