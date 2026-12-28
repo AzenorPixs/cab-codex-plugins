@@ -1,6 +1,6 @@
 # DEVELOPMENT_MAP.md - Codex Approval Bridge
 
-Version : 4.30.2
+Version : 4.30.3
 
 ## Identité PostgreSQL unique de CAB
 
@@ -65,6 +65,10 @@ Version : 4.30.2
 ## Suivi des tâches des RUN isolés
 
 [project-worktree-run-progress-live](openspec/changes/archive/2026-12-09-project-worktree-run-progress-live/), code non attribué. Observation en direct du fichier de tâches du RUN et relais par son archive vérifiée après publication.
+
+## Admission CABU après clôture
+
+[reconcile-cabu-with-sealed-publication-evidence](openspec/changes/archive/2026-12-28-reconcile-cabu-with-sealed-publication-evidence/), code non attribué. L’admission CABU réutilise la preuve de publication du sceau et peut réévaluer un refus avant création de la demande d’activation.
 
 ## Alignement des branches de session
 

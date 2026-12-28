@@ -1,5 +1,11 @@
 # Historique des versions
 
+## 4.30.4 - 2026-12-28-12-11 - Publié
+
+    - 2026-12-28-12-11 - reconcile-cabu-with-sealed-publication-evidence
+        * Réutiliser la preuve de publication du sceau pour admettre le paquet attesté dans CABU.
+        * Réévaluer le refus historique avant admission avec le même RUN, la même livraison et le même identifiant CABU.
+
 ## 4.30.3 - 2026-12-28-11-50 - Publié
 
     - 2026-12-28-11-50 - retire-orphan-worktrees-after-successor-delivery

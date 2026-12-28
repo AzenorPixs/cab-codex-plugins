@@ -5,6 +5,7 @@ import os
 import re
 import subprocess
 from django.db import IntegrityError,transaction
+from django.db.models import Q
 from .preexisting_git import git_guard
 from django.utils import timezone
 from .core import commands as c
@@ -13,6 +14,9 @@ from .paths import STATE,atomic_json,read_json
 from .client import ClientError
 
 TERMINAL={'OK','FAILED','UNKNOWN','RELOAD_REQUIRED','SUPERSEDED'}
+POST_CLOSE_PUBLICATION_UNVERIFIED = 'post-close-cabu-publication-unverified'
+POST_CLOSE_PUBLICATION_BLOCKED = {'state': 'BLOCKED', 'reason': POST_CLOSE_PUBLICATION_UNVERIFIED}
+
 UNIT='cab-update.service'
 
 def data(job):
@@ -82,10 +86,12 @@ def enqueue_closed_delivery(run_id):
     """Le cycle est déjà scellé. Archive et demande système partagent la transaction."""
     from .core.models import GitDelivery,Run,SessionArchive
     from .core.run_lifecycle import ARCHIVE_WORKTREE_PENDING,archive_session,evaluate
+    from .git_workspaces import sealed_publication_matches
 
     run=Run.objects.select_for_update(of=('self',)).select_related('actor','project','finalization_plan').get(pk=run_id)
     plan=run.finalization_plan
-    if (run.configuration.get('post_close_update') or run.state!='CLOSED'
+    previous = run.configuration.get('post_close_update')
+    if (previous not in (None, POST_CLOSE_PUBLICATION_BLOCKED) or run.state!='CLOSED'
             or plan.policy.get('post_close_cabu') is not True or plan.receipt.get('reused_delivery')):
         return
     c.require(run.mode=='direct' and run.actor.active and not run.suspension and run.project.identifier=='cab',
@@ -97,9 +103,9 @@ def enqueue_closed_delivery(run_id):
     version=publication.get('cab',{}).get('version')
     delivery=GitDelivery.objects.filter(run=run,version=version,state='COMPLETED').first()
     c.require(publication.get('validated') and delivery is not None and bool(delivery.commit_oid) and bool(delivery.tag_oid)
-              and delivery.plan.get('source_revision')==plan.receipt['source_revision']
+              and sealed_publication_matches(delivery, plan.receipt)
               and (not plan.policy.get('target_version') or plan.policy['target_version']==version),
-              'post-close-cabu-publication-unverified')
+              POST_CLOSE_PUBLICATION_UNVERIFIED)
     package=delivery.steps.filter(key='verify:package',state='COMPLETED').first()
     sha=package.receipt.get('package_sha256','') if package else ''
     c.require(package is not None and package.receipt.get('verified') is True and re.fullmatch('[a-f0-9]{64}',sha)
@@ -126,7 +132,8 @@ def enqueue_pending_deliveries():
     if SystemUpdate.objects.filter(active_slot=1).exists() or Maintenance.objects.filter(state__in=('PREPARED','INSTALLING')).exists():
         return
     pending=Run.objects.filter(state='CLOSED',finalization_plan__policy__post_close_cabu=True).exclude(
-        configuration__post_close_update__isnull=False).exclude(
+        Q(configuration__post_close_update__isnull=False)
+        & ~Q(configuration__post_close_update=POST_CLOSE_PUBLICATION_BLOCKED)).exclude(
         review__closure__reused_delivery__isnull=False).order_by('pk')
     from .core.run_lifecycle import ARCHIVE_WORKTREE_PENDING
     for run_id in pending.values_list('pk', flat=True).iterator(chunk_size=10):
@@ -140,8 +147,9 @@ def enqueue_pending_deliveries():
                 return
             with transaction.atomic():
                 run=Run.objects.select_for_update().get(pk=run_id)
-                if not run.configuration.get('post_close_update'):
-                    blocked={'state':'BLOCKED','reason':error.code}
+                previous = run.configuration.get('post_close_update')
+                blocked={'state':'BLOCKED','reason':error.code}
+                if previous != blocked and previous in (None, POST_CLOSE_PUBLICATION_BLOCKED):
                     run.configuration={**run.configuration,'post_close_update':blocked}
                     run.save(update_fields=['configuration','updated'])
                     c.event(run,'post-close-cabu-blocked',blocked)

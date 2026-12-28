@@ -1,5 +1,6 @@
 """Reprise d'un nettoyage Git interrompu après le retrait physique."""
 from contextlib import nullcontext
+from inspect import unwrap
 import os
 from pathlib import Path
 import subprocess
@@ -468,6 +469,72 @@ class DeferredWorktreeGitTests(unittest.TestCase):
         self.delivery_query.assert_called_with(
             state='COMPLETED', plan__worktree_retirement__state__in=('PENDING', 'RUNNING'),
         )
+
+
+class SealedCabuTests(unittest.TestCase):
+    def setUp(self):
+        from cab_platform.core.models import GitDelivery, Run, SessionArchive
+
+        self.actor = SimpleNamespace(active=True)
+        self.sha = 'a' * 64
+        self.policy = {'nature': 'delivery', 'post_close_cabu': True}
+        self.producer = 'cab-delivery:project'
+        self.receipt = {
+            'delivered': True, 'receipt_id': 'SEAL-12', 'source_revision': 'revision-at-closure',
+            'artifact_groups': {'package': self.sha},
+        }
+        self.run = SimpleNamespace(
+            pk=12, run_id='RUN-12', session_id='session', change='change', generation=1, project_id='project',
+            state='CLOSED', mode='direct', suspension='', actor=self.actor, project=SimpleNamespace(identifier='cab'),
+            configuration={'post_close_update': system_updates.POST_CLOSE_PUBLICATION_BLOCKED,
+                           'stage_protocol': {'active': {'11': {'validated': True, 'cab': {'version': '4.30.3'}}}}},
+            review={'closure': self.receipt}, finalization_evidence=Mock(), save=Mock(),
+            finalization_plan=SimpleNamespace(policy=self.policy, digest=system_updates.c.digest(self.policy),
+                                              phase='CLOSED', receipt=self.receipt),
+        )
+        self.delivery = SimpleNamespace(
+            pk=34, run=self.run, project_id='project', commit_oid='commit', tag_oid='tag',
+            plan={'evidence_producer': self.producer, 'source_revision': 'published-revision'}, steps=Mock(),
+        )
+        self.package = {'package_sha256': self.sha, 'verified': True}
+        self.delivery.steps.filter.return_value.first.return_value = SimpleNamespace(receipt=self.package)
+        self.enterContext(patch.object(Run.objects, 'select_for_update')).return_value.select_related.return_value.get.return_value = self.run
+        self.enterContext(patch.object(GitDelivery.objects, 'filter')).return_value.first.return_value = self.delivery
+        self.enterContext(patch.object(SessionArchive.objects, 'filter')).return_value.exists.return_value = True
+        self.request = self.enterContext(patch.object(system_updates, 'request', return_value={'state': 'PENDING'}))
+        self.event = self.enterContext(patch.object(system_updates.c, 'event'))
+
+    def admit(self):
+        return unwrap(system_updates.enqueue_closed_delivery)(self.run.pk)
+
+    def select_delivery_evidence(self):
+        from cab_platform.core.run_evidence import identity
+
+        payload = {'kind': 'publication', 'result': 'passed', 'scope': identity(self.run),
+                   'reference': 'cab-delivery-34', 'source_revision': 'published-revision', 'rule_id': 'package'}
+        digest = system_updates.c.digest(payload)
+        self.run.finalization_evidence.filter.return_value = [SimpleNamespace(pk=51, digest=digest, payload=payload)]
+        self.receipt['proofs'] = [{'id': 51, 'digest': digest, 'rule_id': 'package'}]
+
+    def test_selected_publication_retries_with_same_run_and_pinned_package(self):
+        self.select_delivery_evidence()
+        self.assertEqual(self.admit()['state'], 'PENDING')
+        proof = {'delivery_id': 34, 'closure_receipt': 'SEAL-12', 'package_sha256': self.sha}
+        self.request.assert_called_once_with(self.actor, 'AUTO-CABU-12', '4.30.3', delivery_proof=proof)
+        self.assertEqual(self.run.configuration['post_close_update']['request_id'], 'AUTO-CABU-12')
+        self.assertIsNone(self.admit())
+        self.request.assert_called_once()
+
+    def test_unselected_publication_and_package_divergence_do_not_admit(self):
+        self.run.finalization_evidence.filter.return_value = []
+        with self.assertRaisesRegex(Refused, 'post-close-cabu-publication-unverified'):
+            self.admit()
+        self.select_delivery_evidence()
+        self.package['package_sha256'] = 'b' * 64
+        with self.assertRaisesRegex(Refused, 'post-close-cabu-package-unverified'):
+            self.admit()
+        self.request.assert_not_called()
+        self.assertEqual(self.run.configuration['post_close_update'], system_updates.POST_CLOSE_PUBLICATION_BLOCKED)
 
 
 class ArchiveCabuTests(unittest.TestCase):

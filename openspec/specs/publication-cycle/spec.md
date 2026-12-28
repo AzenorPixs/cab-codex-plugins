@@ -206,6 +206,13 @@ La clôture du RUN MUST dépendre des preuves du change et de la publication. CA
 - **AND** une divergence du paquet interdit son installation
 - **AND** en l’absence du mandat ou des preuves le service ne demande aucune installation
 
+#### Scenario: Livraison sélectionnée par le sceau avec une autre révision
+
+- **WHEN** la clôture sélectionne la preuve authentifiée d’une livraison alors que les révisions de clôture et de publication diffèrent
+- **THEN** CAB MUST réutiliser cette preuve pour admettre le reçu CABU du RUN avec l’empreinte du paquet attesté
+- **AND** un ancien refus de vérification doit pouvoir être réévalué avant la première admission du même reçu, sans rejouer la livraison
+- **AND** un reçu déjà admis, un paquet divergent ou une preuve insuffisante garde ses protections.
+
 ### Requirement: Bloc Session multionglet
 Le bloc MUST garder le titre « Session | Change » de style forge, avec icône, barre verticale et trait horizontal, sous les onglets.
 
