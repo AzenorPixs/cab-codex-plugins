@@ -947,6 +947,13 @@ Pour les nouveaux RUN du profil par tentative, CAB MUST acquérir en bloc les ch
 - **THEN** CAB vérifie les preuves de nettoyage applicables et conserve les preuves et points de restauration requis
 - **AND** un usage ultérieur du déploiement exige un nouveau bail et la vérification d’intégrité
 
+#### Scenario: Ajouter des navigateurs à un RUN existant
+
+- **WHEN** l’autorité du RUN demande explicitement Chromium ou Firefox sur le cadrage observé d’un passage d’implémentation ou de vérification encore ouvert à la reprise
+- **THEN** CAB MUST ajouter les seules ressources navigateur approuvées au même RUN et produire un reçu idempotent sans transférer ni acquérir de bail
+- **AND** CAB MUST acquérir les baux dans une nouvelle tentative selon les contrôles d’exclusion et de nettoyage existants
+- **AND** CAB MUST refuser l’amendement si le cadrage a changé, si un effet reste indéterminé ou si la session a été gelée
+
 #### Scenario: Restitution au scellement
 
 - **WHEN** CAB peut confirmer la clôture de l’étape 12

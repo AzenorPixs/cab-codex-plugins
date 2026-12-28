@@ -1,6 +1,6 @@
 # TECHNICAL.md — Codex Approval Bridge (CAB)
 
-Version : 4.29.1
+Version : 4.30.4
 
 ## Catalogue des modèles de projet
 
@@ -2229,6 +2229,16 @@ par défaut et les gardes retry/prévol/ASK/once restent conservés. La référe
 component-update.md précise le JSON et les options CLI.
 
 ## Réservations des environnements de test et vue Web — 1.10.7
+
+L’autorité d’un RUN avec réservation par tentative peut ajouter Chromium ou
+Firefox lors de l’Implémentation ou des Vérifications via
+`run.browser_resources.amend`. La commande reçoit le projet, le RUN, le SID,
+la génération, un identifiant de demande stable, l’empreinte de cadrage,
+les clés `browser:chromium` ou `browser:firefox` et la référence de
+l’autorisation explicite. CAB conserve un reçu corrélé. La nouvelle tentative
+réserve les navigateurs selon le mécanisme commun. Le gel, un effet indéterminé
+ou une bascule TED encore protégée suspendent l’amendement.
+
 
 Le contrôleur expose `testResourceProtocol: test-resources-v1`. Le registre 4 accepte la collection optionnelle `testReservations`, créée au premier usage avec identités RUN/contexte/génération, ensemble canonique, ordre FIFO, token/fencing et reçus. Une acquisition complète est atomique ; Docker utilise `docker:<identité-moteur>` et LXC `lxc:<identité-hôte>/<identité-instance>`, sans secret. Ces clés représentent des identités physiques résolues explicitement par le propriétaire ; aucun alias inconnu ne doit être déclaré indépendant.
 

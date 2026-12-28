@@ -1,5 +1,7 @@
 # DEVELOPMENT_MAP.md - Codex Approval Bridge
 
+[allow-amending-run-browser-resources](openspec/changes/archive/2026-12-28-allow-amending-run-browser-resources/), code non attribué. Correctif CCAB du cadrage des navigateurs d’un RUN existant. Onze tests PostgreSQL réussis et OpenSpec strict contrôlé. Livraison, activation et retour via l’incident CCAB.
+
 Version : 4.30.4
 
 ## Identité PostgreSQL unique de CAB

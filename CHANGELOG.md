@@ -1,5 +1,11 @@
 # Historique des versions
 
+## 4.30.5 - 2026-12-28-15-39 - Publié
+
+    - 2026-12-28-15-39 - allow-amending-run-browser-resources
+        * Autoriser l’ajout de Chromium et Firefox au cadrage d’un RUN existant avec un reçu idempotent.
+        * Acquérir les baux dans une nouvelle tentative et préserver les protections des effets et des preuves.
+
     - 2026-12-28-14-23 - manage-devops-database-instances
         * Afficher les clusters dans DevOps avec leurs métadonnées d’instance, leur serveur et leur port.
         * Vérifier les ports disponibles et protéger les changements d’adresse des clusters.

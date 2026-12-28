@@ -3119,6 +3119,9 @@ def command(request,body:Command):
         from .run_replacement import recover_expired_write
         return recover_expired_write(actor, data, resume=name.startswith('run.resume_'))
     if name=='run.progress':return commands.progress(actor,data)
+    if name=='run.browser_resources.amend':
+        from cab_platform.stage_reservations import amend_browser_resources
+        return amend_browser_resources(actor,data)
     if name=='run.mandates.add':
         from cab_platform.stage_actions import add_mandates
         return add_mandates(actor,data)

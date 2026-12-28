@@ -21,6 +21,66 @@ def current(run):
     return run.configuration.get('stage_protocol', {}).get('current') or {}
 
 
+@transaction.atomic
+def amend_browser_resources(actor, data):
+    from .core.run_lifecycle import guard
+    from .local_browser_recovery import BROWSERS
+    from .publication_boundary import frozen
+    from .stage_protocol import authority
+    from .ted_host import state as ted_state
+
+    required = {'project_id', 'run_id', 'session_id', 'generation', 'request_id',
+                'expected_framing_digest', 'resources', 'authorization'}
+    c.require(set(data) == required, 'browser-resource-amend-fields-invalid', 400)
+    resources = data['resources']
+    authorization = data['authorization']
+    c.require(isinstance(resources, list) and 1 <= len(resources) <= len(BROWSERS)
+              and all(isinstance(key, str) and key in BROWSERS for key in resources)
+              and len(set(resources)) == len(resources), 'browser-resource-amend-invalid', 400)
+    c.require(isinstance(authorization, str) and 20 <= len(authorization.strip()) <= 2000,
+              'browser-resource-amend-developer-authorization-required', 400)
+    request_id = c.identifier(data['request_id'])
+    run = c.run_scope(actor, data['run_id'], data['project_id'], lock=True, owner=False)
+    c.require(authority(actor, run), 'browser-resource-amend-authority-required', 403)
+    c.require(data['session_id'] == run.session_id and type(data['generation']) is int
+              and data['generation'] == run.generation, 'browser-resource-amend-run-divergent', 409)
+    resources = sorted(resources)
+    fingerprint = c.digest({**data, 'resources': resources, 'authorization': authorization.strip()})
+    prior = Event.objects.filter(run=run, kind='browser-resources-amended',
+                                 data__request_id=request_id).first()
+    if prior:
+        c.require(prior.data['fingerprint'] == fingerprint, 'browser-resource-amend-request-conflict')
+        return prior.data['receipt']
+
+    c.working(run)
+    c.require(enabled(run) and run.stage in (6, 7) and current(run).get('stage') == run.stage
+              and not run.review and not run.mandate.get('native_frozen_at')
+              and not run.mandate.get('legacy_snapshot_id') and not frozen(run),
+              'browser-resource-amend-protected', 409)
+    before = run.mandate.get('framing_digest')
+    c.require(isinstance(before, str) and data['expected_framing_digest'] == before,
+              'browser-resource-amend-stale', 409)
+    resource_guard()
+    guard(run, allow_measurement=True)
+    c.require(ted_state(run).get('state') in (None, 'REFUSED', 'FALLBACK', 'RESTORED', 'REPORTED'),
+              'browser-resource-amend-ted-protected', 409)
+
+    existing = run.mandate.get('resources', [])
+    added = [resource for resource in resources if resource not in existing]
+    if added:
+        run.mandate = {**run.mandate, 'resources': [*existing, *added],
+                       'framing_digest': c.digest({'previous': before, 'intent': fingerprint})}
+        run.save(update_fields=['mandate', 'updated'])
+    receipt = {'state': 'AMENDED' if added else 'UNCHANGED', 'run_id': run.run_id,
+               'request_id': request_id, 'resources_added': added, 'previous_framing_digest': before,
+               'framing_digest': run.mandate['framing_digest'], 'new_attempt_required': True}
+    c.event(run, 'browser-resources-amended', {
+        'request_id': request_id, 'fingerprint': fingerprint, 'authority': actor.pk,
+        'authorization': authorization.strip(), 'receipt': receipt,
+    })
+    return receipt
+
+
 def deployment_key(record):
     return 'deployment:' + record['root']
 
