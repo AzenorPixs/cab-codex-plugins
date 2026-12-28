@@ -111,11 +111,12 @@ def require_version_reservations(run, paths):
 
 def proposed_preparation(run, actor, version):
     from .git_workspaces import source_root
+    from .session_delivery import git_only_scope
     from .stage_actions import mandates_for
     from .stage_reservations import enabled
 
     mandates = set(mandates_for(run))
-    if not enabled(run) or not mandates & {'CICD', 'CICDF'} or mandates & {'GIT', 'GITF'}:
+    if not enabled(run) or not mandates & {'CICD', 'CICDF'} or git_only_scope(run):
         return None
     paths = inspect(source_root(run), version)['mismatches']
     if run.mode == 'direct':

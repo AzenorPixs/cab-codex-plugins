@@ -1,5 +1,10 @@
 # Historique des versions
 
+## 4.28.13 - 2026-12-28-01-05 - Publié
+
+    - 2026-12-28-01-05 - prioritize-cicdf-over-git-only-mandates
+        * Appliquer le périmètre projet et la préparation de version de CICDF lorsque GIT ou GITF est aussi confirmé.
+
 ## 4.28.12 - 2026-12-27-23-47 - Publié
 
     - 2026-12-27-23-47 - reopen-attested-blocked-verification

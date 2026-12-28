@@ -11,29 +11,40 @@ ASSIGNMENT = re.compile(r'''^([ \t]*PROJECT_VERSION[ \t]*=[ \t]*)(?:("[vV]?[0-9]
 KEY = re.compile(r'^[ \t]*(?:export[ \t]+)?PROJECT_VERSION[ \t]*=')
 
 
-def git_only_scope(run):
+def mandated_delivery_scope(run):
+    """Return the mandatory scope and whether that scope publishes only Git."""
     from .stage_actions import mandates_for
+
     mandates = {code.upper() for code in mandates_for(run)}
+    if 'CICDF' in mandates:
+        return 'project', False
     if 'GITF' in mandates:
-        return 'project'
+        return 'project', True
     if 'GIT' in mandates:
-        return 'change'
-    return None
+        return 'change', True
+    return None, False
+
+
+def git_only_scope(run):
+    scope, git_only = mandated_delivery_scope(run)
+    return scope if git_only else None
 
 
 def delivery_behavior(run, scope, policy):
     from .version_skill import rule
-    git_scope = git_only_scope(run)
-    if git_scope:
-        require(scope == git_scope, 'session-delivery-scope-conflict', 409)
+
+    mandated_scope, git_only = mandated_delivery_scope(run)
+    if mandated_scope:
+        require(scope == mandated_scope, 'session-delivery-scope-conflict', 409)
+    if git_only:
         require(not policy.get('post_close_cabu')
                 and all(item.get('kind') not in ('installation', 'availability')
                         and item.get('artifact_group') in (None, '', 'git')
                         for item in policy.get('requirements', [])),
                 'session-delivery-git-only-artifacts-forbidden', 409)
     preserve = rule(run, policy=policy)['mode'] == 'preserve'
-    require(not preserve or git_scope, 'session-version-preserved', 409)
-    return {'git_only': bool(git_scope), 'preserve_version': preserve}
+    require(not preserve or git_only, 'session-version-preserved', 409)
+    return {'git_only': git_only, 'preserve_version': preserve}
 
 
 def publication_version(run, version, preserve_version):

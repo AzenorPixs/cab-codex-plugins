@@ -2,15 +2,74 @@
 
 from contextlib import nullcontext
 from copy import deepcopy
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
 from django.test import SimpleTestCase
 
 from cab_platform import session_delivery as delivery
+from cab_platform import package_versions, stage_protocol
 from cab_platform import undispatched_delivery_recovery as recovery
 from cab_platform.core.commands import Refused
 from cab_platform.core.models import Event
+
+
+class CombinedMandateTests(SimpleTestCase):
+    def run_with(self, *mandates):
+        return SimpleNamespace(
+            mandate={'mandates': ['CAB', *mandates], 'paths': ['pyproject.toml']},
+            configuration={'stage_reservations': True}, mode='direct',
+        )
+
+    def test_cicdf_combined_with_git_admits_packaged_project_only(self):
+        policy = {'nature': 'delivery', 'requirements': [{'kind': 'publication', 'artifact_group': 'package'}]}
+        for git in ('GIT', 'GITF'):
+            with self.subTest(git=git):
+                run = self.run_with(git, 'CICDF', 'NV')
+                self.assertIsNone(delivery.git_only_scope(run))
+                self.assertEqual(delivery.delivery_behavior(run, 'project', policy),
+                                 {'git_only': False, 'preserve_version': False})
+                self.assertEqual(run.mandate['mandates'], ['CAB', git, 'CICDF', 'NV'])
+                with self.assertRaisesRegex(Refused, 'session-delivery-scope-conflict'):
+                    delivery.delivery_behavior(run, 'change', policy)
+
+    def test_git_only_keeps_scope_package_restrictions_and_nv(self):
+        policy = {'nature': 'delivery', 'requirements': [{'kind': 'publication', 'artifact_group': 'git'}]}
+        for mandate, scope in (('GIT', 'change'), ('GITF', 'project')):
+            with self.subTest(mandate=mandate):
+                run = self.run_with(mandate, 'NV')
+                self.assertEqual(delivery.git_only_scope(run), scope)
+                self.assertEqual(delivery.delivery_behavior(run, scope, policy),
+                                 {'git_only': True, 'preserve_version': True})
+                with self.assertRaisesRegex(Refused, 'session-delivery-git-only-artifacts-forbidden'):
+                    delivery.delivery_behavior(run, scope, {**policy, 'post_close_cabu': True})
+
+    def test_cicdf_prepares_versions_even_when_git_is_also_recorded(self):
+        actor = SimpleNamespace(pk='coder')
+        with (patch('cab_platform.git_workspaces.source_root', return_value=Path('/project')),
+              patch.object(package_versions, 'inspect', return_value={'mismatches': ['pyproject.toml']}),
+              patch.object(package_versions, 'frame_version_paths') as frame):
+            run = self.run_with('GIT', 'CICDF')
+            self.assertEqual(package_versions.proposed_preparation(run, actor, '4.29.0'),
+                             {'version': '4.29.0', 'write_paths': ['pyproject.toml'], 'outside_framing': []})
+            frame.assert_called_once_with(run, actor, ['pyproject.toml'], 'version-proposal-4.29.0')
+            self.assertIsNone(package_versions.proposed_preparation(self.run_with('GIT'), actor, '4.29.0'))
+
+    def test_stage_defaults_to_project_for_combined_and_plain_cicdf(self):
+        policy = {'nature': 'delivery', 'requirements': [{'kind': 'publication', 'artifact_group': 'package'}]}
+        for mandates in (('GIT', 'CICDF'), ('CICDF',)):
+            with (self.subTest(mandates=mandates),
+                  patch.object(stage_protocol, '_plan', return_value=policy),
+                  patch.object(stage_protocol.GitDelivery.objects, 'filter') as deliveries,
+                  patch.object(delivery, 'delivery_version_selection')):
+                deliveries.return_value.exists.return_value = False
+                run = self.run_with(*mandates)
+                run.actor = SimpleNamespace(pk='coder')
+                config = stage_protocol._publication_parameters(run, {'version': '4.29.0'})
+                self.assertEqual(config['scope'], 'project')
+                self.assertFalse(config['git_only'])
+                self.assertTrue(config['project_version_after_commit'])
 
 
 class LateVersionPreparationTests(SimpleTestCase):

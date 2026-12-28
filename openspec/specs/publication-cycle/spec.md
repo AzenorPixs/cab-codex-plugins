@@ -1196,6 +1196,13 @@ Une livraison CICDF du cycle Publication MUST prendre sa version depuis les sour
 - **AND** CAB MUST revérifier sous verrou les preuves de version, d’index, de révision et de références avant de reprendre le commit de la même livraison sous autorité administrative
 - **AND** CAB MUST conserver le reçu UNKNOWN d’origine et les preuves de préparation et de projection, et refuser le dispatch si un effet ou une divergence est observé.
 
+#### Scenario: Livraison complète avec GIT ou GITF
+
+- **WHEN** un RUN porte CICDF et aussi GIT ou GITF
+- **THEN** CAB MUST préparer la version publique et proposer le périmètre projet avec les artefacts configurés
+- **AND** CAB MUST refuser le périmètre change et conserver tous les mandats enregistrés
+- **AND** les règles de capture, de protection et d’attestation CICDF MUST s’appliquer.
+
 ### Requirement: Préfixe des messages des agents CAB
 
 Une fois le rattachement effectif et les mandats confirmés par CAB, l’agent direct ou piloté MUST ouvrir ses messages visibles par un seul crochet `[PROMPT - MANDATS]`, avec la procédure qui gouverne l’échange et les mandats confirmés dans l’ordre du reçu, sans doublon. En l’absence de code de prompt, il MUST afficher uniquement les mandats dans le crochet. Le suivi d’un mandat extérieur MUST réserver son affichage à son déclenchement attesté.

@@ -110,13 +110,14 @@ def _start_checks(run, attempt, *, cleanup_qualification=False):
 
 
 def _publication_parameters(run, data):
-    from .session_delivery import delivery_behavior, delivery_version_selection, git_only_scope, publication_version
+    from .session_delivery import delivery_behavior, delivery_version_selection, mandated_delivery_scope, publication_version
     from .stage_reservations import enabled as reservations_enabled
 
-    scope = data.get('scope', git_only_scope(run) or 'change')
+    mandated_scope, git_only = mandated_delivery_scope(run)
+    scope = data.get('scope', mandated_scope or 'change')
     c.require(scope in ('change', 'project'), 'stage-delivery-scope-invalid', 400)
     c.require(not run.configuration.get('archive_retirement_cleanup') or scope == 'project'
-              or scope == git_only_scope(run) == 'change',
+              or (git_only and mandated_scope == 'change'),
               'archive-retirement-project-delivery-required')
     policy = _plan(run)
     behavior = delivery_behavior(run, scope, policy)
