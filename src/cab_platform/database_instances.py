@@ -1,0 +1,357 @@
+"""Observations and administrative operations for local PostgreSQL clusters."""
+
+import ipaddress
+import json
+import re
+import socket
+import subprocess
+from pathlib import PurePosixPath
+
+from django.conf import settings
+from django.db import connection, transaction
+from django.utils import timezone
+from psycopg import sql
+
+from . import apt_sources
+from .core.models import DatabaseInstance
+
+
+class InstanceError(RuntimeError):
+    """Stable diagnostic suitable for presentation without host command output."""
+
+
+PRIVILEGES = ('CONNECT', 'CREATE', 'TEMPORARY')
+CONTROL = '/usr/bin/pg_ctlcluster'
+CONFIG = '/usr/bin/pg_conftool'
+
+
+def identity(major, name):
+    return f'postgresql-{major}/{name}'
+
+
+def clusters():
+    from .apt_packages import postgres_clusters
+
+    try:
+        return postgres_clusters()
+    except apt_sources.AptError as error:
+        raise InstanceError('database-instance-observation-unavailable') from error
+
+
+def resolve(major, name=None):
+    found = [row for row in clusters()
+             if row['major'] == major and (name is None or row['name'] == name)]
+    if len(found) != 1:
+        raise InstanceError('database-instance-ambiguous' if found else 'database-instance-not-found')
+    row = found[0]
+    if not re.fullmatch(r'[0-9]+(?:\.[0-9]+)?', major) or not re.fullmatch(
+            r'[A-Za-z0-9_][A-Za-z0-9_.-]*', row['name']):
+        raise InstanceError('database-instance-identity-invalid')
+    return row
+
+
+def command(*argv, statement=None, timeout=15):
+    try:
+        return subprocess.run(argv, input=statement or '', encoding='utf-8', capture_output=True,
+                              check=True, timeout=timeout, env={
+                                  'PATH': '/usr/bin:/bin', 'LC_ALL': 'C.UTF-8',
+                              }).stdout.strip()
+    except (OSError, UnicodeError, subprocess.SubprocessError) as error:
+        raise InstanceError('database-instance-command-failed') from None
+
+
+def query(cluster, statement, *, database='postgres'):
+    if not cluster['status'].startswith('online'):
+        raise InstanceError('database-instance-offline')
+    result = command('/usr/sbin/runuser', '-u', cluster['owner'], '--',
+                     '/usr/bin/psql', '-X', '-w', '-qAt', '-v', 'ON_ERROR_STOP=1',
+                     '--dbname', sql_conninfo(database, cluster), '--username', cluster['owner'],
+                     statement=statement)
+    try:
+        return json.loads(result) if result else None
+    except ValueError as error:
+        raise InstanceError('database-instance-observation-unavailable') from error
+
+
+def sql_conninfo(database, cluster):
+    from psycopg.conninfo import make_conninfo
+
+    return make_conninfo(dbname=database, host='/var/run/postgresql', port=cluster['port'],
+                         connect_timeout=3)
+
+
+def public(cluster, data):
+    return {'id': identity(cluster['major'], cluster['name']), 'major': cluster['major'],
+            'name': cluster['name'], 'directory': cluster['directory'],
+            'status': cluster['status'], **data}
+
+
+def observe(cluster):
+    key = identity(cluster['major'], cluster['name'])
+    previous = DatabaseInstance.objects.filter(pk=key).values_list('data', flat=True).first() or {}
+    options = (cluster['major'], cluster['name'])
+    configured = command(CONFIG, *options, 'show', '-s', 'listen_addresses') or 'localhost'
+    observation = None
+    if cluster['status'].startswith('online'):
+        try:
+            observation = query(cluster, """
+                SELECT json_build_object('server', current_setting('listen_addresses'),
+                    'port', current_setting('port')::integer,
+                    'directory', current_setting('data_directory'))
+            """)
+        except InstanceError:
+            pass
+    if observation and observation.pop('directory') != cluster['directory']:
+        raise InstanceError('database-instance-identity-changed')
+    data = {'settings': {'server': configured, 'port': int(cluster['port'])},
+            'observed': observation, 'last_observed': observation or previous.get('last_observed'),
+            'observed_at': timezone.now().isoformat() if observation else previous.get('observed_at')}
+    DatabaseInstance.objects.update_or_create(pk=key, defaults={'data': data})
+    return public(cluster, data)
+
+
+def inventory():
+    entries = []
+    for cluster in clusters():
+        try:
+            entries.append(observe(cluster))
+        except InstanceError:
+            entries.append(public(cluster, {'settings': None, 'observed': None,
+                                            'last_observed': None, 'observed_at': None}))
+    return entries
+
+
+def address(value):
+    try:
+        ip = ipaddress.ip_address(value)
+    except ValueError as error:
+        raise InstanceError('database-instance-server-invalid') from error
+    if ip.is_multicast or ip.is_unspecified:
+        raise InstanceError('database-instance-server-invalid')
+    return ip
+
+
+def occupied(port, *, skip=None):
+    if any(int(row['port']) == port and (row['major'], row['name']) != skip for row in clusters()):
+        return True
+    listeners = command('/usr/bin/ss', '-H', '-ltn', f'sport = :{port}')
+    return bool(listeners)
+
+
+def available_port(*, skip=None):
+    for port in range(5432, 65536):
+        if not occupied(port, skip=skip):
+            return port
+    raise InstanceError('database-instance-no-available-port')
+
+
+def control(cluster, action):
+    command(CONTROL, cluster['major'], cluster['name'], action, timeout=60)
+
+
+def configure(cluster, key, value):
+    command(CONFIG, cluster['major'], cluster['name'],
+            *(['remove', key] if value is None else ['set', key, str(value)]))
+
+
+def uses_cab(cluster):
+    configured = settings.DATABASES['default']
+    return str(configured.get('PORT') or '5432') == str(cluster['port'])
+
+
+def lock_host():
+    with connection.cursor() as cursor:
+        cursor.execute("SELECT pg_advisory_xact_lock(hashtext('cab-local-database-instances'))")
+
+
+def switch(cluster, server, port):
+    ip = address(server)
+    old_port = int(cluster['port'])
+    old_server = command(CONFIG, cluster['major'], cluster['name'], 'show', '-s', 'listen_addresses')
+    if old_port == port and old_server == server:
+        return observe(cluster)
+    if port != old_port and occupied(port, skip=(cluster['major'], cluster['name'])):
+        raise InstanceError('database-instance-port-occupied')
+    if uses_cab(cluster):
+        raise InstanceError('database-instance-cab-reconnection-unavailable')
+    with socket.socket(socket.AF_INET6 if ip.version == 6 else socket.AF_INET) as probe:
+        try:
+            probe.bind((str(ip), 0))
+        except OSError as error:
+            raise InstanceError('database-instance-server-unavailable') from error
+    online = cluster['status'].startswith('online')
+    try:
+        configure(cluster, 'listen_addresses', str(ip))
+        configure(cluster, 'port', port)
+        if online:
+            control(cluster, 'restart')
+        current = resolve(cluster['major'], cluster['name'])
+        result = observe(current)
+        expected = {'server': str(ip), 'port': port}
+        if result['settings'] != expected or (online and result['observed'] != expected):
+            raise InstanceError('database-instance-switch-unverified')
+        if online:
+            with socket.create_connection((str(ip), port), timeout=3):
+                pass
+        return result
+    except (InstanceError, OSError) as error:
+        try:
+            configure(cluster, 'listen_addresses', old_server or None)
+            configure(cluster, 'port', old_port)
+            if online:
+                control(cluster, 'restart')
+            restored = observe(resolve(cluster['major'], cluster['name']))
+            if restored['settings']['port'] != old_port or (online and not restored['observed']):
+                raise InstanceError('database-instance-restore-unverified')
+        except InstanceError:
+            raise InstanceError('database-instance-restore-unverified') from error
+        raise InstanceError('database-instance-switch-restored') from error
+
+
+@transaction.atomic
+def update(major, name, server, port, expected_server, expected_port):
+    if not 1 <= port <= 65535:
+        raise InstanceError('database-instance-port-invalid')
+    lock_host()
+    cluster = resolve(major, name)
+    current = observe(cluster)['settings']
+    if current != {'server': expected_server, 'port': expected_port}:
+        raise InstanceError('database-instance-settings-changed')
+    return switch(cluster, server, port)
+
+
+@transaction.atomic
+def installed_cluster(major, before):
+    lock_host()
+    all_clusters = [row for row in clusters() if row['major'] == major]
+    if before:
+        return
+    if len(all_clusters) > 1:
+        raise InstanceError('database-instance-ambiguous')
+    cluster = all_clusters[0] if all_clusters else None
+    if cluster and cluster['name'] != 'main':
+        raise InstanceError('database-instance-identity-changed')
+    if cluster and cluster['status'].startswith('online'):
+        control(cluster, 'stop')
+    port = available_port(skip=(major, 'main'))
+    if cluster:
+        configure(cluster, 'listen_addresses', '127.0.0.1')
+        configure(cluster, 'port', port)
+        control(cluster, 'start')
+    else:
+        command('/usr/bin/pg_createcluster', '--port', str(port), '--start',
+                '--pgoption', 'listen_addresses=127.0.0.1', major, 'main', timeout=120)
+    current = observe(resolve(major, 'main'))
+    if current['observed'] != {'server': '127.0.0.1', 'port': port}:
+        raise InstanceError('database-instance-install-unverified')
+
+
+DATABASES = """
+SELECT coalesce(json_agg(row_to_json(result) ORDER BY result.name), '[]')
+FROM (
+    SELECT d.datname AS name, d.oid::bigint AS oid, d.datallowconn AS connectable,
+           d.datistemplate AS template, pg_database_size(d.oid) AS size,
+           t.spcname AS tablespace,
+           coalesce((SELECT json_agg(r.rolname ORDER BY r.rolname)
+                     FROM pg_roles r WHERE r.rolcanlogin
+                     AND has_database_privilege(r.oid, d.oid, 'CONNECT')), '[]') AS users
+    FROM pg_database d JOIN pg_tablespace t ON t.oid = d.dattablespace
+) result
+"""
+
+PATHS = """
+SELECT coalesce(json_agg(path ORDER BY path), '[]') FROM (
+    SELECT DISTINCT CASE WHEN t.spcname = 'pg_default'
+        THEN current_setting('data_directory') || '/base/' || d.oid::text
+        ELSE current_setting('data_directory') || '/pg_tblspc/' || t.oid::text || '/' ||
+             split_part(pg_relation_filepath(c.oid), '/', 3) || '/' || d.oid::text
+        END AS path
+    FROM pg_class c JOIN pg_database d ON d.datname = current_database()
+    JOIN pg_tablespace t ON t.oid = coalesce(nullif(c.reltablespace, 0), d.dattablespace)
+    WHERE c.relkind IN ('r', 'i', 'm', 'S', 't') AND NOT c.relisshared
+) paths
+"""
+
+
+def database_list(major, name=None):
+    cluster = resolve(major, name)
+    databases = query(cluster, DATABASES)
+    directory = PurePosixPath(cluster['directory'])
+    for row in databases:
+        paths = query(cluster, PATHS, database=row['name']) if row['connectable'] else []
+        if not paths and row['tablespace'] == 'pg_default':
+            paths = [str(directory / 'base' / str(row['oid']))]
+        row['paths'] = paths
+    return {'instance': public(cluster, {}), 'databases': databases}
+
+
+def database_roles(major, name, database):
+    cluster = resolve(major, name)
+    statement = sql.SQL("""
+        SELECT json_build_object('roles', coalesce(json_agg(row_to_json(details)
+            ORDER BY details.identifier), '[]')) FROM (
+            SELECT r.rolname AS identifier, r.rolsuper OR r.oid = d.datdba AS protected,
+                   ARRAY(SELECT p FROM unnest(ARRAY['CONNECT','CREATE','TEMPORARY']) p
+                         WHERE has_database_privilege(r.oid, d.oid, p)) AS effective,
+                   ARRAY(SELECT a.privilege_type
+                         FROM aclexplode(coalesce(d.datacl, acldefault('d', d.datdba))) a
+                         WHERE a.grantee = r.oid ORDER BY a.privilege_type) AS direct
+            FROM pg_database d CROSS JOIN pg_roles r
+            WHERE d.datname = {} AND r.rolcanlogin
+        ) details HAVING EXISTS (SELECT 1 FROM pg_database WHERE datname = {})
+    """).format(sql.Literal(database), sql.Literal(database))
+    result = query(cluster, statement.as_string())
+    if not result:
+        raise InstanceError('database-instance-database-not-found')
+    return result
+
+
+def target_role(cluster, role):
+    statement = sql.SQL("""
+        SELECT json_build_object('protected', rolsuper, 'login', rolcanlogin)
+        FROM pg_roles WHERE rolname = {}
+    """).format(sql.Literal(role))
+    target = query(cluster, statement.as_string())
+    if not target or not target['login']:
+        raise InstanceError('database-instance-role-not-found')
+    if target['protected'] or (uses_cab(cluster) and role == settings.DATABASES['default']['USER']):
+        raise InstanceError('database-instance-role-protected')
+
+
+@transaction.atomic
+def change_privilege(major, name, database, role, privilege, grant):
+    if privilege not in PRIVILEGES:
+        raise InstanceError('database-instance-privilege-invalid')
+    lock_host()
+    cluster = resolve(major, name)
+    target_role(cluster, role)
+    action = sql.SQL('GRANT {} ON DATABASE {} TO {}' if grant else 'REVOKE {} ON DATABASE {} FROM {}')
+    query(cluster, action.format(sql.SQL(privilege), sql.Identifier(database), sql.Identifier(role)).as_string())
+    return database_roles(major, name, database)
+
+
+@transaction.atomic
+def change_role(major, name, role, identifier, password):
+    if not identifier or len(identifier.encode('utf-8')) > 63 or any(ord(char) < 32 for char in identifier):
+        raise InstanceError('database-instance-role-invalid')
+    if password is not None and (not password or len(password) > 1024 or '\x00' in password):
+        raise InstanceError('database-instance-password-invalid')
+    lock_host()
+    cluster = resolve(major, name)
+    target_role(cluster, role)
+    statements = [sql.SQL('BEGIN'), sql.SQL("SET LOCAL standard_conforming_strings = on")]
+    if role != identifier:
+        statements.append(sql.SQL('ALTER ROLE {} RENAME TO {}').format(
+            sql.Identifier(role), sql.Identifier(identifier)))
+    if password is not None:
+        statements.extend([sql.SQL("SET LOCAL log_statement = 'none'"),
+                           sql.SQL('SET LOCAL log_min_duration_statement = -1'),
+                           sql.SQL('SET LOCAL log_min_duration_sample = -1'),
+                           sql.SQL("SET LOCAL log_min_error_statement = 'panic'"),
+                           sql.SQL('SET LOCAL log_transaction_sample_rate = 0'),
+                           sql.SQL("SET LOCAL password_encryption = 'scram-sha-256'"),
+                           sql.SQL('ALTER ROLE {} PASSWORD {}').format(
+                               sql.Identifier(identifier), sql.Literal(password))])
+    statements.append(sql.SQL('COMMIT'))
+    query(cluster, sql.SQL(';\n').join(statements).as_string() + ';\n')
+    return {'identifier': identifier}

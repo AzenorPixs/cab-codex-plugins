@@ -6048,12 +6048,12 @@ CAB MUST sélectionner les définitions de dépôts Debian, MongoDB Community, P
 
 ### Requirement: Gestion des serveurs PostgreSQL dans DevOps
 
-Sur Debian 13, CAB MUST gérer uniquement les serveurs PostgreSQL 16, 17, 18 et 19 dans son catalogue et afficher leurs blocs par ordre croissant.
+Sur Debian 13, CAB MUST gérer uniquement les serveurs PostgreSQL 16, 17, 18 et 19 dans son catalogue et afficher les majeures par ordre croissant. Le catalogue MUST regrouper les actions APT par majeure et la page Instances MUST identifier chaque cluster installé.
 
 #### Scenario: Consulter les informations d’un bloc
 
 - **WHEN** l’utilisateur consulte un bloc PostgreSQL
-- **THEN** CAB présente sa source, le paquet APT, le binaire, la version complète, la licence et les chemins et tailles des clusters observables
+- **THEN** CAB présente sa source, le paquet APT, le binaire, la version complète, la licence et les lignes Instance, Serveur et Port dans cet ordre. Instance MUST afficher le chemin observé du cluster
 - **AND** APT ouvre le catalogue du moteur, la source ouvre son Overview et la licence ouvre la fiche PostgreSQL de CAB
 - **AND** le bloc présente une colonne de libellés et une colonne de valeurs rapprochée. Le chemin du binaire reste sur une ligne
 
@@ -6098,7 +6098,7 @@ Sur Debian 13, CAB MUST gérer uniquement les serveurs PostgreSQL 16, 17, 18 et 
 
 #### Scenario: Consulter la documentation officielle
 
-- **WHEN** l’utilisateur active le logo ou le titre d’un bloc PostgreSQL
+- **WHEN** l’utilisateur active le logo d’un bloc PostgreSQL
 - **THEN** le lien MUST ouvrir la documentation officielle de la majeure du bloc
 - **AND** CAB affiche le titre en surbrillance lorsque le paquet serveur est installé localement
 
@@ -6217,3 +6217,47 @@ CAB MUST utiliser `cab` comme unique rôle de connexion PostgreSQL pour son serv
 - **THEN** l’installateur refuse le renommage avec le diagnostic `postgres-cab-legacy-account-in-use`
 - **AND** la connexion, les rôles, les données, le slot et le reçu initial sont préservés
 - **AND** le paramétrage peut reprendre après fermeture de la connexion
+
+### Requirement: Métadonnées des instances PostgreSQL dans DevOps
+
+Le titre Instances MUST reprendre l’espace sous le menu horizontal des pages Projets. Les blocs non installés MUST reprendre le rendu noir et blanc des blocs Forges. CAB MUST stocker en base les réglages et les observations par cluster. Un bloc avec un cluster en service MUST afficher l’adresse et le port effectivement observés.
+
+#### Scenario: Consulter une instance
+
+- **WHEN** l’utilisateur active le titre d’un cluster existant
+- **THEN** CAB ouvre sa fiche par une route dédiée
+- **AND** CAB distingue chaque cluster lorsque plusieurs clusters existent pour une majeure
+
+#### Scenario: Installer avec des ports occupés
+
+- **WHEN** l’administrateur installe une instance PostgreSQL
+- **THEN** CAB utilise 127.0.0.1 et le premier port disponible sur l’hôte à partir de 5432, par incréments de un
+
+#### Scenario: Éditer l’adresse et le port
+
+- **WHEN** l’administrateur active Éditer sur un bloc et confirme des réglages
+- **THEN** CAB valide les valeurs, revérifie la disponibilité avant bascule et refuse un port occupé, y compris par Docker
+- **AND** CAB vérifie le serveur et le port effectifs avant de confirmer l’application et rétablit les réglages précédents si le redémarrage échoue
+- **AND** une bascule du cluster utilisé par CAB exige une reconnexion et un repli vérifiables pour CAB et Electric
+
+### Requirement: Bases et utilisateurs d’une instance PostgreSQL
+
+La fiche du cluster MUST avoir pour titre Base de données et afficher un bloc par base nommée. Chaque bloc MUST afficher Utilisateur(s), Donnée et Taille. Donnée MUST indiquer les chemins propres à la base dans ses tablespaces et Taille MUST indiquer sa taille mesurée.
+
+#### Scenario: Consulter deux bases du même cluster
+
+- **WHEN** le cluster héberge plusieurs bases ou une base utilise un tablespace distinct
+- **THEN** chaque bloc affiche ses propres chemins et sa propre taille
+
+#### Scenario: Gérer les droits d’une base
+
+- **WHEN** un administrateur ouvre Éditer sur le bloc d’une base
+- **THEN** CAB affiche les droits directs et hérités et permet l’octroi ou la révocation des droits modifiables sur cette base
+- **AND** la révocation préserve le rôle PostgreSQL et ses droits sur les autres bases
+
+#### Scenario: Éditer un utilisateur
+
+- **WHEN** un administrateur active un utilisateur dans la ligne Utilisateur(s)
+- **THEN** CAB affiche son identifiant et permet de modifier l’identifiant ou de remplacer le mot de passe du rôle
+- **AND** le renommage conserve les droits, le champ du nouveau mot de passe est vide et masqué et l’Overview indique la portée sur l’instance
+- **AND** CAB exclut le mot de passe des réponses, de sa projection et de ses traces

@@ -1219,6 +1219,14 @@ class AptCatalog(models.Model):
         db_table = 'devops_apt_catalog'
 
 
+class DatabaseInstance(models.Model):
+    name = models.TextField(primary_key=True)
+    data = models.JSONField()
+
+    class Meta:
+        db_table = 'devops_database_instances'
+
+
 class License(models.Model):
     name = models.TextField(primary_key=True)
     category = models.TextField(null=True)

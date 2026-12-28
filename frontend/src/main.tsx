@@ -1,6 +1,7 @@
+import {DevOpsDatabaseDetails} from './DevOpsDatabaseDetails'
 import {TemplatesLayout, TemplatesHome, TemplatePage, ProjectTemplates, TemplateLicenses, LicenseCatalogueLayout, licenseCategories} from './Templates'
 import {ActionsPage, ExportActions} from './Actions'
-import {DevOpsLayout,DevOpsLanguages,DevOpsSection,DevOpsDatabaseSection,DevOpsSystem,DevOpsPackagesLayout,DevOpsPackagesHome,DevOpsPackage,devOpsSections,devOpsLanguages} from './DevOps'
+import {DevOpsLayout,DevOpsLanguages,DevOpsSection,DevOpsDatabaseSection,DevOpsDatabasePage,DevOpsSystem,DevOpsPackagesLayout,DevOpsPackagesHome,DevOpsPackage,devOpsSections,devOpsLanguages} from './DevOps'
 import {filterTableRows,TableFiller,TableNavigation,tablePage,useTableSearch} from './TableNavigation'
 import {agentCatalogPages} from './AgentCatalog'
 import {useEffect,useRef,useState,type FormEvent} from 'react'
@@ -236,9 +237,26 @@ const projectSearch=(search:Record<string,unknown>):{project?:string}=>typeof se
 const indexRoute=createRoute({getParentRoute:()=>rootRoute,path:'/',component:HomeVersionCheck})
 const devOpsRoute=createRoute({getParentRoute:()=>rootRoute,path:'/devops',component:()=> <Gate><DevOpsLayout/></Gate>})
 const devOpsHomeRoute=createRoute({getParentRoute:()=>devOpsRoute,path:'/',component:DevOpsSection})
-const devOpsSectionRoutes=devOpsSections.map(([path,label])=>createRoute({
-  getParentRoute:()=>devOpsRoute,path,component:path==='database'?DevOpsDatabaseSection:()=> <DevOpsSection title={label}/>,
+const devOpsSectionRoutes=devOpsSections.filter(([path])=>path!=='database').map(([path,label])=>createRoute({
+  getParentRoute:()=>devOpsRoute,path,component:()=> <DevOpsSection title={label}/>,
 }))
+const devOpsDatabaseRoute=createRoute({
+  getParentRoute:()=>devOpsRoute,path:'database',component:DevOpsDatabaseSection,
+})
+const devOpsDatabaseInstanceRoute=createRoute({
+  getParentRoute:()=>devOpsRoute,path:'database/$instance',
+  component:()=>{
+    const {instance}=devOpsDatabaseInstanceRoute.useParams()
+    return <DevOpsDatabasePage title="Base de données"><DevOpsDatabaseDetails instance={instance}/></DevOpsDatabasePage>
+  },
+})
+const devOpsDatabaseClusterRoute=createRoute({
+  getParentRoute:()=>devOpsRoute,path:'database/$instance/$cluster',
+  component:()=>{
+    const {instance,cluster}=devOpsDatabaseClusterRoute.useParams()
+    return <DevOpsDatabasePage title="Base de données"><DevOpsDatabaseDetails instance={instance} cluster={cluster}/></DevOpsDatabasePage>
+  },
+})
 const devOpsProjectsRoute=createRoute({
   getParentRoute:()=>devOpsRoute,path:'projects',
   component:()=> <><DevOpsSection/><ConfigurationAccess section="projects" login={<Login/>}/></>,
@@ -266,6 +284,7 @@ const devOpsFlatpakRoute=createRoute({
 const devOpsTree=devOpsRoute.addChildren([
   devOpsHomeRoute,
   ...devOpsSectionRoutes,
+  devOpsDatabaseRoute,devOpsDatabaseInstanceRoute,devOpsDatabaseClusterRoute,
   devOpsProjectsRoute,
   devOpsSystemRoute.addChildren([devOpsSystemHomeRoute,
     devOpsPackagesRoute.addChildren([devOpsPackagesHomeRoute,devOpsAptRoute,devOpsGithubRoute]),

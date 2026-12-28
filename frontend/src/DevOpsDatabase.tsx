@@ -6,19 +6,13 @@ import {api} from './api'
 import {Confirmation,Dialog,Receipts,RepositoryDetails,RepositoryLogo,endpoint,message,
   type Action,type Catalog,type Package} from './DevOpsAptPackages'
 import {LicenseOverview} from './Templates'
+import {DatabaseEditButton,InstanceEditor,instancesEndpoint,type Instance} from './DevOpsDatabaseDetails'
 
 type Variant=Package & {id:string;postgresql:NonNullable<Package['postgresql']>}
 type Family=Variant['postgresql']['source']
 const familyName:Record<Family,string>={debian:'Debian',pgdg:'PGDG'}
 const refreshIcon='M20 6v5h-5M4 18v-5h5m-4-1a7 7 0 0 1 12-5l3 4m-16 2 3 4a7 7 0 0 0 12-5'
 const fieldLinkStyle={color:'var(--accent-text)'}
-const measures=new Intl.NumberFormat('fr-FR',{maximumFractionDigits:1})
-function sizeLabel(size:number|null){
-  if(size===null) return 'Indisponible'
-  const units=['o','Kio','Mio','Gio','Tio']
-  const unit=Math.max(0,Math.min(units.length-1,Math.floor(Math.log(Math.max(1,size))/Math.log(1024))))
-  return measures.format(size/1024**unit)+' '+units[unit]
-}
 function Field({label,children}:{label:string;children:ReactNode}){
   return <div style={{gridTemplateColumns:'min(8ch,30%) minmax(0,1fr)'}}>
     <dt>{label}</dt><dd style={{overflowWrap:'anywhere',minInlineSize:0}}>{children}</dd>
@@ -31,11 +25,17 @@ function isVariant(row:Package):row is Variant{
 function compareMajors(a:string,b:string){
   return a.localeCompare(b,'fr',{numeric:true})
 }
-function Card({variants,catalog}:{variants:Variant[];catalog:Catalog}){
+function Card({variants,catalog,instance,groupSize,packageActions}:{
+  variants:Variant[];catalog:Catalog;instance?:Instance;groupSize:number;packageActions:boolean
+}){
   const first=variants[0]
-  const {major,local_source:localSource,clusters,binary,observed,supported}=first.postgresql
+  const {major,local_source:localSource,binary,observed,supported}=first.postgresql
   const local=first.local
-  const title='PostgreSQL '+major
+  const title='PostgreSQL '+major+(instance&&groupSize>1?' · '+instance.name:'')
+  const instanceSlug='postgresql-'+major
+  const titleId='pg-title-'+major+(instance?'-'+instance.name:'')
+  const values=instance?.observed??(instance?.status.startsWith('online')?null:instance?.settings)
+  const [editing,setEditing]=useState(false)
   const [preferred,setPreferred]=useState<Family>('debian')
   const [dialog,setDialog]=useState<{target:string;action?:Action}|null>(null)
   const [showRepository,setShowRepository]=useState(false)
@@ -65,39 +65,44 @@ function Card({variants,catalog}:{variants:Variant[];catalog:Catalog}){
   const installAction=variant.actions.includes('install')?'install':'prepare-source'
   const canToggle=local?variant.actions.includes('uninstall'):variant.actions.includes(installAction)
   const unknown=Boolean(local&&!localSource)
-  return <article className="agent-card forge-card devops-system-card" aria-labelledby={'pg-title-'+major}
+  const titleContent=<span style={local?{background:'color-mix(in srgb,var(--accent-text) 18%,var(--surface))',
+    color:'var(--accent-text)',borderRadius:4,paddingInline:5}:undefined}>{title}</span>
+  return <article className={'agent-card forge-card devops-system-card'+(local?'':' forge-card-disabled')}
+    aria-labelledby={titleId}
     style={variant.outdated?{borderColor:'var(--accent-text)',background:'color-mix(in srgb,var(--accent-text) 12%,var(--surface))'}:undefined}>
     <div className="forge-heading" style={{flexWrap:'wrap'}}>
       <div className="forge-heading-main">
-        <h2 id={'pg-title-'+major}>
+        <h2 id={titleId} style={{display:'inline-flex',alignItems:'center',gap:10}}>
           <a href={'https://www.postgresql.org/docs/'+major+'/'} target="_blank" rel="noreferrer"
-            style={{display:'inline-flex',alignItems:'center',gap:10,color:local?'var(--accent-text)':'var(--text)'}}>
-            <RepositoryLogo name="PostgreSQL"/>
-            <span style={local?{background:'color-mix(in srgb,var(--accent-text) 18%,var(--surface))',
-              borderRadius:4,paddingInline:5}:undefined}>{title}</span>
-          </a>
+            aria-label={'Documentation PostgreSQL '+major}><RepositoryLogo name="PostgreSQL"/></a>
+          {instance?(groupSize===1
+            ?<Link to="/devops/database/$instance" params={{instance:instanceSlug}}>{titleContent}</Link>
+            :<Link to="/devops/database/$instance/$cluster" params={{instance:instanceSlug,cluster:instance.name}}>{titleContent}</Link>)
+            :titleContent}
         </h2>
         {!supported&&<span className="muted">Fin de support</span>}
-        {variant.outdated&&<button type="button" className="cab-update-control"
+        {packageActions&&variant.outdated&&<button type="button" className="cab-update-control"
           disabled={blocked||!variant.actions.includes('update')}
           onClick={()=>setDialog({target:variant.id,action:'update'})}>Mise à jour</button>}
       </div>
       <div className="catalog-provider-actions">
-        {local&&<button type="button" className={'forge-edit git-refresh'+(refreshing?' is-loading':'')}
+        {packageActions&&local&&<button type="button" className={'forge-edit git-refresh'+(refreshing?' is-loading':'')}
           disabled={blocked||refreshing||!variant.actions.includes('refresh-package')}
           title={'Actualiser '+title} aria-label={'Actualiser '+title} aria-busy={refreshing}
           onClick={()=>refresh.mutate()}><ActionIcon path={refreshIcon}/></button>}
-        <button type="button" className="forge-activation-switch" role="switch" aria-checked={Boolean(local)}
+        {packageActions&&<button type="button" className="forge-activation-switch" role="switch" aria-checked={Boolean(local)}
           aria-label={title+' installé'} disabled={blocked||!canToggle}
-          onClick={()=>setDialog({target:variant.id,action:local?'uninstall':installAction})}><span>0</span><span>1</span></button>
-        {hasSwitch&&<button type="button" className="forge-activation-switch" role="switch"
+          onClick={()=>setDialog({target:variant.id,action:local?'uninstall':installAction})}><span>0</span><span>1</span></button>}
+        {packageActions&&hasSwitch&&<button type="button" className="forge-activation-switch" role="switch"
           aria-checked={variant.postgresql.source==='pgdg'} aria-label="Source PostgreSQL 17 · Debian ou PGDG"
           aria-describedby={unknown?'pg-source-unknown':undefined} disabled={blocked||!alternate||unknown}
           style={{gridTemplateColumns:'repeat(2,minmax(3.75rem,auto))'}}
           onClick={()=>{if(alternate) changeSource(alternate)}}><span>Debian</span><span>PGDG</span></button>}
+        <DatabaseEditButton label={'Éditer l’instance '+title} disabled={!catalog.admin||!instance?.settings}
+          open={()=>setEditing(true)}/>
       </div>
     </div>
-    {unknown&&<p id={major==='17'?'pg-source-unknown':undefined} role="status">Provenance locale indéterminée</p>}
+    {packageActions&&unknown&&<p id={major==='17'?'pg-source-unknown':undefined} role="status">Provenance locale indéterminée</p>}
     {refresh.isError&&<p role="alert">{message(refresh.error)}</p>}
     {currentReceipt?.error&&<p role="status">{message(currentReceipt.error)}</p>}
     <div className="forge-card-content">
@@ -110,10 +115,12 @@ function Card({variants,catalog}:{variants:Variant[];catalog:Catalog}){
         <Field label="Version">{local??variant.candidate??'—'}</Field>
         <Field label="Licence"><button type="button" className="text-button" style={fieldLinkStyle}
           onClick={()=>setShowLicence(true)}>PostgreSQL</button></Field>
-        <Field label="Donnée">{clusters.length?clusters.map(item=><div key={item.name}><code>{item.directory}</code></div>):'—'}</Field>
-        <Field label="Taille">{clusters.length?clusters.map(item=><div key={item.name}>{sizeLabel(item.size)}</div>):'—'}</Field>
+        <Field label="Instance">{instance?<code>{instance.directory}</code>:'—'}</Field>
+        <Field label="Serveur">{values?.server??(instance?'Indisponible':'—')}</Field>
+        <Field label="Port">{values?.port??(instance?'Indisponible':'—')}</Field>
       </dl>
     </div>
+    {editing&&instance&&<InstanceEditor instance={instance} close={()=>setEditing(false)}/>}
     {showLicence&&<LicenseOverview name="PostgreSQL" onClose={()=>setShowLicence(false)}/>}
     {showRepository&&repository&&<Dialog title={repository.name} close={()=>setShowRepository(false)}>
       <RepositoryDetails repository={repository}/>
@@ -139,7 +146,8 @@ export function DevOpsDatabase(){
     }
     return result
   },refetchInterval:5000})
-  if(query.isPending) return <p role="status">Lecture du catalogue APT…</p>
+  const instances=useQuery({queryKey:[instancesEndpoint],queryFn:()=>api<Instance[]>(instancesEndpoint),refetchInterval:15000})
+  if(query.isPending||instances.isPending) return <p role="status">Lecture des instances PostgreSQL…</p>
   if(query.isError) return <p role="alert">Impossible de lire le catalogue APT.</p>
   const variants=new Map<string,Variant[]>()
   for(const entry of query.data.packages.filter(isVariant)){
@@ -148,10 +156,16 @@ export function DevOpsDatabase(){
   }
   return <>
     {query.data.error&&<p role="alert">{message(query.data.error)}</p>}
+    {instances.isError&&<p role="alert">Inventaire des instances indisponible.</p>}
     {variants.size===0&&<p>Aucune version PostgreSQL disponible.</p>}
     <div className="agent-administration-grid">
-      {[...variants.keys()].sort(compareMajors).map(major=><Card key={major}
-        variants={variants.get(major)??[]} catalog={query.data}/>)}
+      {[...variants.keys()].sort(compareMajors).flatMap(major=>{
+        const group=(instances.data??[]).filter(instance=>instance.major===major)
+        const clusters=group.length?group:[undefined]
+        return clusters.map((instance,index)=><Card key={instance?.id??major}
+          variants={variants.get(major)??[]} catalog={query.data} instance={instance}
+          groupSize={group.length} packageActions={index===0}/>)
+      })}
     </div>
   </>
 }

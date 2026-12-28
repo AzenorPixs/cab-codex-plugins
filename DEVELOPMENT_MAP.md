@@ -1,6 +1,6 @@
 # DEVELOPMENT_MAP.md - Codex Approval Bridge
 
-Version : 4.30.3
+Version : 4.30.4
 
 ## Identité PostgreSQL unique de CAB
 
@@ -273,6 +273,8 @@ Web existant. La publication Debian et l’activation suivent leurs reçus CAB.
 [add-template-navigation](openspec/changes/archive/2026-12-03-add-template-navigation/), code non attribué. Les vérifications du 3 décembre 2026 couvrent les huit fiches, le lecteur des quatre modèles embarqués, Chromium, Firefox et les routes Django. La publication et l’activation suivent les reçus CAB.
 
 ## Navigation DevOps
+
+[manage-devops-database-instances](openspec/changes/archive/2026-12-28-manage-devops-database-instances/), code non attribué. Vues Instances et Base de données, métadonnées des clusters PostgreSQL, réglages d’écoute protégés et édition des droits et rôles. OpenSpec strict, 32 tests PostgreSQL et APT, Chromium et Firefox à 390 et 1 440 px et report TED attestés. La publication Git à version constante suit son reçu CAB.
 
 [align-apt-title-to-tabs-spacing](openspec/changes/archive/2026-12-23-align-apt-title-to-tabs-spacing/), code non attribué.
 La qualification Chromium en atelier mesure le même écart sous le titre des

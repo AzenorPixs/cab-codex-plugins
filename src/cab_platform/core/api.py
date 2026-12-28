@@ -1976,6 +1976,100 @@ def list_apt_packages(request):
     return response
 
 
+
+class DatabaseInstanceSettings(Schema):
+    server: str
+    port: int = Field(strict=True, ge=1, le=65535)
+    expected_server: str
+    expected_port: int = Field(strict=True, ge=1, le=65535)
+
+
+class DatabaseInstancePrivilege(Schema):
+    database: str
+    role: str
+    privilege: str
+    grant: StrictBool
+
+
+class DatabaseInstanceRole(Schema):
+    role: str
+    identifier: str
+    password: SecretStr | None = None
+
+
+def database_instance_result(function, *args):
+    from cab_platform.database_instances import InstanceError
+
+    try:
+        payload = function(*args)
+    except InstanceError as error:
+        status = 404 if str(error).endswith('-not-found') else 409
+        raise commands.Refused(str(error), status) from None
+    response = JsonResponse(payload, safe=isinstance(payload, dict))
+    response['Cache-Control'] = 'no-store'
+    return response
+
+
+@api.get('/devops/database-instances')
+def list_database_instances(request):
+    from cab_platform.database_instances import inventory
+
+    principal(request)
+    return database_instance_result(inventory)
+
+
+@api.get('/devops/database-instances/{major}')
+def instance_databases(request, major: str, cluster: str | None = None):
+    from cab_platform.database_instances import database_list
+
+    actor = principal(request)
+
+    def project_instance():
+        result = database_list(major, cluster)
+        result['admin'] = actor.role == 'admin'
+        if actor.role != 'admin':
+            for database in result['databases']:
+                database['users'] = []
+        return result
+
+    return database_instance_result(project_instance)
+
+
+@api.post('/devops/database-instances/{major}/{cluster}/settings')
+def change_database_instance_settings(request, major: str, cluster: str, body: DatabaseInstanceSettings):
+    from cab_platform.database_instances import update
+
+    principal(request, admin=True)
+    return database_instance_result(update, major, cluster, body.server, body.port,
+                                    body.expected_server, body.expected_port)
+
+
+@api.get('/devops/database-instances/{major}/{cluster}/roles')
+def get_database_instance_roles(request, major: str, cluster: str, database: str):
+    from cab_platform.database_instances import database_roles
+
+    principal(request, admin=True)
+    return database_instance_result(database_roles, major, cluster, database)
+
+
+@api.post('/devops/database-instances/{major}/{cluster}/privileges')
+def change_database_instance_privilege(request, major: str, cluster: str, body: DatabaseInstancePrivilege):
+    from cab_platform.database_instances import change_privilege
+
+    principal(request, admin=True)
+    return database_instance_result(change_privilege, major, cluster, body.database, body.role,
+                                    body.privilege, body.grant)
+
+
+@api.post('/devops/database-instances/{major}/{cluster}/role')
+def change_database_instance_role(request, major: str, cluster: str, body: DatabaseInstanceRole):
+    from cab_platform.database_instances import change_role
+
+    principal(request, admin=True)
+    return database_instance_result(change_role, major, cluster, body.role, body.identifier,
+                                    body.password.get_secret_value() if body.password is not None else None)
+
+
 @api.post('/devops/apt-packages/discover')
 def discover_apt_package(request, body: AptRegistration):
     from cab_platform.apt_packages import creation_plan

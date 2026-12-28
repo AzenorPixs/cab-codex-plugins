@@ -1,5 +1,10 @@
 # Historique des versions
 
+    - 2026-12-28-14-23 - manage-devops-database-instances
+        * Afficher les clusters dans DevOps avec leurs métadonnées d’instance, leur serveur et leur port.
+        * Vérifier les ports disponibles et protéger les changements d’adresse des clusters.
+        * Présenter les bases, leurs chemins, tailles, droits et utilisateurs dans les fiches d’instance.
+
 ## 4.30.4 - 2026-12-28-12-11 - Publié
 
     - 2026-12-28-12-11 - reconcile-cabu-with-sealed-publication-evidence

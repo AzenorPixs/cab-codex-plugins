@@ -1,6 +1,6 @@
 # Codex Approval Bridge — CAB
 
-Version : 4.29.1
+Version : 4.30.4
 
 ## Composants
 
@@ -282,6 +282,19 @@ séparément.
 Le [CHANGELOG](CHANGELOG.md) contient l’historique des versions.
 Les procédures détaillées restent dans les références du protocole ; ce
 README présente l’utilisation courante du projet.
+
+### Instances PostgreSQL de l’hôte
+
+**DevOps → Base de données** présente les instances et le catalogue PostgreSQL.
+Chaque bloc installé affiche son répertoire de cluster, son serveur et son port.
+À l’installation, CAB cherche le premier port disponible à partir de 5432.
+Les administrateurs peuvent éditer l’adresse et le port, sous réserve des
+écoutes concurrentes et des protections du cluster qui héberge CAB.
+
+Le titre d’une instance ouvre la liste de ses bases. Chaque bloc indique les
+utilisateurs, les chemins propres à la base et sa taille. Le crayon ouvre les
+droits sur la base. Un clic sur un utilisateur ouvre l’édition de son rôle.
+Le nom et le mot de passe du rôle s’appliquent à l’instance entière.
 
 ## Installation et suivi3.0.3
 La page **Administration → Base de données** présente le compte PostgreSQL

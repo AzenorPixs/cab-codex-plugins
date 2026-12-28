@@ -73,7 +73,11 @@ export function DevOpsSection({title,children}:{title?:string;children?:ReactNod
 }
 
 export function DevOpsDatabaseSection(){
-  return <DevOpsSection title="Base de Données"><DevOpsDatabase/></DevOpsSection>
+  return <DevOpsDatabasePage title="Instances"><DevOpsDatabase/></DevOpsDatabasePage>
+}
+
+export function DevOpsDatabasePage({title,children}:{title:string;children:ReactNode}){
+  return <DevOpsSection><DevOpsPageHeading title={title}/>{children}</DevOpsSection>
 }
 
 export const devOpsPackages=[

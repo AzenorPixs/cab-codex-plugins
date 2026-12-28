@@ -493,7 +493,7 @@ def postgres_clusters(*, measure=False):
         fields = line.split(maxsplit=5)
         if len(fields) != 6:
             raise AptError('apt-postgresql-cluster-unavailable')
-        major, name, port, status, _, files = fields
+        major, name, port, status, owner, files = fields
         directory, _, _log = files.rpartition(' ')
         directory = directory.rstrip()
         if not directory.startswith('/'):
@@ -505,7 +505,7 @@ def postgres_clusters(*, measure=False):
             except (AptError, ValueError, IndexError):
                 pass
         clusters.append({'major': major, 'name': name, 'port': port, 'status': status,
-                         'directory': directory, 'size': size})
+                         'directory': directory, 'size': size, 'owner': owner})
     return clusters
 
 
@@ -655,6 +655,13 @@ def perform_postgres(record, data):
     if any(after.get(package) != version for package, version in expected.items()):
         raise AptError('apt-operation-unconfirmed')
     if action != 'uninstall':
+        if action == 'install' and not candidate['clusters']:
+            from .database_instances import InstanceError, installed_cluster
+
+            try:
+                installed_cluster(candidate['major'], candidate['clusters'])
+            except InstanceError as error:
+                raise AptError(str(error)) from error
         if candidate['major'] == '17':
             postgres_pin(candidate['family'])
         before_online = {(item['major'], item['name']) for item in candidate['clusters']
