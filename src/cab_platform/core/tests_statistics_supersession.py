@@ -91,6 +91,62 @@ class StatisticsSupersessionTests(TransactionTestCase):
         self.assertEqual(StatisticsLock.objects.get(project=self.project).owner_id, self.job.pk)
         self.assertFalse(Event.objects.filter(run=self.run, kind=recovery.RECOVERED).exists())
 
+    def prepare_archived_blocker(self):
+        source = self.root / self.archive / 'BLOCKERS.md'
+        source.write_text('# Blocage conservé dans l’archive\n', encoding='utf-8')
+        self.git('add', '--', str(source))
+        self.git('commit', '-qm', 'Rapport de blocage archivé')
+        self.git('tag', '-fa', '0.0.1', '-m', 'Livraison de recette')
+        self.delivery.commit_oid = self.git('rev-parse', 'HEAD')
+        self.delivery.tag_oid = self.git('rev-parse', 'refs/tags/0.0.1')
+        self.delivery.save(update_fields=['commit_oid', 'tag_oid'])
+        old_path = 'openspec/changes/fixture/BLOCKERS.md'
+        self.job.result = {
+            'error': 'statistics-global-index-divergent',
+            'indexed_documents': {old_path: {
+                'path': old_path, 'state': 'RUNNING',
+                'sha256': statistics_service.file_hash(self.project, source),
+            }},
+        }
+        self.job.save(update_fields=['result'])
+        return old_path, source
+
+    def test_archived_blocker_releases_only_the_same_lock(self):
+        old_path, source = self.prepare_archived_blocker()
+        original_job = StatisticsJob.objects.values().get(pk=self.job.pk)
+        original_index = self.git('ls-files', '--stage')
+        preview = self.preview()
+        self.protected()
+        self.assertEqual(preview['proof']['obsolete_path'], old_path)
+        self.assertEqual(preview['proof']['reports'],
+                         {f'{self.archive}/BLOCKERS.md': statistics_service.file_hash(self.project, source)})
+        request = self.application(preview)
+        receipt = recovery.dispatch(self.admin, 'apply', request)
+        self.assertEqual(recovery.dispatch(self.admin, 'apply', request), receipt)
+        self.assertTrue(receipt['lock_released'])
+        self.assertFalse(receipt['effects_replayed'])
+        self.assertEqual(StatisticsJob.objects.values().get(pk=self.job.pk), original_job)
+        self.assertEqual(self.git('ls-files', '--stage'), original_index)
+        self.assertEqual(self.git('rev-parse', 'HEAD'), self.delivery.commit_oid)
+        self.assertIsNone(StatisticsLock.objects.get(project=self.project).owner_id)
+
+    def test_archived_blocker_preserves_lock_on_divergent_content_or_old_index_entry(self):
+        old_path, source = self.prepare_archived_blocker()
+        original = source.read_bytes()
+        source.write_bytes(original + b'Local\n')
+        with self.assertRaisesRegex(c.Refused, 'statistics-supersession-reports-divergent'):
+            self.preview()
+        source.write_bytes(original)
+        old = self.root / old_path
+        old.parent.mkdir()
+        old.write_bytes(original)
+        self.git('add', '--', old_path)
+        old.unlink()
+        old.parent.rmdir()
+        with self.assertRaisesRegex(c.Refused, 'statistics-supersession-active-report-present'):
+            self.preview()
+        self.protected()
+
     def test_reconciles_then_seals_without_changing_delivery_or_git(self):
         original_job = StatisticsJob.objects.values().get(pk=self.job.pk)
         original_delivery = GitDelivery.objects.values().get(pk=self.delivery.pk)

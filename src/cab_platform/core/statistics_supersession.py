@@ -16,26 +16,30 @@ from .statistics_service import PROJECT_DELETION_INTENT, alive, document_index_m
 
 
 GLOBAL = 'STATISTICS.md'
+BLOCKER = 'BLOCKERS.md'
 RECOVERED = 'statistics-global-index-superseded'
 SHA256 = re.compile(r'[0-9a-f]{64}')
 
 
-def stopped_indexing(job):
+def stopped_indexing(job, active_blocker):
     child = job.result.get('child', {})
     c.require(not alive(job.owner_pid, job.owner_start)
               and not alive(child.get('pid', 0), child.get('start', '')),
               'statistics-supersession-writer-active')
     documents = job.result.get('indexed_documents', {})
-    indexed = job.result.get('global_index', {})
+    global_index = job.result.get('global_index', {})
+    path = GLOBAL if global_index.get('state') == 'RUNNING' else active_blocker
+    indexed = documents.get(path, {})
     expected = indexed.get('sha256')
     c.require(job.state == 'UNKNOWN' and job.action == 'sync' and not job.expected
               and job.result.get('error') == 'statistics-global-index-divergent'
-              and indexed.get('state') == 'RUNNING' and indexed == documents.get(GLOBAL)
+              and indexed.get('state') == 'RUNNING' and indexed.get('path') == path
+              and (not global_index or global_index == documents.get(GLOBAL))
               and isinstance(expected, str) and SHA256.fullmatch(expected)
               and all(item.get('state') in ('COMPLETED', 'SKIPPED')
-                      for name, item in documents.items() if name != GLOBAL),
+                      for name, item in documents.items() if name != path),
               'statistics-supersession-unknown-scope')
-    return expected
+    return path, expected
 
 
 def publication(target, delivery_id, job):
@@ -65,9 +69,22 @@ def git_value(project, options, env, *args):
     return result.stdout.decode('utf-8').strip()
 
 
-def report_proof(project, row, archive, obsolete):
+def require_retired_blocker(project, options, env, obsolete_path, head, commit):
     root = Path(project.root)
-    paths = (GLOBAL, f'{archive}/{GLOBAL}')
+    directory = c.safe_path(root, obsolete_path, exists=False).parent
+    literal = {**env, 'GIT_LITERAL_PATHSPECS': '1'}
+    c.require(not (directory.exists() or directory.is_symlink())
+              and not git_value(project, options, literal, 'ls-files', '--stage', '--', obsolete_path)
+              and not git_value(project, options, literal, 'ls-tree', head, '--', obsolete_path)
+              and not git_value(project, options, literal, 'ls-tree', commit, '--', obsolete_path),
+              'statistics-supersession-active-report-present')
+
+
+def report_proof(project, row, archive, obsolete_path, obsolete):
+    root = Path(project.root)
+    moved = obsolete_path != GLOBAL
+    reports = (f'{archive}/{BLOCKER}',) if moved else (GLOBAL, f'{archive}/{GLOBAL}')
+    paths = (obsolete_path, *reports) if moved else reports
     options, env = context(project)
     lock_path = Path(git_value(project, options, env, 'rev-parse', '--path-format=absolute',
                                '--git-path', 'index.lock'))
@@ -81,15 +98,21 @@ def report_proof(project, row, archive, obsolete):
               and git(project, options, env, 'merge-base', '--is-ancestor', row.commit_oid, head).returncode == 0,
               'statistics-supersession-delivery-divergent')
     index = shared_scope_digest(project, options, env, paths)
+    if moved:
+        require_retired_blocker(project, options, env, obsolete_path, head, row.commit_oid)
     hashes = {}
-    for path in paths:
+    for path in reports:
         expected = file_hash(project, c.safe_path(root, path))
         c.require(expected and document_index_matches(project, path, expected)
                   and shared_entry_matches(project, options, env, path, commit=head)
                   and shared_entry_matches(project, options, env, path, commit=row.commit_oid),
                   'statistics-supersession-reports-divergent')
         hashes[path] = expected
-    c.require(hashes[GLOBAL] != obsolete, 'statistics-supersession-not-obsolete')
+    if moved:
+        c.require(hashes[reports[0]] == obsolete, 'statistics-supersession-reports-divergent')
+        require_retired_blocker(project, options, env, obsolete_path, head, row.commit_oid)
+    else:
+        c.require(hashes[GLOBAL] != obsolete, 'statistics-supersession-not-obsolete')
     c.require(not (lock_path.exists() or lock_path.is_symlink())
               and shared_scope_digest(project, options, env, paths) == index
               and git_value(project, options, env, 'rev-parse', '--verify', 'HEAD^{commit}') == head
@@ -108,15 +131,15 @@ def snapshot(target, lock, data):
     job = lock.owner
     c.require(job is not None and job.project_id == target.project_id and job.pk == data['job_id'],
               'statistics-supersession-lock-divergent')
-    obsolete = stopped_indexing(job)
+    obsolete_path, obsolete = stopped_indexing(job, f'openspec/changes/{target.change}/{BLOCKER}')
     original = {'state': job.state, 'expected': job.expected, 'result': job.result}
     row, evidence = publication(target, data['delivery_id'], job)
     archive, _ = archive_state(target)
-    reports = report_proof(target.project, row, archive, obsolete)
+    reports = report_proof(target.project, row, archive, obsolete_path, obsolete)
     proof = {
         'project_id': target.project_id, 'run_id': target.run_id, 'job_id': job.pk,
         'job_request_id': job.request_id, 'lock_fencing': lock.fencing,
-        'original_receipt_digest': c.digest(original), 'obsolete_digest': obsolete,
+        'original_receipt_digest': c.digest(original), 'obsolete_path': obsolete_path, 'obsolete_digest': obsolete,
         'delivery_id': row.pk, 'version': row.version, 'commit': row.commit_oid, 'tag_oid': row.tag_oid,
         'publication_evidence': evidence.pk, 'publication_digest': evidence.digest, **reports,
     }

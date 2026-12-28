@@ -1,5 +1,10 @@
 # Historique des versions
 
+## 4.29.1 - 2026-12-28-06-45 - Publié
+
+    - 2026-12-28-06-45 - reconcile-archived-blocker-statistics-lock
+        * Réconcilier le verrou d’indexation d’un rapport de blocage déplacé dans une archive livrée, en conservant le reçu SGS d’origine.
+
 ## 4.29.0 - 2026-12-28-01-18 - Publié
 
     - 2026-12-28-01-18 - unify-cab-postgresql-account

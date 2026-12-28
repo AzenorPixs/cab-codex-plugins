@@ -5253,7 +5253,7 @@ CAB MUST permettre à un administrateur de sélectionner plusieurs identifiants 
 
 ### Requirement: Réconciliation d’une indexation statistique devenue obsolète
 
-CAB MUST permettre à un administrateur local de prévisualiser et réconcilier un verrou détenu par un ancien travail d’indexation globale arrêté et incertain lorsqu’une livraison ultérieure liée au RUN de clôture atteste le contenu courant.
+CAB MUST permettre à un administrateur local de prévisualiser et réconcilier un verrou détenu par un ancien travail d’indexation de rapport arrêté et incertain lorsqu’une livraison ultérieure liée au RUN de clôture atteste le contenu courant.
 
 #### Scenario: Livraison postérieure attestée et rapports concordants
 
@@ -5269,6 +5269,14 @@ CAB MUST permettre à un administrateur local de prévisualiser et réconcilier 
 - **WHEN** un écrivain vit, les rapports divergent, la livraison postérieure manque, l’aperçu est périmé ou la demande stable désigne une autre intention
 - **THEN** CAB refuse la décision et préserve le verrou et les reçus
 - **AND** une demande identique déjà admise restitue le même reçu de réconciliation
+
+#### Scenario: Rapport de blocage déplacé dans l’archive livrée
+
+- **GIVEN** le seul effet incertain d’un job SGS arrêté vise le rapport de blocage de l’ancien dossier actif du change
+- **WHEN** la livraison ultérieure attestée et le dépôt attestent l’absence de cet ancien chemin
+- **AND** le rapport archivé concorde avec le reçu sur disque, dans l’index, dans HEAD et dans le commit livré
+- **THEN** CAB MUST permettre la réconciliation administrative sans réécrire le job ni refaire l’indexation
+- **AND** CAB MUST préserver la livraison et la clôture reprend selon ses preuves habituelles.
 
 ### Requirement: Activation des forges par projet
 
