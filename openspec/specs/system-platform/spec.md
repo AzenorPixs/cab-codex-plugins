@@ -6204,3 +6204,16 @@ CAB MUST utiliser `cab` comme unique rôle de connexion PostgreSQL pour son serv
 
 - **WHEN** un rôle `cab` existe déjà en plus de `cab_app`
 - **THEN** l’installateur refuse la conversion et conserve les rôles, leurs objets et le slot
+
+#### Scenario: Fermer une connexion résiduelle avant le renommage
+
+- **WHEN** une connexion à un ancien rôle CAB est encore visible au début du renommage et se ferme dans les trente secondes
+- **THEN** l’installateur attend sa fermeture et reprend le renommage dans le paramétrage Debian en cours
+- **AND** Electric reprend le slot valide et CAB revient à READY
+
+#### Scenario: Refuser le renommage avec une connexion persistante
+
+- **WHEN** une connexion à un ancien rôle CAB est encore visible à la fin de l’attente de trente secondes
+- **THEN** l’installateur refuse le renommage avec le diagnostic `postgres-cab-legacy-account-in-use`
+- **AND** la connexion, les rôles, les données, le slot et le reçu initial sont préservés
+- **AND** le paramétrage peut reprendre après fermeture de la connexion

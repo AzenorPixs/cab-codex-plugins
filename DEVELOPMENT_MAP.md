@@ -1,6 +1,6 @@
 # DEVELOPMENT_MAP.md - Codex Approval Bridge
 
-Version : 4.29.1
+Version : 4.30.0
 
 ## Identité PostgreSQL unique de CAB
 
@@ -8,6 +8,7 @@ Version : 4.29.1
 
 [rename-cab-postgresql-account](openspec/changes/archive/2026-12-28-rename-cab-postgresql-account/), code non attribué. Le change converge vers `cab` au premier démarrage et à la mise à niveau, avec conservation du rôle et du slot Electric. Les preuves attendues sont définies dans ses tâches.
 
+[wait-for-cab-postgresql-sessions-before-rename](openspec/changes/archive/2026-12-28-wait-for-cab-postgresql-sessions-before-rename/), code non attribué. Correctif CCAB de l’attente des connexions PostgreSQL résiduelles avant le renommage et du diagnostic en cas de persistance. Le banc qualifie la reprise du slot Electric.
 
 ## Reprise de publication avant effet
 

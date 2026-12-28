@@ -1,5 +1,11 @@
 # Historique des versions
 
+## 4.30.1 - 2026-12-28-10-57 - Publié
+
+    - 2026-12-28-10-57 - wait-for-cab-postgresql-sessions-before-rename
+        * Attendre jusqu’à trente secondes la fermeture des connexions PostgreSQL résiduelles avant le renommage du compte CAB.
+        * Signaler une connexion persistante en conservant les rôles, les données et le slot Electric.
+
 ## 4.30.0 - 2026-12-28-10-33 - Publié
 
     - 2026-12-28-10-33 - rename-cab-postgresql-account

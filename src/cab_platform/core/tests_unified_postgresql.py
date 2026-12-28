@@ -1,5 +1,6 @@
 """Qualification sur un cluster PostgreSQL et un Electric temporaires."""
 
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 import json
 import os
@@ -18,7 +19,8 @@ from urllib.request import urlopen
 SOURCE = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(SOURCE), '/usr/lib/cab/python-vendor']
 
-from cab_platform import maintenance, postgresql, service
+from cab_platform import bootstrap, maintenance, postgresql, service
+from cab_platform.core import database_roles
 from cab_platform.core.database_roles import UNIFIED_ROLE_SQL
 
 PG_BIN = Path('/usr/lib/postgresql/17/bin')
@@ -149,6 +151,25 @@ assert status["initialized"], status
             self.sql(self.port, 'REVOKE CREATE ON DATABASE cab FROM cab_electric;')
         return database_owner, table_owner, electric_role, electric_password
 
+    def convert_with_delayed_disconnect(self, port, statement, database='postgres'):
+        if 'ALTER ROLE cab_app RENAME TO cab;' not in statement:
+            return self.sql(port, statement, database)
+
+        import psycopg
+        with ThreadPoolExecutor(max_workers=1) as executor:
+            with psycopg.connect(host='127.0.0.1', port=port, dbname='cab',
+                                 user='cab_app', password=APP_PASSWORD) as residual:
+                result = executor.submit(self.sql, port, statement, database)
+                deadline = time.monotonic() + 10
+                while self.sql(port, "SELECT count(*) FROM pg_stat_activity WHERE wait_event = 'PgSleep'") == '0':
+                    if result.done():
+                        result.result()
+                        self.fail('La conversion a terminé avant la fermeture de la connexion.')
+                    self.assertLess(time.monotonic(), deadline, 'Attente PostgreSQL non observée.')
+                    time.sleep(0.05)
+                self.assertEqual(residual.execute('SELECT current_user').fetchone(), ('cab_app',))
+            return result.result(timeout=5)
+
     def verify_conversion(self, *, legacy):
         database_owner, table_owner, electric_role, electric_password = self.setup_previous_installation(legacy=legacy)
         role_oid = self.sql(self.port, "SELECT oid FROM pg_roles WHERE rolname='cab_app'")
@@ -193,7 +214,8 @@ assert status["initialized"], status
                 raise OSError('fixture-config-interrupted')
             atomic_json(path, value)
 
-        with patch.object(postgresql, 'sql', self.sql), patch.object(postgresql, 'CONFIG', config_path), \
+        conversion_sql = self.sql if legacy else self.convert_with_delayed_disconnect
+        with patch.object(postgresql, 'sql', conversion_sql), patch.object(postgresql, 'CONFIG', config_path), \
                 patch.object(postgresql, 'STATE', rollback_state), \
                 patch.object(subprocess, 'run', side_effect=use_isolated_socket) as processes:
             if not legacy:
@@ -272,6 +294,45 @@ assert status["initialized"], status
         with psycopg.connect(host='127.0.0.1', port=port, dbname='cab', user=owners[-1],
                              password=electric_password) as connection:
             self.assertEqual(connection.execute('SELECT label FROM projection').fetchall(), [('avant',)])
+
+    def test_persistent_session_preserves_role_and_slot_until_retry(self):
+        import psycopg
+
+        self.setup_previous_installation(legacy=False)
+        cfg = {'initialized': True, 'database': 'cab', 'database_host': '127.0.0.1',
+               'database_port': self.port, 'database_user': 'cab_app', 'database_password': APP_PASSWORD}
+        config_path = self.root / 'cab.json'
+        postgresql.atomic_json(config_path, cfg)
+        self.sql(self.port, "SELECT pg_create_logical_replication_slot('electric_slot_default', 'pgoutput')", 'cab')
+        slot_query = "SELECT slot_name, restart_lsn FROM pg_replication_slots WHERE database = 'cab'"
+        slot_before = self.sql(self.port, slot_query)
+        role_query = "SELECT oid FROM pg_roles WHERE rolname = current_user"
+        run_process = subprocess.run
+
+        def use_isolated_psql(argv, **kwargs):
+            if argv[:5] == ['/usr/sbin/runuser', '-u', 'postgres', '--', '/usr/bin/psql']:
+                argv = [PG_BIN / 'psql', *argv[5:], '-U', 'postgres']
+                argv[argv.index('-h') + 1] = self.sock
+            return run_process(argv, **kwargs)
+
+        with patch.object(subprocess, 'run', side_effect=use_isolated_psql), \
+                patch.object(database_roles, 'ACCOUNT_SESSION_DRAIN_SECONDS', 1), \
+                patch.object(postgresql, 'CONFIG', config_path), \
+                patch.object(postgresql, 'preserve_account_backup'):
+            with psycopg.connect(host='127.0.0.1', port=self.port, dbname='cab',
+                                 user='cab_app', password=APP_PASSWORD, autocommit=True) as residual:
+                previous_oid = residual.execute(role_query).fetchone()[0]
+                with self.assertRaisesRegex(bootstrap.BootstrapError, '^postgres-cab-legacy-account-in-use$'):
+                    postgresql.convert_account(cfg)
+                self.assertEqual(residual.execute(role_query).fetchone(), (previous_oid,))
+                self.assertEqual(json.loads(config_path.read_text())['database_user'], 'cab_app')
+                self.assertEqual(self.sql(self.port, "SELECT datdba::regrole FROM pg_database WHERE datname='cab'"),
+                                 'cab_app')
+                self.assertEqual(self.sql(self.port, slot_query), slot_before)
+            converted = postgresql.convert_account(cfg)
+        self.assertEqual(converted['database_user'], 'cab')
+        self.assertEqual(self.sql(self.port, "SELECT oid FROM pg_roles WHERE rolname='cab'"), str(previous_oid))
+        self.assertEqual(self.sql(self.port, slot_query), slot_before)
 
     def test_conflicting_role_refuses_before_creating_a_backup(self):
         self.setup_previous_installation(legacy=False)

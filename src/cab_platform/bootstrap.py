@@ -9,7 +9,10 @@ import secrets
 import subprocess
 import sys
 from . import __version__
-from .core.database_roles import ACCOUNT, ELECTRIC_MESSAGES_SQL, HISTORICAL_ROLE_SQL, LEGACY_FIELDS, rename_account_sql
+from .core.database_roles import (
+    ACCOUNT, ACCOUNT_IN_USE_DIAGNOSTIC, ACCOUNT_IN_USE_SQLSTATE, ELECTRIC_MESSAGES_SQL,
+    HISTORICAL_ROLE_SQL, LEGACY_FIELDS, rename_account_sql,
+)
 from .paths import CONFIG,STATE,atomic_json,config,private_dir,read_json,secret,runtime_config
 
 class BootstrapError(Exception):pass
@@ -108,9 +111,15 @@ def validate_token(token):
     return isinstance(token,str) and hmac.compare_digest(token,secret('bootstrap-token'))
 
 def _psql(port,sql,database='postgres'):
-    command=['/usr/sbin/runuser','-u','postgres','--','/usr/bin/psql','-X','-v','ON_ERROR_STOP=1','-h','/var/run/postgresql','-p',str(port),'-d',database,'-Atq']
-    p=subprocess.run(command,input=sql,text=True,capture_output=True,timeout=60)
-    if p.returncode:raise BootstrapError('postgres-administration-failed')
+    command = ['/usr/sbin/runuser', '-u', 'postgres', '--', '/usr/bin/psql', '-X',
+               '-v', 'ON_ERROR_STOP=1', '-v', 'VERBOSITY=sqlstate',
+               '-h', '/var/run/postgresql', '-p', str(port), '-d', database, '-Atq']
+    p = subprocess.run(command, input=sql, text=True, capture_output=True, timeout=60)
+    if p.returncode:
+        # Seul l’état SQL connu est exposé. La sortie de psql peut contenir des secrets.
+        if any(line.rsplit(':', 1)[-1].strip() == ACCOUNT_IN_USE_SQLSTATE for line in p.stderr.splitlines()):
+            raise BootstrapError(ACCOUNT_IN_USE_DIAGNOSTIC)
+        raise BootstrapError('postgres-administration-failed')
     return p.stdout.strip()
 
 def initialize(data,token):

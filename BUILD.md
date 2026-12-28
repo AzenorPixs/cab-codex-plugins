@@ -1,4 +1,4 @@
-Version : 4.29.1
+Version : 4.30.0
 
 La migration `0039_ccab_incident_table` renomme la table des incidents en `ccab`. Elle conserve les identifiants, relations, preuves, claims et résolutions. Sauvegarder avant migration et vérifier l’empreinte canonique complète du registre avant/après à une frontière coordonnée.
 
@@ -500,6 +500,11 @@ sont conservés. Une collision sur le nom `cab` bloque la conversion. Un
 ancien vérificateur de mot de passe MD5 est converti en SCRAM avec le même
 mot de passe. Les rôles historiques requis par les migrations restent sans
 connexion ni réplication.
+
+Avant le renommage, PostgreSQL attend jusqu’à trente secondes la fermeture
+des connexions aux anciens rôles. Si une connexion persiste, le paramétrage
+renvoie `postgres-cab-legacy-account-in-use` et garde la connexion intacte.
+Après sa fermeture, reprendre le paramétrage Debian en cours.
 
 Avant le transfert des propriétaires, l’installateur conserve le dump du
 cluster et la configuration de la version précédente dans le répertoire
