@@ -5,6 +5,7 @@ import os
 import re
 import subprocess
 from django.db import IntegrityError,transaction
+from .preexisting_git import git_guard
 from django.utils import timezone
 from .core import commands as c
 from .core.models import Maintenance,SystemUpdate,ConnectorReload
@@ -75,11 +76,12 @@ def request(actor,request_id,version='',peer=None,*,delivery_proof=None):
     except IntegrityError:raise c.Refused('update-admission-conflict') from None
 
 
+@git_guard()
 @transaction.atomic
 def enqueue_closed_delivery(run_id):
     """Le cycle est déjà scellé. Archive et demande système partagent la transaction."""
     from .core.models import GitDelivery,Run,SessionArchive
-    from .core.run_lifecycle import archive_session,evaluate
+    from .core.run_lifecycle import ARCHIVE_WORKTREE_PENDING,archive_session,evaluate
 
     run=Run.objects.select_for_update(of=('self',)).select_related('actor','project','finalization_plan').get(pk=run_id)
     plan=run.finalization_plan
@@ -104,6 +106,7 @@ def enqueue_closed_delivery(run_id):
               and plan.receipt.get('artifact_groups',{}).get('package')==sha,'post-close-cabu-package-unverified')
     if not SessionArchive.objects.filter(run=run).exists():
         evaluation=evaluate(run)
+        c.require(ARCHIVE_WORKTREE_PENDING not in evaluation['reasons'], ARCHIVE_WORKTREE_PENDING)
         c.require(evaluation['archive_allowed'],'post-close-cabu-archive-unverified')
         archive_session(run.actor,{'project_id':run.project_id,'run_id':run.run_id,
             'request_id':f'AUTO-ARCHIVE-{run.pk}','evaluation_digest':evaluation['evaluation_digest']})
@@ -125,10 +128,14 @@ def enqueue_pending_deliveries():
     pending=Run.objects.filter(state='CLOSED',finalization_plan__policy__post_close_cabu=True).exclude(
         configuration__post_close_update__isnull=False).exclude(
         review__closure__reused_delivery__isnull=False).order_by('pk')
-    for run_id in pending.values_list('pk',flat=True)[:10]:
+    from .core.run_lifecycle import ARCHIVE_WORKTREE_PENDING
+    for run_id in pending.values_list('pk', flat=True).iterator(chunk_size=10):
         try:
-            if enqueue_closed_delivery(run_id):return
+            if enqueue_closed_delivery(run_id):
+                return
         except c.Refused as error:
+            if error.code == ARCHIVE_WORKTREE_PENDING:
+                continue
             if error.code in ('maintenance-in-progress','connector-reload-pending','update-admission-conflict','update-already-active'):
                 return
             with transaction.atomic():

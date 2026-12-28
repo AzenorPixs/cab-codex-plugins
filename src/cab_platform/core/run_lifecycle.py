@@ -5,10 +5,12 @@ from types import SimpleNamespace
 from django.db import transaction
 from . import commands as c,historical,monitor
 from .models import Change,Event,GitSessionIndex,Lease,Maintenance,MeasurementPeriod,Run,SessionArchive
+from cab_platform.preexisting_git import git_guard
 from cab_platform.statistics_documents import read_source
 
 
 ARCHIVE_INDEX_OPEN = 'session-archive-index-open'
+ARCHIVE_WORKTREE_PENDING = 'session-worktree-retirement-pending'
 
 
 def active_change(run):
@@ -201,6 +203,11 @@ def evaluate(run, *, lock_archive_index=False):
                     blocked = Event.objects.filter(run=run, kind='post-closure-index-blocked').order_by('-pk').first()
                     result['post_close_index'] = blocked.data if blocked else {'reason': ARCHIVE_INDEX_OPEN}
                 c.require(index['state'] != 'OPEN', ARCHIVE_INDEX_OPEN, details={'index': index})
+            from cab_platform.branch_alignment import archive_retirement_status
+            worktree = archive_retirement_status(run)
+            if worktree is not None:
+                result['archive_worktree'] = worktree
+                c.require(worktree['state'] != 'PENDING', ARCHIVE_WORKTREE_PENDING, details=worktree)
         if run.state == 'BLOCKED':
             proof = blocked_archive_proof(run)
             result.update(action='closed', terminal=proof, archive_allowed=True)
@@ -276,6 +283,7 @@ def recheck(actor,data,*,automatic=False):
     return evaluation
 
 
+@git_guard()
 @transaction.atomic
 def archive_session(actor,data):
     run=scoped(actor,data,lock=True);request=c.identifier(data['request_id'])
@@ -286,6 +294,8 @@ def archive_session(actor,data):
     evaluation=evaluate(run, lock_archive_index=True)
     if ARCHIVE_INDEX_OPEN in evaluation['reasons']:
         raise c.Refused(ARCHIVE_INDEX_OPEN, details={'index': evaluation['archive_index']})
+    if ARCHIVE_WORKTREE_PENDING in evaluation['reasons']:
+        raise c.Refused(ARCHIVE_WORKTREE_PENDING, details=evaluation['archive_worktree'])
     c.require(run.state in ('CLOSED', 'BLOCKED') and evaluation['archive_allowed'],'session-not-archivable')
     c.require(data.get('evaluation_digest')==evaluation['evaluation_digest'],'closure-evaluation-stale')
     row=SessionArchive.objects.create(run=run,actor=actor,request_id=request,evidence={'identity':{'project_id':run.project_id,'run_id':run.run_id,'session_id':run.session_id,'generation':run.generation},'evaluation':evaluation})
@@ -354,7 +364,7 @@ def advance_closed_session(run):
                     return
                 release(current, proof, f'AUTO-RELEASE-INDEX-{current.pk}')
     if plan.policy.get('archive_on_close') and not plan.policy.get('post_close_cabu'):
-        with transaction.atomic():
+        with git_guard(), transaction.atomic():
             current = Run.objects.select_for_update().get(pk=run.pk)
             evaluation = evaluate(current)
             if evaluation['archive_allowed']:

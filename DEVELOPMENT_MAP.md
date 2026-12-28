@@ -1,6 +1,6 @@
 # DEVELOPMENT_MAP.md - Codex Approval Bridge
 
-Version : 4.30.0
+Version : 4.30.1
 
 ## Identité PostgreSQL unique de CAB
 
@@ -67,6 +67,8 @@ Version : 4.30.0
 [project-worktree-run-progress-live](openspec/changes/archive/2026-12-09-project-worktree-run-progress-live/), code non attribué. Observation en direct du fichier de tâches du RUN et relais par son archive vérifiée après publication.
 
 ## Alignement des branches de session
+
+[require-worktree-retirement-before-session-archive](openspec/changes/archive/2026-12-28-require-worktree-retirement-before-session-archive/), code non attribué. Correctif CCAB du contrôle d’archivage définitif après retrait vérifié du worktree, avec un parcours conservant la copie d’un change ouvert.
 
 [recover-worktree-access-in-place](openspec/changes/archive/2026-12-23-recover-worktree-access-in-place/), code non attribué.
 Le RUN CCAB qualifie la préservation des droits lors d’une avance Git et la

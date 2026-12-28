@@ -329,6 +329,36 @@ def _open_change(run):
     return bool(checkout and os.path.lexists(Path(checkout) / 'openspec' / 'changes' / run.change))
 
 
+def archive_retirement_status(run):
+    workspace = _workspace(run)
+    if not workspace:
+        return None
+    root = workspace.get('root')
+    ref = 'refs/heads/' + workspace.get('branch', '')
+    c.require(root and Path(root).is_absolute() and SESSION_REF.fullmatch(ref),
+              'session-worktree-retirement-unavailable')
+    if _open_change(run):
+        return {'state': 'CHANGE_OPEN'}
+
+    project = run.project
+    options, env = context(project)
+    trees = _worktrees(project, options, env)
+    heads = local_heads(project, options, env, trees=trees)
+    try:
+        Path(root).lstat()
+    except FileNotFoundError:
+        on_disk = False
+    else:
+        on_disk = True
+    registered = root in trees or any(row.get('branch') == ref for row in trees.values())
+    private_ref = ref in heads
+    return {
+        'state': 'PENDING' if on_disk or registered or private_ref else 'RETIRED',
+        'root': root, 'branch': workspace['branch'],
+        'on_disk': on_disk, 'registered': registered, 'private_ref': private_ref,
+    }
+
+
 def _worktrees(project, options, env):
     from .session_delivery import _git
 

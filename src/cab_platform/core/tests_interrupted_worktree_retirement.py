@@ -23,6 +23,8 @@ if not settings.configured:
 
 from cab_platform import branch_alignment, git_workspaces, postcommit_delivery_recovery as recovery
 from cab_platform import git_commit_remove, session_delivery
+from cab_platform import system_updates
+from cab_platform.core import run_lifecycle
 from cab_platform.core.commands import Refused
 from cab_platform.core.models import GitFileReservation, GitSessionEffect
 
@@ -214,6 +216,47 @@ class DeferredWorktreeGitTests(unittest.TestCase):
         self.assertEqual(self.run.configuration['git_worktree']['state'], 'RETIRED')
         self.assertEqual(self.delivery.plan[branch_alignment.RETIREMENT]['state'], 'COMPLETED')
 
+    def evaluate_archive(self):
+        self.run.project_id = 'project'
+        self.run.run_id = 'run'
+        self.run.mode = 'direct'
+        self.run.cycle_steps = 12
+        self.run.stage = 12
+        with patch.object(run_lifecycle, 'guard'), \
+                patch.object(run_lifecycle, 'closed_change_issue', return_value=None), \
+                patch.object(run_lifecycle, 'archive_index', return_value=None), \
+                patch.object(run_lifecycle.SessionArchive.objects, 'filter') as archives, \
+                patch('cab_platform.core.models.FinalizationPlan.objects.filter') as plans, \
+                patch.object(run_lifecycle, 'terminal_proof', return_value={'kind': 'legacy-technical-retirement'}), \
+                patch.object(run_lifecycle, 'blocked_archive_proof', return_value={'kind': 'blocked'}):
+            archives.return_value.exists.return_value = False
+            plans.return_value.first.return_value = None
+            return run_lifecycle.evaluate(self.run)
+
+    def test_archive_waits_for_checkout_branch_and_residual_directory(self):
+        evaluation = self.evaluate_archive()
+        self.assertEqual(evaluation['reasons'], [run_lifecycle.ARCHIVE_WORKTREE_PENDING])
+        self.assertFalse(evaluation['archive_allowed'])
+        self.assertTrue(evaluation['archive_worktree']['registered'])
+
+        self.git('worktree', 'remove', '--', str(self.checkout))
+        self.assertTrue(self.evaluate_archive()['archive_worktree']['private_ref'])
+        self.git('branch', '-d', self.branch)
+        self.checkout.mkdir()
+        evaluation = self.evaluate_archive()
+        self.assertTrue(evaluation['archive_worktree']['on_disk'])
+        self.assertFalse(evaluation['archive_allowed'])
+        self.checkout.rmdir()
+        self.assertTrue(self.evaluate_archive()['archive_allowed'])
+
+    def test_archive_preserves_worktree_of_open_change(self):
+        self.run.state = 'BLOCKED'
+        (self.checkout / 'openspec' / 'changes' / self.run.change).mkdir(parents=True)
+        evaluation = self.evaluate_archive()
+        self.assertTrue(evaluation['archive_allowed'])
+        self.assertEqual(evaluation['archive_worktree']['state'], 'CHANGE_OPEN')
+        self.assertTrue(self.checkout.exists())
+
     def test_reserved_projection_retries_and_waits_for_closure(self):
         self.run.state = 'FINALIZATION_PENDING'
         code = self.root / 'code.txt'
@@ -304,6 +347,22 @@ class DeferredWorktreeGitTests(unittest.TestCase):
         self.delivery_query.assert_called_with(
             state='COMPLETED', plan__worktree_retirement__state__in=('PENDING', 'RUNNING'),
         )
+
+
+class ArchiveCabuTests(unittest.TestCase):
+    def test_waiting_retirement_does_not_consume_or_block_other_cabu_requests(self):
+        with patch.object(system_updates.SystemUpdate.objects, 'filter') as updates, \
+                patch.object(system_updates.Maintenance.objects, 'filter') as maintenance, \
+                patch('cab_platform.core.models.Run.objects.filter') as runs, \
+                patch.object(system_updates, 'enqueue_closed_delivery') as enqueue:
+            updates.return_value.exists.return_value = False
+            maintenance.return_value.exists.return_value = False
+            candidates = runs.return_value.exclude.return_value.exclude.return_value.order_by.return_value
+            candidates.values_list.return_value.iterator.return_value = [17, 18]
+            enqueue.side_effect = [Refused(run_lifecycle.ARCHIVE_WORKTREE_PENDING), {'state': 'PENDING'}]
+            system_updates.enqueue_pending_deliveries()
+        self.assertEqual([call.args for call in enqueue.call_args_list], [(17,), (18,)])
+
 
 
 if __name__ == '__main__':

@@ -1,5 +1,11 @@
 # Historique des versions
 
+## 4.30.2 - 2026-12-28-11-25 - Publié
+
+    - 2026-12-28-11-25 - require-worktree-retirement-before-session-archive
+        * Vérifier l’absence du worktree de session, du rattachement Git et de sa branche avant l’archivage définitif d’un change terminé.
+        * Conserver la copie d’un change ouvert et attendre le retrait avant l’activation automatique du paquet lié au RUN.
+
 ## 4.30.1 - 2026-12-28-10-57 - Publié
 
     - 2026-12-28-10-57 - wait-for-cab-postgresql-sessions-before-rename

@@ -1951,6 +1951,19 @@ CAB MUST inscrire le retrait différé dans le reçu d'origine avec le commit in
 - **AND** CAB MUST confirmer l'absence de la référence locale, du rattachement Git et du dossier avant d'attester le retrait
 - **AND** CAB MUST préserver les reçus de publication et laisser les copies protégées ou sans intention admissible à leur état observé.
 
+#### Scenario: Retrait encore en attente lors de l’archivage définitif
+
+- **GIVEN** la clôture du RUN et l’archive OpenSpec préparée pour un change terminé
+- **WHEN** la copie privée existe sur disque, reste inscrite dans Git ou conserve sa branche de session
+- **THEN** CAB MUST bloquer l’archivage définitif de la session et afficher le retrait restant
+- **AND** CAB MUST conserver la publication, la copie locale et les reçus existants
+- **AND** CAB MUST reprendre l’archivage et l’activation automatique admissibles après retrait vérifié, sur le même RUN et paquet
+
+#### Scenario: Session d’un change volontairement laissé ouvert
+
+- **WHEN** le change est effectivement encore ouvert et la session est archivable selon le parcours de blocage
+- **THEN** CAB MUST laisser le worktree en place et permettre l’archivage de cette session sous les garde-fous du blocage.
+
 ### Requirement: Reprise de qualification après rétablissement de l’accès au worktree
 
 CAB MUST permettre la reprise du même RUN avant publication lorsque la réconciliation de son worktree a empêché la lecture d’une source par l’atelier et que l’accès est rétabli. CAB MUST lier la reprise aux reçus, à la révision actuelle, à l’identité du worktree et au passage d’origine.
