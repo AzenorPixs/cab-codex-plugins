@@ -160,7 +160,7 @@ def refresh_database():
 def electric_command():
     cfg=config();directory=Path(os.environ.get('CAB_ELECTRIC_ROOT','/usr/lib/cab/electric'))
     from urllib.parse import quote
-    url='postgresql://'+quote(cfg['electric_user'],safe='')+':'+quote(cfg['electric_password'],safe='')+'@'+cfg['database_host']+':'+str(cfg['database_port'])+'/'+cfg['database']+'?sslmode=disable'
+    url='postgresql://'+quote(cfg['database_user'],safe='')+':'+quote(cfg['database_password'],safe='')+'@'+cfg['database_host']+':'+str(cfg['database_port'])+'/'+cfg['database']+'?sslmode=disable'
     storage=private_dir(STATE/'electric')
     env={**os.environ,'ELECTRIC_DATABASE_URL':url,'DATABASE_URL':url,'ELECTRIC_SECRET':cfg['electric_secret'],'ELECTRIC_PORT':str(cfg.get('electric_port',8791)),'ELECTRIC_BIND_ADDRESS':'127.0.0.1','ELECTRIC_STORAGE_DIR':str(storage),'ELECTRIC_MANUAL_TABLE_PUBLISHING':'true','ELECTRIC_USAGE_REPORTING':'false','ELECTRIC_TELEMETRY':'disabled','LANG':'C.UTF-8','LC_ALL':'C.UTF-8'}
     return [str(directory/'bin/entrypoint'),'start'],env,directory

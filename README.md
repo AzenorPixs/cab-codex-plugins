@@ -284,6 +284,11 @@ Les procédures détaillées restent dans les références du protocole ; ce
 README présente l’utilisation courante du projet.
 
 ## Installation et suivi3.0.3
+La page **Administration → Base de données** présente le compte PostgreSQL
+`cab_app`. CAB utilise ce compte pour l’application, les migrations, les
+sauvegardes et Electric. Le paquet convertit les anciens comptes lors d’une
+mise à niveau de la base CAB.
+
 Une mise à jour du paquet par DIU/APT finalise aussi les plugins, skills et commandes
 CAB des comptes configurés, sans second téléchargement ou réinstallation. Le suivi
 Web propose les onze étapes et les tâches de chaque change, avec un détail par RUN.

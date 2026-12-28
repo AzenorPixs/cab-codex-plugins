@@ -1,7 +1,7 @@
 """Automate déterministe ; validation par politique, jamais une revue LLM simulée."""
 from pathlib import Path
 import logging
-from django.db import transaction
+from django.db import connection,transaction
 from django.utils import timezone
 from . import commands as c,run_evidence as evidence
 from .models import Event,EvidenceProducer,FinalizationPlan,Operation,Run,GitFileReservation
@@ -166,8 +166,26 @@ def prepare_review(run,plan,result):
     c.event(run,'review-requested',{'submission_digest':submission['digest'],'assembled_by':'cab-policy'})
 
 def process(run_id):
+    # Keep manual and background processing of the same receipt serialized
+    # across the transactions that write statistics and seal the RUN.
+    key = f'cab:run-finalization:{run_id}'
+    with connection.cursor() as cursor:
+        cursor.execute('SELECT pg_try_advisory_lock(hashtextextended(%s, 0))', [key])
+        acquired, = cursor.fetchone()
+    if not acquired:
+        return None
+    try:
+        return _process(run_id)
+    finally:
+        with connection.cursor() as cursor:
+            cursor.execute('SELECT pg_advisory_unlock(hashtextextended(%s, 0))', [key])
+
+
+def _process(run_id):
     run=Run.objects.select_related('actor','project').get(pk=run_id);plan=FinalizationPlan.objects.get(run=run)
-    if run.suspension in ('STOP','PAUSE') or run.state in ('CLOSED','CLOSURE_INVALID','BLOCKED','BLOCKING','CANCELLED_BEFORE_START') or plan.receipt:return
+    if run.state == 'CLOSED':
+        return plan.receipt or None
+    if run.suspension in ('STOP','PAUSE') or run.state in ('CLOSURE_INVALID','BLOCKED','BLOCKING','CANCELLED_BEFORE_START') or plan.receipt:return
     if not plan.policy:
         path=Path(run.project.root)/'openspec/changes/archive'
         if any(path.glob('????-??-??-'+run.change)) and run.state=='WORKING':
@@ -298,4 +316,7 @@ def process(run_id):
         except (c.Refused, OSError, ValueError) as error:
             log.warning('Association automatique du RUN bloqué indisponible',
                         extra={'run_id':run.run_id, 'code':getattr(error,'code',type(error).__name__)})
-        return receipt
+    if deferred and receipt['nature'] == 'development' and receipt['delivered'] is False:
+        from .run_lifecycle import advance_closed_session
+        transaction.on_commit(lambda: advance_closed_session(run), robust=True)
+    return receipt

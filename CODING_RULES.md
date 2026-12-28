@@ -9,20 +9,6 @@ concernés avant modification, puis appliquer les conventions propres
 au projet de `TECHNICAL.md` et les outils et configurations de `DEVOPS.md`.
 Ces documents ne dispensent d'aucune validation requise.
 
-## Bash et Shell
-
-Les scripts DOIVENT être compatibles avec Bash des versions Debian
-supportées et respecter l'interpréteur du shebang : aucun Bash spécifique
-dans un script `sh`. Privilégier POSIX lorsque le résultat reste simple.
-
-Vérifications minimales : `bash -n "<fichier>"` ou `sh -n "<fichier>"`
-selon l'interpréteur cible, puis `shellcheck "<fichier>"`.
-
-Les scripts DOIVENT protéger les expansions nécessaires par des guillemets,
-préserver arguments et chemins avec espaces ou caractères spéciaux,
-contrôler les retours influençant la suite, traiter explicitement les échecs
-attendus et retourner un code cohérent. `set -e` ne remplace pas cette gestion.
-
 ## Python
 
 Respecter la plage Python de `pyproject.toml` et les versions effectivement
@@ -62,27 +48,8 @@ les commandes et configurations du projet, ainsi que lint et contrôles
 de types configurés. Les tests unitaires frontend requis DOIVENT s'exécuter
 dans les navigateurs de `DEVOPS.md`, en mode headless.
 
-Toute modification d’interface nécessite les vérifications navigateur
-applicables hors qualification TED. Dans le parcours TED, la preuve du
-consommateur actif et les contrôles déclarés au cadrage permettent la revue
-sans vérification navigateur obligatoire de l’agent.
-
-## SQL et PostgreSQL
-
-Requêtes et migrations DOIVENT respecter les versions PostgreSQL supportées.
-Les valeurs externes DOIVENT être paramétrées, jamais concaténées au SQL ;
-les identifiants dynamiques DOIVENT utiliser les mécanismes adaptés
-du pilote ou de l'ORM.
-
-Les modifications DOIVENT respecter contrats de données et isolation,
-préserver contraintes et intégrité, utiliser les transactions nécessaires
-à l'atomicité, traiter explicitement erreurs et conflits attendus et
-documenter les impacts des migrations et leur retour lorsque applicable.
-
-Privilégier l'ORM et les migrations existants s'ils répondent au besoin.
-Les vérifications DOIVENT utiliser les outils de migration et tests
-applicables dans un environnement de test autorisé. Exécuter du SQL
-ne constitue pas une simple vérification syntaxique sans effets de bord.
+Toute modification d'interface nécessite les vérifications navigateur
+applicables : la construction seule ne valide ni visuel ni interactions.
 
 ## HTML, CSS et autres langages
 
@@ -93,4 +60,3 @@ et contrôles navigateur applicables.
 Pour tout autre langage, l'agent DOIT identifier versions supportées,
 conventions, outils de vérification configurés et tests applicables,
 appliquer les règles communes et signaler tout mécanisme de validation absent.
-

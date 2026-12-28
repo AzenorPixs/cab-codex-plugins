@@ -1,51 +1,37 @@
-# DEVOPS.md — cab
+# DEVOPS.md
+Version : 0.9
 
-Version : 0.8
-
-Généré automatiquement par Debian Installeur Unifié (DIU).
-Début du relevé (UTC) : 2026-11-21T13:10:38Z
-Environnement d'exécution DIU : PROXMOX
+<!-- cab-devops-reference: full 81d767dc521011700e7c629cd93a40d4be6155d6d7a177df14f06b6c15dcae9e 32f621705740cd95a6b3b8d4053079c0c60bbb82c1a74adb1fb11d02d8d4e5ee -->
+Relevé de projet généré par CAB.
+Début du relevé (UTC) : 2026-12-27T23:17:04.016341+00:00
+Environnement d’exécution CAB : Machine physique
 
 ## Configuration locale — project.env
 
-Le fichier `project.env`, situé à la racine du projet, est une configuration
-locale protégée. Sa consultation par les agents relève des sections 9 et 10
-d’AGENTS.md.
+  * Le fichier project.env à la racine du projet est protégé par les sections 9 et 10 d’AGENTS.md.
+  * Pour un travail autorisé, seul un processus local extrait les affectations littérales utiles et vérifiées comme non secrètes.
+  * Exemples : PROJECT_*, LOCAL_DEFAULT_BRANCH, GIT_* et REMOTE_*.
+  * La lecture brute, l’exécution et le chargement du fichier par un agent sont interdits. Les agents ne créent, ne modifient et ne régénèrent pas ce fichier.
+  * Les références aux accès SSH et PostgreSQL décrivent les outils locaux. Les secrets ne sont ni restitués, ni affichés, ni journalisés.
+  * Chemin absolu des outils de développement : /home/devops
+  * Chemin absolu des projets : /home/devops/datas
+  * Compte POSIX : devops
+  * Groupe POSIX : labdev
 
-Pour le travail autorisé, l’agent peut extraire localement les variables
-non secrètes nécessaires, notamment `PROJECT_*`, `LOCAL_DEFAULT_BRANCH`,
-`GIT_*` et `REMOTE_*`, sans limitation à ces familles. Seul un processus
-local parcourt le fichier et restitue les noms et valeurs validés comme
-non secrets.
+## Périmètre du relevé
 
-La lecture brute, l’exécution du fichier et son chargement dans
-l’environnement par l’agent sont interdits. L’agent ne doit ni créer,
-ni modifier, ni régénérer ce fichier. Aucun secret ne doit être restitué,
-affiché, journalisé ou transmis au modèle.
-
-Les mentions de chargement de variables dans cet inventaire décrivent
-leur utilisation par les outils locaux. Elles n’accordent aucun droit
-supplémentaire de consultation à l’agent, notamment pour les variables
-d’authentification SSH ou PostgreSQL.
-
-Les sondes système concernent le contexte d'exécution DIU.
-Les outils DevOps sont interrogés avec les binaires indiqués dans leurs rubriques.
-Les dépendances Python sont recherchées en priorité dans les venv du projet, puis dans le Python DevOps en repli explicite.
-Dans l’inventaire Python, la flèche indique le Python sondé ; Installation indique le chemin observé dans les métadonnées.
-Les dépendances Python attendues proviennent de [project].dependencies dans pyproject.toml.
-Les outils de compilation Python éventuellement affichés proviennent de [build-system].requires et sont recherchés uniquement dans les venv du projet.
-Les dépendances JavaScript sont regroupées par manifeste et catégorie.
-Leurs déclarations, versions verrouillées npm et métadonnées locales sont distinctes ; un verrou ne prouve pas une installation.
-Un inventaire multi-environnements ne valide pas un environnement Python unique.
-Cet inventaire ne constitue pas une qualification fonctionnelle ni une preuve de réussite des tests du projet.
+  * Les sondes système concernent l’hôte CAB. Les rubriques Docker et LXC identifient leurs bancs respectifs.
+  * Les outils sont interrogés avec les binaires indiqués.
+  * Python : le manifeste déclare les dépendances et les outils de compilation. Les versions et chemins d’installation sont observés dans les venv du projet.
+  * JavaScript : la version déclarée, la version verrouillée par npm et la version observée dans les installations locales sont affichées séparément.
+  * Le relevé décrit les observations. La qualification fonctionnelle dépend des tests du projet.
 
 # Système d'exploitation
 
   * Debian GNU/Linux 13 (trixie)
   * hvp1.pixs.fr
 
-
-# Matériel
+# Matériels
 
 ## TPM
 
@@ -55,117 +41,97 @@ Cet inventaire ne constitue pas une qualification fonctionnelle ni une preuve de
   * Identifiant fournisseur : 0x494E5443
   * Révision de spécification : 1.38
   * Registres PCR : sha1: [] ; sha256: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23] ; sha384: [] ; sm3_256: []
+  * Accès TPM : OK
 
+# Logiciels
 
-# Conteneur Docker, pour tests nécessitant des droits root
+## Conteneur Docker
 
-  * 29.10.0
+  * Docker version 29.10.2, build 57d3ebd
   * /usr/bin/docker
   * /var/run/docker.sock
   * debian:stable-slim
-  * Accès TPM OK
+  * Accès TPM : OK
   * Les agents de codage et les agents orchestrateurs sont autorisés à préparer, exécuter, répéter et nettoyer les tests du projet dans ce conteneur, y compris avec les droits root, sans demander d’approbation supplémentaire. Cette autorisation couvre le conteneur et les ressources dédiées aux tests.
 
+## Conteneur LXC
 
-# Conteneur LXC, pour tests nécessitant des droits root accessible en SSH
-
-  * Variables d'accès disponible dans project.env pour l'accès SSH
-  * Debian 13
-  * Accès TPM OK
+  * Les variables LXC sont chargées depuis project.env. Résultat du banc commun déclaré.
+  * LXC_IP LXC_USER LXC_PASSWORD
+  * Debian 13.7
+  * Accès TPM : OK
   * Les agents de codage et les agents orchestrateurs sont autorisés à préparer, exécuter, répéter et nettoyer les tests du projet dans ce conteneur, y compris avec les droits root, sans demander d’approbation supplémentaire. Cette autorisation couvre le conteneur et les ressources dédiées aux tests.
   * Binaires et bibliothèques installés pour les tests ne sont pas à désinstaller après tests.
 
+## Docker-Compose
 
-# OpenSSH & SSHPASS
-
-  * 10.0p2
-  * /usr/bin/ssh
-  * 1.10
-  * /usr/bin/sshpass
-
-
-# Docker-Compose
-
-  * 5.7.1
+  * Docker Compose version v5.8.1
   * /usr/local/bin/docker-compose
 
+## Git
 
-# Git
-
-  * 2.47.3
+  * git version 2.47.3
   * /usr/bin/git
 
+## OpenSSH & SSHPASS
 
-# Go
+  * OpenSSH_10.0p2 Debian-7+deb13u4, OpenSSL 3.5.10 1 Dec 2026
+  * /usr/bin/ssh
+  * sshpass 1.10
+  * /usr/bin/sshpass
 
-  * 1.27.4
-  * /home/devops/go/current/bin/go
+## OpenSSL
 
-
-# Node
-
-  * 24.22.3
-  * /home/devops/node/current/bin/node
-
-
-# NPM
-
-  * 11.19.1
-  * /home/devops/node/current/bin/npm
-
-
-## Dépendances JavaScript du projet
-
-  * Inventaire incomplet : limite d'entrées de découverte atteinte
-  * Inventaire incomplet : sous-dossier inaccessible ou modifié pendant la découverte
-
-## Dépendances OpenCode du projet
-
-### .opencode/package.json
-
-  * Manifeste : /home/devops/datas/cab/.opencode/package.json
-  * Verrous présents : /home/devops/datas/cab/.opencode/package-lock.json
-  * Verrou npm retenu : /home/devops/datas/cab/.opencode/package-lock.json
-
-#### dependencies
-
-  * @opencode-ai/plugin : déclarée 1.19.3 ; verrouillée (npm) 1.19.3 ; observée 1.19.3
-    * Installation : /home/devops/datas/cab/.opencode/node\_modules/@opencode-ai/plugin# OpenSpec
-
-  * 2.1.1
-  * /home/devops/.local/npm/bin/openspec
-
-
-# OpenSSL
-
-  * 3.5.9
+  * OpenSSL 3.5.10 1 Dec 2026 (Library: OpenSSL 3.5.10 1 Dec 2026)
   * /usr/bin/openssl
 
+## PostgreSQL Client
 
-# PostgreSQL Client
-
-  * 17.12
+  * psql (PostgreSQL) 17.12 (Debian 17.12-0+deb13u1)
   * /usr/bin/psql
 
+## PostgreSQL Serveur
 
-# PostgreSQL Serveur
-
-  * indisponible (configuration absente ou invalide : PG_HOST ou PG_SERVER absent)
-  * adresse non configurée
-  * Les variables PostgreSQL sont chargées depuis project.env
+  * Non vérifiable
+  * 127.0.0.1:5432
+  * Les variables PostgreSQL sont chargées depuis project.env.
   * PG_HOST PG_PORT PG_DATABASE PG_USERNAME PG_PASSWORD
 
+# Langages
 
-# Python
+## Go
 
-  * 3.14.10
+  * go version go1.27.5 linux/amd64
+  * /home/devops/go/current/bin/go
+
+## Node
+
+  * v24.24.0
+  * /home/devops/node/current/bin/node
+
+## NPM
+
+  * 11.21.3
+  * /home/devops/node/current/bin/npm
+
+### Dépendances JavaScript du projet
+
+  * Inventaire incomplet : limite d'entrées de découverte atteinte
+
+
+## Python
+
+  * Python 3.14.11
   * /home/devops/python/current/bin/python3
-  * venv: disponible
+  * venv : disponible
 
+### Gestionnaire de paquets
 
-# Python - Dépendances du projet - Source de vérité `pyproject.toml`
+  * pip 26.3 from /home/devops/python/current/lib/python3.14/site-packages/pip (python 3.14)
+  * /home/devops/python/current/bin/pip3
 
-  * Recherche ou sonde des venv du projet non vérifiable : inventaire partiel.
+### Dépendances du projet
+
   * Django ==6.1.3 : 6.1.3 --> /home/devops/datas/cab/.cab-tests/DCAB/venv/bin/python3
     * Environnement : /home/devops/datas/cab/.cab-tests/DCAB/venv
     * Installation : /home/devops/datas/cab/.cab-tests/DCAB/venv/lib/python3.14/site-packages
@@ -197,45 +163,47 @@ Cet inventaire ne constitue pas une qualification fonctionnelle ni une preuve de
     * Environnement : /home/devops/datas/cab/.cab-tests/DCAB/venv
     * Installation : /home/devops/datas/cab/.cab-tests/DCAB/venv/lib/python3.14/site-packages
 
+### Outils de compilation
 
-# Python - Gestionnaire de paquets
-
-  * 26.2.2
-  * /home/devops/python/current/bin/pip3
-
-
-# Python - Outils de compilation
-
-  * Cython : installation non vérifiable
+  * Cython : non installé
     * Environnement vérifié : /home/devops/datas/cab/.cab-tests/DCAB/venv
     * Déclaration : Cython ==3.5.0
     * Source : pyproject.toml — [build-system].requires
-  * Nuitka : installation non vérifiable
+  * Nuitka : non installé
     * Environnement vérifié : /home/devops/datas/cab/.cab-tests/DCAB/venv
     * Déclaration : Nuitka ==4.3.1
     * Source : pyproject.toml — [build-system].requires
-    * Diagnostic : recherche ou sonde des venv non vérifiable, inventaire partiel
 
+# Outils de spécification
+
+## OpenSpec
+
+  * 2.3.0
+  * /home/devops/.local/npm/bin/openspec
+
+## SpecKit
+
+  * indisponible (binaire absent)
+  * /home/devops/.local/bin/specify
 
 # Prompts
 
-  * Dossier des prompts : /home/devops/datas/prompts
-  * Index des prompts : /home/devops/datas/prompts/INDEX.md
-
+  * Dossier des prompts : /var/lib/cab/prompts
+  * Index des prompts : /var/lib/cab/prompts/INDEX.md
 
 # Tests navigateurs extérieurs en mode headless
 
-La détection ne vérifie pas le fonctionnement du mode headless.
+La détection relève la version et le chemin des navigateurs.
 
 ## Chromium
 
-  * 156.0.8078.79
+  * Chromium 156.0.8078.159 built on Debian GNU/Linux 13 (trixie)
   * /usr/bin/chromium
   * Mode headless : --headless
 
-
 ## Firefox
 
-  * 153.7.0esr
+  * Mozilla Firefox 153.9.0esr
   * /usr/bin/firefox
   * Mode headless : --headless
+<!-- cab-devops-end -->

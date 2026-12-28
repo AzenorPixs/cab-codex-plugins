@@ -1,7 +1,7 @@
 # ==========================================================
-# Debian Installer Unifié (DIU)
-# Git Ignore
-# Fichiers à ne pas versionner
+# Modèle .gitignore
+# Version : 0.1
+# Fichiers à ne pas versionner dans Git
 # ==========================================================
 
 # ----------------------------------------------------------
@@ -76,7 +76,10 @@ tmp/
 # ----------------------------------------------------------
 # Codex
 # ----------------------------------------------------------
-.codex/
+.codex/*
+.codex/**
+!.codex/commands/
+!.codex/commands/**
 
 # ----------------------------------------------------------
 # Docker
@@ -174,7 +177,7 @@ venv/
 .vscode/
 
 # ----------------------------------------------------------
-# Dossier Configuration
+# Configuration DIU locale
 # ----------------------------------------------------------
 /config/
 
@@ -200,7 +203,7 @@ secrets.json
 secrets.yaml
 variables.sh
 
-# Répertoires historiques de qualification
+# Environnement généré du checkout de qualification historique
 /.cab-cleanup-worktree/
 /.scm-web-stats-work/
 /.cab-readonly-work/two-uid-inputs-*/

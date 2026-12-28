@@ -1,23 +1,20 @@
-# AGENTS.md — Codex Approval Bridge
+# AGENTS.md
 
-Version : 1.4
+Version : 1.6
 
 ## 1. Contexte
 
-Projet : `Codex Approval Bridge`. Racine : `/home/devops/datas/cab`.
+Projet : `cab`. Racine : `/home/devops/datas/cab`.
 
 Références :
 * `AGENTS.md` : sécurité et règles de travail des LLM ;
-* [CODING_RULES.md](CODING_RULES.md) : règles générales par langage ;
+* `CODING_RULES.md` : règles générales par langage ;
 * `PROJECT.md` : objectifs et architecture ;
 * `TECHNICAL.md` : cadrage technique ;
 * `BUILD.md` : déploiement ;
 * `DEVOPS.md` : environnement de développement ;
 * `DEVELOPMENT_MAP.md` : cartographie et progression ;
 * section 7 : pilotage résolu depuis le référentiel des prompts de `DEVOPS.md`.
-
-`CODING_RULES.md` fait partie du socle commun et DOIT accompagner `AGENTS.md`
-lors de toute distribution autorisée.
 
 La propagation des règles conserve l'identité et la racine du consommateur.
 Toute adaptation locale ou propagation à d'autres consommateurs nécessite
@@ -179,11 +176,45 @@ Les deux agents DOIVENT connaître les obligations applicables avant exécution.
 Ces références complètent les règles du projet sans étendre les autorisations
 du développeur.
 
-Toute modification de la configuration d’un agent ou modification manuelle
-de ses fichiers générés nécessite une validation explicite. Pour OpenCode,
-`.opencode/commands/` et `.opencode/skills/` sont générés ; leur modification
-manuelle, leur suppression ou leur régénération nécessite une validation
-explicite, comme toute modification de `.opencode/config/opencode.json`.
+Avant tout accès aux fichiers d'intégration d'un agent, en session directe
+comme pilotée, l'agent DOIT consulter les règles ci-dessous. Elles n'étendent
+aucune autorisation du développeur.
+
+### Intégration OpenCode
+
+Les répertoires `.opencode/commands/` et `.opencode/skills/` sont générés
+par OpenSpec/OpenCode. Toute modification manuelle nécessite une autorisation
+explicite. Toute modification de configuration nécessite une validation
+explicite concernant OpenCode ou son intégration avec OpenSpec.
+
+Les éléments suivants NE DOIVENT PAS être supprimés ou régénérés sans
+validation explicite, même au titre d'artefacts régénérables :
+* `.opencode/commands/` ;
+* `.opencode/skills/` ;
+* `.opencode/config/opencode.json`.
+
+Les sources suivantes NE DOIVENT PAS être lues, analysées, indexées ou utilisées,
+sauf accès local nécessaire au travail autorisé selon la section « Secrets » :
+```text
+.opencode/.gitignore
+.opencode/cache/
+.opencode/config/
+.opencode/share/
+.opencode/state/
+```
+
+Les inclusions suivantes prévalent pour les lectures nécessaires,
+sans autoriser implicitement une modification :
+```text
+.opencode/commands/
+.opencode/config/opencode.json
+.opencode/skills/
+```
+
+Toute modification reste soumise à la demande ou validation explicite
+applicable à OpenCode, OpenSpec ou Git. Les secrets restent protégés selon
+la section 10 ; `.opencode/share/` ne peut en contenir que s'il est
+exclu de Git et de l'indexation.
 
 Après chaque archivage OpenSpec autorisé et réussi, produire
 `openspec/changes/archive/<archive>/STATISTICS.md`.
@@ -214,8 +245,7 @@ explicite les éléments protégés suivants :
 * `project.env` à la racine ;
 * `openspec/config.yaml`, `openspec/changes/`, `openspec/specs/`.
 
-Les protections des fichiers des intégrations d’agents sont définies dans
-la section 7 et restent applicables aux éléments générés.
+Les protections propres aux intégrations d'agents sont définies en section 7.
 
 L'agent NE DOIT PAS créer, modifier ou régénérer `project.env`.
 Seule l'extraction locale filtrée prévue en section « Sources du projet »
@@ -283,12 +313,8 @@ tmp/
 venv/
 ```
 
-Les exclusions ci-dessus s’appliquent aussi aux données locales des agents.
-Pour OpenCode, `.opencode/.gitignore`, `.opencode/cache/`,
-`.opencode/config/`, `.opencode/share/` et `.opencode/state/` sont exclus.
-Les seules inclusions nécessaires sont `.opencode/commands/`,
-`.opencode/config/opencode.json` et `.opencode/skills/` ; elles ne confèrent
-aucune autorisation de modification ni de divulgation de secrets.
+Les exclusions et inclusions propres aux intégrations d'agents sont définies
+en section 7 et DOIVENT être consultées avant tout accès concerné.
 
 ### Extraction filtrée de `project.env`
 

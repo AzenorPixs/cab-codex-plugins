@@ -1,6 +1,6 @@
 # PROJECT.md — Codex Approval Bridge (CAB)
 
-Version : 4.27.14
+Version : 4.28.11
 
 ## Parcours du projet
 
@@ -991,6 +991,11 @@ Les actions automatiques sont désactivées par défaut et doivent être explici
 ## 9. Sécurité
 
 CAB applique le moindre privilège, des interfaces locales, l'absence de MCP réseau, des décisions explicites et corrélées, l'absence de secrets dans les journaux, le refus des incohérences ambiguës et la séparation entre supervision, décision et projet piloté.
+
+Pour sa base PostgreSQL, CAB utilise l’identifiant unique `cab_app` pour
+l’application, les migrations, les sauvegardes et la réplication locale Electric.
+Le compte possède les objets de la base CAB. Le proxy CAB contrôle les
+projections accessibles aux clients Web.
 
 ## 10. Indépendance et distribution
 

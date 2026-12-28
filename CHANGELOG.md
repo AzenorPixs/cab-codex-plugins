@@ -1,5 +1,11 @@
 # Historique des versions
 
+## 4.29.0 - 2026-12-28-01-18 - Publié
+
+    - 2026-12-28-01-18 - unify-cab-postgresql-account
+        * Utiliser cab_app comme compte PostgreSQL commun à CAB, aux migrations, aux sauvegardes et à Electric.
+        * Convertir les rôles existants à l’installation Debian en conservant les données et le slot Electric. Conserver une sauvegarde privée restaurable avant le transfert.
+
 ## 4.28.13 - 2026-12-28-01-05 - Publié
 
     - 2026-12-28-01-05 - prioritize-cicdf-over-git-only-mandates

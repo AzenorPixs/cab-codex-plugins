@@ -2760,9 +2760,10 @@ distincts du fichier exploitable et de sa dernière réussite.
 `projects.public_metadata` mémorise les valeurs littérales validées de
 `project.env` et leur révision monotone. `project_metadata_projection` est
 actualisée dans la même transaction : Electric exige REPLICA IDENTITY FULL,
-cette table ne contient donc que id et public_metadata. Le compte Electric
-ne dispose d’aucun SELECT sur la configuration privée de projects. La shape
-et la relecture exigent l’accès au projet. La liste des variables est dans
+cette table ne contient donc que id et public_metadata. Electric utilise
+`cab_app` sur une interface locale. Le proxy CAB fixe la table et les
+colonnes de la shape et exige l’accès au projet, comme pour la relecture.
+La liste des variables est dans
 la spécification system-platform ; une valeur absente ou non vérifiable est
 retirée du nouvel instantané. L’inotify existant surveille la racine, avec
 rattrapage toutes les 60 secondes ; la sélection déclenche une relecture

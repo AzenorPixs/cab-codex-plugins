@@ -32,22 +32,21 @@ def installed():
         atomic_json(CONFIG,{'logging':{'level':'INFO'},'initialized':False,'version':__version__})
         return {'state':'BOOTSTRAP_ONLY'}
     if cfg.get('initialized'):
-        from .postgresql import ensure as ensure_postgresql
+        from .postgresql import convert_account, ensure as ensure_postgresql
         from .bootstrap import ADMINISTRATION_ELECTRIC_SQL,ACTION_CATALOG_ELECTRIC_SQL,CHANGE_CATALOGUE_ELECTRIC_SQL,ELECTRIC_MESSAGES_SQL,INCIDENT_STATE_ELECTRIC_SQL,STAGE_ELECTRIC_SQL,_psql
         ensure_postgresql();cfg=config()
         if _psql(cfg['database_port'],INCOMPATIBLE_ELECTRIC_SLOT_SQL,cfg['database']) == 't':
             raise ClientError('electric-replication-slot-incompatible')
+        cfg = convert_account(cfg)
         os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'cab_platform.settings')
         import django
         django.setup()
         from .ted_migration_retention import retain_for_installation
         retain_for_installation()
-        result=subprocess.run([sys.executable,'-m','django','migrate','--noinput'],env={**os.environ,'DJANGO_SETTINGS_MODULE':'cab_platform.settings','CAB_MIGRATE':'1'},capture_output=True,text=True,timeout=120)
+        result=subprocess.run([sys.executable,'-m','django','migrate','--noinput'],env={**os.environ,'DJANGO_SETTINGS_MODULE':'cab_platform.settings'},capture_output=True,text=True,timeout=120)
         if result.returncode:raise RuntimeError('package-schema-migration-failed')
-        # La publication appartient à Electric, pas au rôle de migration.
-        # Seul l'installateur système administre sa liste de colonnes publiques.
+        # Réconcilie la publication sans modifier les colonnes des projections existantes.
         _psql(cfg['database_port'],ELECTRIC_MESSAGES_SQL+"""
-        GRANT SELECT ON mcp_connector_projection, agents, agent_users, cab_version_projection, interface_preferences_projection, cab_notifications, cab_binary_counts, cab_observed_binaries, project_forge_artifacts, agent_catalog_projection, session_pin_projection TO cab_electric;
         ALTER TABLE mcp_connector_projection REPLICA IDENTITY FULL;
         ALTER TABLE agents REPLICA IDENTITY FULL;
         ALTER TABLE agent_users REPLICA IDENTITY FULL;
@@ -123,9 +122,9 @@ def backup(destination):
     if not cfg.get('initialized'):raise ClientError('cab-not-initialized')
     private_dir(destination)
     # Le mot de passe n’est jamais un argument, une sortie ou une variable shell.
-    passfile=destination/'pgpass';passfile.write_text(':'.join(str(cfg[k]).replace('\\','\\\\').replace(':','\\:') for k in ['database_host','database_port','database','migrator_user','migrator_password'])+'\n');passfile.chmod(0o600)
+    passfile=destination/'pgpass';passfile.write_text(':'.join(str(cfg[k]).replace('\\','\\\\').replace(':','\\:') for k in ['database_host','database_port','database','database_user','database_password'])+'\n');passfile.chmod(0o600)
     try:
-        result=subprocess.run(['/usr/bin/pg_dump','--format=custom','--no-owner','--host',cfg['database_host'],'--port',str(cfg['database_port']),'--username',cfg['migrator_user'],'--dbname',cfg['database'],'--file',str(destination/'cab.dump')],env={**os.environ,'PGPASSFILE':str(passfile)},capture_output=True,timeout=900)
+        result=subprocess.run(['/usr/bin/pg_dump','--format=custom','--no-owner','--host',cfg['database_host'],'--port',str(cfg['database_port']),'--username',cfg['database_user'],'--dbname',cfg['database'],'--file',str(destination/'cab.dump')],env={**os.environ,'PGPASSFILE':str(passfile)},capture_output=True,timeout=900)
         if result.returncode:raise ClientError('database-backup-failed')
         (destination/'cab.dump').chmod(0o600)
         atomic_json(destination/'cab.json',cfg)

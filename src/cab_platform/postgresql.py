@@ -7,8 +7,10 @@ from pathlib import Path
 import re
 import shutil
 import subprocess
+import tempfile
 import time
 
+from .core.database_roles import ACCOUNT, CONVERT_ROLES_SQL, LEGACY_FIELDS, UNIFIED_ROLE_SQL
 from .paths import CONFIG, STATE, atomic_json, config, private_dir, read_json
 
 SUPPORTED = (17, 18)
@@ -74,7 +76,9 @@ def qualify(cfg: dict, major: int) -> None:
         raise PostgreSQLError('postgres-server-version-divergent')
     if sql(port, 'SHOW wal_level') != 'logical':
         raise PostgreSQLError('postgres-logical-replication-required')
-    if sql(port, "SELECT count(*) FROM pg_roles WHERE rolname IN ('cab_owner','cab_migrate','cab_app','cab_electric')") != '4':
+    legacy = """SELECT count(*) FROM pg_roles
+                WHERE rolname IN ('cab_owner','cab_migrate','cab_app','cab_electric')"""
+    if sql(port, UNIFIED_ROLE_SQL) != 't' and sql(port, legacy) != '4':
         raise PostgreSQLError('postgres-cab-roles-missing')
     if sql(port, "SELECT count(*) FROM django_migrations", cfg['database']) == '0':
         raise PostgreSQLError('postgres-cab-schema-missing')
@@ -82,6 +86,77 @@ def qualify(cfg: dict, major: int) -> None:
 
 def quote_identifier(value: str) -> str:
     return '"' + value.replace('"', '""') + '"'
+
+
+def convert_account(cfg: dict) -> dict:
+    """Convertit l'identité PostgreSQL après qualification du cluster et du slot."""
+    import psycopg
+
+    port, database = cfg['database_port'], cfg['database']
+    if database != 'cab' or cfg.get('database_user') != ACCOUNT:
+        raise PostgreSQLError('postgres-cab-account-configuration-invalid')
+    if sql(port, UNIFIED_ROLE_SQL) == 't' and not any(key in cfg for key in LEGACY_FIELDS):
+        return cfg
+
+    # Le mot de passe applicatif doit fonctionner avant toute désactivation des autres comptes.
+    try:
+        with psycopg.connect(dbname=database, host=cfg['database_host'], port=port,
+                             user=ACCOUNT, password=cfg['database_password'], connect_timeout=5):
+            pass
+    except psycopg.Error as error:
+        raise PostgreSQLError('postgres-cab-app-login-failed') from error
+
+    if sql(port, UNIFIED_ROLE_SQL) != 't':
+        if sql(port, "SELECT count(*) FROM pg_database WHERE NOT datistemplate AND datname NOT IN ('postgres','cab')") != '0':
+            raise PostgreSQLError('postgres-cab-account-cluster-not-exclusive')
+        preserve_account_backup(cfg)
+        sql(port, CONVERT_ROLES_SQL, database)
+        if sql(port, UNIFIED_ROLE_SQL) != 't':
+            raise PostgreSQLError('postgres-cab-account-conversion-unconfirmed')
+
+    converted = {key: value for key, value in cfg.items() if key not in LEGACY_FIELDS}
+    atomic_json(CONFIG, converted)
+    return converted
+
+
+def preserve_account_backup(cfg: dict) -> None:
+    """Conserve une sauvegarde privée restaurable, rôles compris, avant conversion."""
+    parent = private_dir(STATE / 'postgresql-migrations')
+    destination = parent / 'before-single-account'
+    if destination.exists():
+        manifest = read_json(destination / 'manifest.json', {})
+        with (destination / 'cluster.sql').open('rb') as stream:
+            digest = hashlib.file_digest(stream, 'sha256').hexdigest()
+        if digest != manifest.get('cluster_sha256') or manifest.get('source') != cfg['postgresql']:
+            raise PostgreSQLError('postgres-cab-account-backup-divergent')
+        return
+
+    with tempfile.TemporaryDirectory(prefix='.single-account-', dir=parent) as temporary:
+        staging = private_dir(Path(temporary) / 'backup')
+        dump = staging / 'cluster.sql'
+        source = cfg['postgresql']
+        with dump.open('xb') as stream:
+            dump.chmod(0o600)
+            result = subprocess.run(
+                ['/usr/sbin/runuser', '-u', 'postgres', '--',
+                 f"/usr/lib/postgresql/{source['major']}/bin/pg_dumpall",
+                 '-h', '/var/run/postgresql', '-p', str(source['port'])],
+                stdout=stream, stderr=subprocess.PIPE, timeout=900, check=False,
+            )
+            stream.flush()
+            os.fsync(stream.fileno())
+        if result.returncode or dump.stat().st_size == 0:
+            raise PostgreSQLError('postgres-cab-account-backup-failed')
+        with dump.open('rb') as stream:
+            digest = hashlib.file_digest(stream, 'sha256').hexdigest()
+        atomic_json(staging / 'cab.json', cfg)
+        atomic_json(staging / 'manifest.json', {'cluster_sha256': digest, 'source': source})
+        staging.rename(destination)
+        fd = os.open(parent, os.O_DIRECTORY)
+        try:
+            os.fsync(fd)
+        finally:
+            os.close(fd)
 
 
 def fingerprint(cfg: dict) -> dict:

@@ -56,9 +56,8 @@ class CabAdapter:
     @staticmethod
     def database(mode, files, plan=None, expected=None, baseline_runtime=None, *, initial_schema=None):
         config = runtime_config()
-        roles = {key: config.get(source) for key, source in (
-            ('application_role', 'database_user'), ('migration_role', 'migrator_user'),
-            ('electric_role', 'electric_user'))}
+        roles = dict.fromkeys(('application_role', 'migration_role', 'electric_role'),
+                             config.get('database_user'))
         port = config.get('database_port')
         database = config.get('database')
         require(config.get('database_host') in ('127.0.0.1', 'localhost', '::1')

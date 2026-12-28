@@ -1,4 +1,3 @@
-import os
 from urllib.parse import urlsplit
 from .paths import runtime_config as config,secret
 cfg=config()
@@ -18,7 +17,7 @@ USE_TZ=True
 TIME_ZONE='UTC'
 DEFAULT_AUTO_FIELD='django.db.models.BigAutoField'
 DATA_UPLOAD_MAX_MEMORY_SIZE=2*1024*1024
-DATABASES={'default':{'ENGINE':'django.db.backends.postgresql','NAME':cfg.get('database','cab'),'USER':cfg.get('migrator_user' if os.environ.get('CAB_MIGRATE')=='1' else 'database_user','cab_app'),'PASSWORD':cfg.get('migrator_password' if os.environ.get('CAB_MIGRATE')=='1' else 'database_password',''),'HOST':cfg.get('database_host','127.0.0.1'),'PORT':cfg.get('database_port',5433),'CONN_MAX_AGE':0,'OPTIONS':{'connect_timeout':5,'application_name':'cab3'}}}
+DATABASES={'default':{'ENGINE':'django.db.backends.postgresql','NAME':cfg.get('database','cab'),'USER':cfg.get('database_user','cab_app'),'PASSWORD':cfg.get('database_password',''),'HOST':cfg.get('database_host','127.0.0.1'),'PORT':cfg.get('database_port',5433),'CONN_MAX_AGE':0,'OPTIONS':{'connect_timeout':5,'application_name':'cab3'}}}
 STATIC_URL='/assets/'
 # Tous les messages du service suivent le même filtre expurgé, y compris Django.
 LOGGING_CONFIG=None

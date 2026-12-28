@@ -19,7 +19,7 @@ from cab_platform import sgs_engine as engine
 from cab_platform.project_deletion import INTENT as PROJECT_DELETION_INTENT
 from . import commands,measurements
 from .monitor import identity,observe_tasks
-from .models import Project,Change,ChangeSource,Event,StatisticsDocument,StatisticsRevision,StatisticsMetric,ProjectStatistics,StatisticsJob,StatisticsLock,Run,Operation,Maintenance
+from .models import Project,Change,ChangeSource,Event,FinalizationPlan,StatisticsDocument,StatisticsRevision,StatisticsMetric,ProjectStatistics,StatisticsJob,StatisticsLock,Run,Operation,Maintenance
 
 ACTIVE=set()
 from contextvars import ContextVar
@@ -265,8 +265,17 @@ def recover_lock(lock):
             if file_hash(job.project,Path(job.project.root)/relative)!=item.get('sha256') or not document_index_matches(job.project,relative,item.get('sha256')):raise commands.Refused('statistics-effect-unknown')
     job.state='FAILED';job.result={**job.result,'recovered':'writer-stopped-files-verified'};job.save();lock.owner=None;lock.save()
 
+def local_closure_waiting(project):
+    return FinalizationPlan.objects.filter(
+        run__project=project, run__state='FINALIZING', run__suspension='', run__actor__active=True,
+        run__configuration__statistics_at_closure=True, phase='FINALIZING',
+        policy__nature='development',
+        missing__in=[['statistics-project-busy'], ['archive-retirement-busy']],
+    ).exists()
+
+
 @contextmanager
-def guarded(project,action,request_id,lock_observed=None):
+def guarded(project,action,request_id,lock_observed=None,*,automatic=False):
     from .archive_retirement import project_lock_key
     lock_started=lock_end=None
     try:
@@ -284,6 +293,11 @@ def guarded(project,action,request_id,lock_observed=None):
             if previous:
                 commands.require(previous.action==action,'statistics-request-conflict')
                 yield None,previous;return
+            # Admit the existing closure request before another background
+            # sync, while leaving any current lock owner untouched.
+            if automatic and local_closure_waiting(project):
+                yield None,None
+                return
             recover_lock(lock)
             job=StatisticsJob.objects.create(pk=secrets.token_hex(16),project=project,action=action,request_id=request_id,owner_pid=os.getpid(),owner_start=process_identity(os.getpid()))
             lock.owner=job;lock.fencing+=1;lock.save()
@@ -534,12 +548,16 @@ def sync(project,request_id=None,generate=None,full=False,automatic=False,*,cano
     active_cycles=Run.objects.filter(project=project,configuration__cycle_profile='publication-12-v1',state__in=['WORKING','FINALIZATION_PENDING','FINALIZING','REVIEW_PENDING','ACCEPTED'])
     if automatic and active_cycles.filter(configuration__publication_boundary__state='FROZEN').exists():
         return {'state':'DEFERRED','reason':'publication-cycle-reports-owned-by-statistics-phase'}
+    if automatic and request_id is None and local_closure_waiting(project):
+        return {'state':'DEFERRED','reason':'local-closure-statistics-priority'}
     open_before=set(Change.objects.filter(project=project,source_state='open').values_list('pk',flat=True))
     # Une protection d’écriture incertaine ne bloque pas la projection du maître local.
     with (observe_report('preparation') if observe_report else nullcontext()):
         discover(project)
-    with guarded(project,'sync',request_id or 'SYNC-'+secrets.token_hex(12),lock_observed) as (job,previous):
+    with guarded(project,'sync',request_id or 'SYNC-'+secrets.token_hex(12),lock_observed,
+                 automatic=automatic) as (job,previous):
         if previous:return {'job_id':previous.pk,'state':previous.state,'result':previous.result}
+        if job is None:return {'state':'DEFERRED','reason':'local-closure-statistics-priority'}
         retire_file_lock(project)
         if blocker:
             relative,content=blocker

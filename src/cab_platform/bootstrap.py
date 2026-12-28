@@ -9,15 +9,12 @@ import secrets
 import subprocess
 import sys
 from . import __version__
+from .core.database_roles import CONVERT_ROLES_SQL, ELECTRIC_MESSAGES_SQL, HISTORICAL_ROLE_SQL, LEGACY_FIELDS
 from .paths import CONFIG,STATE,atomic_json,config,private_dir,read_json,secret,runtime_config
 
 class BootstrapError(Exception):pass
 
-# Electric 1.8.1 recognizes an existing slot by PostgreSQL's English message.
-ELECTRIC_MESSAGES_SQL = "ALTER ROLE cab_electric IN DATABASE cab SET lc_messages TO 'C';"
-
 ADMINISTRATION_ELECTRIC_SQL = """
-GRANT SELECT ON administration TO cab_electric;
 ALTER TABLE administration REPLICA IDENTITY FULL;
 DO $$ BEGIN
     IF NOT EXISTS (SELECT 1 FROM pg_publication_tables
@@ -28,7 +25,6 @@ END $$;
 """
 
 CHANGE_CATALOGUE_ELECTRIC_SQL = """
-GRANT SELECT (id, project_id, catalogue) ON changes TO cab_electric;
 ALTER TABLE changes REPLICA IDENTITY FULL;
 DO $$ BEGIN
     IF NOT EXISTS (SELECT 1 FROM pg_publication_tables
@@ -40,7 +36,6 @@ END $$;
 """
 
 INCIDENT_STATE_ELECTRIC_SQL = """
-GRANT SELECT (incident_id, project_id, state) ON ccab TO cab_electric;
 ALTER TABLE ccab REPLICA IDENTITY FULL;
 DO $$ BEGIN
     IF NOT EXISTS (SELECT 1 FROM pg_publication_tables
@@ -52,10 +47,7 @@ END $$;
 """
 
 ACTION_CATALOG_ELECTRIC_SQL = """
-GRANT SELECT (id, type, code, version, status) ON actions TO cab_electric;
 ALTER TABLE actions REPLICA IDENTITY FULL;
-GRANT SELECT (name, data) ON project_template_catalog TO cab_electric;
-GRANT SELECT (project_id, data) ON project_template_projection TO cab_electric;
 ALTER TABLE project_template_catalog REPLICA IDENTITY FULL;
 DO $$ BEGIN
     IF NOT EXISTS (SELECT 1 FROM pg_publication_tables
@@ -83,7 +75,6 @@ BEGIN
         'runs', 'change_stages', 'change_stage_iterations', 'run_cycle_iterations',
         'run_evidence', 'run_finalization_plans', 'resource_reservations'
     ] LOOP
-        EXECUTE format('GRANT SELECT ON %I TO cab_electric', table_name);
         EXECUTE format('ALTER TABLE %I REPLICA IDENTITY FULL', table_name);
         IF NOT EXISTS (
             SELECT 1 FROM pg_publication_tables
@@ -159,46 +150,41 @@ def initialize(data,token):
             admin=_LocalAdmin(port)
             host='127.0.0.1'
         try:
-            passwords={name:secrets.token_urlsafe(40) for name in ['cab_migrate','cab_app','cab_electric']}
+            database_password = cfg.get('database_password') if cfg.get('initializing') else None
+            database_password = database_password or secrets.token_urlsafe(40)
             with admin.cursor() as cursor:
                 cursor.execute("SELECT 1 FROM pg_database WHERE datname='cab'")
-                exists=cursor.fetchone()
-                if exists and not cfg.get('initializing'):raise BootstrapError('existing-cab-database-requires-reconciliation')
-                for role in ['cab_owner','cab_migrate','cab_app','cab_electric']:
-                    cursor.execute('SELECT 1 FROM pg_roles WHERE rolname=%s',(role,))
-                    if not cursor.fetchone():cursor.execute(sql.SQL('CREATE ROLE {}').format(sql.Identifier(role)))
-                for role,password_value in passwords.items():cursor.execute(sql.SQL('ALTER ROLE {} LOGIN PASSWORD {}').format(sql.Identifier(role),sql.Literal(password_value)))
-                cursor.execute('GRANT cab_owner TO cab_migrate')
-                cursor.execute('ALTER ROLE cab_electric REPLICATION')
-                if not exists:cursor.execute('CREATE DATABASE cab OWNER cab_owner')
+                exists = cursor.fetchone()
+                if exists and not cfg.get('initializing'):
+                    raise BootstrapError('existing-cab-database-requires-reconciliation')
+                cursor.execute("SELECT 1 FROM pg_roles WHERE rolname='cab_app'")
+                if not cursor.fetchone():
+                    cursor.execute('CREATE ROLE cab_app')
+                cursor.execute(sql.SQL('ALTER ROLE cab_app LOGIN REPLICATION PASSWORD {}').format(
+                    sql.Literal(database_password)))
+                cursor.execute(HISTORICAL_ROLE_SQL)
+                if not exists:
+                    cursor.execute('CREATE DATABASE cab OWNER cab_app')
                 cursor.execute(ELECTRIC_MESSAGES_SQL)
-            cfg.update(initializing=True,database='cab',database_host=host,database_port=port,database_user='cab_app',database_password=passwords['cab_app'],migrator_user='cab_migrate',migrator_password=passwords['cab_migrate'],electric_user='cab_electric',electric_password=passwords['cab_electric'],electric_secret=secrets.token_urlsafe(48),schema_version=1,version=__version__)
+            legacy_initialization = any(key in cfg for key in LEGACY_FIELDS)
+            cfg.update(initializing=True, database='cab', database_host=host, database_port=port,
+                       database_user='cab_app', database_password=database_password,
+                       electric_secret=cfg.get('electric_secret') or secrets.token_urlsafe(48),
+                       schema_version=1, version=__version__)
             if not admin_dsn:cfg['postgresql']=reference(int(major),port)
             atomic_json(CONFIG,cfg)
             db_admin=psycopg.connect(dbname='cab',user=admin.info.user,password=admin.info.password,host=host,port=port,autocommit=True) if admin_dsn else _LocalAdmin(port,'cab')
             try:
-                with db_admin.cursor() as cursor:
-                    cursor.execute('GRANT ALL ON SCHEMA public TO cab_migrate')
-                    cursor.execute('GRANT USAGE ON SCHEMA public TO cab_app,cab_electric')
-                env={**os.environ,'DJANGO_SETTINGS_MODULE':'cab_platform.settings','CAB_MIGRATE':'1'}
+                if legacy_initialization:
+                    with db_admin.cursor() as cursor:
+                        cursor.execute(CONVERT_ROLES_SQL)
+                    for key in LEGACY_FIELDS:
+                        cfg.pop(key, None)
+                    atomic_json(CONFIG, cfg)
+                env={**os.environ,'DJANGO_SETTINGS_MODULE':'cab_platform.settings'}
                 p=subprocess.run([sys.executable,'-m','django','migrate','--noinput'],env=env,text=True,capture_output=True,timeout=120)
                 if p.returncode:raise BootstrapError('django-migration-failed')
                 with db_admin.cursor() as cursor:
-                    cursor.execute('GRANT SELECT,INSERT,UPDATE,DELETE ON ALL TABLES IN SCHEMA public TO cab_app')
-                    cursor.execute('GRANT USAGE,SELECT ON ALL SEQUENCES IN SCHEMA public TO cab_app')
-                    cursor.execute('ALTER DEFAULT PRIVILEGES FOR ROLE cab_migrate IN SCHEMA public GRANT SELECT,INSERT,UPDATE,DELETE ON TABLES TO cab_app')
-                    cursor.execute('ALTER DEFAULT PRIVILEGES FOR ROLE cab_migrate IN SCHEMA public GRANT USAGE,SELECT ON SEQUENCES TO cab_app')
-                    cursor.execute('GRANT SELECT ON cab_core_sessionprojection TO cab_electric')
-                    cursor.execute('GRANT SELECT ON project_metadata_projection TO cab_electric')
-                    cursor.execute('GRANT SELECT ON mcp_connector_projection TO cab_electric')
-                    cursor.execute('GRANT SELECT ON agents TO cab_electric')
-                    cursor.execute('GRANT SELECT ON agent_users TO cab_electric')
-                    cursor.execute('GRANT SELECT ON cab_version_projection TO cab_electric')
-                    cursor.execute('GRANT SELECT ON interface_preferences_projection TO cab_electric')
-                    cursor.execute('GRANT SELECT ON cab_notifications, cab_binary_counts, cab_observed_binaries TO cab_electric')
-                    cursor.execute('GRANT SELECT ON agent_catalog_projection TO cab_electric')
-                    cursor.execute('GRANT SELECT ON session_pin_projection TO cab_electric')
-                    cursor.execute('GRANT SELECT ON project_forge_artifacts TO cab_electric')
                     cursor.execute('ALTER TABLE project_forge_artifacts REPLICA IDENTITY FULL')
                     cursor.execute('ALTER TABLE mcp_connector_projection REPLICA IDENTITY FULL')
                     cursor.execute('ALTER TABLE agents REPLICA IDENTITY FULL')
@@ -208,7 +194,6 @@ def initialize(data,token):
                     cursor.execute('ALTER TABLE cab_notifications REPLICA IDENTITY FULL')
                     cursor.execute('ALTER TABLE cab_binary_counts REPLICA IDENTITY FULL')
                     cursor.execute('ALTER TABLE cab_observed_binaries REPLICA IDENTITY FULL')
-                    cursor.execute('REVOKE cab_migrate FROM cab_electric')
                     cursor.execute('ALTER TABLE cab_core_sessionprojection REPLICA IDENTITY FULL')
                     cursor.execute("SELECT 1 FROM pg_publication WHERE pubname='electric_publication_default'")
                     if not cursor.fetchone():cursor.execute('CREATE PUBLICATION electric_publication_default FOR TABLE cab_core_sessionprojection')
@@ -218,7 +203,6 @@ def initialize(data,token):
                     if not cursor.fetchone():cursor.execute('ALTER PUBLICATION electric_publication_default ADD TABLE project_forge_artifacts')
                     cursor.execute("SELECT 1 FROM pg_publication_tables WHERE pubname='electric_publication_default' AND tablename='project_metadata_projection'")
                     if not cursor.fetchone():cursor.execute('ALTER PUBLICATION electric_publication_default ADD TABLE project_metadata_projection')
-                    cursor.execute('GRANT CREATE ON DATABASE cab TO cab_electric')
                     cursor.execute("SELECT 1 FROM pg_publication_tables WHERE pubname='electric_publication_default' AND tablename='mcp_connector_projection'")
                     if not cursor.fetchone():cursor.execute('ALTER PUBLICATION electric_publication_default ADD TABLE mcp_connector_projection')
                     cursor.execute("SELECT 1 FROM pg_publication_tables WHERE pubname='electric_publication_default' AND tablename='agents'")
@@ -242,13 +226,12 @@ def initialize(data,token):
                     cursor.execute(INCIDENT_STATE_ELECTRIC_SQL)
                     cursor.execute(ACTION_CATALOG_ELECTRIC_SQL)
                     cursor.execute(ADMINISTRATION_ELECTRIC_SQL)
-                    cursor.execute('ALTER PUBLICATION electric_publication_default OWNER TO cab_electric')
-                    cursor.execute('REVOKE CREATE ON DATABASE cab FROM cab_electric')
+                    cursor.execute('ALTER PUBLICATION electric_publication_default OWNER TO cab_app')
             finally:db_admin.close()
             # L’API du processus courant reconnecte le nouveau compte après migration.
             from django.conf import settings
             from django.db import connections
-            settings.DATABASES['default'].update(NAME='cab',USER='cab_app',PASSWORD=passwords['cab_app'],HOST=host,PORT=port)
+            settings.DATABASES['default'].update(NAME='cab',USER='cab_app',PASSWORD=database_password,HOST=host,PORT=port)
             connections.close_all();connections['default'].settings_dict.update(settings.DATABASES['default'])
             from django.contrib.auth import get_user_model
             user,created=get_user_model().objects.get_or_create(username=username,defaults={'is_staff':True,'is_superuser':True})

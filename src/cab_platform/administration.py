@@ -12,6 +12,7 @@ from .paths import CONFIG,STATE,atomic_json,config,private_dir,read_json,runtime
 from .paths import WEB_LISTEN_DEFAULTS, web_listen_host, web_listen_port
 from .logging import LEVELS
 from .core.commands import Refused,require
+from .core.database_roles import ACCOUNT, LEGACY_FIELDS
 from .core.models import Administration
 from .projects import PROJECT_DEFAULTS,project_accounts,project_settings,project_values
 
@@ -20,7 +21,7 @@ PROJECT_SETTINGS=PROJECT_DEFAULTS.keys()
 PROJECT_DEFAULT_LICENSE_KEY = "project-default-license"
 RELEASE_SETTINGS={'opencode_release_repository','codex_release_repository'}
 AGENT_SETTINGS={'codex_desktop_binary','opencode_binary','codex_binary','opencode_mcp_config','codex_mcp_config'}
-EDITABLE={'mcp_reload','logging','database','database_host','database_port','database_user','database_password','migrator_user','migrator_password','electric_user','electric_password','electric_secret','electric_port','web_allowed_hosts','web_csrf_trusted_origins','web_public_urls'}|PROJECT_SETTINGS|AGENT_SETTINGS|RELEASE_SETTINGS|WEB_LISTEN_DEFAULTS.keys()
+EDITABLE={'mcp_reload','logging','database','database_host','database_port','database_user','database_password','electric_secret','electric_port','web_allowed_hosts','web_csrf_trusted_origins','web_public_urls'}|PROJECT_SETTINGS|AGENT_SETTINGS|RELEASE_SETTINGS|WEB_LISTEN_DEFAULTS.keys()
 SENSITIVE=re.compile('password|secret|token|credential|api[_-]?key',re.I)
 
 def revision(value):
@@ -36,7 +37,7 @@ def view():
     configured = {**WEB_LISTEN_DEFAULTS, **saved}
     effective = {**WEB_LISTEN_DEFAULTS, **active}
     pending=sorted(key for key in EDITABLE-{'logging','mcp_reload'}-PROJECT_SETTINGS-AGENT_SETTINGS-RELEASE_SETTINGS if configured.get(key)!=effective.get(key))
-    return {'path':str(CONFIG),'revision':revision(saved),'configuration':masked({key:value for key,value in configured.items() if key in EDITABLE}),'read_only':masked({key:value for key,value in saved.items() if key not in EDITABLE}),'restart_required':bool(pending),'pending_fields':pending,'secret_placeholder':MASK,'logging_levels':sorted(LEVELS)}
+    return {'path':str(CONFIG),'revision':revision(saved),'configuration':masked({key:value for key,value in configured.items() if key in EDITABLE}),'read_only':masked({key:value for key,value in saved.items() if key not in EDITABLE and key not in LEGACY_FIELDS}),'restart_required':bool(pending),'pending_fields':pending,'secret_placeholder':MASK,'logging_levels':sorted(LEVELS)}
 
 @contextmanager
 def configuration_lock():
@@ -139,6 +140,8 @@ def save(expected,changes,*,projects_only=False):
                 require(type(value) is int and 1024<=value<=65535,'configuration-port-invalid',400)
             else:
                 require(isinstance(value,str) and len(value)<=4096 and not any(c in value for c in ('\0','\n','\r')),'configuration-value-invalid',400)
+            if key == 'database_user':
+                require(value == ACCOUNT, 'configuration-database-account-invalid', 400)
             if key in RELEASE_SETTINGS:
                 from .agent_releases import repository
                 try:repository({key:value},key.split('_',1)[0])
