@@ -5,12 +5,13 @@ import {newRequestId} from './requestId'
 
 type Choice='KEEP'|'REMOVE'|'MERGE_REMOVE'|'REMOVE_PURGE'
 type FileChange={path:string;status:string}
-type Entry={branch?:string;worktree?:string;reason?:string}
+type Entry={branch?:string;worktree?:string;reason?:string;orphan_candidate?:boolean}
 type Inventory={branch_count:number;worktree_count:number;inventory:Entry[]}
+type OrphanProof={change:string;run_id:string;delivery:number}
 type Plan={
   branch:string;checkout:string;tip:string;primary:string;digest:string;merge_tree:string|null;
   commits:number;branch_files:FileChange[];merge_files:FileChange[];local_files:FileChange[];
-  patch?:string;truncated?:boolean
+  patch?:string;truncated?:boolean;orphan?:OrphanProof
 }
 type Recovery={id:string;verified:boolean;worktree?:string}
 type Receipt={
@@ -27,6 +28,9 @@ const choices:Record<Choice,string>={
 const errors:Record<string,string>={
   'git-alignment-guided-other-receipt':'Un autre reçu est ouvert pour cette branche. Reprenez ce reçu.',
   'git-alignment-recovery-purge-divergent':'La sauvegarde a changé. Sa purge reste suspendue.',
+  'git-alignment-orphan-successor-unverified':'La livraison du RUN successeur n’est pas vérifiée.',
+  'git-alignment-orphan-delta-unverified':'L’archive livrée ne prouve pas la reprise complète du change.',
+  'git-alignment-orphan-change-open':'Un change ouvert protège cette copie.',
   'git-alignment-guided-stale':'L’état a changé. Rechargez la comparaison avant de décider.',
   'git-alignment-guided-protected':'La branche ou son worktree est protégé. Vérifiez le change, la session ou le rattachement.',
   'git-alignment-guided-merge-conflict':'La fusion proposée contient des conflits.',
@@ -57,6 +61,8 @@ export function GitBranchAlignmentOverview({projectId,close}:{projectId:string;c
   const [busy,setBusy]=useState(false)
   const [error,setError]=useState('')
   const [lookup,setLookup]=useState('')
+  const [orphanChange,setOrphanChange]=useState('')
+  const [successorRun,setSuccessorRun]=useState('')
   const storageKey='git-guided-alignment:'+projectId
   const [requestId,setRequestId]=useState(()=>sessionStorage.getItem(storageKey)||newRequestId())
   const git='projects/'+encodeURIComponent(projectId)+'/git/'
@@ -89,7 +95,11 @@ export function GitBranchAlignmentOverview({projectId,close}:{projectId:string;c
     return ()=>{active=false;window.clearInterval(timer)}
   },[busy,receiptPath])
 
-  async function inspect(name:string){
+  async function inspect(name:string,orphan?:{change:string;run_id:string}){
+    if(name!==branch){
+      setOrphanChange('')
+      setSuccessorRun('')
+    }
     const sequence=++generation.current
     setBranch(name)
     setPlan(undefined)
@@ -100,6 +110,10 @@ export function GitBranchAlignmentOverview({projectId,close}:{projectId:string;c
     if(receipts.some(receipt=>receipt.branch===name&&
       (receipt.state==='COMPLETED'||receipt.state==='PURGE_PENDING')))return
     const query=new URLSearchParams({branch:name})
+    if(orphan){
+      query.set('orphan_change',orphan.change)
+      query.set('successor_run',orphan.run_id)
+    }
     try{
       const data=await api<Plan>(previewPath+'?'+query)
       if(sequence===generation.current)setPlan(data)
@@ -111,6 +125,10 @@ export function GitBranchAlignmentOverview({projectId,close}:{projectId:string;c
   async function readPatch(path:string,local:boolean){
     const sequence=generation.current
     const query=new URLSearchParams({branch,file:path,local:String(local)})
+    if(plan?.orphan){
+      query.set('orphan_change',plan.orphan.change)
+      query.set('successor_run',plan.orphan.run_id)
+    }
     try{
       const result=await api<Plan>(previewPath+'?'+query)
       if(sequence===generation.current)setPatch({path,text:result.patch??'',truncated:result.truncated})
@@ -124,7 +142,10 @@ export function GitBranchAlignmentOverview({projectId,close}:{projectId:string;c
     setError('')
     sessionStorage.setItem(storageKey,requestId)
     try{
-      const receipt=await api<Receipt>(receiptPath,{branch,choice:action,digest})
+      const proof=plan?.orphan
+      const request=proof?{branch,choice:action,digest,orphan_change:proof.change,successor_run:proof.run_id}:
+        {branch,choice:action,digest}
+      const receipt=await api<Receipt>(receiptPath,request)
       setReceipts(previous=>[receipt,...previous.filter(item=>item.branch!==receipt.branch)])
       setChoice(undefined)
       if(receipt.error)setError(errors[receipt.error]??receipt.error)
@@ -163,6 +184,8 @@ export function GitBranchAlignmentOverview({projectId,close}:{projectId:string;c
     setError('')
     setReceipts([])
     setLookup('')
+    setOrphanChange('')
+    setSuccessorRun('')
     sessionStorage.setItem(storageKey,id)
     setRequestId(id)
   }
@@ -177,6 +200,7 @@ export function GitBranchAlignmentOverview({projectId,close}:{projectId:string;c
     </details>
   }
 
+  const eligibleOrphan=inventory?.inventory.some(row=>row.branch===branch&&row.orphan_candidate)
   const branches=[...new Set([...(inventory?.inventory??[]).flatMap(row=>row.branch?[row.branch]:[]),
     ...receipts.map(row=>row.branch)])]
   return <dialog ref={dialog} className="lifecycle-dialog agent-config-dialog"
@@ -193,6 +217,13 @@ export function GitBranchAlignmentOverview({projectId,close}:{projectId:string;c
       <option value="">Sélectionner une branche</option>
       {branches.map(name=><option key={name}>{name}</option>)}
     </select></label>
+    {eligibleOrphan&&!plan&&!selected&&<fieldset>
+      <legend>Vérifier la livraison du successeur</legend>
+      <label>Change repris <input value={orphanChange} onChange={event=>setOrphanChange(event.target.value)} /></label>
+      <label>RUN successeur <input value={successorRun} onChange={event=>setSuccessorRun(event.target.value)} /></label>
+      <button type="button" disabled={busy||!orphanChange.trim()||!successorRun.trim()}
+        onClick={()=>void inspect(branch,{change:orphanChange.trim(),run_id:successorRun.trim()})}>Vérifier le successeur</button>
+    </fieldset>}
     {error&&<p role="alert">{error}</p>}
     {busy&&<p role="status">Décision en cours…</p>}
     {selected&&<p role="status">{states[selected.state]??selected.state} · {choices[selected.choice]}</p>}
@@ -205,17 +236,19 @@ export function GitBranchAlignmentOverview({projectId,close}:{projectId:string;c
       <h3>{plan.branch}</h3>
       {plan.checkout&&<p>Dossier du worktree <code>{plan.checkout}</code></p>}
       <p>{plan.commits} commits hors de la principale · <code>{plan.tip.slice(0,12)}</code></p>
+      {plan.orphan&&<p>Livraison {plan.orphan.delivery} vérifiée pour <code>{plan.orphan.run_id}</code>.</p>}
       {files('Fichiers apportés par les commits',plan.branch_files,path=>void readPatch(path,false))}
       {files('Fichiers modifiés par la fusion proposée',plan.merge_files)}
       {files('Écarts locaux du worktree',plan.local_files,path=>void readPatch(path,true))}
-      {!plan.merge_tree&&<p>La fusion présente des conflits. Le retrait sans fusion reste possible après sauvegarde.</p>}
+      {!plan.orphan&&!plan.merge_tree&&<p>La fusion présente des conflits. Le retrait sans fusion reste possible après sauvegarde.</p>}
       {patch&&<details open><summary>{patch.path}{patch.truncated?' · extrait':''}</summary>
         <pre>{patch.text||'Aucune différence textuelle disponible.'}</pre></details>}
       {!selected&&<div className="form-actions">
-        <button type="button" disabled={busy} onClick={()=>setChoice('KEEP')}>{choices.KEEP}</button>
-        {!!plan.merge_tree&&<button type="button" disabled={busy} onClick={()=>setChoice('MERGE_REMOVE')}>{choices.MERGE_REMOVE}</button>}
+        {!plan.orphan&&<button type="button" disabled={busy} onClick={()=>setChoice('KEEP')}>{choices.KEEP}</button>}
+        {!plan.orphan&&!!plan.merge_tree&&<button type="button" disabled={busy} onClick={()=>setChoice('MERGE_REMOVE')}>{choices.MERGE_REMOVE}</button>}
         <button type="button" disabled={busy} onClick={()=>setChoice('REMOVE')}>{choices.REMOVE}</button>
-        <button type="button" disabled={busy} onClick={()=>setChoice('REMOVE_PURGE')}>{choices.REMOVE_PURGE}</button>
+        {!plan.orphan&&<button type="button" disabled={busy}
+          onClick={()=>setChoice('REMOVE_PURGE')}>{choices.REMOVE_PURGE}</button>}
       </div>}
       {choice&&<section aria-label="Confirmation du choix">
         <p>{choices[choice]} <strong>{plan.branch}</strong> ?</p>

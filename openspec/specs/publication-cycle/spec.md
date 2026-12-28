@@ -1964,6 +1964,20 @@ CAB MUST inscrire le retrait différé dans le reçu d'origine avec le commit in
 - **WHEN** le change est effectivement encore ouvert et la session est archivable selon le parcours de blocage
 - **THEN** CAB MUST laisser le worktree en place et permettre l’archivage de cette session sous les garde-fous du blocage.
 
+#### Scenario: Retrait guidé d’une copie sans propriétaire couvert par un successeur
+
+- **GIVEN** une copie privée CAB intégrée, sans RUN propriétaire et sans autre change actif dans la copie
+- **WHEN** l’administrateur désigne le change terminé et le RUN successeur qui l’a livré
+- **THEN** CAB MUST vérifier le sceau, la livraison et les forges du successeur, l’intégration du commit et la couverture exacte de chaque bloc du delta OpenSpec du change
+- **AND** CAB MUST reconstruire une copie de contrôle à partir d’une sauvegarde du contenu local et de l’index avant le retrait
+- **AND** CAB MUST conserver la sauvegarde restaurable et les preuves dans le reçu.
+
+#### Scenario: Preuve de remplacement ou sauvegarde insuffisante
+
+- **WHEN** l’identité, la présence d’un propriétaire, le change ouvert, le reçu successeur, la sauvegarde ou le contenu observé diverge
+- **THEN** CAB MUST refuser l’effet restant et préserver la copie et les reçus
+- **AND** une reprise MUST retrouver le même reçu et vérifier les preuves avant chaque retrait restant.
+
 ### Requirement: Reprise de qualification après rétablissement de l’accès au worktree
 
 CAB MUST permettre la reprise du même RUN avant publication lorsque la réconciliation de son worktree a empêché la lecture d’une source par l’atelier et que l’accès est rétabli. CAB MUST lier la reprise aux reçus, à la révision actuelle, à l’identité du worktree et au passage d’origine.

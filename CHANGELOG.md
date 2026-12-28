@@ -1,5 +1,11 @@
 # Historique des versions
 
+## 4.30.3 - 2026-12-28-11-50 - Publié
+
+    - 2026-12-28-11-50 - retire-orphan-worktrees-after-successor-delivery
+        * Vérifier la livraison et le delta OpenSpec d’un RUN successeur avant le retrait guidé d’une copie privée sans propriétaire.
+        * Vérifier et conserver une sauvegarde restaurable des modifications locales et de l’index Git, avec reprise sur le même reçu.
+
 ## 4.30.2 - 2026-12-28-11-25 - Publié
 
     - 2026-12-28-11-25 - require-worktree-retirement-before-session-archive

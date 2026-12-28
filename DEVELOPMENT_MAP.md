@@ -1,6 +1,6 @@
 # DEVELOPMENT_MAP.md - Codex Approval Bridge
 
-Version : 4.30.1
+Version : 4.30.2
 
 ## Identité PostgreSQL unique de CAB
 
@@ -67,6 +67,8 @@ Version : 4.30.1
 [project-worktree-run-progress-live](openspec/changes/archive/2026-12-09-project-worktree-run-progress-live/), code non attribué. Observation en direct du fichier de tâches du RUN et relais par son archive vérifiée après publication.
 
 ## Alignement des branches de session
+
+[retire-orphan-worktrees-after-successor-delivery](openspec/changes/archive/2026-12-28-retire-orphan-worktrees-after-successor-delivery/), code non attribué. Correctif CCAB du retrait guidé d’une copie sans propriétaire après vérification de la livraison du successeur, de la couverture OpenSpec et de la sauvegarde restaurable.
 
 [require-worktree-retirement-before-session-archive](openspec/changes/archive/2026-12-28-require-worktree-retirement-before-session-archive/), code non attribué. Correctif CCAB du contrôle d’archivage définitif après retrait vérifié du worktree, avec un parcours conservant la copie d’un change ouvert.
 

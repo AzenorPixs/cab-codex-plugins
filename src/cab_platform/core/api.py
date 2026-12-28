@@ -1267,6 +1267,8 @@ class GuidedGitAlignmentDecision(Schema):
     branch: str = Field(max_length=128)
     digest: str = Field(min_length=64, max_length=64)
     choice: Literal['KEEP', 'REMOVE', 'MERGE_REMOVE', 'REMOVE_PURGE']
+    orphan_change: str | None = Field(default=None, max_length=200)
+    successor_run: str | None = Field(default=None, max_length=128)
 
 
 def _guided_git_project(request, project_id):
@@ -1285,10 +1287,12 @@ def guided_git_alignment_status(request, project_id: str, request_id: str):
 
 @api.get('/projects/{project_id}/git/alignment-guided-preview')
 def guided_git_alignment_preview(request, project_id: str, branch: str, file: str | None = None,
-                                 local: bool = False):
+                                 local: bool = False, orphan_change: str | None = None,
+                                 successor_run: str | None = None):
     from cab_platform.branch_alignment import guided_preview
 
-    return guided_preview(_guided_git_project(request, project_id), branch, file=file, local=local)
+    return guided_preview(_guided_git_project(request, project_id), branch, file=file, local=local,
+                          orphan_change=orphan_change, successor_run=successor_run)
 
 
 @api.post('/projects/{project_id}/git/alignment-guided/{request_id}')
@@ -1297,7 +1301,8 @@ def guided_git_alignment_apply(request, project_id: str, request_id: str,
     from cab_platform.branch_alignment import guided_apply
 
     return guided_apply(_guided_git_project(request, project_id), request_id,
-                        body.branch, body.digest, body.choice)
+                        body.branch, body.digest, body.choice,
+                        orphan_change=body.orphan_change, successor_run=body.successor_run)
 
 
 @api.post('/projects/{project_id}/git/alignment-guided/{request_id}/restore')

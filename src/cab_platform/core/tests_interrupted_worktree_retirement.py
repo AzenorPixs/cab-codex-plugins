@@ -257,6 +257,127 @@ class DeferredWorktreeGitTests(unittest.TestCase):
         self.assertEqual(evaluation['archive_worktree']['state'], 'CHANGE_OPEN')
         self.assertTrue(self.checkout.exists())
 
+    def prepare_orphan(self):
+        from cab_platform import branch_alignment_recovery
+
+        private_parent = self.root / '.git' / 'cab-change-worktrees'
+        private_parent.mkdir()
+        private_checkout = private_parent / self.branch.rsplit('/', 1)[-1]
+        self.git('worktree', 'move', str(self.checkout), str(private_checkout))
+        self.checkout = private_checkout
+        self.project.public_metadata = {'values': {'LOCAL_DEFAULT_BRANCH': 'main'}}
+        task = "- [x] Travail vérifié.\n"
+        spec = "## MODIFIED Requirements\n\n### Requirement: Exemple\n\nCAB MUST vérifier.\n"
+        archive = 'openspec/changes/archive/2026-12-28-batch'
+        published = self.root / archive
+        (published / 'specs' / 'system-platform').mkdir(parents=True)
+        (published / 'specs' / 'system-platform' / 'spec.md').write_text(
+            spec + "\n### Requirement: Autre lot\n\nCAB MUST conserver.\n")
+        (published / 'tasks.md').write_text(task)
+        self.git('add', '.')
+        self.git('commit', '-m', 'Livraison groupée')
+        commit = self.git('rev-parse', 'HEAD')
+        local = self.checkout / 'openspec' / 'changes' / 'ancien'
+        (local / 'specs' / 'system-platform').mkdir(parents=True)
+        (local / 'tasks.md').write_text(task)
+        (local / 'specs' / 'system-platform' / 'spec.md').write_text(spec)
+        (self.checkout / 'code.txt').write_text('Octets locaux à conserver.\n')
+        (self.checkout / 'staged.txt').write_text('Index à conserver.\n')
+        self.git('add', 'staged.txt', root=self.checkout)
+        self.enterContext(patch.object(branch_alignment, '_owners', return_value=({}, {})))
+        self.enterContext(patch.object(branch_alignment.Run.objects, 'filter')).return_value.filter.return_value.exists.return_value = False
+        self.enterContext(patch.object(run_lifecycle.SessionArchive.objects, 'filter')).return_value.exists.return_value = True
+        receipt = {'delivered': True, 'source_revision': 'source'}
+        self.enterContext(patch.object(run_lifecycle, 'terminal_proof', return_value={'receipt': receipt}))
+        self.enterContext(patch.object(run_lifecycle, 'archive_state', return_value=(archive, {})))
+        self.delivery.plan.update(source_revision='source', forges=[{'name': 'FORGEJO', 'branch': 'main'}])
+        self.delivery.commit_oid = commit
+        self.delivery.steps = Mock()
+        self.delivery.steps.filter.return_value = [SimpleNamespace(
+            key='verify:FORGEJO', receipt={'verified': True, 'commit': commit, 'branch': 'main'})]
+        self.delivery_query.return_value.select_related.return_value.__iter__.return_value = [self.delivery]
+        storage = self.root.parent / 'backups'
+        storage.mkdir()
+        self.enterContext(patch.object(branch_alignment_recovery, 'storage', return_value=storage))
+        receipts = {}
+        self.enterContext(patch.object(branch_alignment, 'guided_status',
+                                      side_effect=lambda project, request: list(receipts.values())))
+        self.enterContext(patch.object(branch_alignment.Event.objects, 'filter')).return_value.order_by.return_value.first.return_value = None
+
+        def checkpoint(project, request, plan, **fields):
+            row = {'request_id': request, 'branch': plan['branch'], 'plan': plan, **fields}
+            receipts[plan['branch']] = row
+            return row
+
+        self.enterContext(patch.object(branch_alignment, '_guided_evidence', side_effect=checkpoint))
+        return local
+
+    def orphan_preview(self):
+        return branch_alignment.guided_preview(self.project, self.branch, orphan_change='ancien',
+                                               successor_run='RUN-SUCCESSEUR')
+
+    def test_orphan_retires_after_backup_and_resumes_after_move(self):
+        self.prepare_orphan()
+        plan = self.orphan_preview()
+        self.assertEqual(plan['orphan']['delivery'], self.delivery.pk)
+        with self.assertRaisesRegex(Refused, 'git-alignment-orphan-backup-required'):
+            branch_alignment.guided_apply(self.project, 'request', self.branch, plan['digest'], 'REMOVE_PURGE',
+                                          orphan_change='ancien', successor_run='RUN-SUCCESSEUR')
+        original_git = session_delivery._git
+
+        def interrupt_after_move(*args, **kwargs):
+            result = original_git(*args, **kwargs)
+            if args[3:5] == ('worktree', 'move'):
+                raise OSError('fixture-interrupted')
+            return result
+
+        with patch.object(session_delivery, '_git', side_effect=interrupt_after_move):
+            first = branch_alignment.guided_apply(self.project, 'request', self.branch, plan['digest'], 'REMOVE',
+                                                  orphan_change='ancien', successor_run='RUN-SUCCESSEUR')
+        self.assertEqual(first['state'], 'PROTECTED')
+        self.assertTrue(first['backup']['verified'])
+        self.assertFalse(self.checkout.exists())
+        self.assertTrue(Path(first['staging']).exists())
+        saved_tar = self.root.parent / 'backups' / first['backup']['id'] / 'files.tar'
+        payload = saved_tar.read_bytes()
+        saved_tar.write_bytes(payload + b'corruption')
+        blocked = branch_alignment.guided_apply(self.project, 'request', self.branch, plan['digest'], 'REMOVE')
+        self.assertEqual(blocked.get('error'), 'git-alignment-recovery-unverified')
+        self.assertTrue(Path(first['staging']).exists())
+        saved_tar.write_bytes(payload)
+        result = branch_alignment.guided_apply(self.project, 'request', self.branch, plan['digest'], 'REMOVE')
+        self.assertEqual(result['state'], 'COMPLETED', result.get('error'))
+        self.assertEqual(result['backup'], first['backup'])
+        self.assertEqual(branch_alignment.guided_apply(self.project, 'request', self.branch, plan['digest'], 'REMOVE'),
+                         result)
+        recovery = branch_alignment.guided_restore(self.project, 'request', self.branch)
+        restored = Path(recovery['worktree'])
+        self.assertEqual((restored / 'code.txt').read_text(), 'Octets locaux à conserver.\n')
+        self.assertEqual(self.git('show', ':staged.txt', root=restored), 'Index à conserver.')
+
+    def test_orphan_refuses_missing_publication_local_delta_and_changed_ownership(self):
+        local = self.prepare_orphan()
+        forges = self.delivery.plan.pop('forges')
+        with self.assertRaisesRegex(Refused, 'git-alignment-orphan-successor-unverified'):
+            self.orphan_preview()
+        self.delivery.plan['forges'] = forges
+        path = local / 'specs' / 'system-platform' / 'spec.md'
+        original = path.read_text()
+        path.write_text(original.replace('vérifier', 'ignorer'))
+        with self.assertRaisesRegex(Refused, 'git-alignment-orphan-delta-unverified'):
+            self.orphan_preview()
+        path.write_text(original)
+        (local.parent / 'autre-change').mkdir()
+        with self.assertRaisesRegex(Refused, 'git-alignment-orphan-change-open'):
+            self.orphan_preview()
+        (local.parent / 'autre-change').rmdir()
+        plan = self.orphan_preview()
+        with patch.object(branch_alignment, '_owners', return_value=({self.ref: [self.run]}, {})):
+            with self.assertRaisesRegex(Refused, 'git-alignment-guided-protected'):
+                branch_alignment.guided_apply(self.project, 'request', self.branch, plan['digest'], 'REMOVE',
+                                              orphan_change='ancien', successor_run='RUN-SUCCESSEUR')
+        self.assertTrue(self.checkout.exists())
+
     def test_reserved_projection_retries_and_waits_for_closure(self):
         self.run.state = 'FINALIZATION_PENDING'
         code = self.root / 'code.txt'

@@ -453,6 +453,8 @@ def _inventory(project, options, env, target):
         if (reason == 'git-alignment-session-not-eligible' and relation == 'INTEGRATED'
                 and not root and not owners and not any(fields.get('branch') == ref for fields in trees.values())):
             item['action'] = 'RETIRE_MERGED_REF'
+        if reason == 'git-alignment-session-not-eligible' and relation == 'INTEGRATED' and checkout and not owners:
+            item['orphan_candidate'] = True
         entries.append(item)
     project_root = str(Path(project.root).resolve())
     for root, fields in sorted(trees.items()):
@@ -929,11 +931,31 @@ def _preview_merge(project, options, env, primary, tip):
         return tree, (_file_changes(scratch, {}, env, primary, tree) if tree else [])
 
 
-def _guided_owner(project, ref, checkout, trees):
+def _guided_idle(project, source):
+    from .session_delivery import _gitdir
+
+    options, env = context(project)
+    gitdir = _gitdir(source, options, env)
+    c.require(not any(os.path.lexists(gitdir / item) for item in
+                      ('MERGE_HEAD', 'CHERRY_PICK_HEAD', 'REVERT_HEAD', 'rebase-apply',
+                       'rebase-merge', 'sequencer', 'BISECT_LOG')),
+              'git-alignment-guided-protected')
+
+
+def _guided_owner(project, ref, checkout, trees, *, orphan=False):
     by_ref, by_root = _owners(project)
     owners = by_ref.get(ref, [])
     c.require(not _restriction(owners) and not _restriction(by_root.get(checkout, [])),
               'git-alignment-guided-protected')
+    if orphan:
+        c.require(not owners and not by_root.get(checkout), 'git-alignment-guided-protected')
+        if checkout:
+            entry = trees.get(checkout, {})
+            c.require(entry.get('branch') == ref and not ({'locked', 'prunable'} & entry.keys())
+                      and [path for path, row in trees.items() if row.get('branch') == ref] == [checkout],
+                      'git-alignment-guided-protected')
+            _guided_idle(project, SimpleNamespace(root=checkout))
+        return None
     c.require(len(owners) == 1 or not checkout, 'git-alignment-guided-protected')
     if not owners:
         return None
@@ -946,20 +968,114 @@ def _guided_owner(project, ref, checkout, trees):
                   and not ({'locked', 'prunable'} & trees[root].keys()) and _archived(run),
                   'git-alignment-guided-protected')
         from .git_workspaces import source_project
-        from .session_delivery import _gitdir
 
         source = source_project(run)
-        options, env = context(project)
-        gitdir = _gitdir(source, options, env)
-        c.require(source.root == checkout and not any(os.path.lexists(gitdir / item) for item in
-                  ('MERGE_HEAD', 'CHERRY_PICK_HEAD', 'REVERT_HEAD', 'rebase-apply', 'rebase-merge', 'sequencer', 'BISECT_LOG')),
-                  'git-alignment-guided-protected')
+        c.require(source.root == checkout, 'git-alignment-guided-protected')
+        _guided_idle(project, source)
     elif root:
         c.require(not os.path.lexists(root) and root not in trees, 'git-alignment-guided-protected')
     return run
 
 
-def guided_preview(project, branch, *, file=None, local=False):
+def _orphan_successor(project, target, tip, primary, options, env, change, successor_run):
+    from .core.models import SessionArchive
+    from .core.run_lifecycle import archive_state, terminal_proof
+    from .git_workspaces import sealed_publication_matches
+
+    c.identifier(change)
+    c.identifier(successor_run)
+    c.require(not os.path.lexists(Path(project.root) / 'openspec' / 'changes' / change)
+              and not Run.objects.filter(project=project, change=change).filter(
+                  Q(suspension='PAUSE') | ~Q(state__in=INACTIVE)).exists(),
+              'git-alignment-orphan-change-open')
+    delivery_rows = GitDelivery.objects.filter(
+        project=project, run__run_id=successor_run, run__state='CLOSED', state='COMPLETED',
+    ).select_related('run')
+    candidates = []
+    for delivery in delivery_rows:
+        if (delivery.plan.get('git', {}).get('branch') != target or not delivery.commit_oid
+                or not _integrated(project, options, env, delivery.commit_oid, primary)
+                or not _integrated(project, options, env, tip, delivery.commit_oid)):
+            continue
+        receipt = terminal_proof(delivery.run)['receipt']
+        if not sealed_publication_matches(delivery, receipt):
+            continue
+        steps = {step.key: step.receipt for step in delivery.steps.filter(state='COMPLETED')}
+        forges = delivery.plan.get('forges')
+        if forges and all(
+            (proof := steps.get('verify:' + forge['name'], {})).get('verified') is True
+            and proof.get('commit') == delivery.commit_oid and proof.get('branch') == forge['branch']
+            for forge in forges
+        ):
+            candidates.append(delivery)
+    c.require(len(candidates) == 1, 'git-alignment-orphan-successor-unverified')
+    delivery, = candidates
+    c.require(SessionArchive.objects.filter(run=delivery.run).exists() and c.no_pending(delivery.run),
+              'git-alignment-orphan-successor-unverified')
+    archive, _ = archive_state(delivery.run)
+    return {'change': change, 'run_id': successor_run, 'delivery': delivery.pk,
+            'commit': delivery.commit_oid, 'archive': archive}
+
+
+def _delta_blocks(contents):
+    operation = None
+    blocks = {}
+    key = None
+    for line in contents.splitlines():
+        if line.startswith('## '):
+            operation = line.strip()
+            key = None
+        elif line.startswith('### Requirement: '):
+            key = (operation, line.strip())
+            c.require(operation in ('## ADDED Requirements', '## MODIFIED Requirements', '## REMOVED Requirements')
+                      and key not in blocks, 'git-alignment-orphan-delta-unverified')
+            blocks[key] = []
+        elif key is not None:
+            blocks[key].append(line.rstrip())
+    return {name: '\n'.join(lines).strip() for name, lines in blocks.items()}
+
+
+def _orphan_delta(project, checkout, proof, options, env):
+    from .core.monitor import observe_tasks
+    from .session_delivery import _git
+    from .statistics_documents import read_source
+
+    root = Path(checkout)
+    common_changes = root / 'openspec' / 'changes'
+    change = proof['change']
+    local = c.safe_path(root, 'openspec/changes/' + change, exists=False)
+    c.require(all(item.name in ('archive', change) or not item.is_dir() for item in common_changes.iterdir()),
+              'git-alignment-orphan-change-open')
+    if not local.exists():
+        root = Path(project.root)
+        archives = list((root / 'openspec' / 'changes' / 'archive').glob('????-??-??-' + change))
+        c.require(len(archives) == 1, 'git-alignment-orphan-delta-unverified')
+        local = c.safe_path(root, archives[0].relative_to(root).as_posix())
+    relative = local.relative_to(root).as_posix()
+    tasks = observe_tasks(SimpleNamespace(project=project, identifier=change, source_path=relative + '/tasks.md'),
+                          root=root)
+    c.require(tasks.get('source_path') == relative + '/tasks.md', 'git-alignment-orphan-delta-unverified')
+    c.require(tasks.get('tasks_total', 0) > 0 and tasks['tasks_done'] == tasks['tasks_total'],
+              'git-alignment-orphan-delta-unverified')
+    paths = sorted((local / 'specs').glob('*/spec.md'))
+    c.require(0 < len(paths) <= 64, 'git-alignment-orphan-delta-unverified')
+    snapshots = {}
+    for path in paths:
+        path = c.safe_path(root, path.relative_to(root).as_posix())
+        name = path.relative_to(local).as_posix()
+        raw, _ = read_source(root, path, 1024 * 1024)
+        committed = _git(project, options, env, 'show', proof['commit'] + ':' + proof['archive'] + '/' + name)
+        c.require(committed.returncode == 0 and len(committed.stdout) <= 1024 * 1024,
+                  'git-alignment-orphan-delta-unverified')
+        original = _delta_blocks(raw.decode('utf-8'))
+        published = _delta_blocks(committed.stdout.decode('utf-8'))
+        c.require(original and all(published.get(key) == value for key, value in original.items()),
+                  'git-alignment-orphan-delta-unverified', details={'path': name})
+        snapshots[name] = c.digest(raw.decode('utf-8'))
+    return {'tasks': tasks['tasks_sha256'], 'specs': snapshots}
+
+
+def guided_preview(project, branch, *, file=None, local=False, orphan_change=None, successor_run=None):
     from .branch_alignment_recovery import worktree_fingerprint
     from .session_delivery import _git
 
@@ -973,7 +1089,10 @@ def guided_preview(project, branch, *, file=None, local=False):
     tip, checkout = heads[ref]
     root = str(Path(project.root).resolve())
     c.require(not checkout or str(Path(checkout).resolve()) != root, 'git-alignment-guided-protected')
-    owner = _guided_owner(project, ref, checkout, trees)
+    orphan = orphan_change is not None or successor_run is not None
+    c.require(not orphan or (checkout and orphan_change and successor_run),
+              'git-alignment-orphan-successor-unverified', 400)
+    owner = _guided_owner(project, ref, checkout, trees, orphan=orphan)
     if checkout:
         parent = Path(checkout).parent
         common = _git_common(project, options, env)
@@ -983,6 +1102,9 @@ def guided_preview(project, branch, *, file=None, local=False):
     plan = {'branch': branch, 'target': target, 'tip': tip, 'primary': primary, 'checkout': checkout,
             'owner': owner.pk if owner else None,
             'fingerprint': worktree_fingerprint(checkout, options, env)}
+    if orphan:
+        proof = _orphan_successor(project, target, tip, primary, options, env, orphan_change, successor_run)
+        plan['orphan'] = {**proof, 'delta': _orphan_delta(project, checkout, proof, options, env)}
     base = _git(project, options, env, 'merge-base', primary, tip)
     c.require(base.returncode == 0, 'git-alignment-guided-diff-unavailable')
     base = base.stdout.decode('ascii').strip()
@@ -1067,7 +1189,7 @@ def _verify_guided_retirement(project, options, env, ref, checkout, staging):
               'git-alignment-retirement-unconfirmed')
 
 
-def guided_apply(project, request_id, branch, digest, choice):
+def guided_apply(project, request_id, branch, digest, choice, *, orphan_change=None, successor_run=None):
     from .branch_alignment_recovery import capture, plan_purge, purge, verify, worktree_fingerprint
     from .session_delivery import _git
 
@@ -1076,7 +1198,11 @@ def guided_apply(project, request_id, branch, digest, choice):
     with git_guard():
         prior = next((row for row in guided_status(project, request_id) if row['branch'] == branch), None)
         if prior:
-            c.require(prior['digest'] == digest and prior['choice'] == choice, 'git-alignment-guided-stale')
+            proof = prior['plan'].get('orphan') or {}
+            supplied = orphan_change is not None or successor_run is not None
+            c.require(prior['digest'] == digest and prior['choice'] == choice and
+                      (not supplied or (orphan_change, successor_run) == (proof.get('change'), proof.get('run_id'))),
+                      'git-alignment-guided-stale')
             if prior['state'] == 'COMPLETED':
                 return prior
         options, env = context(project)
@@ -1085,11 +1211,15 @@ def guided_apply(project, request_id, branch, digest, choice):
         else:
             other = Event.objects.filter(project=project, kind=GUIDED, data__branch=branch).order_by('-pk').first()
             c.require(not other or other.data['state'] == 'COMPLETED', 'git-alignment-guided-other-receipt')
-            preview = guided_preview(project, branch)
+            preview = guided_preview(project, branch, orphan_change=orphan_change, successor_run=successor_run)
             c.require(preview['digest'] == digest, 'git-alignment-guided-stale')
             plan = {key: preview[key] for key in ('branch', 'target', 'tip', 'primary', 'checkout',
                                                  'owner', 'fingerprint', 'merge_tree')}
             c.require(choice != 'MERGE_REMOVE' or plan['merge_tree'], 'git-alignment-guided-merge-conflict')
+            if 'orphan' in preview:
+                plan['orphan'] = preview['orphan']
+        orphan = plan.get('orphan')
+        c.require(not orphan or choice == 'REMOVE', 'git-alignment-orphan-backup-required')
         if choice == 'KEEP':
             return _guided_evidence(project, request_id, plan, state='COMPLETED', choice=choice, digest=digest)
         fields = {'choice': choice, 'digest': digest}
@@ -1116,6 +1246,21 @@ def guided_apply(project, request_id, branch, digest, choice):
             if purge_pending:
                 c.require(choice == 'REMOVE_PURGE', 'git-alignment-guided-choice-invalid')
                 return finish_purge()
+            if orphan:
+                trees = _worktrees(project, options, env)
+                heads = local_heads(project, options, env, trees=trees)
+                c.require(plan['target'] == _target(project) and plan['target'] in heads,
+                          'git-alignment-guided-stale')
+                location = heads.get(ref, (None, ''))[1]
+                _guided_owner(project, ref, location, trees, orphan=True)
+                observed = _orphan_successor(project, plan['target'], tip, heads[plan['target']][0],
+                                             options, env, orphan['change'], orphan['run_id'])
+                c.require(observed == {key: value for key, value in orphan.items() if key != 'delta'},
+                          'git-alignment-guided-stale')
+                if location:
+                    c.require(location in (checkout, fields.get('staging')) and
+                              _orphan_delta(project, location, observed, options, env) == orphan['delta'],
+                              'git-alignment-guided-stale')
             if 'backup' not in fields:
                 backup = capture(project, plan, options, env, c.digest([request_id, digest]))
                 checkpoint('BACKED_UP', backup=backup)
@@ -1129,7 +1274,7 @@ def guided_apply(project, request_id, branch, digest, choice):
                           and heads[ref][0] == tip, 'git-alignment-guided-stale')
                 location = heads[ref][1]
                 if not fields.get('staging') or location == checkout:
-                    owner = _guided_owner(project, ref, checkout, trees)
+                    owner = _guided_owner(project, ref, checkout, trees, orphan=bool(orphan))
                     c.require((owner.pk if owner else None) == plan['owner'], 'git-alignment-guided-stale')
                 elif plan['owner']:
                     owner = Run.objects.get(pk=plan['owner'], project=project)

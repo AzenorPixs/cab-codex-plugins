@@ -1,6 +1,6 @@
 ---
 description: CCAB — mandat correctif CAB sous SCM/CICD
-version: 4.30.2
+version: 4.30.3
 ---
 
 L'invocation explicite de CCAB autorise les correctifs CAB nécessaires sous
