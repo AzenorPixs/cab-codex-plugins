@@ -1,4 +1,4 @@
-Version : 4.28.12
+Version : 4.29.1
 
 La migration `0039_ccab_incident_table` renomme la table des incidents en `ccab`. Elle conserve les identifiants, relations, preuves, claims et résolutions. Sauvegarder avant migration et vérifier l’empreinte canonique complète du registre avant/après à une frontière coordonnée.
 
@@ -485,22 +485,25 @@ migrent uniquement une base déjà initialisée, redémarrent et vérifient le m
 reçu. Un effet incertain n’est pas réémis. Une première installation reste en
 mode Web bootstrap ; le parcours authentifié crée la base et ses tables.
 
-Sur PostgreSQL localisé, `cab_app` reçoit `lc_messages=C` uniquement
+Sur PostgreSQL localisé, `cab` reçoit `lc_messages=C` uniquement
 dans la base CAB. Electric 1.8.1 utilise le libellé anglais de PostgreSQL pour
 reconnaître le slot persistant existant au redémarrage. La mise à niveau vérifie
 le slot avant de démarrer CAB. En cas de `electric-replication-slot-incompatible`,
 examiner sa base, son plugin, sa persistance et son état WAL avant toute reprise.
 Le paquet conserve le slot et le stockage des abonnements lors de ce refus.
 
-`cab_app` possède la base CAB et ses objets applicatifs. Il sert aux
-connexions Django, aux migrations, à `pg_dump` et à Electric. Le paquet
-configure son attribut de réplication et conserve son mot de passe pendant
-une mise à niveau. Les anciens noms de rôles utiles aux migrations
-historiques sont conservés sans possibilité de connexion ni de réplication.
+`cab` possède la base CAB et ses objets applicatifs. Il sert aux connexions
+Django, aux migrations, à `pg_dump` et à Electric dès le premier démarrage.
+À la mise à niveau, l’installateur renomme `cab_app` en place avant de mettre
+à jour la configuration. Les droits, les données, la publication et le slot
+sont conservés. Une collision sur le nom `cab` bloque la conversion. Un
+ancien vérificateur de mot de passe MD5 est converti en SCRAM avec le même
+mot de passe. Les rôles historiques requis par les migrations restent sans
+connexion ni réplication.
 
 Avant le transfert des propriétaires, l’installateur conserve le dump du
 cluster et la configuration de la version précédente dans le répertoire
-privé `postgresql-migrations/before-single-account` de l’état CAB.
+privé `postgresql-migrations/before-account-rename` de l’état CAB.
 Pour préparer un retour hors ligne après conversion, vérifier le SHA-256 de
 `cluster.sql` avec `manifest.json`. Initialiser un cluster isolé de même
 version avec le superutilisateur `postgres`. Dans une copie privée du dump,
@@ -2049,7 +2052,7 @@ Pour 3.2.17, les releases DIU restent différées sur choix explicite du dévelo
 
 ## Référentiels et modèles du paquet Debian
 
-La configuration Debian applique le schéma avec `cab_app` avant de réconcilier la publication Electric. Une reprise conserve la migration déjà appliquée.
+La configuration Debian applique le schéma avec `cab` avant de réconcilier la publication Electric. Une reprise conserve la migration déjà appliquée.
 
 Le manifeste installe aussi `integrations/templates/` dans
 `/usr/share/cab/templates/`. Le catalogue standard de Forgejo 16.0.2 est conservé

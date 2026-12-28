@@ -10,7 +10,10 @@ import subprocess
 import tempfile
 import time
 
-from .core.database_roles import ACCOUNT, CONVERT_ROLES_SQL, LEGACY_FIELDS, UNIFIED_ROLE_SQL
+from .core.database_roles import (
+    ACCOUNT, LEGACY_FIELDS, PREVIOUS_ACCOUNT, PREVIOUS_UNIFIED_ROLE_SQL, UNIFIED_ROLE_SQL,
+    rename_account_sql,
+)
 from .paths import CONFIG, STATE, atomic_json, config, private_dir, read_json
 
 SUPPORTED = (17, 18)
@@ -78,7 +81,8 @@ def qualify(cfg: dict, major: int) -> None:
         raise PostgreSQLError('postgres-logical-replication-required')
     legacy = """SELECT count(*) FROM pg_roles
                 WHERE rolname IN ('cab_owner','cab_migrate','cab_app','cab_electric')"""
-    if sql(port, UNIFIED_ROLE_SQL) != 't' and sql(port, legacy) != '4':
+    if (sql(port, UNIFIED_ROLE_SQL) != 't' and sql(port, PREVIOUS_UNIFIED_ROLE_SQL) != 't'
+            and sql(port, legacy) != '4'):
         raise PostgreSQLError('postgres-cab-roles-missing')
     if sql(port, "SELECT count(*) FROM django_migrations", cfg['database']) == '0':
         raise PostgreSQLError('postgres-cab-schema-missing')
@@ -88,33 +92,55 @@ def quote_identifier(value: str) -> str:
     return '"' + value.replace('"', '""') + '"'
 
 
-def convert_account(cfg: dict) -> dict:
-    """Convertit l'identité PostgreSQL après qualification du cluster et du slot."""
+def verify_account_login(cfg: dict, account: str, *, replace_md5: bool = False) -> str | None:
+    """Vérifie le mot de passe existant et réencode le seul cas MD5 avant le renommage."""
     import psycopg
 
-    port, database = cfg['database_port'], cfg['database']
-    if database != 'cab' or cfg.get('database_user') != ACCOUNT:
-        raise PostgreSQLError('postgres-cab-account-configuration-invalid')
-    if sql(port, UNIFIED_ROLE_SQL) == 't' and not any(key in cfg for key in LEGACY_FIELDS):
-        return cfg
-
-    # Le mot de passe applicatif doit fonctionner avant toute désactivation des autres comptes.
     try:
-        with psycopg.connect(dbname=database, host=cfg['database_host'], port=port,
-                             user=ACCOUNT, password=cfg['database_password'], connect_timeout=5):
-            pass
+        with psycopg.connect(dbname=cfg['database'], host=cfg['database_host'], port=cfg['database_port'],
+                             user=account, password=cfg['database_password'], connect_timeout=5) as connection:
+            if replace_md5:
+                # PostgreSQL efface un vérificateur MD5 quand le nom du rôle change.
+                return connection.pgconn.encrypt_password(
+                    cfg['database_password'].encode(), ACCOUNT.encode(), b'scram-sha-256').decode()
     except psycopg.Error as error:
         raise PostgreSQLError('postgres-cab-app-login-failed') from error
+    return None
 
-    if sql(port, UNIFIED_ROLE_SQL) != 't':
+
+def convert_account(cfg: dict) -> dict:
+    """Convertit l’identité PostgreSQL après qualification du cluster et du slot."""
+    port, database = cfg['database_port'], cfg['database']
+    if database != 'cab' or cfg.get('database_user') not in (ACCOUNT, PREVIOUS_ACCOUNT):
+        raise PostgreSQLError('postgres-cab-account-configuration-invalid')
+    ready = sql(port, UNIFIED_ROLE_SQL) == 't'
+    if ready and cfg['database_user'] == ACCOUNT and not any(key in cfg for key in LEGACY_FIELDS):
+        return cfg
+
+    if ready:
+        # Le renommage a déjà été validé dans PostgreSQL avant l’écriture du JSON.
+        if sql(port, "SELECT EXISTS (SELECT FROM pg_roles WHERE rolname = 'cab_app')") == 't':
+            raise PostgreSQLError('postgres-cab-account-name-collision')
+    else:
+        if sql(port, "SELECT EXISTS (SELECT FROM pg_roles WHERE rolname = 'cab')") == 't':
+            raise PostgreSQLError('postgres-cab-account-name-collision')
+        if cfg['database_user'] != PREVIOUS_ACCOUNT:
+            raise PostgreSQLError('postgres-cab-account-configuration-invalid')
         if sql(port, "SELECT count(*) FROM pg_database WHERE NOT datistemplate AND datname NOT IN ('postgres','cab')") != '0':
             raise PostgreSQLError('postgres-cab-account-cluster-not-exclusive')
+        legacy = sql(port, PREVIOUS_UNIFIED_ROLE_SQL) != 't'
+        md5_password = sql(port, """
+            SELECT COALESCE(rolpassword LIKE 'md5%', false) FROM pg_authid WHERE rolname = 'cab_app'
+        """) == 't'
+        verifier = verify_account_login(cfg, PREVIOUS_ACCOUNT, replace_md5=md5_password)
         preserve_account_backup(cfg)
-        sql(port, CONVERT_ROLES_SQL, database)
+        sql(port, rename_account_sql(consolidate=legacy, password=verifier), database)
         if sql(port, UNIFIED_ROLE_SQL) != 't':
             raise PostgreSQLError('postgres-cab-account-conversion-unconfirmed')
 
+    verify_account_login(cfg, ACCOUNT)
     converted = {key: value for key, value in cfg.items() if key not in LEGACY_FIELDS}
+    converted['database_user'] = ACCOUNT
     atomic_json(CONFIG, converted)
     return converted
 
@@ -122,7 +148,7 @@ def convert_account(cfg: dict) -> dict:
 def preserve_account_backup(cfg: dict) -> None:
     """Conserve une sauvegarde privée restaurable, rôles compris, avant conversion."""
     parent = private_dir(STATE / 'postgresql-migrations')
-    destination = parent / 'before-single-account'
+    destination = parent / 'before-account-rename'
     if destination.exists():
         manifest = read_json(destination / 'manifest.json', {})
         with (destination / 'cluster.sql').open('rb') as stream:
@@ -131,7 +157,7 @@ def preserve_account_backup(cfg: dict) -> None:
             raise PostgreSQLError('postgres-cab-account-backup-divergent')
         return
 
-    with tempfile.TemporaryDirectory(prefix='.single-account-', dir=parent) as temporary:
+    with tempfile.TemporaryDirectory(prefix='.account-rename-', dir=parent) as temporary:
         staging = private_dir(Path(temporary) / 'backup')
         dump = staging / 'cluster.sql'
         source = cfg['postgresql']
@@ -172,7 +198,10 @@ def fingerprint(cfg: dict) -> dict:
     names = json.loads(sql(port, "SELECT COALESCE(json_agg(sequencename ORDER BY sequencename),'[]') FROM pg_sequences WHERE schemaname='public'", database))
     for name in names:
         sequences[name] = sql(port, 'SELECT last_value::text || \':\' || is_called::text FROM public.' + quote_identifier(name), database)
-    roles = sql(port, "SELECT json_agg(row(rolname,rolcanlogin,rolreplication)::text ORDER BY rolname) FROM pg_roles WHERE rolname LIKE 'cab_%'")
+    roles = sql(port, """
+        SELECT json_agg(row(rolname,rolcanlogin,rolreplication)::text ORDER BY rolname)
+        FROM pg_roles WHERE rolname = 'cab' OR rolname LIKE 'cab_%'
+    """)
     publication = sql(port, "SELECT COALESCE(json_agg(row(pubname,schemaname,tablename,attnames,rowfilter)::text ORDER BY pubname,schemaname,tablename),'[]') FROM pg_publication_tables", database)
     return {'tables': tables, 'sequences': sequences, 'roles': roles, 'publications': publication}
 

@@ -1,6 +1,6 @@
 # TECHNICAL.md — Codex Approval Bridge (CAB)
 
-Version : 4.28.11
+Version : 4.29.1
 
 ## Catalogue des modèles de projet
 
@@ -2761,7 +2761,7 @@ distincts du fichier exploitable et de sa dernière réussite.
 `project.env` et leur révision monotone. `project_metadata_projection` est
 actualisée dans la même transaction : Electric exige REPLICA IDENTITY FULL,
 cette table ne contient donc que id et public_metadata. Electric utilise
-`cab_app` sur une interface locale. Le proxy CAB fixe la table et les
+`cab` sur une interface locale. Le proxy CAB fixe la table et les
 colonnes de la shape et exige l’accès au projet, comme pour la relecture.
 La liste des variables est dans
 la spécification system-platform ; une valeur absente ou non vérifiable est

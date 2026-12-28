@@ -9,7 +9,7 @@ import secrets
 import subprocess
 import sys
 from . import __version__
-from .core.database_roles import CONVERT_ROLES_SQL, ELECTRIC_MESSAGES_SQL, HISTORICAL_ROLE_SQL, LEGACY_FIELDS
+from .core.database_roles import ACCOUNT, ELECTRIC_MESSAGES_SQL, HISTORICAL_ROLE_SQL, LEGACY_FIELDS, rename_account_sql
 from .paths import CONFIG,STATE,atomic_json,config,private_dir,read_json,secret,runtime_config
 
 class BootstrapError(Exception):pass
@@ -158,29 +158,37 @@ def initialize(data,token):
                 if exists and not cfg.get('initializing'):
                     raise BootstrapError('existing-cab-database-requires-reconciliation')
                 cursor.execute("SELECT 1 FROM pg_roles WHERE rolname='cab_app'")
-                if not cursor.fetchone():
-                    cursor.execute('CREATE ROLE cab_app')
-                cursor.execute(sql.SQL('ALTER ROLE cab_app LOGIN REPLICATION PASSWORD {}').format(
-                    sql.Literal(database_password)))
+                rename_existing = bool(cursor.fetchone())
+                cursor.execute("SELECT 1 FROM pg_roles WHERE rolname='cab'")
+                account_exists = bool(cursor.fetchone())
+                if rename_existing and (account_exists or not exists):
+                    raise BootstrapError('postgres-cab-account-name-collision')
+                if account_exists and not exists and not cfg.get('initializing'):
+                    raise BootstrapError('postgres-cab-account-name-collision')
+                if not rename_existing:
+                    if not account_exists:
+                        cursor.execute('CREATE ROLE cab')
+                    cursor.execute(sql.SQL('ALTER ROLE cab LOGIN REPLICATION PASSWORD {}').format(
+                        sql.Literal(database_password)))
                 cursor.execute(HISTORICAL_ROLE_SQL)
                 if not exists:
-                    cursor.execute('CREATE DATABASE cab OWNER cab_app')
-                cursor.execute(ELECTRIC_MESSAGES_SQL)
+                    cursor.execute('CREATE DATABASE cab OWNER cab')
+                if not rename_existing:
+                    cursor.execute(ELECTRIC_MESSAGES_SQL)
             legacy_initialization = any(key in cfg for key in LEGACY_FIELDS)
             cfg.update(initializing=True, database='cab', database_host=host, database_port=port,
-                       database_user='cab_app', database_password=database_password,
+                       database_user=ACCOUNT, database_password=database_password,
                        electric_secret=cfg.get('electric_secret') or secrets.token_urlsafe(48),
                        schema_version=1, version=__version__)
             if not admin_dsn:cfg['postgresql']=reference(int(major),port)
-            atomic_json(CONFIG,cfg)
             db_admin=psycopg.connect(dbname='cab',user=admin.info.user,password=admin.info.password,host=host,port=port,autocommit=True) if admin_dsn else _LocalAdmin(port,'cab')
             try:
-                if legacy_initialization:
+                if rename_existing:
                     with db_admin.cursor() as cursor:
-                        cursor.execute(CONVERT_ROLES_SQL)
-                    for key in LEGACY_FIELDS:
-                        cfg.pop(key, None)
-                    atomic_json(CONFIG, cfg)
+                        cursor.execute(rename_account_sql(consolidate=legacy_initialization, password=database_password))
+                for key in LEGACY_FIELDS:
+                    cfg.pop(key, None)
+                atomic_json(CONFIG, cfg)
                 env={**os.environ,'DJANGO_SETTINGS_MODULE':'cab_platform.settings'}
                 p=subprocess.run([sys.executable,'-m','django','migrate','--noinput'],env=env,text=True,capture_output=True,timeout=120)
                 if p.returncode:raise BootstrapError('django-migration-failed')
@@ -226,12 +234,12 @@ def initialize(data,token):
                     cursor.execute(INCIDENT_STATE_ELECTRIC_SQL)
                     cursor.execute(ACTION_CATALOG_ELECTRIC_SQL)
                     cursor.execute(ADMINISTRATION_ELECTRIC_SQL)
-                    cursor.execute('ALTER PUBLICATION electric_publication_default OWNER TO cab_app')
+                    cursor.execute('ALTER PUBLICATION electric_publication_default OWNER TO cab')
             finally:db_admin.close()
             # L’API du processus courant reconnecte le nouveau compte après migration.
             from django.conf import settings
             from django.db import connections
-            settings.DATABASES['default'].update(NAME='cab',USER='cab_app',PASSWORD=database_password,HOST=host,PORT=port)
+            settings.DATABASES['default'].update(NAME='cab',USER=ACCOUNT,PASSWORD=database_password,HOST=host,PORT=port)
             connections.close_all();connections['default'].settings_dict.update(settings.DATABASES['default'])
             from django.contrib.auth import get_user_model
             user,created=get_user_model().objects.get_or_create(username=username,defaults={'is_staff':True,'is_superuser':True})

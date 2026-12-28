@@ -61,7 +61,7 @@ class PostgreSQLAccountTests(unittest.TestCase):
         return self.pg('psql', '-XAtq', '-v', 'ON_ERROR_STOP=1', '-h', self.sock, '-p', str(port),
                        '-U', 'postgres', '-d', database, input=statement).strip()
 
-    def test_bootstrap_uses_one_login_and_creates_the_django_schema(self):
+    def test_bootstrap_creates_cab_and_resumes_a_previous_bootstrap(self):
         self.sql(self.port, f"ALTER ROLE postgres PASSWORD '{ADMIN_PASSWORD}';")
         environment = dict(os.environ, CAB_CONFIG=str(self.root / 'cab.json'),
                            CAB_STATE_DIR=str(self.root / 'state'),
@@ -83,43 +83,83 @@ assert status["initialized"], status
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(self.sql(self.port, UNIFIED_ROLE_SQL), 't')
         self.assertGreater(int(self.sql(self.port, 'SELECT count(*) FROM django_migrations', 'cab')), 100)
+        self.assertEqual(json.loads((self.root / 'cab.json').read_text())['database_user'], 'cab')
+        self.assertEqual(self.sql(self.port, "SELECT count(*) FROM pg_roles WHERE rolname='cab_app'"), '0')
         self.assertEqual(self.sql(self.port, """
             SELECT pubowner::regrole FROM pg_publication WHERE pubname = 'electric_publication_default'
-        """, 'cab'), 'cab_app')
+        """, 'cab'), 'cab')
+
+        self.sql(self.port, 'ALTER ROLE cab RENAME TO cab_app;')
+        config_path = self.root / 'cab.json'
+        cfg = json.loads(config_path.read_text())
+        cfg.update(database_user='cab_app', initialized=False, initializing=True)
+        postgresql.atomic_json(config_path, cfg)
+        result = subprocess.run([sys.executable, '-c', program], env=environment,
+                                capture_output=True, text=True, timeout=130)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(json.loads(config_path.read_text())['database_user'], 'cab')
+        self.assertEqual(self.sql(self.port, UNIFIED_ROLE_SQL), 't')
 
     def test_conversion_keeps_ownership_data_backup_and_electric_slot(self):
+        self.verify_conversion(legacy=True)
+
+    def test_rename_keeps_role_oid_and_resumes_after_configuration_write_fails(self):
+        self.verify_conversion(legacy=False)
+
+    def setup_previous_installation(self, *, legacy):
+        if legacy:
+            self.sql(self.port, f"""
+                CREATE ROLE cab_owner;
+                CREATE ROLE cab_migrate LOGIN;
+                CREATE ROLE cab_electric LOGIN REPLICATION PASSWORD '{ELECTRIC_PASSWORD}';
+                CREATE ROLE cab_app LOGIN PASSWORD '{APP_PASSWORD}';
+                GRANT cab_owner TO cab_migrate;
+                CREATE DATABASE cab OWNER cab_owner;
+            """)
+            database_owner, table_owner, electric_role = 'cab_owner', 'cab_migrate', 'cab_electric'
+            electric_password = ELECTRIC_PASSWORD
+        else:
+            self.sql(self.port, f"""
+                CREATE ROLE cab_app LOGIN REPLICATION PASSWORD '{APP_PASSWORD}';
+                CREATE ROLE cab_electric NOLOGIN;
+                CREATE DATABASE cab OWNER cab_app;
+            """)
+            database_owner = table_owner = electric_role = 'cab_app'
+            electric_password = APP_PASSWORD
         self.sql(self.port, f"""
-            CREATE ROLE cab_owner;
-            CREATE ROLE cab_migrate LOGIN;
-            CREATE ROLE cab_electric LOGIN REPLICATION PASSWORD '{ELECTRIC_PASSWORD}';
-            CREATE ROLE cab_app LOGIN PASSWORD '{APP_PASSWORD}';
-            GRANT cab_owner TO cab_migrate;
-            CREATE DATABASE cab OWNER cab_owner;
-            ALTER ROLE cab_electric IN DATABASE cab SET lc_messages TO 'C';
+            ALTER ROLE {electric_role} IN DATABASE cab SET lc_messages TO 'C';
         """)
-        self.sql(self.port, """
-            GRANT CREATE ON SCHEMA public TO cab_migrate;
-            SET ROLE cab_migrate;
+        if legacy:
+            self.sql(self.port, 'GRANT CREATE ON SCHEMA public TO cab_migrate;', 'cab')
+        self.sql(self.port, f"""
+            SET ROLE {table_owner};
             CREATE TABLE projection (id int PRIMARY KEY, label text, hidden text);
             ALTER TABLE projection REPLICA IDENTITY FULL;
             CREATE TABLE limited_projection (id int PRIMARY KEY, label text, hidden text);
             INSERT INTO projection VALUES (1, 'avant', 'interne');
-            GRANT SELECT ON projection TO cab_electric;
+            GRANT SELECT ON projection TO {electric_role};
             RESET ROLE;
             CREATE PUBLICATION electric_publication_default FOR TABLE projection;
             CREATE PUBLICATION limited_publication FOR TABLE limited_projection (id, label);
-            GRANT CREATE ON DATABASE cab TO cab_electric;
-            ALTER PUBLICATION electric_publication_default OWNER TO cab_electric;
-            ALTER PUBLICATION limited_publication OWNER TO cab_electric;
-            REVOKE CREATE ON DATABASE cab FROM cab_electric;
+            GRANT CREATE ON DATABASE cab TO {electric_role};
+            ALTER PUBLICATION electric_publication_default OWNER TO {electric_role};
+            ALTER PUBLICATION limited_publication OWNER TO {electric_role};
         """, 'cab')
+        if legacy:
+            self.sql(self.port, 'REVOKE CREATE ON DATABASE cab FROM cab_electric;')
+        return database_owner, table_owner, electric_role, electric_password
+
+    def verify_conversion(self, *, legacy):
+        database_owner, table_owner, electric_role, electric_password = self.setup_previous_installation(legacy=legacy)
+        role_oid = self.sql(self.port, "SELECT oid FROM pg_roles WHERE rolname='cab_app'")
         cfg = {'initialized': True, 'database': 'cab', 'database_host': '127.0.0.1',
                'database_port': self.port, 'database_user': 'cab_app', 'database_password': APP_PASSWORD,
-               'migrator_user': 'cab_migrate', 'migrator_password': 'temporary-unused',
-               'electric_user': 'cab_electric', 'electric_password': ELECTRIC_PASSWORD,
                'electric_port': available_port(), 'electric_secret': SHAPE_SECRET,
                'postgresql': postgresql.reference(17, self.port)}
-        with self.electric({**cfg, 'database_user': 'cab_electric', 'database_password': ELECTRIC_PASSWORD}):
+        if legacy:
+            cfg.update(migrator_user='cab_migrate', migrator_password='temporary-unused',
+                       electric_user=electric_role, electric_password=electric_password)
+        with self.electric({**cfg, 'database_user': electric_role, 'database_password': electric_password}):
             headers, snapshot = self.shape(cfg, offset='-1')
             self.assertTrue(any(row.get('value', {}).get('label') == 'avant' for row in snapshot))
         slot = self.sql(self.port, """
@@ -134,6 +174,7 @@ assert status["initialized"], status
                                        'limited_publication|limited_projection|{id,label}')
 
         config_path = self.root / 'cab.json'
+        postgresql.atomic_json(config_path, cfg)
         rollback_state = self.root / 'rollback-state'
         run_process = subprocess.run
         dump_command = ['/usr/sbin/runuser', '-u', 'postgres', '--', str(PG_BIN / 'pg_dumpall'),
@@ -145,18 +186,34 @@ assert status["initialized"], status
                 argv = [PG_BIN / 'pg_dumpall', '-U', 'postgres', '-h', self.sock, '-p', str(self.port)]
             return run_process(argv, **kwargs)
 
+        atomic_json = postgresql.atomic_json
+
+        def interrupt_config(path, value):
+            if path == config_path:
+                raise OSError('fixture-config-interrupted')
+            atomic_json(path, value)
+
         with patch.object(postgresql, 'sql', self.sql), patch.object(postgresql, 'CONFIG', config_path), \
                 patch.object(postgresql, 'STATE', rollback_state), \
                 patch.object(subprocess, 'run', side_effect=use_isolated_socket) as processes:
+            if not legacy:
+                with patch.object(postgresql, 'atomic_json', side_effect=interrupt_config), \
+                        self.assertRaisesRegex(OSError, 'fixture-config-interrupted'):
+                    postgresql.convert_account(cfg)
+                self.assertEqual(json.loads(config_path.read_text())['database_user'], 'cab_app')
+                self.assertEqual(self.sql(self.port, UNIFIED_ROLE_SQL), 't')
             converted = postgresql.convert_account(cfg)
             self.assertEqual(postgresql.convert_account(cfg), converted)
             self.assertEqual(postgresql.convert_account(converted), converted)
             self.assertEqual(sum(call.args[0] == dump_command for call in processes.call_args_list), 1)
         for key in ('migrator_user', 'migrator_password', 'electric_user', 'electric_password'):
             self.assertNotIn(key, converted)
+        self.assertEqual(converted['database_user'], 'cab')
+        self.assertEqual(self.sql(self.port, "SELECT oid FROM pg_roles WHERE rolname='cab'"), role_oid)
+        self.assertEqual(self.sql(self.port, "SELECT count(*) FROM pg_roles WHERE rolname='cab_app'"), '0')
         self.assertEqual(self.sql(self.port, UNIFIED_ROLE_SQL), 't')
-        self.assertEqual(self.sql(self.port, "SELECT relowner::regrole FROM pg_class WHERE oid='projection'::regclass", 'cab'), 'cab_app')
-        self.assertEqual(self.sql(self.port, "SELECT DISTINCT pubowner::regrole FROM pg_publication", 'cab'), 'cab_app')
+        self.assertEqual(self.sql(self.port, "SELECT relowner::regrole FROM pg_class WHERE oid='projection'::regclass", 'cab'), 'cab')
+        self.assertEqual(self.sql(self.port, "SELECT DISTINCT pubowner::regrole FROM pg_publication", 'cab'), 'cab')
         self.assertEqual(self.sql(self.port, publication_query, 'cab'), publications)
         self.assertEqual(self.sql(self.port, """
             SELECT slot_name, restart_lsn FROM pg_replication_slots WHERE database = 'cab'
@@ -164,7 +221,7 @@ assert status["initialized"], status
 
         import psycopg
         with psycopg.connect(host='127.0.0.1', port=self.port, dbname='cab',
-                             user='cab_app', password=APP_PASSWORD) as connection:
+                             user='cab', password=APP_PASSWORD) as connection:
             connection.execute('CREATE TABLE owner_check (id int)')
             connection.execute('ALTER TABLE owner_check ADD COLUMN label text')
             connection.execute('DROP TABLE owner_check')
@@ -180,16 +237,17 @@ assert status["initialized"], status
         with patch.object(maintenance, 'config', return_value=converted), \
                 patch.object(maintenance, 'STATE', private_state), patch.object(maintenance.os, 'getuid', return_value=0):
             maintenance.backup(backup)
-        self.sql(self.port, 'CREATE DATABASE cab_restore OWNER cab_app;')
-        self.pg('pg_restore', '-h', self.sock, '-p', str(self.port), '-U', 'cab_app',
+        self.sql(self.port, 'CREATE DATABASE cab_restore OWNER cab;')
+        self.pg('pg_restore', '-h', self.sock, '-p', str(self.port), '-U', 'cab',
                 '--no-owner', '--no-privileges', '-d', 'cab_restore', backup / 'cab.dump')
         self.assertEqual(self.sql(self.port, 'SELECT count(*) FROM projection', 'cab_restore'), '2')
 
-        rollback = rollback_state / 'postgresql-migrations' / 'before-single-account'
+        rollback = rollback_state / 'postgresql-migrations' / 'before-account-rename'
         self.assertTrue(json.loads((rollback / 'cab.json').read_text()) == cfg)
-        self.check_legacy_restore(rollback / 'cluster.sql')
+        self.check_previous_restore(rollback / 'cluster.sql', (database_owner, table_owner, electric_role),
+                                    electric_password)
 
-    def check_legacy_restore(self, dump_path):
+    def check_previous_restore(self, dump_path, owners, electric_password):
         restoration_user = 'postgres'
         socket_dir, port = self.start_postgres(self.root / 'rollback', restoration_user)
         args = ['-XAtq', '-v', 'ON_ERROR_STOP=1', '-h', socket_dir, '-p', str(port), '-U', restoration_user]
@@ -208,12 +266,37 @@ assert status["initialized"], status
             FROM pg_database d, pg_class c, pg_publication p
             WHERE d.datname = 'cab' AND c.oid = 'projection'::regclass
               AND p.pubname = 'electric_publication_default'
-        """).strip(), 'cab_owner|cab_migrate|cab_electric')
+        """).strip(), '|'.join(owners))
 
         import psycopg
-        with psycopg.connect(host='127.0.0.1', port=port, dbname='cab', user='cab_electric',
-                             password=ELECTRIC_PASSWORD) as connection:
+        with psycopg.connect(host='127.0.0.1', port=port, dbname='cab', user=owners[-1],
+                             password=electric_password) as connection:
             self.assertEqual(connection.execute('SELECT label FROM projection').fetchall(), [('avant',)])
+
+    def test_conflicting_role_refuses_before_creating_a_backup(self):
+        self.setup_previous_installation(legacy=False)
+        self.sql(self.port, 'CREATE ROLE cab NOLOGIN;')
+        cfg = {'database': 'cab', 'database_port': self.port, 'database_user': 'cab_app'}
+        with patch.object(postgresql, 'sql', self.sql), \
+                patch.object(postgresql, 'preserve_account_backup') as backup:
+            with self.assertRaisesRegex(postgresql.PostgreSQLError, 'postgres-cab-account-name-collision'):
+                postgresql.convert_account(cfg)
+        backup.assert_not_called()
+        self.assertEqual(self.sql(self.port, "SELECT datdba::regrole FROM pg_database WHERE datname='cab'"), 'cab_app')
+        self.assertEqual(self.sql(self.port, "SELECT rolcanlogin FROM pg_roles WHERE rolname='cab'"), 'f')
+
+    def test_old_md5_password_is_reencoded_without_changing_the_password(self):
+        self.setup_previous_installation(legacy=False)
+        self.sql(self.port, f"SET password_encryption TO 'md5'; ALTER ROLE cab_app PASSWORD '{APP_PASSWORD}';")
+        cfg = {'database': 'cab', 'database_host': str(self.sock), 'database_port': self.port,
+               'database_user': 'cab_app', 'database_password': APP_PASSWORD}
+        with patch.object(postgresql, 'sql', self.sql), patch.object(postgresql, 'CONFIG', self.root / 'cab.json'), \
+                patch.object(postgresql, 'preserve_account_backup'):
+            converted = postgresql.convert_account(cfg)
+        self.assertEqual(self.sql(self.port, """
+            SELECT rolpassword LIKE 'SCRAM-SHA-256$%' FROM pg_authid WHERE rolname = 'cab'
+        """), 't')
+        postgresql.verify_account_login({**converted, 'database_host': '127.0.0.1'}, 'cab')
 
     @contextmanager
     def electric(self, cfg):

@@ -11,8 +11,15 @@ CREATE TABLE public.change_pin_projection (
     CONSTRAINT cab_change_pin_identity UNIQUE (actor_id, change_id, source)
 );
 CREATE INDEX cab_change_pin_project_actor ON public.change_pin_projection(project_id, actor_id);
-GRANT SELECT, INSERT, UPDATE, DELETE ON public.change_pin_projection TO cab_app;
-GRANT USAGE, SELECT ON SEQUENCE public.change_pin_projection_id_seq TO cab_app;
+DO $$
+DECLARE
+    app_role name;
+BEGIN
+    SELECT rolname INTO STRICT app_role
+      FROM pg_roles WHERE rolname IN ('cab', 'cab_app') ORDER BY rolname LIMIT 1;
+    EXECUTE format('GRANT SELECT, INSERT, UPDATE, DELETE ON public.change_pin_projection TO %I', app_role);
+    EXECUTE format('GRANT USAGE, SELECT ON SEQUENCE public.change_pin_projection_id_seq TO %I', app_role);
+END $$;
 GRANT SELECT (id, actor_id, project_id, change_id, source) ON public.change_pin_projection TO cab_electric;
 ALTER TABLE public.change_pin_projection REPLICA IDENTITY FULL;
 """

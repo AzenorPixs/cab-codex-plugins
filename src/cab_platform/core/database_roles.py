@@ -1,8 +1,9 @@
 """Identité de connexion PostgreSQL et conversion des anciens rôles CAB."""
 
-ACCOUNT = 'cab_app'
+ACCOUNT = 'cab'
+PREVIOUS_ACCOUNT = 'cab_app'
 LEGACY_FIELDS = ('migrator_user', 'migrator_password', 'electric_user', 'electric_password')
-ELECTRIC_MESSAGES_SQL = "ALTER ROLE cab_app IN DATABASE cab SET lc_messages TO 'C';"
+ELECTRIC_MESSAGES_SQL = "ALTER ROLE cab IN DATABASE cab SET lc_messages TO 'C';"
 
 # Les migrations historiques contiennent des GRANT vers ce rôle de compatibilité.
 HISTORICAL_ROLE_SQL = """
@@ -13,40 +14,51 @@ DO $$ BEGIN
 END $$;
 """
 
-UNIFIED_ROLE_SQL = """
+_UNIFIED_ROLE_SQL = """
 SELECT EXISTS (
     SELECT FROM pg_database d JOIN pg_roles r ON r.oid = d.datdba
-    WHERE d.datname = 'cab' AND r.rolname = 'cab_app'
+    WHERE d.datname = 'cab' AND r.rolname = '{account}'
       AND r.rolcanlogin AND r.rolreplication AND NOT r.rolsuper
 ) AND NOT EXISTS (
     SELECT FROM pg_roles
-    WHERE rolname IN ('cab_owner', 'cab_migrate', 'cab_electric')
+    WHERE rolname IN ('cab_owner', 'cab_migrate', 'cab_electric', '{other_account}')
       AND (rolcanlogin OR rolreplication)
 )
 """
 
-CONVERT_ROLES_SQL = """
-BEGIN;
-DO $$
-DECLARE
-    old_role text;
-    database_id oid;
-BEGIN
-    SELECT oid INTO STRICT database_id FROM pg_database WHERE datname = 'cab';
+UNIFIED_ROLE_SQL = _UNIFIED_ROLE_SQL.format(account=ACCOUNT, other_account=PREVIOUS_ACCOUNT)
+PREVIOUS_UNIFIED_ROLE_SQL = _UNIFIED_ROLE_SQL.format(account=PREVIOUS_ACCOUNT, other_account=ACCOUNT)
+
+_RENAME_ROLE_SQL = """
+DO $$ BEGIN
     IF current_database() <> 'cab'
         OR EXISTS (SELECT FROM pg_database WHERE NOT datistemplate AND datname NOT IN ('cab', 'postgres'))
     THEN
         RAISE EXCEPTION 'postgres-cab-account-cluster-not-exclusive';
     END IF;
+    IF EXISTS (SELECT FROM pg_roles WHERE rolname = 'cab') THEN
+        RAISE EXCEPTION 'postgres-cab-account-name-collision';
+    END IF;
     IF EXISTS (
         SELECT FROM pg_stat_activity
-        WHERE usename IN ('cab_owner', 'cab_migrate', 'cab_electric')
+        WHERE usename IN ('cab_owner', 'cab_migrate', 'cab_electric', 'cab_app')
     ) THEN
         RAISE EXCEPTION 'postgres-cab-legacy-account-in-use';
     END IF;
     IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'cab_app' AND rolcanlogin AND NOT rolsuper) THEN
         RAISE EXCEPTION 'postgres-cab-app-role-invalid';
     END IF;
+    ALTER ROLE cab_app RENAME TO cab;
+END $$;
+"""
+
+_CONSOLIDATE_ROLES_SQL = """
+DO $$
+DECLARE
+    old_role text;
+    database_id oid;
+BEGIN
+    SELECT oid INTO STRICT database_id FROM pg_database WHERE datname = 'cab';
     FOR old_role IN SELECT rolname FROM pg_roles
                     WHERE rolname IN ('cab_owner', 'cab_migrate', 'cab_electric')
     LOOP
@@ -61,9 +73,23 @@ BEGIN
             RAISE EXCEPTION 'postgres-cab-legacy-role-owns-external-objects';
         END IF;
         EXECUTE format('ALTER ROLE %I NOLOGIN NOREPLICATION', old_role);
-        EXECUTE format('REASSIGN OWNED BY %I TO cab_app', old_role);
+        EXECUTE format('REASSIGN OWNED BY %I TO cab', old_role);
     END LOOP;
-    ALTER DATABASE cab OWNER TO cab_app;
-    ALTER ROLE cab_app LOGIN REPLICATION;
+    ALTER DATABASE cab OWNER TO cab;
+    ALTER ROLE cab LOGIN REPLICATION;
 END $$;
-""" + HISTORICAL_ROLE_SQL + ELECTRIC_MESSAGES_SQL + "\nCOMMIT;\n"
+"""
+
+
+def rename_account_sql(*, consolidate: bool, password: str | None = None) -> str:
+    """Renomme le rôle et convertit au besoin les anciens propriétaires dans la même transaction."""
+    statements = ['BEGIN;', _RENAME_ROLE_SQL]
+    if consolidate:
+        statements.append(_CONSOLIDATE_ROLES_SQL)
+    if password is not None:
+        from psycopg import sql
+
+        statements.append("SET LOCAL password_encryption TO 'scram-sha-256';")
+        statements.append(sql.SQL('ALTER ROLE cab PASSWORD {};').format(sql.Literal(password)).as_string())
+    statements.extend((HISTORICAL_ROLE_SQL, ELECTRIC_MESSAGES_SQL, 'COMMIT;'))
+    return '\n'.join(statements)

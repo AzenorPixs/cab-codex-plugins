@@ -1,5 +1,11 @@
 # Historique des versions
 
+## 4.30.0 - 2026-12-28-10-33 - Publié
+
+    - 2026-12-28-10-33 - rename-cab-postgresql-account
+        * Utiliser cab comme compte PostgreSQL unique dès le premier démarrage, pour CAB, les migrations, les sauvegardes et Electric.
+        * Renommer cab_app lors de la mise à jour en conservant ses droits, les données et le slot Electric.
+
 ## 4.29.1 - 2026-12-28-06-45 - Publié
 
     - 2026-12-28-06-45 - reconcile-archived-blocker-statistics-lock

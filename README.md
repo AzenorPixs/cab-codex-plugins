@@ -1,6 +1,6 @@
 # Codex Approval Bridge — CAB
 
-Version : 4.28.11
+Version : 4.29.1
 
 ## Composants
 
@@ -285,9 +285,9 @@ README présente l’utilisation courante du projet.
 
 ## Installation et suivi3.0.3
 La page **Administration → Base de données** présente le compte PostgreSQL
-`cab_app`. CAB utilise ce compte pour l’application, les migrations, les
-sauvegardes et Electric. Le paquet convertit les anciens comptes lors d’une
-mise à niveau de la base CAB.
+`cab`. CAB crée ce compte au premier démarrage et l’utilise pour l’application,
+les migrations, les sauvegardes et Electric. Lors d’une mise à niveau, le
+paquet renomme `cab_app` en préservant les droits, les données et le slot Electric.
 
 Une mise à jour du paquet par DIU/APT finalise aussi les plugins, skills et commandes
 CAB des comptes configurés, sans second téléchargement ou réinstallation. Le suivi

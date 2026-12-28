@@ -1,10 +1,12 @@
 # DEVELOPMENT_MAP.md - Codex Approval Bridge
 
-Version : 4.28.12
+Version : 4.29.1
 
 ## Identité PostgreSQL unique de CAB
 
 [unify-cab-postgresql-account](openspec/changes/archive/2026-12-28-unify-cab-postgresql-account/), code non attribué. Le reçu CAB 3641 qualifie sur PostgreSQL 17 isolé l’installation, la conversion des rôles, les sauvegardes, le repli et la reprise Electric. La revue et l’archive sont consignées dans le RUN d’origine. La livraison et l’activation suivent les reçus CAB.
+
+[rename-cab-postgresql-account](openspec/changes/archive/2026-12-28-rename-cab-postgresql-account/), code non attribué. Le change converge vers `cab` au premier démarrage et à la mise à niveau, avec conservation du rôle et du slot Electric. Les preuves attendues sont définies dans ses tâches.
 
 
 ## Reprise de publication avant effet
