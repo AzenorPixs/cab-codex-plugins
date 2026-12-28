@@ -17,7 +17,8 @@ class DatabaseInstanceHostTests(SimpleTestCase):
         self.assertEqual(occupied.call_args_list, [call(port, skip=None) for port in range(5432, 5435)])
 
     def test_conflict_precedes_any_configuration_change(self):
-        with (patch.object(engine, 'command', return_value='127.0.0.1'),
+        with (patch.object(engine, 'uses_cab', return_value=False),
+              patch.object(engine, 'command', return_value='127.0.0.1'),
               patch.object(engine, 'occupied', return_value=True),
               patch.object(engine, 'configure') as configure):
             with self.assertRaisesRegex(engine.InstanceError, 'database-instance-port-occupied'):
@@ -60,6 +61,26 @@ class DatabaseInstanceHostTests(SimpleTestCase):
 
 
 class DatabaseInstancePersistenceTests(TestCase):
+    def test_cab_cluster_rejects_all_instance_mutations_before_side_effects(self):
+        for operation, arguments in (
+            (engine.update, ('17', 'main', '127.0.0.1', 5434, '127.0.0.1', 5433)),
+            (engine.change_privilege, ('17', 'main', 'other', 'fixture', 'CONNECT', True)),
+            (engine.change_role, ('17', 'main', 'fixture', 'other', None)),
+        ):
+            with (self.subTest(operation=operation.__name__),
+                  patch.object(engine, 'lock_host'),
+                  patch.object(engine, 'resolve', return_value=CLUSTER),
+                  patch.object(engine, 'uses_cab', return_value=True),
+                  patch.object(engine, 'observe') as observe,
+                  patch.object(engine, 'query') as query,
+                  patch.object(engine, 'configure') as configure):
+                self.assertTrue(engine.public(CLUSTER, {})['protected'])
+                with self.assertRaisesRegex(engine.InstanceError, 'database-instance-protected'):
+                    operation(*arguments)
+                observe.assert_not_called()
+                query.assert_not_called()
+                configure.assert_not_called()
+
     def test_observation_is_persisted_by_cluster(self):
         observed = {'server': '127.0.0.1', 'port': 5433, 'directory': CLUSTER['directory']}
         with (patch.object(engine, 'command', return_value='127.0.0.1'),
@@ -72,6 +93,7 @@ class DatabaseInstancePersistenceTests(TestCase):
     def test_privilege_revocation_targets_the_database_only(self):
         with (patch.object(engine, 'lock_host'),
               patch.object(engine, 'resolve', return_value=CLUSTER),
+              patch.object(engine, 'uses_cab', return_value=False),
               patch.object(engine, 'target_role'),
               patch.object(engine, 'query') as query,
               patch.object(engine, 'database_roles')):
@@ -81,6 +103,7 @@ class DatabaseInstancePersistenceTests(TestCase):
     def test_role_rename_uses_a_quoted_identifier(self):
         with (patch.object(engine, 'lock_host'),
               patch.object(engine, 'resolve', return_value=CLUSTER),
+              patch.object(engine, 'uses_cab', return_value=False),
               patch.object(engine, 'target_role'),
               patch.object(engine, 'query') as query):
             result = engine.change_role('17', 'main', 'fixture', 'fixture"new', None)

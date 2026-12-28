@@ -2,7 +2,7 @@
 
 [allow-amending-run-browser-resources](openspec/changes/archive/2026-12-28-allow-amending-run-browser-resources/), code non attribué. Correctif CCAB du cadrage des navigateurs d’un RUN existant. Onze tests PostgreSQL réussis et OpenSpec strict contrôlé. Livraison, activation et retour via l’incident CCAB.
 
-Version : 4.30.4
+Version : 4.30.5
 
 ## Identité PostgreSQL unique de CAB
 
@@ -275,6 +275,8 @@ Web existant. La publication Debian et l’activation suivent leurs reçus CAB.
 [add-template-navigation](openspec/changes/archive/2026-12-03-add-template-navigation/), code non attribué. Les vérifications du 3 décembre 2026 couvrent les huit fiches, le lecteur des quatre modèles embarqués, Chromium, Firefox et les routes Django. La publication et l’activation suivent les reçus CAB.
 
 ## Navigation DevOps
+
+[fix-devops-database-instance-navigation-and-protection](openspec/changes/archive/2026-12-28-fix-devops-database-instance-navigation-and-protection/), code non attribué. Navigation par nom et protection du cluster de CAB. Chromium et Firefox, 33 tests PostgreSQL, OpenSpec strict et report TED attestés. La publication Git suit son reçu CAB.
 
 [manage-devops-database-instances](openspec/changes/archive/2026-12-28-manage-devops-database-instances/), code non attribué. Vues Instances et Base de données, métadonnées des clusters PostgreSQL, réglages d’écoute protégés et édition des droits et rôles. OpenSpec strict, 32 tests PostgreSQL et APT, Chromium et Firefox à 390 et 1 440 px et report TED attestés. La publication Git à version constante suit son reçu CAB.
 

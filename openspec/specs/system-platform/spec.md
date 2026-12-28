@@ -6053,7 +6053,7 @@ Sur Debian 13, CAB MUST gérer uniquement les serveurs PostgreSQL 16, 17, 18 et 
 #### Scenario: Consulter les informations d’un bloc
 
 - **WHEN** l’utilisateur consulte un bloc PostgreSQL
-- **THEN** CAB présente sa source, le paquet APT, le binaire, la version complète, la licence et les lignes Instance, Serveur et Port dans cet ordre. Instance MUST afficher le chemin observé du cluster
+- **THEN** CAB présente sa source, le paquet APT, le binaire, la version complète, la licence et la ligne Instance(s) dans cet ordre. Instance(s) MUST afficher uniquement le nom cliquable du cluster, ou un tiret si le bloc ne correspond à aucun cluster. Les blocs MUST NOT afficher de lignes Serveur et Port
 - **AND** APT ouvre le catalogue du moteur, la source ouvre son Overview et la licence ouvre la fiche PostgreSQL de CAB
 - **AND** le bloc présente une colonne de libellés et une colonne de valeurs rapprochée. Le chemin du binaire reste sur une ligne
 
@@ -6220,13 +6220,13 @@ CAB MUST utiliser `cab` comme unique rôle de connexion PostgreSQL pour son serv
 
 ### Requirement: Métadonnées des instances PostgreSQL dans DevOps
 
-Le titre Instances MUST reprendre l’espace sous le menu horizontal des pages Projets. Les blocs non installés MUST reprendre le rendu noir et blanc des blocs Forges. CAB MUST stocker en base les réglages et les observations par cluster. Un bloc avec un cluster en service MUST afficher l’adresse et le port effectivement observés.
+Le titre Instances MUST reprendre l’espace sous le menu horizontal des pages Projets. Les blocs non installés MUST reprendre le rendu noir et blanc des blocs Forges. CAB MUST stocker en base les réglages et les observations par cluster. Le menu de cette rubrique et de ses fiches MUST proposer Maison vers /devops/database et un lien par cluster en ligne. Les liens MUST ouvrir les fiches par nom et distinguer les homonymes par leur majeure.
 
 #### Scenario: Consulter une instance
 
-- **WHEN** l’utilisateur active le titre d’un cluster existant
-- **THEN** CAB ouvre sa fiche par une route dédiée
-- **AND** CAB distingue chaque cluster lorsque plusieurs clusters existent pour une majeure
+- **WHEN** l’utilisateur active un nom de cluster depuis un bloc ou le menu
+- **THEN** CAB ouvre la fiche du cluster par une route dédiée, dont /devops/database/cab pour le cluster cab sur l’hôte
+- **AND** CAB résout chaque cluster séparément. La route /devops/database/postgresql-17 MUST NOT ouvrir une fiche de cluster
 
 #### Scenario: Installer avec des ports occupés
 
@@ -6235,14 +6235,18 @@ Le titre Instances MUST reprendre l’espace sous le menu horizontal des pages P
 
 #### Scenario: Éditer l’adresse et le port
 
-- **WHEN** l’administrateur active Éditer sur un bloc et confirme des réglages
+- **WHEN** l’administrateur active Éditer sur un bloc modifiable et confirme des réglages
 - **THEN** CAB valide les valeurs, revérifie la disponibilité avant bascule et refuse un port occupé, y compris par Docker
 - **AND** CAB vérifie le serveur et le port effectifs avant de confirmer l’application et rétablit les réglages précédents si le redémarrage échoue
-- **AND** une bascule du cluster utilisé par CAB exige une reconnexion et un repli vérifiables pour CAB et Electric
+#### Scenario: Consulter le cluster utilisé par CAB
+
+- **WHEN** un utilisateur consulte le cluster utilisé par CAB
+- **THEN** CAB indique que l’instance est protégée et permet de consulter ses bases
+- **AND** l’API MUST refuser toute mutation de ses réglages d’écoute, des droits de ses bases ou de ses rôles, avant tout effet sur ce cluster
 
 ### Requirement: Bases et utilisateurs d’une instance PostgreSQL
 
-La fiche du cluster MUST avoir pour titre Base de données et afficher un bloc par base nommée. Chaque bloc MUST afficher Utilisateur(s), Donnée et Taille. Donnée MUST indiquer les chemins propres à la base dans ses tablespaces et Taille MUST indiquer sa taille mesurée.
+La fiche du cluster MUST avoir pour titre Base de données et afficher un bloc par base nommée. Chaque bloc MUST afficher Utilisateur(s), Donnée et Taille. Sur le cluster utilisé par CAB, les bases et les utilisateurs MUST être présentés en lecture seule. Donnée MUST indiquer les chemins propres à la base dans ses tablespaces et Taille MUST indiquer sa taille mesurée.
 
 #### Scenario: Consulter deux bases du même cluster
 
@@ -6251,13 +6255,13 @@ La fiche du cluster MUST avoir pour titre Base de données et afficher un bloc p
 
 #### Scenario: Gérer les droits d’une base
 
-- **WHEN** un administrateur ouvre Éditer sur le bloc d’une base
+- **WHEN** un administrateur ouvre Éditer sur le bloc d’une base d’un cluster modifiable
 - **THEN** CAB affiche les droits directs et hérités et permet l’octroi ou la révocation des droits modifiables sur cette base
 - **AND** la révocation préserve le rôle PostgreSQL et ses droits sur les autres bases
 
 #### Scenario: Éditer un utilisateur
 
-- **WHEN** un administrateur active un utilisateur dans la ligne Utilisateur(s)
+- **WHEN** un administrateur active un utilisateur dans la ligne Utilisateur(s) d’un cluster modifiable
 - **THEN** CAB affiche son identifiant et permet de modifier l’identifiant ou de remplacer le mot de passe du rôle
 - **AND** le renommage conserve les droits, le champ du nouveau mot de passe est vide et masqué et l’Overview indique la portée sur l’instance
 - **AND** CAB exclut le mot de passe des réponses, de sa projection et de ses traces

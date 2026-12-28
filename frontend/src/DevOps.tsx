@@ -3,6 +3,7 @@ import {Link,Outlet,useRouterState} from '@tanstack/react-router'
 import {useRef,type ReactNode,type RefObject} from 'react'
 import {api} from './api'
 import {DevOpsDatabase} from './DevOpsDatabase'
+import {DatabaseInstanceLink,useDatabaseInstances} from './DevOpsDatabaseDetails'
 import {DevOpsAptPackages} from './DevOpsAptPackages'
 import {DevOpsFlatpakPackages,FlatpakEngineState,FlatpakEngineSwitch,useFlatpakCatalog} from './DevOpsFlatpakPackages'
 import {DevOpsGithubPackages} from './DevOpsGithubPackages'
@@ -29,9 +30,13 @@ export const devOpsLanguages=[
   ['rust','Rust'],
 ] as const
 
-function DevOpsHomeLink({packages=false}:{packages?:boolean}){
-  const label=packages?'Accueil Paquets':'Accueil DevOps'
-  return <Link to={packages?'/devops/system/packages':'/devops'} activeOptions={{exact:true}}
+function DevOpsHomeLink({section='devops'}:{section?:'devops'|'packages'|'database'}){
+  const {to,label}=({
+    devops:{to:'/devops',label:'Accueil DevOps'},
+    packages:{to:'/devops/system/packages',label:'Accueil Paquets'},
+    database:{to:'/devops/database',label:'Accueil Base de données'},
+  } as const)[section]
+  return <Link to={to} activeOptions={{exact:true}}
     className="project-home-link" aria-label={label} title={label}>
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
       <path d="m3 11 9-8 9 8M5 9v12h5v-7h4v7h5V9"/>
@@ -77,7 +82,17 @@ export function DevOpsDatabaseSection(){
 }
 
 export function DevOpsDatabasePage({title,children}:{title:string;children:ReactNode}){
-  return <DevOpsSection><DevOpsPageHeading title={title}/>{children}</DevOpsSection>
+  const {data:instances=[]}=useDatabaseInstances()
+  return <>
+    <nav className="project-tabs" aria-label="Navigation Base de données">
+      <DevOpsHomeLink section="database"/>
+      {instances.filter(instance=>instance.status.startsWith('online')).map(instance=>
+        <DatabaseInstanceLink key={instance.id} instance={instance} instances={instances}
+          distinguishHomonyms/>)}
+    </nav>
+    <DevOpsPageHeading title={title}/>
+    {children}
+  </>
 }
 
 export const devOpsPackages=[
@@ -237,7 +252,7 @@ export function DevOpsPackagesLayout(){
     devOpsPackages.find(({to})=>to===location.pathname.replace(/\/$/,''))?.label??'Paquets'})
   return <>
     <nav className="project-tabs" aria-label="Sources de paquets">
-      <DevOpsHomeLink packages/>
+      <DevOpsHomeLink section="packages"/>
       {devOpsPackages.map(({category,label,to})=><Link key={category} to={to} activeOptions={{exact:true}}>{label}</Link>)}
     </nav>
     <DevOpsPageHeading title={title}/>

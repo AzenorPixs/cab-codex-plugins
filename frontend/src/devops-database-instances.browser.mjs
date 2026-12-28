@@ -9,14 +9,14 @@ import {join, resolve} from 'node:path'
 const dist = resolve(process.argv[2] ?? 'frontend/dist')
 const index = await readFile(join(dist, 'index.html'))
 const fixture = {name:'cab', id:'postgresql-17/cab', major:'17', directory:'/var/lib/postgresql/17/cab',
-  status:'online', settings:{server:'127.0.0.1',port:5433}, observed:{server:'127.0.0.1',port:5433}}
+  status:'online', protected:true, settings:{server:'127.0.0.1',port:5433}, observed:{server:'127.0.0.1',port:5433}}
 const apt = ['16','17'].map(major => ({
   id:'postgresql-'+major+'--debian', package:'postgresql-'+major, local:major==='17'?'17.12':null,
   actions:[], operations:[], postgresql:{major, source:'debian', local_source:'debian', observed:true,
     supported:true, binary:'/usr/lib/postgresql/'+major+'/bin/postgres', clusters:[], checked_links:{}},
 }))
 
-async function assertPage() {
+async function assertPage(instanceDirectory) {
   const iframe = document.createElement('iframe')
   document.body.append(iframe)
   const check = (condition, label) => {if (!condition) throw Error(label)}
@@ -32,32 +32,40 @@ async function assertPage() {
     iframe.style.cssText = 'width:'+width+'px;height:930px;border:0'
     iframe.src = '/devops/database'
     const doc = await wait('Instances', () => iframe.contentDocument.querySelector('h1')?.textContent==='Instances' && iframe.contentDocument)
-    const active = await wait('Instance en ligne', () => doc.querySelector('a[href="/devops/database/postgresql-17"]'))
+    const active = await wait('Instance en ligne', () => doc.querySelector('article a[href="/devops/database/cab"]'))
+    const menu = doc.querySelector('nav[aria-label="Navigation Base de données"]')
+    check(menu.querySelector('a[aria-label="Accueil Base de données"]').getAttribute('href') === '/devops/database',
+      'Maison de la liste')
+    check(menu.querySelector('a[href="/devops/database/cab"]').textContent === 'cab', 'Onglet cab')
     const card = active.closest('article')
     const absent = [...doc.querySelectorAll('article')].find(item => item.matches('.forge-card-disabled'))
     check(absent?.textContent.includes('PostgreSQL 16'), 'Bloc non installé')
     check(iframe.contentWindow.getComputedStyle(absent).filter === 'grayscale(1)', 'Rendu Forges')
-    check([...card.querySelectorAll('dt')].slice(-3).map(item=>item.textContent).join(',') === 'Instance,Serveur,Port',
-      'Ordre des champs')
-    check(card.textContent.includes('/var/lib/postgresql/17/cab') && card.textContent.includes('5433'), 'Valeurs observées')
+    const fields = [...card.querySelectorAll('dt')].map(item=>item.textContent)
+    check(fields.at(-1) === 'Instance(s)' && !fields.includes('Serveur') && !fields.includes('Port'),
+      'Ligne Instance(s) seule')
+    check(active.textContent === 'cab' && !card.textContent.includes(instanceDirectory), 'Nom du cluster')
     check(card.querySelector('[aria-label="Documentation PostgreSQL 17"]').href === 'https://www.postgresql.org/docs/17/',
       'Lien du logo')
-    const edit = card.querySelector('button[aria-label^="Éditer l’instance"]')
-    edit.click()
-    const editor = await wait('Overview instance', () => doc.querySelector('dialog[open]'))
-    check(editor.querySelector('input[type="number"]').value === '5433', 'Port prérempli')
-    editor.querySelector('button[type="button"]').click()
+    check(!card.querySelector('button[aria-label^="Éditer l’instance"]'), 'Réglages protégés')
     active.click()
     const details = await wait('Base de données', () => {
       const current = iframe.contentDocument
       return current.querySelector('h1')?.textContent === 'Base de données' && current
     })
-    const user = await wait('Utilisateur', () => [...details.querySelectorAll('button')].find(button=>button.textContent==='recette'))
+    await wait('Utilisateur', () => details.body.textContent.includes('recette'))
     check(details.body.textContent.includes('/var/lib/postgresql/17/cab/base/16384'), 'Chemin de base')
     check(details.body.textContent.includes('Gio'), 'Taille de base')
-    user.click()
-    const overview = await wait('Overview utilisateur', () => details.querySelector('dialog[open]'))
-    check(overview.querySelector('input[type="password"]').value === '', 'Mot de passe vide et masqué')
+    check(![...details.querySelectorAll('button')].some(button=>button.textContent==='recette'),
+      'Utilisateur en lecture seule')
+    check(!details.querySelector('button[aria-label^="Éditer les droits"]'), 'Droits protégés')
+    const detailMenu = details.querySelector('nav[aria-label="Navigation Base de données"]')
+    check(detailMenu.querySelector('a[href="/devops/database/cab"]').textContent === 'cab', 'Onglet cab sur la fiche')
+    detailMenu.querySelector('a[aria-label="Accueil Base de données"]').click()
+    await wait('Retour Maison', () => details.querySelector('h1')?.textContent==='Instances')
+    iframe.src = '/devops/database/postgresql-17'
+    await wait('Ancienne route retirée', () =>
+      iframe.contentDocument.querySelector('[role="alert"]')?.textContent==='Instance PostgreSQL introuvable.')
   }
 }
 
@@ -86,7 +94,7 @@ for (const binary of ['/usr/bin/chromium','/usr/bin/firefox']) {
       }else if(path==='/'){
         send('text/html','<!doctype html><meta charset="utf-8"><script defer src="/verify.js"></script>')
       }else if(path==='/verify.js'){
-        send('text/javascript','('+assertPage.toString()+')().then(()=>({ok:true}),error=>({error:error.message})).then(value=>fetch("/result",{method:"POST",body:JSON.stringify(value)}))')
+        send('text/javascript','('+assertPage.toString()+')('+JSON.stringify(fixture.directory)+').then(()=>({ok:true}),error=>({error:error.message})).then(value=>fetch("/result",{method:"POST",body:JSON.stringify(value)}))')
       }else if(path in cases){
         send('application/json',JSON.stringify(cases[path]))
       }else if(path.startsWith('/devops/database')){

@@ -286,15 +286,15 @@ README présente l’utilisation courante du projet.
 ### Instances PostgreSQL de l’hôte
 
 **DevOps → Base de données** présente les instances et le catalogue PostgreSQL.
-Chaque bloc installé affiche son répertoire de cluster, son serveur et son port.
-À l’installation, CAB cherche le premier port disponible à partir de 5432.
-Les administrateurs peuvent éditer l’adresse et le port, sous réserve des
-écoutes concurrentes et des protections du cluster qui héberge CAB.
+Maison ramène à la liste depuis chaque fiche. Le menu présente les clusters en
+ligne. La ligne Instance(s) affiche le nom cliquable du cluster. Le lien cab
+ouvre /devops/database/cab.
 
-Le titre d’une instance ouvre la liste de ses bases. Chaque bloc indique les
-utilisateurs, les chemins propres à la base et sa taille. Le crayon ouvre les
-droits sur la base. Un clic sur un utilisateur ouvre l’édition de son rôle.
-Le nom et le mot de passe du rôle s’appliquent à l’instance entière.
+Chaque fiche affiche les utilisateurs, les chemins propres à chaque base et
+sa taille. Le cluster utilisé par CAB est protégé en lecture seule. Sur les
+autres clusters, les administrateurs peuvent éditer l’adresse et le port,
+les droits sur une base et les rôles du cluster. À l’installation, CAB cherche
+le premier port disponible à partir de 5432.
 
 ## Installation et suivi3.0.3
 La page **Administration → Base de données** présente le compte PostgreSQL

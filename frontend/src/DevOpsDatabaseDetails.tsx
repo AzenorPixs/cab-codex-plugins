@@ -5,7 +5,7 @@ import {api} from './api'
 import {Dialog} from './DevOpsAptPackages'
 
 type Endpoint={server:string;port:number}
-export type Instance={id:string;major:string;name:string;directory:string;status:string;
+export type Instance={id:string;major:string;name:string;directory:string;status:string;protected:boolean;
   settings:Endpoint|null;observed:Endpoint|null}
 type Database={name:string;size:number|null;paths:string[];users:string[];template:boolean}
 type DatabaseList={admin:boolean;instance:Instance;databases:Database[]}
@@ -15,6 +15,25 @@ const privileges=['CONNECT','CREATE','TEMPORARY'] as const
 const labels={CONNECT:'Connexion',CREATE:'Création de schémas',TEMPORARY:'Objets temporaires'}
 const number=new Intl.NumberFormat('fr-FR',{maximumFractionDigits:1})
 export const instancesEndpoint='devops/database-instances'
+const legacyMajorRoute=/^postgresql-[0-9]+(?:\.[0-9]+)?$/
+
+export function useDatabaseInstances(){
+  return useQuery({
+    queryKey:[instancesEndpoint],queryFn:()=>api<Instance[]>(instancesEndpoint),refetchInterval:15000,
+  })
+}
+
+export function DatabaseInstanceLink({instance,instances,distinguishHomonyms=false}:{
+  instance:Instance;instances:Instance[];distinguishHomonyms?:boolean
+}){
+  const homonym=instances.some(other=>other.name===instance.name&&other.major!==instance.major)
+  const label=distinguishHomonyms&&homonym?instance.name+' · PostgreSQL '+instance.major:instance.name
+  return homonym||legacyMajorRoute.test(instance.name)
+    ?<Link to="/devops/database/$instance/$major"
+      params={{instance:instance.name,major:instance.major}} activeOptions={{exact:true}}>{label}</Link>
+    :<Link to="/devops/database/$instance"
+      params={{instance:instance.name}} activeOptions={{exact:true}}>{label}</Link>
+}
 
 function instanceUrl(major:string,name:string){
   return instancesEndpoint+'/'+encodeURIComponent(major)+'/'+encodeURIComponent(name)
@@ -27,7 +46,7 @@ function diagnostic(error:unknown){
     'database-instance-server-invalid':'Saisissez une adresse IP locale valide.',
     'database-instance-server-unavailable':'Cette adresse ne peut pas être utilisée sur l’hôte.',
     'database-instance-settings-changed':'Les réglages ont changé. Rouvrez l’éditeur.',
-    'database-instance-cab-reconnection-unavailable':'La bascule du cluster qui héberge CAB exige une procédure de reconnexion et de repli vérifiée.',
+    'database-instance-protected':'Le cluster utilisé par CAB est en lecture seule.',
     'database-instance-switch-restored':'La bascule a échoué. Les réglages précédents ont été rétablis.',
     'database-instance-restore-unverified':'La restauration des réglages n’a pas pu être confirmée.',
     'database-instance-offline':'Le cluster est arrêté.',
@@ -171,40 +190,51 @@ function RoleEditor({base,role,close,refresh}:{
   </Dialog>
 }
 
-export function DevOpsDatabaseDetails({instance,cluster}:{instance:string;cluster?:string}){
-  const major=/^postgresql-([0-9]+(?:\.[0-9]+)?)$/.exec(instance)?.[1]
+export function DevOpsDatabaseDetails({instance,major}:{instance:string;major?:string}){
+  const inventory=useDatabaseInstances()
+  const legacy=!major&&legacyMajorRoute.test(instance)
+  const matches=legacy?[]:(inventory.data??[]).filter(row=>row.name===instance&&(!major||row.major===major))
+  const selected=matches.length===1?matches[0]:undefined
+  if(legacy) return <p role="alert">Instance PostgreSQL introuvable.</p>
+  if(inventory.isPending) return <p role="status">Lecture des instances PostgreSQL…</p>
+  if(inventory.isError) return <p role="alert">{diagnostic(inventory.error)}</p>
+  if(!selected) return <p role="alert">Instance PostgreSQL introuvable.</p>
+  return <DatabaseDetails key={selected.id} instance={selected}/>
+}
+
+function DatabaseDetails({instance}:{instance:Instance}){
+  const {major,name}=instance
   const client=useQueryClient()
-  const path=instancesEndpoint+'/'+encodeURIComponent(major??'')+
-    (cluster?'?cluster='+encodeURIComponent(cluster):'')
-  const query=useQuery({queryKey:[path],queryFn:()=>api<DatabaseList>(path),enabled:Boolean(major),retry:false,networkMode:'always'})
+  const path=instancesEndpoint+'/'+encodeURIComponent(major)+'?cluster='+encodeURIComponent(name)
+  const query=useQuery({queryKey:[path],queryFn:()=>api<DatabaseList>(path),retry:false,networkMode:'always'})
   const [dialog,setDialog]=useState<{database:string;role?:string}|null>(null)
-  if(!major) return <p role="alert">Instance PostgreSQL introuvable.</p>
   if(query.isPending) return <p role="status">Lecture des bases de données…</p>
   if(query.isError||!query.data) return <p role="alert">{diagnostic(query.error)}</p>
   const data=query.data
+  const protectedInstance=instance.protected||data.instance.protected
   const base=instanceUrl(major,data.instance.name)
   const close=()=>setDialog(null)
   const refresh=()=>client.invalidateQueries({queryKey:[path]})
   return <>
-    <p><Link to="/devops/database">Instances</Link> · PostgreSQL {major} · {data.instance.name}</p>
+    <p><Link to="/devops/database">Instances</Link> · PostgreSQL {major} · {data.instance.name}{protectedInstance&&' · Instance protégée'}</p>
     <div className="agent-administration-grid">
       {data.databases.map(database=><article key={database.name} className="agent-card forge-card devops-system-card">
         <div className="forge-heading">
           <h2>{database.name}</h2>
-          <DatabaseEditButton label={'Éditer les droits de '+database.name} disabled={!data.admin||database.template}
-            open={()=>setDialog({database:database.name})}/>
+          {!protectedInstance&&<DatabaseEditButton label={'Éditer les droits de '+database.name}
+            disabled={!data.admin||database.template} open={()=>setDialog({database:database.name})}/>}
         </div>
         <div className="forge-card-content"><dl className="project-configuration-values">
           <DatabaseField label="Utilisateur(s)">{database.users.length?database.users.map(role=>
-            <div key={role}><button type="button" className="text-button"
-              onClick={()=>setDialog({database:database.name,role})}>{role}</button></div>):'—'}</DatabaseField>
+            <div key={role}>{protectedInstance?role:<button type="button" className="text-button"
+              onClick={()=>setDialog({database:database.name,role})}>{role}</button>}</div>):'—'}</DatabaseField>
           <DatabaseField label="Donnée">{database.paths.length?database.paths.map(pathname=>
             <div key={pathname}><code>{pathname}</code></div>):'Indisponible'}</DatabaseField>
           <DatabaseField label="Taille">{size(database.size)}</DatabaseField>
         </dl></div>
       </article>)}
     </div>
-    {dialog&&(dialog.role
+    {!protectedInstance&&dialog&&(dialog.role
       ?<RoleEditor key={dialog.role} base={base} role={dialog.role} close={close} refresh={refresh}/>
       :<DatabaseRights key={dialog.database} base={base} database={dialog.database} close={close} refresh={refresh}/>)}
   </>

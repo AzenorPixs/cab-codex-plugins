@@ -6,7 +6,7 @@ import {api} from './api'
 import {Confirmation,Dialog,Receipts,RepositoryDetails,RepositoryLogo,endpoint,message,
   type Action,type Catalog,type Package} from './DevOpsAptPackages'
 import {LicenseOverview} from './Templates'
-import {DatabaseEditButton,InstanceEditor,instancesEndpoint,type Instance} from './DevOpsDatabaseDetails'
+import {DatabaseEditButton,DatabaseInstanceLink,InstanceEditor,useDatabaseInstances,type Instance} from './DevOpsDatabaseDetails'
 
 type Variant=Package & {id:string;postgresql:NonNullable<Package['postgresql']>}
 type Family=Variant['postgresql']['source']
@@ -25,16 +25,14 @@ function isVariant(row:Package):row is Variant{
 function compareMajors(a:string,b:string){
   return a.localeCompare(b,'fr',{numeric:true})
 }
-function Card({variants,catalog,instance,groupSize,packageActions}:{
-  variants:Variant[];catalog:Catalog;instance?:Instance;groupSize:number;packageActions:boolean
+function Card({variants,catalog,instance,instances,groupSize,packageActions}:{
+  variants:Variant[];catalog:Catalog;instance?:Instance;instances:Instance[];groupSize:number;packageActions:boolean
 }){
   const first=variants[0]
   const {major,local_source:localSource,binary,observed,supported}=first.postgresql
   const local=first.local
   const title='PostgreSQL '+major+(instance&&groupSize>1?' · '+instance.name:'')
-  const instanceSlug='postgresql-'+major
   const titleId='pg-title-'+major+(instance?'-'+instance.name:'')
-  const values=instance?.observed??(instance?.status.startsWith('online')?null:instance?.settings)
   const [editing,setEditing]=useState(false)
   const [preferred,setPreferred]=useState<Family>('debian')
   const [dialog,setDialog]=useState<{target:string;action?:Action}|null>(null)
@@ -75,10 +73,7 @@ function Card({variants,catalog,instance,groupSize,packageActions}:{
         <h2 id={titleId} style={{display:'inline-flex',alignItems:'center',gap:10}}>
           <a href={'https://www.postgresql.org/docs/'+major+'/'} target="_blank" rel="noreferrer"
             aria-label={'Documentation PostgreSQL '+major}><RepositoryLogo name="PostgreSQL"/></a>
-          {instance?(groupSize===1
-            ?<Link to="/devops/database/$instance" params={{instance:instanceSlug}}>{titleContent}</Link>
-            :<Link to="/devops/database/$instance/$cluster" params={{instance:instanceSlug,cluster:instance.name}}>{titleContent}</Link>)
-            :titleContent}
+          {titleContent}
         </h2>
         {!supported&&<span className="muted">Fin de support</span>}
         {packageActions&&variant.outdated&&<button type="button" className="cab-update-control"
@@ -98,8 +93,10 @@ function Card({variants,catalog,instance,groupSize,packageActions}:{
           aria-describedby={unknown?'pg-source-unknown':undefined} disabled={blocked||!alternate||unknown}
           style={{gridTemplateColumns:'repeat(2,minmax(3.75rem,auto))'}}
           onClick={()=>{if(alternate) changeSource(alternate)}}><span>Debian</span><span>PGDG</span></button>}
-        <DatabaseEditButton label={'Éditer l’instance '+title} disabled={!catalog.admin||!instance?.settings}
-          open={()=>setEditing(true)}/>
+        {instance?.protected
+          ?<span className="muted">Instance protégée</span>
+          :<DatabaseEditButton label={'Éditer l’instance '+title} disabled={!catalog.admin||!instance?.settings}
+            open={()=>setEditing(true)}/>}
       </div>
     </div>
     {packageActions&&unknown&&<p id={major==='17'?'pg-source-unknown':undefined} role="status">Provenance locale indéterminée</p>}
@@ -115,12 +112,12 @@ function Card({variants,catalog,instance,groupSize,packageActions}:{
         <Field label="Version">{local??variant.candidate??'—'}</Field>
         <Field label="Licence"><button type="button" className="text-button" style={fieldLinkStyle}
           onClick={()=>setShowLicence(true)}>PostgreSQL</button></Field>
-        <Field label="Instance">{instance?<code>{instance.directory}</code>:'—'}</Field>
-        <Field label="Serveur">{values?.server??(instance?'Indisponible':'—')}</Field>
-        <Field label="Port">{values?.port??(instance?'Indisponible':'—')}</Field>
+        <Field label="Instance(s)">{instance
+          ?<DatabaseInstanceLink instance={instance} instances={instances}/>
+          :'—'}</Field>
       </dl>
     </div>
-    {editing&&instance&&<InstanceEditor instance={instance} close={()=>setEditing(false)}/>}
+    {editing&&instance&&!instance.protected&&<InstanceEditor instance={instance} close={()=>setEditing(false)}/>}
     {showLicence&&<LicenseOverview name="PostgreSQL" onClose={()=>setShowLicence(false)}/>}
     {showRepository&&repository&&<Dialog title={repository.name} close={()=>setShowRepository(false)}>
       <RepositoryDetails repository={repository}/>
@@ -146,7 +143,7 @@ export function DevOpsDatabase(){
     }
     return result
   },refetchInterval:5000})
-  const instances=useQuery({queryKey:[instancesEndpoint],queryFn:()=>api<Instance[]>(instancesEndpoint),refetchInterval:15000})
+  const instances=useDatabaseInstances()
   if(query.isPending||instances.isPending) return <p role="status">Lecture des instances PostgreSQL…</p>
   if(query.isError) return <p role="alert">Impossible de lire le catalogue APT.</p>
   const variants=new Map<string,Variant[]>()
@@ -163,7 +160,7 @@ export function DevOpsDatabase(){
         const group=(instances.data??[]).filter(instance=>instance.major===major)
         const clusters=group.length?group:[undefined]
         return clusters.map((instance,index)=><Card key={instance?.id??major}
-          variants={variants.get(major)??[]} catalog={query.data} instance={instance}
+          variants={variants.get(major)??[]} catalog={query.data} instance={instance} instances={instances.data??[]}
           groupSize={group.length} packageActions={index===0}/>)
       })}
     </div>

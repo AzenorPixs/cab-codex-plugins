@@ -1,5 +1,7 @@
 # Registre des codes de lot — Codex Approval Bridge
 
+[fix-devops-database-instance-navigation-and-protection](changes/archive/2026-12-28-fix-devops-database-instance-navigation-and-protection/), code non attribué. Navigation par nom et protection du cluster de CAB. Chromium et Firefox, 33 tests PostgreSQL, OpenSpec strict et report TED attestés. La publication Git suit son reçu CAB.
+
 [standardize-page-headings](changes/archive/2026-12-23-standardize-page-headings/), code non attribué. Change archivé. Le candidat a été contrôlé dans Chromium et Firefox à 390 et 1 440 px. OpenSpec strict est réussi. La publication Git à version constante suit son reçu CAB.
 
 [add-devops-package-summary-actions](changes/archive/2026-12-23-add-devops-package-summary-actions/), code non attribué. Change archivé. Le RUN SCM-DEVOPS-PACKAGE-SUMMARY-ACTIONS-20261223 qualifie les actions des trois blocs à 390 et 1440 pixels dans Chromium et Firefox. La publication Git suit son reçu CAB.

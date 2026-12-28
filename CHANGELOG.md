@@ -1,5 +1,10 @@
 # Historique des versions
 
+    - 2026-12-28-16-17 - fix-devops-database-instance-navigation-and-protection
+        * Faire revenir Maison à Base de données et afficher les instances actives dans le menu.
+        * Ouvrir les fiches par le nom du cluster et présenter Instance(s) dans les blocs.
+        * Protéger les réglages, droits et rôles du cluster utilisé par CAB.
+
 ## 4.30.5 - 2026-12-28-15-39 - Publié
 
     - 2026-12-28-15-39 - allow-amending-run-browser-resources

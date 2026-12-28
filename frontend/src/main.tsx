@@ -251,10 +251,10 @@ const devOpsDatabaseInstanceRoute=createRoute({
   },
 })
 const devOpsDatabaseClusterRoute=createRoute({
-  getParentRoute:()=>devOpsRoute,path:'database/$instance/$cluster',
+  getParentRoute:()=>devOpsRoute,path:'database/$instance/$major',
   component:()=>{
-    const {instance,cluster}=devOpsDatabaseClusterRoute.useParams()
-    return <DevOpsDatabasePage title="Base de données"><DevOpsDatabaseDetails instance={instance} cluster={cluster}/></DevOpsDatabasePage>
+    const {instance,major}=devOpsDatabaseClusterRoute.useParams()
+    return <DevOpsDatabasePage title="Base de données"><DevOpsDatabaseDetails instance={instance} major={major}/></DevOpsDatabasePage>
   },
 })
 const devOpsProjectsRoute=createRoute({

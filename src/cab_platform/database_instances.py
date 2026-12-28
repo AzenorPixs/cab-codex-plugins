@@ -83,7 +83,7 @@ def sql_conninfo(database, cluster):
 def public(cluster, data):
     return {'id': identity(cluster['major'], cluster['name']), 'major': cluster['major'],
             'name': cluster['name'], 'directory': cluster['directory'],
-            'status': cluster['status'], **data}
+            'status': cluster['status'], 'protected': uses_cab(cluster), **data}
 
 
 def observe(cluster):
@@ -159,12 +159,18 @@ def uses_cab(cluster):
     return str(configured.get('PORT') or '5432') == str(cluster['port'])
 
 
+def require_editable(cluster):
+    if uses_cab(cluster):
+        raise InstanceError('database-instance-protected')
+
+
 def lock_host():
     with connection.cursor() as cursor:
         cursor.execute("SELECT pg_advisory_xact_lock(hashtext('cab-local-database-instances'))")
 
 
 def switch(cluster, server, port):
+    require_editable(cluster)
     ip = address(server)
     old_port = int(cluster['port'])
     old_server = command(CONFIG, cluster['major'], cluster['name'], 'show', '-s', 'listen_addresses')
@@ -172,8 +178,6 @@ def switch(cluster, server, port):
         return observe(cluster)
     if port != old_port and occupied(port, skip=(cluster['major'], cluster['name'])):
         raise InstanceError('database-instance-port-occupied')
-    if uses_cab(cluster):
-        raise InstanceError('database-instance-cab-reconnection-unavailable')
     with socket.socket(socket.AF_INET6 if ip.version == 6 else socket.AF_INET) as probe:
         try:
             probe.bind((str(ip), 0))
@@ -214,6 +218,7 @@ def update(major, name, server, port, expected_server, expected_port):
         raise InstanceError('database-instance-port-invalid')
     lock_host()
     cluster = resolve(major, name)
+    require_editable(cluster)
     current = observe(cluster)['settings']
     if current != {'server': expected_server, 'port': expected_port}:
         raise InstanceError('database-instance-settings-changed')
@@ -314,7 +319,7 @@ def target_role(cluster, role):
     target = query(cluster, statement.as_string())
     if not target or not target['login']:
         raise InstanceError('database-instance-role-not-found')
-    if target['protected'] or (uses_cab(cluster) and role == settings.DATABASES['default']['USER']):
+    if target['protected']:
         raise InstanceError('database-instance-role-protected')
 
 
@@ -324,6 +329,7 @@ def change_privilege(major, name, database, role, privilege, grant):
         raise InstanceError('database-instance-privilege-invalid')
     lock_host()
     cluster = resolve(major, name)
+    require_editable(cluster)
     target_role(cluster, role)
     action = sql.SQL('GRANT {} ON DATABASE {} TO {}' if grant else 'REVOKE {} ON DATABASE {} FROM {}')
     query(cluster, action.format(sql.SQL(privilege), sql.Identifier(database), sql.Identifier(role)).as_string())
@@ -338,6 +344,7 @@ def change_role(major, name, role, identifier, password):
         raise InstanceError('database-instance-password-invalid')
     lock_host()
     cluster = resolve(major, name)
+    require_editable(cluster)
     target_role(cluster, role)
     statements = [sql.SQL('BEGIN'), sql.SQL("SET LOCAL standard_conforming_strings = on")]
     if role != identifier:
