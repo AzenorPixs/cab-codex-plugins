@@ -553,9 +553,9 @@ def start_operation(actor,data,*,host_authorized=False,cleanup_qualification=Fal
         prior_hashes = sent.request.get('catalog_action_hashes', []) if sent else []
         text, hashes = native_cadrage(data['text'], r.configuration['catalog_actions'], prior_hashes)
         data = {**data, 'text': text, 'catalog_action_hashes': hashes}
-    from cab_platform.ted_host import route_operation
+    from cab_platform.ted_host import operation_deployment_resource, route_operation
     data = route_operation(r, data)
-    from cab_platform.stage_reservations import deployment_key, require_uses
+    from cab_platform.stage_reservations import require_uses
     exclusive = [key for key in resources if not key.startswith('file:')]
     if docker_profile:
         from cab_platform.docker_test_bank import browser_resources
@@ -568,9 +568,9 @@ def start_operation(actor,data,*,host_authorized=False,cleanup_qualification=Fal
         exclusive.extend([docker_profile['resource_key'], *browsers])
     elif data['kind'] == 'external':
         exclusive.append(r.mandate['external_adapters'][data['adapter_id']]['resource_key'])
-    if 'ted_environment' in data:
-        from cab_platform.ted_host import state
-        exclusive.append(deployment_key(state(r)))
+    ted_key = operation_deployment_resource(r, data)
+    if ted_key:
+        exclusive.append(ted_key)
     require_uses(r, paths=write_paths, resources=exclusive)
     op=Operation.objects.create(run=r,request_id=request_id,input_digest=input_hash,request=data,source_revision=revision(r),dispatch_nonce=secrets.token_hex(32),state='WAITING')
     event(r,'operation-queued',{'request_id':request_id});return op,True
@@ -620,7 +620,8 @@ def refuse_before_dispatch(op, error):
 
 
 def operation_reservations(run, request):
-    from cab_platform.stage_reservations import deployment_key, enabled, require_uses
+    from cab_platform.stage_reservations import enabled, require_uses
+    from cab_platform.ted_host import operation_deployment_resource
 
     write_paths = operation_write_paths(run, request)
     exclusive = [key for key in request.get('resources', []) if not key.startswith('file:')]
@@ -632,10 +633,8 @@ def operation_reservations(run, request):
         exclusive.extend(browser_resources(request['argv'], docker_profile['resource_key']))
     elif request['kind'] == 'external':
         exclusive.append(run.mandate['external_adapters'][request['adapter_id']]['resource_key'])
-    ted_key = None
-    if 'ted_environment' in request and enabled(run):
-        from cab_platform.ted_host import state
-        ted_key = deployment_key(state(run))
+    ted_key = operation_deployment_resource(run, request) if enabled(run) else None
+    if ted_key:
         exclusive.append(ted_key)
     require_uses(run, paths=write_paths, resources=exclusive)
     return write_paths, exclusive, ted_key

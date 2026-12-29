@@ -15,6 +15,7 @@ if not settings.configured:
     django.setup()
 
 from cab_platform import stage_reservations, ted_concurrent as concurrent, ted_host as host
+from cab_platform.core import commands
 from cab_platform.core.commands import Refused
 
 
@@ -117,3 +118,53 @@ class ConcurrentTedCandidatesTests(unittest.TestCase):
 
         with self.assertRaisesRegex(Refused, 'ted-concurrent-migration-unsupported'):
             concurrent.require_stable_schema([MIGRATION_PATH + '0100_change.py'])
+
+    def test_private_check_admission_and_dispatch_do_not_require_the_portal(self):
+        candidate = self.candidate('candidate', 'private revision')
+        self.run.session_id = 'session'
+        self.run.configuration = {'ted': candidate, 'stage_reservations': True}
+        request = {'project_id': 'cab', 'run_id': self.run.run_id, 'session_id': 'session',
+                   'generation': 1, 'request_id': 'private-check', 'kind': 'local',
+                   'phase': 'test', 'argv': ['/usr/bin/test', '-s', 'page.js']}
+        with (patch.object(commands, 'run_scope', return_value=self.run),
+              patch.object(commands, 'working'), patch.object(commands, 'event'),
+              patch.object(commands, 'revision', return_value='source-revision'),
+              patch.object(commands.Operation.objects, 'filter') as prior,
+              patch.object(commands.Operation.objects, 'create') as create,
+              patch.object(host, 'selected', return_value=True),
+              patch.object(concurrent, 'prepared_revision', return_value='candidate-proof'),
+              patch.object(stage_reservations, 'require_uses') as leases):
+            prior.return_value.first.return_value = None
+            _, created = commands.start_operation.__wrapped__(self.run.actor, request)
+            self.assertTrue(created)
+            admitted = create.call_args.kwargs['request']
+            self.assertIs(admitted['ted_candidate'], True)
+            self.assertEqual(admitted['ted_environment'], 'candidate-proof')
+            leases.assert_called_once_with(self.run, paths=[], resources=[])
+            leases.reset_mock()
+            self.assertEqual(commands.operation_reservations(self.run, admitted), ([], [], None))
+            leases.assert_called_once_with(self.run, paths=[], resources=[])
+
+    def test_active_check_still_requires_the_portal(self):
+        self.run.configuration = {'ted': {**self.record, 'candidate_only': False}, 'stage_reservations': True}
+        request = {'kind': 'local', 'argv': ['/usr/bin/true'], 'ted_environment': 'active-proof'}
+        with patch.object(stage_reservations, 'require_uses') as leases:
+            _, exclusive, key = commands.operation_reservations(self.run, request)
+            self.assertEqual(exclusive, ['deployment:/installed/web'])
+            self.assertEqual(key, exclusive[0])
+            leases.assert_called_once_with(self.run, paths=[], resources=exclusive)
+
+    def test_private_check_cannot_be_rerouted_or_use_a_stale_revision(self):
+        candidate = self.candidate('candidate', 'private revision')
+        self.run.configuration = {'ted': candidate}
+        with patch.object(concurrent, 'prepared_revision', return_value='current'):
+            self.assertEqual(host.execution_target(self.run, 'current', candidate=True), candidate['web_source'])
+            with self.assertRaisesRegex(Refused, 'ted-test-deployment-changed'):
+                host.execution_target(self.run, 'obsolete', candidate=True)
+            self.run.configuration['ted'] = {**candidate, 'candidate_only': False}
+            with self.assertRaisesRegex(Refused, 'ted-test-deployment-changed'):
+                host.execution_target(self.run, 'current', candidate=True)
+
+    def test_client_cannot_mark_an_operation_as_private(self):
+        with self.assertRaisesRegex(Refused, 'ted-environment-server-only'):
+            host.route_operation(self.run, {'kind': 'local', 'ted_candidate': True})

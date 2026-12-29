@@ -825,6 +825,37 @@ def reconciled_report_source(run, path, reported, merged, packaged):
     return raw is not None and hashlib.sha256(raw).hexdigest() == packaged
 
 
+def packaged_report_base_matches(run, record, path, packaged):
+    """Relie la base du paquet aux bases Git au report et à la reprise."""
+    from .git_commit_remove import context
+    from .git_workspaces import view
+    from .publication_changelog import git_blob
+    from .session_delivery import _git
+
+    workspace = view(run)
+    if workspace['state'] != 'PREPARED' or not workspace.get('base') or not packaged:
+        return False
+    report = Event.objects.filter(run=run, kind='ted-report',
+                                  data__digest=c.digest(record)).order_by('-pk').first()
+    if report is None:
+        return False
+    anchor = Event.objects.filter(
+        run=run, pk__lt=report.pk,
+        kind__in=('git-worktree-prepared', 'git-worktree-baseline-refreshed'),
+    ).order_by('-pk').first()
+    if anchor is None:
+        return False
+    report_base = anchor.data.get('target' if anchor.kind == 'git-worktree-baseline-refreshed' else 'base')
+    if not report_base:
+        return False
+    options, env = context(run.project)
+    for base in dict.fromkeys((report_base, workspace['base'])):
+        raw = git_blob(_git, run.project, options, env, base + ':' + path)
+        if raw is None or hashlib.sha256(raw).hexdigest() != packaged:
+            return False
+    return True
+
+
 def reopen_reported_web(run, record, args):
     from .core.models import GitDelivery, GitSessionEffect
     from .core.run_lifecycle import guard
@@ -895,7 +926,9 @@ def reopen_reported_web(run, record, args):
             c.require(upgraded, 'ted-source-drift:' + path)
             if known is None:
                 known = reported_web_ancestors(run, record)
-            historical_base = retained['digest'] == item['current'] and packaged in known[path]
+            historical_base = retained['digest'] == item['current'] and (
+                packaged in known[path] or packaged_report_base_matches(run, record, path, packaged)
+            )
             c.require(historical_base or reconciled_report_source(run, path, item['current'],
                                                                   retained['digest'], packaged),
                       'ted-reopen-source-divergent:' + path)
@@ -1445,7 +1478,7 @@ def deployment_digest(record):
 def route_operation(run, data):
     from . import ted_concurrent
 
-    c.require('ted_environment' not in data, 'ted-environment-server-only', 403)
+    c.require(not {'ted_environment', 'ted_candidate'} & data.keys(), 'ted-environment-server-only', 403)
     if not selected(run) or data['kind'] == 'native':
         return data
     record = state(run)
@@ -1460,17 +1493,26 @@ def route_operation(run, data):
               and not data.get('write_paths') and not data.get('host_authorization'),
               'ted-host-test-required')
     if ted_concurrent.private(record):
-        return {**data, 'ted_environment': ted_concurrent.prepared_revision(run, record)}
+        return {**data, 'ted_environment': ted_concurrent.prepared_revision(run, record), 'ted_candidate': True}
     deployment = inspect_deployment(run, record)
     require_current_web(record, deployment)
     return {**data, 'ted_environment': deployment}
 
 
-def execution_target(run, expected):
+def operation_deployment_resource(run, request):
+    from .stage_reservations import deployment_key
+
+    if 'ted_environment' in request and request.get('ted_candidate') is not True:
+        return deployment_key(state(run))
+    return None
+
+
+def execution_target(run, expected, *, candidate=False):
     from . import ted_concurrent
 
     record = state(run)
-    if ted_concurrent.private(record):
+    c.require(candidate == ted_concurrent.private(record), 'ted-test-deployment-changed')
+    if candidate:
         c.require(ted_concurrent.prepared_revision(run, record) == expected, 'ted-test-deployment-changed')
         return record['web_source']
     c.require(record.get('state') in ('ACTIVE', 'REVIEWED', 'REPORTED')

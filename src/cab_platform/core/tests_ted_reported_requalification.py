@@ -127,9 +127,57 @@ class ReopenReportTests(unittest.TestCase):
         self.assertEqual(self.save.call_args.args[1]['files'][self.runtime]['current'], 'runtime-report')
 
         self.events.return_value.exists.side_effect = [True, False]
-        with patch.object(ted_host, 'reconciled_report_source', return_value=False):
+        with (patch.object(ted_host, 'packaged_report_base_matches', return_value=False),
+              patch.object(ted_host, 'reconciled_report_source', return_value=False)):
             with self.assertRaisesRegex(Refused, 'ted-reopen-source-divergent'):
                 self.reopen()
+
+    def test_upgraded_base_accepts_an_unchanged_report_with_both_git_blobs(self):
+        import hashlib
+
+        payload = b'upstream source at report time'
+        packaged = hashlib.sha256(payload).hexdigest()
+        self.version.return_value = ('4.27.13', 'new-marker')
+        self.source_version.return_value = '4.27.13'
+        self.reference.update(version='4.27.13')
+        self.reference['files'][self.runtime].update(baseline=packaged, current=packaged)
+        report = SimpleNamespace(pk=20)
+        anchor = SimpleNamespace(kind='git-worktree-baseline-refreshed', data={'target': 'report-base'})
+        events = self.events.return_value.order_by.return_value
+        with (patch('cab_platform.git_workspaces.view', return_value={'state': 'PREPARED', 'base': 'head'}),
+              patch('cab_platform.git_commit_remove.context', return_value=({}, {})),
+              patch('cab_platform.publication_changelog.git_blob') as blob,
+              patch.object(ted_host, 'reconciled_report_source', return_value=False)):
+            events.first.side_effect = [report, anchor]
+            blob.return_value = payload
+            self.reopen()
+            self.assertEqual([call.args[-1] for call in blob.call_args_list],
+                             ['report-base:' + self.runtime, 'head:' + self.runtime])
+            self.events.assert_any_call(
+                run=self.run, pk__lt=report.pk,
+                kind__in=('git-worktree-prepared', 'git-worktree-baseline-refreshed'),
+            )
+            item = self.save.call_args.args[1]['files'][self.runtime]
+            self.assertEqual(item['source_baseline'], 'runtime-report')
+            self.assertEqual(item['current'], 'runtime-report')
+
+            for history, blobs in (
+                ([None], []),
+                ([report, None], []),
+                ([report, anchor], [None]),
+                ([report, anchor], [payload, b'divergent base']),
+            ):
+                with self.subTest(history=history, blobs=blobs):
+                    events.first.side_effect = history
+                    blob.side_effect = blobs
+                    with self.assertRaisesRegex(Refused, 'ted-reopen-source-divergent'):
+                        self.reopen()
+
+            blob.reset_mock()
+            with patch.object(ted_host, 'file', return_value={'digest': 'unverified-local'}):
+                with self.assertRaisesRegex(Refused, 'ted-reopen-source-divergent'):
+                    self.reopen()
+            blob.assert_not_called()
 
     def test_upgraded_base_preserves_merged_bytes_on_proof(self):
         self.version.return_value = ('4.27.13', 'new-marker')

@@ -4629,6 +4629,13 @@ CAB MUST permettre la reprise avant qualification d’un déploiement TED actif 
 - **THEN** CAB MUST vérifier le payload complet de référence, l’identité et les droits des chemins, puis permettre la poursuite sur le même RUN avec des contrôles frais et les réservations applicables
 - **AND** CAB MUST préserver l’admission et les reçus antérieurs, et bloquer la reprise en présence d’une divergence ou d’un effet indéterminé.
 
+#### Scenario: Reprendre un report préservé sur une base Git attestée
+
+- **WHEN** la version du paquet installé et celle des sources convergent après un report TED et le fichier de travail conserve les octets reportés
+- **THEN** CAB MUST accepter la base du paquet si le même contenu est vérifié sur la base Git attestée du RUN au moment du report et sur sa base Git courante
+- **AND** CAB MUST appliquer les contrôles d’identité, d’autorité, d’accès et de réservation existants puis exiger une qualification sur la nouvelle révision
+- **AND** CAB MUST refuser cette voie si le fichier de travail ou l’une des preuves Git diverge.
+
 ### Requirement: Reprise de RUN assistée par le protocole CAB
 
 CAB MUST exposer l’inspection, l’aperçu, l’application et le suivi d’une reprise du RUN courant. L’aperçu MUST lier l’action, l’état vérifié, les preuves et l’autorité applicable. CAB MUST revérifier ces éléments avant effet et conserver les intentions et reçus initiaux.

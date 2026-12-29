@@ -909,6 +909,13 @@ CAB MUST permettre à plusieurs RUN autorisés pour la même cible `active-web` 
 - **THEN** CAB MUST permettre la préparation et les essais sur chaque révision privée même si le portail est réservé par un autre RUN
 - **AND** CAB MUST distinguer la preuve du candidat et la preuve du consommateur actif
 
+#### Scenario: Exécuter un test du candidat privé
+
+- **WHEN** CAB admet un test sur la révision privée d’un candidat préparé
+- **THEN** CAB MUST fixer lui-même la cible et l’empreinte de l’essai, puis permettre son lancement sans réservation du portail
+- **AND** CAB MUST vérifier l’empreinte à l’exécution et distinguer le reçu privé d’un reçu sur le service actif
+- **AND** CAB MUST refuser l’exécution si le candidat a changé ou n’est plus privé
+
 #### Scenario: Le déploiement avance pendant l’attente
 
 - **WHEN** une autre génération a été attestée avant la bascule du candidat

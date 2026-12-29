@@ -340,6 +340,7 @@ def execute_operation(operation_id):
     receipt={'request_id':op.request_id,'input_digest':op.input_digest,'source_revision':op.source_revision,'state':'FAILED_TO_START','exit_code':None,'output':'','started':timezone.now().isoformat(),'dispatched':False}
     issued=False
     ted_environment = op.request.get('ted_environment')
+    ted_candidate = op.request.get('ted_candidate') is True
     docker_profile = None
     try:
         docker_profile=commands.docker_operation_profile(op.run,op.request)
@@ -357,9 +358,9 @@ def execute_operation(operation_id):
             authorization=op.request.get('host_authorization')
             if ted_environment:
                 from .ted_host import execution_target
-                deployed=execution_target(op.run, ted_environment)
+                deployed=execution_target(op.run, ted_environment, candidate=ted_candidate)
                 prepared,_=_local_prepare(op,deployment=deployed)
-                receipt['execution_environment'] = 'ted-host'
+                receipt['execution_environment'] = 'ted-candidate' if ted_candidate else 'ted-host'
             else:
                 _host_authorization(op)
                 prepared,_=_local_prepare(op)
@@ -390,7 +391,7 @@ def execute_operation(operation_id):
             state,exit_code,output=_bounded_process(prepared,op.run.actor.uid,op.request.get('timeout_ms',120000),on_start=process_started)
             receipt.update(state=state,exit_code=exit_code,output=output)
             if ted_environment:
-                execution_target(op.run, ted_environment)
+                execution_target(op.run, ted_environment, candidate=ted_candidate)
                 receipt['ted_environment'] = ted_environment
         elif op.request['kind']=='native':
             from .opencode import control

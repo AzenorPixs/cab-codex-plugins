@@ -2,7 +2,7 @@
 
 [allow-amending-run-browser-resources](openspec/changes/archive/2026-12-28-allow-amending-run-browser-resources/), code non attribué. Correctif CCAB du cadrage des navigateurs d’un RUN existant. Onze tests PostgreSQL réussis et OpenSpec strict contrôlé. Livraison, activation et retour via l’incident CCAB.
 
-Version : 4.30.5
+Version : 4.31.0
 
 ## Identité PostgreSQL unique de CAB
 
@@ -35,6 +35,8 @@ Version : 4.30.5
 [resume-blocked-runs-after-ted-restoration](openspec/changes/archive/2026-12-27-resume-blocked-runs-after-ted-restoration/), code non attribué. Reprise du même RUN direct après clôture bloquée et restauration TED attestée. Incident CCAB-TED-RESTORED-RUN-RESUME-20261227, OpenSpec strict et 28 tests PostgreSQL réussis. Livraison et activation à vérifier sur leurs reçus CAB.
 
 ## Plans TED PostgreSQL successifs
+
+`fix-private-ted-test-reservations`, code non attribué. Correctif du contrôle de réservation à l’admission et au lancement des tests d’un candidat TED privé. La recette sur le service installé suit le reçu CABU.
 
 `enable-concurrent-ted-candidates`, code non attribué. Préparation privée de révisions TED pour une même cible, admission ordonnée et bascule exclusive sous schéma PostgreSQL stable. Les reçus du RUN distinguent la qualification, la livraison CICDF et l’activation CABU. Voir le [contrat TED](openspec/specs/coding-session-autonomy/spec.md).
 
@@ -279,6 +281,12 @@ Web existant. La publication Debian et l’activation suivent leurs reçus CAB.
 ## Navigation DevOps
 
 [allow-read-only-cab-instance-overview](openspec/changes/archive/2026-12-29-allow-read-only-cab-instance-overview/), code non attribué. Overview de cab en lecture seule. Chromium et Firefox à 390 et 1440 px, OpenSpec strict, TypeScript et report du portail actif attestés. Publication Git suivie par CAB.
+
+[reopen-ted-from-proven-report-base](openspec/changes/archive/2026-12-29-reopen-ted-from-proven-report-base/),
+code non attribué. Reprise d’un report TED dont la base du paquet correspond
+aux bases Git attestées au report et à la reprise. Les 10 tests TED et OpenSpec
+strict ont réussi. L’activation du correctif et la reprise du RUN déclarant
+gardent leurs preuves propres.
 
 [manage-devops-database-table](openspec/changes/archive/2026-12-29-manage-devops-database-table/),
 code non attribué. Tableau des bases par instance, drapeau Devops et suppression

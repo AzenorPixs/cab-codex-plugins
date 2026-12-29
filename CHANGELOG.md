@@ -1,5 +1,14 @@
 # Historique des versions
 
+## 4.31.1 - 2026-12-29-13-46 - Publié
+
+    - 2026-12-29-13-46 - fix-private-ted-test-reservations
+        * Exécuter les tests d’un candidat TED privé sans réserver le portail actif.
+        * Identifier la cible privée dans le reçu et vérifier son empreinte avant et après le test.
+
+    - 2026-12-29-12-57 - reopen-ted-from-proven-report-base
+        * Reconnaître la base Git attestée d’un report TED et refuser les sources ou preuves divergentes.
+
 ## 4.31.0 - 2026-12-29-11-08 - Publié
 
     - 2026-12-29-11-08 - enable-concurrent-ted-candidates
