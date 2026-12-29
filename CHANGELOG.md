@@ -1,5 +1,10 @@
 # Historique des versions
 
+    - 2026-12-29-09-16 - manage-devops-database-table
+        * Présenter les bases par instance dans un tableau avec utilisateurs, chemins, tailles et drapeau Devops.
+        * Éditer les droits et le drapeau dans un Overview et confirmer la suppression des bases ordinaires.
+        * Protéger la suppression des bases de CAB, de postgres et des modèles PostgreSQL.
+
     - 2026-12-29-08-51 - polish-devops-database-instance-cards
         * Retirer le libellé de protection du bloc d’instance CAB.
         * Aligner la typographie du lien Instance(s) sur celle du lien Licence.

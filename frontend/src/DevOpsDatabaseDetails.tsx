@@ -1,13 +1,13 @@
 import {useMutation,useQuery,useQueryClient} from '@tanstack/react-query'
 import {Link} from '@tanstack/react-router'
 import {useState,type CSSProperties,type FormEvent,type ReactNode} from 'react'
-import {api} from './api'
+import {api,ApiError} from './api'
 import {Dialog} from './DevOpsAptPackages'
 
 type Endpoint={server:string;port:number}
 export type Instance={id:string;major:string;name:string;directory:string;status:string;protected:boolean;
   settings:Endpoint|null;observed:Endpoint|null}
-type Database={name:string;size:number|null;paths:string[];users:string[];template:boolean}
+type Database={name:string;oid:number;size:number|null;paths:string[];users:string[];template:boolean;protected:boolean;devops:boolean}
 type DatabaseList={admin:boolean;instance:Instance;databases:Database[]}
 type Role={identifier:string;protected:boolean;effective:string[];direct:string[]}
 type Roles={roles:Role[]}
@@ -52,11 +52,15 @@ function diagnostic(error:unknown){
     'database-instance-offline':'Le cluster est arrêté.',
     'database-instance-ambiguous':'Plusieurs clusters correspondent à cette adresse. Sélectionnez-en un dans Instances.',
     'database-instance-not-found':'Cette instance est introuvable.',
+    'database-instance-database-protected':'Cette base PostgreSQL est protégée.',
+    'database-instance-database-changed':'La base a changé depuis l’ouverture de la fiche. Actualisez le tableau.',
+    'database-instance-database-not-found':'Cette base est introuvable.',
+    'database-instance-drop-refused':'PostgreSQL a refusé la suppression. Vérifiez les connexions et le résultat avant de réessayer.',
     'database-instance-role-protected':'Ce rôle PostgreSQL est protégé.',
     'database-instance-role-invalid':'Saisissez un identifiant PostgreSQL valide (63 octets maximum).',
     'database-instance-password-invalid':'Le nouveau mot de passe est invalide.',
   }
-  const code=error instanceof Error?error.message:''
+  const code=error instanceof ApiError?error.code:error instanceof Error?error.message:''
   return messages[code]??'L’opération PostgreSQL n’a pas pu être vérifiée.'
 }
 
@@ -114,34 +118,54 @@ function size(value:number|null){
   return number.format(value/1024**unit)+' '+units[unit]
 }
 
-function DatabaseRights({base,database,close,refresh}:{
-  base:string;database:string;close:()=>void;refresh:()=>Promise<void>
+function DatabaseEditor({base,database,close,refresh,editRole}:{
+  base:string;database:Database;close:()=>void;refresh:()=>Promise<void>;editRole:(role:string)=>void
 }){
-  const path=base+'/roles?database='+encodeURIComponent(database)
+  const path=base+'/roles?database='+encodeURIComponent(database.name)
+  const [enabled,setEnabled]=useState(database.devops)
   const client=useQueryClient()
   const query=useQuery({queryKey:[path],queryFn:()=>api<Roles>(path)})
   const mutation=useMutation({
     mutationFn:(input:{role:string;privilege:string;grant:boolean})=>
-      api<Roles>(base+'/privileges',{database,...input}),
+      api<Roles>(base+'/privileges',{database:database.name,...input}),
     onSuccess:async result=>{
       client.setQueryData([path],result)
       await refresh()
     },
   })
-  return <Dialog title={'Droits · '+database} close={close} saving={mutation.isPending}>
+  const devops=useMutation({
+    mutationFn:()=>api(base+'/devops',{database:database.name,oid:database.oid,enabled}),
+    onSuccess:refresh,
+  })
+  const saving=mutation.isPending||devops.isPending
+  return <Dialog title={'Éditer la base '+database.name} close={close} saving={saving}>
+    {!database.protected&&<form onSubmit={event=>{
+      event.preventDefault()
+      if(!saving&&enabled!==database.devops) devops.mutate()
+    }}>
+      <label className="historical-consent">
+        <input type="checkbox" checked={enabled} disabled={saving}
+          onChange={event=>setEnabled(event.target.checked)}/>
+        Utilisable pour les tests DevOps
+      </label>
+      {devops.isError&&<p role="alert">{diagnostic(devops.error)}</p>}
+      <button type="submit" disabled={saving||enabled===database.devops}>Enregistrer le drapeau Devops</button>
+    </form>}
+    <h3>Utilisateurs et droits</h3>
     {query.isPending&&<p role="status">Lecture des droits…</p>}
     {query.isError&&<p role="alert">{diagnostic(query.error)}</p>}
     {mutation.isError&&<p role="alert">{diagnostic(mutation.error)}</p>}
     {query.data&&<table>
       <thead><tr><th>Utilisateur</th>{privileges.map(privilege=><th key={privilege}>{labels[privilege]}</th>)}</tr></thead>
       <tbody>{query.data.roles.map(role=><tr key={role.identifier}>
-        <th scope="row">{role.identifier}</th>
+        <th scope="row">{role.protected?role.identifier:<button type="button" className="text-button"
+          disabled={saving} onClick={()=>editRole(role.identifier)}>{role.identifier}</button>}</th>
         {privileges.map(privilege=>{
           const direct=role.direct.includes(privilege)
           const effective=role.effective.includes(privilege)
           return <td key={privilege}>
             <label>
-              <input type="checkbox" checked={direct} disabled={role.protected||mutation.isPending}
+              <input type="checkbox" checked={direct} disabled={role.protected||saving}
                 aria-label={role.identifier+' · '+labels[privilege]+' directe'}
                 onChange={event=>mutation.mutate({role:role.identifier,privilege,grant:event.target.checked})}/>
               {direct?'Direct':effective?'Effectif via un autre droit':'Absent'}
@@ -150,6 +174,24 @@ function DatabaseRights({base,database,close,refresh}:{
         })}
       </tr>)}</tbody>
     </table>}
+  </Dialog>
+}
+
+function DatabaseDeletion({base,instance,database,close,refresh}:{
+  base:string;instance:Instance;database:Database;close:()=>void;refresh:()=>Promise<void>
+}){
+  const deletion=useMutation({
+    mutationFn:()=>api(base+'/delete',{database:database.name,oid:database.oid,confirmed:true}),
+    onSuccess:async()=>{
+      await refresh()
+      close()
+    },
+  })
+  return <Dialog title={'Supprimer la base '+database.name} close={close} closeLabel="Annuler" saving={deletion.isPending}>
+    <p>La base <strong>{database.name}</strong> de l’instance <strong>{instance.name} · PostgreSQL {instance.major}</strong> sera définitivement supprimée.</p>
+    {deletion.isError&&<p role="alert">{diagnostic(deletion.error)}</p>}
+    <button type="button" className="danger" disabled={deletion.isPending}
+      onClick={()=>deletion.mutate()}>Supprimer définitivement</button>
   </Dialog>
 }
 
@@ -207,7 +249,7 @@ function DatabaseDetails({instance}:{instance:Instance}){
   const client=useQueryClient()
   const path=instancesEndpoint+'/'+encodeURIComponent(major)+'?cluster='+encodeURIComponent(name)
   const query=useQuery({queryKey:[path],queryFn:()=>api<DatabaseList>(path),retry:false,networkMode:'always'})
-  const [dialog,setDialog]=useState<{database:string;role?:string}|null>(null)
+  const [dialog,setDialog]=useState<{oid:number;delete?:boolean;role?:string;fromEditor?:boolean}|null>(null)
   if(query.isPending) return <p role="status">Lecture des bases de données…</p>
   if(query.isError||!query.data) return <p role="alert">{diagnostic(query.error)}</p>
   const data=query.data
@@ -215,27 +257,55 @@ function DatabaseDetails({instance}:{instance:Instance}){
   const base=instanceUrl(major,data.instance.name)
   const close=()=>setDialog(null)
   const refresh=()=>client.invalidateQueries({queryKey:[path]})
+  const selected=data.databases.find(database=>database.oid===dialog?.oid)
+  const columns=['Nom','Utilisateur(s)','Chemin','Taille','Devops','Actions']
   return <>
     <p><Link to="/devops/database">Instances</Link> · PostgreSQL {major} · {data.instance.name}{protectedInstance&&' · Instance protégée'}</p>
-    <div className="agent-administration-grid">
-      {data.databases.map(database=><article key={database.name} className="agent-card forge-card devops-system-card">
-        <div className="forge-heading">
-          <h2>{database.name}</h2>
-          {!protectedInstance&&<DatabaseEditButton label={'Éditer les droits de '+database.name}
-            disabled={!data.admin||database.template} open={()=>setDialog({database:database.name})}/>}
-        </div>
-        <div className="forge-card-content"><dl className="project-configuration-values">
-          <DatabaseField label="Utilisateur(s)">{database.users.length?database.users.map(role=>
-            <div key={role}>{protectedInstance?role:<button type="button" className="text-button"
-              onClick={()=>setDialog({database:database.name,role})}>{role}</button>}</div>):'—'}</DatabaseField>
-          <DatabaseField label="Donnée">{database.paths.length?database.paths.map(pathname=>
-            <div key={pathname}><code>{pathname}</code></div>):'Indisponible'}</DatabaseField>
-          <DatabaseField label="Taille">{size(database.size)}</DatabaseField>
-        </dl></div>
-      </article>)}
+    <div className="table-wrap">
+      <table className="monitor-table" aria-label="Bases de données">
+        <thead><tr>{columns.map(column=><th key={column} scope="col">{column}</th>)}</tr></thead>
+        <tbody>
+          {data.databases.map(database=>{
+            const protectedDatabase=protectedInstance||database.protected
+            const deleteLabel='Supprimer la base '+database.name+(protectedDatabase?' · Base protégée':'')
+            return <tr key={database.oid}>
+              <td data-label="Nom"><strong>{database.name}</strong></td>
+              <td data-label="Utilisateur(s)">{database.users.length?database.users.map(role=>
+                <div key={role}>{protectedInstance||!data.admin?role:<button type="button" className="text-button"
+                  onClick={()=>setDialog({oid:database.oid,role})}>{role}</button>}</div>):'—'}</td>
+              <td data-label="Chemin">{database.paths.length?database.paths.map(pathname=>
+                <div key={pathname}><code style={{overflowWrap:'anywhere'}}>{pathname}</code></div>):'Indisponible'}</td>
+              <td data-label="Taille">{size(database.size)}</td>
+              <td data-label="Devops">
+                {database.devops?<span role="img" aria-label="Utilisable pour les tests DevOps"
+                  style={{color:'var(--success,#258552)',fontWeight:700}}>✓</span>:
+                  <span role="img" aria-label="Indisponible pour les tests DevOps"
+                    style={{color:'#fff',background:'#48555b',borderRadius:4,padding:'0 .22em'}}>—</span>}
+              </td>
+              <td data-label="Actions"><div className="session-actions">
+                {!protectedInstance&&<DatabaseEditButton label={'Éditer la base '+database.name}
+                  disabled={!data.admin||database.template} open={()=>setDialog({oid:database.oid})}/>}
+                <button type="button" className="forge-edit" aria-label={deleteLabel} title={deleteLabel}
+                  style={protectedDatabase?{color:'var(--muted)',cursor:'not-allowed'}:undefined}
+                  disabled={!data.admin||protectedDatabase} onClick={()=>setDialog({oid:database.oid,delete:true})}>
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+                    <path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7M14 10v7"/>
+                  </svg>
+                </button>
+              </div></td>
+            </tr>
+          })}
+          {!data.databases.length&&<tr><td className="empty" colSpan={columns.length}>Aucune base de données.</td></tr>}
+        </tbody>
+      </table>
     </div>
-    {!protectedInstance&&dialog&&(dialog.role
-      ?<RoleEditor key={dialog.role} base={base} role={dialog.role} close={close} refresh={refresh}/>
-      :<DatabaseRights key={dialog.database} base={base} database={dialog.database} close={close} refresh={refresh}/>)}
+    {!protectedInstance&&data.admin&&dialog&&selected&&(dialog.role
+      ?<RoleEditor key={dialog.role} base={base} role={dialog.role} refresh={refresh}
+        close={dialog.fromEditor?()=>setDialog({oid:selected.oid}):close}/>
+      :dialog.delete
+        ?!selected.protected&&<DatabaseDeletion key={selected.oid} base={base} instance={data.instance}
+          database={selected} close={close} refresh={refresh}/>
+        :<DatabaseEditor key={selected.oid} base={base} database={selected} close={close} refresh={refresh}
+          editRole={role=>setDialog({oid:selected.oid,role,fromEditor:true})}/>)}
   </>
 }

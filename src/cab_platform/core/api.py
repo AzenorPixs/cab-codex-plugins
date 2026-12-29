@@ -1997,6 +1997,19 @@ class DatabaseInstanceRole(Schema):
     password: SecretStr | None = None
 
 
+class DatabaseInstanceTarget(Schema):
+    database: str = Field(min_length=1, max_length=63)
+    oid: int = Field(strict=True, gt=0, le=4294967295)
+
+
+class DatabaseInstanceDevops(DatabaseInstanceTarget):
+    enabled: StrictBool
+
+
+class DatabaseInstanceDeletion(DatabaseInstanceTarget):
+    confirmed: StrictBool
+
+
 def database_instance_result(function, *args):
     from cab_platform.database_instances import InstanceError
 
@@ -2042,6 +2055,23 @@ def change_database_instance_settings(request, major: str, cluster: str, body: D
     principal(request, admin=True)
     return database_instance_result(update, major, cluster, body.server, body.port,
                                     body.expected_server, body.expected_port)
+
+
+@api.post('/devops/database-instances/{major}/{cluster}/devops')
+def change_database_instance_devops(request, major: str, cluster: str, body: DatabaseInstanceDevops):
+    from cab_platform.database_instances import change_devops
+
+    admin(request)
+    return database_instance_result(change_devops, major, cluster, body.database, body.oid, body.enabled)
+
+
+@api.post('/devops/database-instances/{major}/{cluster}/delete')
+def delete_database_from_instance(request, major: str, cluster: str, body: DatabaseInstanceDeletion):
+    from cab_platform.database_instances import delete_database
+
+    admin(request)
+    commands.require(body.confirmed, 'database-instance-delete-confirmation-required', 400)
+    return database_instance_result(delete_database, major, cluster, body.database, body.oid)
 
 
 @api.get('/devops/database-instances/{major}/{cluster}/roles')

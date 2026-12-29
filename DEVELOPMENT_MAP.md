@@ -276,6 +276,12 @@ Web existant. La publication Debian et l’activation suivent leurs reçus CAB.
 
 ## Navigation DevOps
 
+[manage-devops-database-table](openspec/changes/archive/2026-12-29-manage-devops-database-table/),
+code non attribué. Tableau des bases par instance, drapeau Devops et suppression
+confirmée avec protection des bases de maintenance et de CAB. Chromium, Firefox,
+onze tests PostgreSQL, TypeScript, OpenSpec strict et report TED attestés.
+La publication Git à version constante suit son reçu CAB.
+
 [polish-devops-database-instance-cards](openspec/changes/archive/2026-12-29-polish-devops-database-instance-cards/), code non attribué. Présentation du bloc cab vérifiée sous Chromium et Firefox à 390 et 1440 px. OpenSpec strict, TypeScript et report du portail actif attestés. Publication Git suivie par CAB.
 
 [fix-devops-database-instance-navigation-and-protection](openspec/changes/archive/2026-12-28-fix-devops-database-instance-navigation-and-protection/), code non attribué. Navigation par nom et protection du cluster de CAB. Chromium et Firefox, 33 tests PostgreSQL, OpenSpec strict et report TED attestés. La publication Git suit son reçu CAB.

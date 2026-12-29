@@ -1,5 +1,9 @@
 from unittest.mock import call, patch
 
+import psycopg
+from django.db import connection
+from psycopg import sql
+
 from django.test import SimpleTestCase, TestCase
 
 from cab_platform import database_instances as engine
@@ -52,7 +56,9 @@ class DatabaseInstanceHostTests(SimpleTestCase):
         first = ['/var/lib/postgresql/17/main/base/16384']
         second = ['/var/lib/postgresql/17/main/pg_tblspc/4000/PG_17_202406281/16385']
         with (patch.object(engine, 'resolve', return_value=CLUSTER),
-              patch.object(engine, 'query', side_effect=[rows, first, second]) as query):
+              patch.object(engine, 'query', side_effect=[rows, first, second]) as query,
+              patch.object(DatabaseInstance.objects, 'filter') as metadata):
+            metadata.return_value.values_list.return_value.first.return_value = None
             result = engine.database_list('17', 'main')
         self.assertEqual([(row['paths'], row['size']) for row in result['databases']], [
             (first, 2048), (second, 4096),
@@ -109,3 +115,65 @@ class DatabaseInstancePersistenceTests(TestCase):
             result = engine.change_role('17', 'main', 'fixture', 'fixture"new', None)
         self.assertEqual(result, {'identifier': 'fixture"new'})
         self.assertIn('ALTER ROLE "fixture" RENAME TO "fixture""new"', query.call_args.args[1])
+
+
+class DatabaseInstanceDeletionTests(TestCase):
+    def test_maintenance_and_stale_targets_are_refused(self):
+        for row, oid, diagnostic in (
+            ({'name': 'postgres', 'oid': 5, 'template': False}, 5, 'protected'),
+            ({'name': 'template1', 'oid': 1, 'template': True}, 1, 'protected'),
+            ({'name': 'recette', 'oid': 25, 'template': False}, 24, 'changed'),
+        ):
+            with (self.subTest(database=row['name']),
+                  patch.object(engine, 'resolve', return_value=CLUSTER),
+                  patch.object(engine, 'uses_cab', return_value=False),
+                  patch.object(engine, 'query', return_value=row) as query):
+                with self.assertRaisesRegex(engine.InstanceError, f'database-instance-database-{diagnostic}'):
+                    engine.delete_database('17', 'main', row['name'], oid)
+                query.assert_called_once()
+
+    def test_cab_cluster_refuses_devops_and_deletion_before_querying_target(self):
+        with (patch.object(engine, 'resolve', return_value=CLUSTER),
+              patch.object(engine, 'uses_cab', return_value=True),
+              patch.object(engine, 'query') as query):
+            for operation, extra in ((engine.change_devops, (True,)), (engine.delete_database, ())):
+                with self.assertRaisesRegex(engine.InstanceError, 'database-instance-protected'):
+                    operation('17', 'main', 'cab', 12, *extra)
+            query.assert_not_called()
+
+    def test_devops_survives_observation_and_confirmed_delete_drops_the_same_database(self):
+        database = 'cab_test_database_table'
+        parameters = {**connection.get_connection_params(), 'dbname': 'postgres'}
+        with psycopg.connect(**parameters, autocommit=True) as maintenance:
+            name = sql.Identifier(database)
+            maintenance.execute(sql.SQL('CREATE DATABASE {}').format(name))
+            try:
+                def query(cluster, statement, *, database='postgres'):
+                    try:
+                        with psycopg.connect(**{**parameters, 'dbname': database}, autocommit=True) as target:
+                            cursor = target.execute(statement)
+                            return cursor.fetchone()[0] if cursor.description else None
+                    except psycopg.Error:
+                        raise engine.InstanceError('database-instance-command-failed') from None
+
+                oid = maintenance.execute('SELECT oid FROM pg_database WHERE datname = %s', (database,)).fetchone()[0]
+                cluster = {**CLUSTER, 'status': 'down'}
+                with (patch.object(engine, 'resolve', return_value=cluster),
+                      patch.object(engine, 'uses_cab', return_value=False),
+                      patch.object(engine, 'query', side_effect=query),
+                      patch.object(engine, 'command', return_value='127.0.0.1')):
+                    self.assertEqual(engine.change_devops('17', 'main', database, oid, True), {'devops': True})
+                    engine.observe(cluster)
+                    row = next(item for item in engine.database_list('17', 'main')['databases'] if item['name'] == database)
+                    self.assertTrue(row['devops'])
+                    with psycopg.connect(**{**parameters, 'dbname': database}):
+                        with self.assertRaisesRegex(engine.InstanceError, 'database-instance-drop-refused'):
+                            engine.delete_database('17', 'main', database, oid)
+                    metadata = DatabaseInstance.objects.get(pk='postgresql-17/main').data
+                    self.assertEqual(metadata['devops_databases'], {str(oid): database})
+                    self.assertEqual(engine.delete_database('17', 'main', database, oid), {'deleted': True})
+                    self.assertIsNone(maintenance.execute('SELECT oid FROM pg_database WHERE datname = %s',
+                                                          (database,)).fetchone())
+                    self.assertEqual(DatabaseInstance.objects.get(pk='postgresql-17/main').data['devops_databases'], {})
+            finally:
+                maintenance.execute(sql.SQL('DROP DATABASE IF EXISTS {}').format(name))

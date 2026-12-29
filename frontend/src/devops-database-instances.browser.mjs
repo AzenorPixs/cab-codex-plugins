@@ -10,6 +10,7 @@ const dist = resolve(process.argv[2] ?? 'frontend/dist')
 const index = await readFile(join(dist, 'index.html'))
 const fixture = {name:'cab', id:'postgresql-17/cab', major:'17', directory:'/var/lib/postgresql/17/cab',
   status:'online', protected:true, settings:{server:'127.0.0.1',port:5433}, observed:{server:'127.0.0.1',port:5433}}
+const modifiable = {...fixture,name:'recette',id:'postgresql-17/recette',protected:false}
 const apt = ['16','17'].map(major => ({
   id:'postgresql-'+major+'--debian', package:'postgresql-'+major, local:major==='17'?'17.12':null,
   actions:[], operations:[], postgresql:{major, source:'debian', local_source:'debian', observed:true,
@@ -67,7 +68,11 @@ async function assertPage(instanceDirectory) {
     check(details.body.textContent.includes('Gio'), 'Taille de base')
     check(![...details.querySelectorAll('button')].some(button=>button.textContent==='recette'),
       'Utilisateur en lecture seule')
-    check(!details.querySelector('button[aria-label^="Éditer les droits"]'), 'Droits protégés')
+    const headers = [...details.querySelectorAll('table[aria-label="Bases de données"] thead th')].map(cell=>cell.textContent)
+    check(headers.join('|')==='Nom|Utilisateur(s)|Chemin|Taille|Devops|Actions', 'Colonnes du tableau')
+    const protectedDelete=details.querySelector('button[aria-label="Supprimer la base cab · Base protégée"]')
+    check(protectedDelete?.disabled, 'Corbeille grisée CAB')
+    check(!details.querySelector('button[aria-label^="Éditer la base"]'), 'Droits protégés')
     const detailMenu = details.querySelector('nav[aria-label="Navigation Base de données"]')
     check(detailMenu.querySelector('a[href="/devops/database/cab"]').textContent === 'cab', 'Onglet cab sur la fiche')
     detailMenu.querySelector('a[aria-label="Accueil Base de données"]').click()
@@ -76,23 +81,61 @@ async function assertPage(instanceDirectory) {
     await wait('Ancienne route retirée', () =>
       iframe.contentDocument.querySelector('[role="alert"]')?.textContent==='Instance PostgreSQL introuvable.')
   }
+  iframe.src = '/devops/database/recette'
+  const doc = await wait('Tableau de l’instance de recette', () =>
+    iframe.contentDocument.querySelector('button[aria-label="Éditer la base atelier"]') && iframe.contentDocument)
+  const target=doc.querySelector('button[aria-label="Éditer la base atelier"]').closest('tr')
+  const unavailable='[aria-label="Indisponible pour les tests DevOps"]'
+  const available='[aria-label="Utilisable pour les tests DevOps"]'
+  check(iframe.contentWindow.getComputedStyle(target.querySelector(unavailable)).color==='rgb(255, 255, 255)',
+    'Tiret blanc')
+  check(doc.querySelector('button[aria-label="Supprimer la base postgres · Base protégée"]')?.disabled, 'Base postgres protégée')
+  check(doc.querySelector('button[aria-label="Supprimer la base template1 · Base protégée"]')?.disabled, 'Modèle protégé')
+  target.querySelector('[aria-label="Éditer la base atelier"]').click()
+  const editor=await wait('Overview d’édition',()=>doc.querySelector('dialog[open]'))
+  check(editor.getAttribute('aria-label')==='Éditer la base atelier','Titre de l’éditeur')
+  await wait('Droits de la base',()=>editor.querySelector('[aria-label="recette · Connexion directe"]'))
+  editor.querySelector('form input[type=checkbox]').click()
+  editor.querySelector('form button[type=submit]').click()
+  await wait('Drapeau mis à jour',()=>target.querySelector(available))
+  check(iframe.contentWindow.getComputedStyle(target.querySelector(available)).color==='rgb(37, 133, 82)', 'Coche verte')
+  ;[...editor.querySelectorAll('button')].find(button=>button.textContent==='Fermer').click()
+  await wait('Fermeture de l’édition',()=>!editor.isConnected)
+  const openDelete=()=>target.querySelector('[aria-label="Supprimer la base atelier"]').click()
+  const deleteDialog=()=>doc.querySelector('dialog[open][aria-label="Supprimer la base atelier"]')
+  openDelete()
+  const confirmation=await wait('Overview de suppression',deleteDialog)
+  check(confirmation.textContent.includes('recette · PostgreSQL 17'), 'Instance et version dans la confirmation')
+  ;[...confirmation.querySelectorAll('button')].find(button=>button.textContent==='Annuler').click()
+  await wait('Fermeture après annulation',()=>!confirmation.isConnected)
+  check(doc.contains(target), 'Annulation sans suppression')
+  openDelete()
+  const reopen=await wait('Nouvelle confirmation',deleteDialog)
+  ;[...reopen.querySelectorAll('button')].find(button=>button.textContent==='Supprimer définitivement').click()
+  await wait('Ligne supprimée',()=>!doc.contains(target))
 }
 
 const cases = {
   '/api/v1/health': {state:'READY', initialized:true, csrf_token:'fixture'},
   '/api/v1/interface/preferences': {font_scale:100, component_style:{}},
   '/api/v1/devops/apt-packages': {admin:true,busy:false,repositories:[],packages:apt},
-  '/api/v1/devops/database-instances': [fixture],
+  '/api/v1/devops/database-instances': [fixture,modifiable],
   '/api/v1/devops/database-instances/17': {admin:true,instance:fixture,databases:[
-    {name:'cab',size:2362232013,paths:['/var/lib/postgresql/17/cab/base/16384'],users:['recette'],template:false},
+    {name:'cab',oid:16384,protected:true,devops:false,size:2362232013,paths:['/var/lib/postgresql/17/cab/base/16384'],users:['recette'],template:false},
   ]},
   '/api/v1/projects': {projects:[]},
 }
 for (const binary of ['/usr/bin/chromium','/usr/bin/firefox']) {
   let finish
+  const databases = [
+    {name:'atelier',oid:17001,protected:false,devops:false,template:false,users:['recette'],paths:['/var/lib/postgresql/17/recette/base/17001'],size:4096},
+    {name:'postgres',oid:5,protected:true,devops:false,template:false,users:[],paths:[],size:2048},
+    {name:'template1',oid:1,protected:true,devops:false,template:true,users:[],paths:[],size:2048},
+  ]
   const result = new Promise(done => {finish=done})
   const server = createServer(async (req,res) => {
-    const path = new URL(req.url,'http://127.0.0.1').pathname
+    const url = new URL(req.url,'http://127.0.0.1')
+    const path = url.pathname
     const send=(type,body)=>res.writeHead(200,{'content-type':type,'cache-control':'no-store'}).end(body)
     try{
       if(path==='/result'){
@@ -104,6 +147,26 @@ for (const binary of ['/usr/bin/chromium','/usr/bin/firefox']) {
         send('text/html','<!doctype html><meta charset="utf-8"><script defer src="/verify.js"></script>')
       }else if(path==='/verify.js'){
         send('text/javascript','('+assertPage.toString()+')('+JSON.stringify(fixture.directory)+').then(()=>({ok:true}),error=>({error:error.message})).then(value=>fetch("/result",{method:"POST",body:JSON.stringify(value)}))')
+      }else if(path==='/api/v1/devops/database-instances/17'&&url.searchParams.get('cluster')==='recette'){
+        send('application/json',JSON.stringify({admin:true,instance:modifiable,databases}))
+      }else if(path==='/api/v1/devops/database-instances/17/recette/roles'){
+        send('application/json',JSON.stringify({roles:[{identifier:'recette',protected:false,effective:['CONNECT'],direct:[]}]}))
+      }else if(path==='/api/v1/devops/database-instances/17/recette/devops'||path==='/api/v1/devops/database-instances/17/recette/delete'){
+        assert.equal(req.method,'POST')
+        let body=''
+        for await(const chunk of req) body+=chunk
+        const input=JSON.parse(body)
+        const target=databases.find(row=>row.oid===input.oid&&row.name===input.database)
+        assert.ok(target&&!target.protected)
+        if(path.endsWith('/devops')){
+          assert.equal(input.enabled,true)
+          target.devops=input.enabled
+          send('application/json',JSON.stringify({devops:true}))
+        }else{
+          assert.equal(input.confirmed,true)
+          databases.splice(databases.indexOf(target),1)
+          send('application/json',JSON.stringify({deleted:true}))
+        }
       }else if(path in cases){
         send('application/json',JSON.stringify(cases[path]))
       }else if(path.startsWith('/devops/database')){

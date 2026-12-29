@@ -106,8 +106,15 @@ def observe(cluster):
     data = {'settings': {'server': configured, 'port': int(cluster['port'])},
             'observed': observation, 'last_observed': observation or previous.get('last_observed'),
             'observed_at': timezone.now().isoformat() if observation else previous.get('observed_at')}
-    DatabaseInstance.objects.update_or_create(pk=key, defaults={'data': data})
+    save_observation(key, data)
     return public(cluster, data)
+
+
+@transaction.atomic
+def save_observation(key, data):
+    row, _ = DatabaseInstance.objects.select_for_update().get_or_create(pk=key, defaults={'data': {}})
+    row.data = {**row.data, **data}
+    row.save(update_fields=['data'])
 
 
 def inventory():
@@ -282,12 +289,78 @@ def database_list(major, name=None):
     cluster = resolve(major, name)
     databases = query(cluster, DATABASES)
     directory = PurePosixPath(cluster['directory'])
+    metadata = DatabaseInstance.objects.filter(pk=identity(major, cluster['name'])).values_list(
+        'data', flat=True).first() or {}
+    devops = metadata.get('devops_databases', {})
+    protected = uses_cab(cluster)
     for row in databases:
+        row['protected'] = protected or is_maintenance_database(row)
+        row['devops'] = not row['protected'] and devops.get(str(row['oid'])) == row['name']
         paths = query(cluster, PATHS, database=row['name']) if row['connectable'] else []
         if not paths and row['tablespace'] == 'pg_default':
             paths = [str(directory / 'base' / str(row['oid']))]
         row['paths'] = paths
     return {'instance': public(cluster, {}), 'databases': databases}
+
+
+def is_maintenance_database(row):
+    return row['name'] == 'postgres' or row.get('template', False)
+
+
+def editable_database(cluster, database, oid):
+    require_editable(cluster)
+    statement = sql.SQL("""
+        SELECT json_build_object('name', datname, 'oid', oid::bigint, 'template', datistemplate)
+        FROM pg_database WHERE datname = {}
+    """).format(sql.Literal(database))
+    row = query(cluster, statement.as_string())
+    if not row:
+        raise InstanceError('database-instance-database-not-found')
+    if is_maintenance_database(row):
+        raise InstanceError('database-instance-database-protected')
+    if row['oid'] != oid:
+        raise InstanceError('database-instance-database-changed')
+    return row
+
+
+def save_devops(cluster, row, enabled):
+    key = identity(cluster['major'], cluster['name'])
+    settings_row, _ = DatabaseInstance.objects.select_for_update().get_or_create(
+        pk=key, defaults={'data': {}})
+    entries = dict(settings_row.data.get('devops_databases', {}))
+    oid = str(row['oid'])
+    if enabled:
+        entries[oid] = row['name']
+    else:
+        entries.pop(oid, None)
+    settings_row.data = {**settings_row.data, 'devops_databases': entries}
+    settings_row.save(update_fields=['data'])
+
+
+@transaction.atomic
+def change_devops(major, name, database, oid, enabled):
+    lock_host()
+    cluster = resolve(major, name)
+    row = editable_database(cluster, database, oid)
+    save_devops(cluster, row, enabled)
+    return {'devops': enabled}
+
+
+@transaction.atomic
+def delete_database(major, name, database, oid):
+    lock_host()
+    cluster = resolve(major, name)
+    row = editable_database(cluster, database, oid)
+    # The metadata write rolls back if PostgreSQL refuses the drop.
+    save_devops(cluster, row, False)
+    statement = sql.SQL('DROP DATABASE {}').format(sql.Identifier(row['name']))
+    try:
+        query(cluster, statement.as_string())
+    except InstanceError as error:
+        if str(error) != 'database-instance-command-failed':
+            raise
+        raise InstanceError('database-instance-drop-refused') from None
+    return {'deleted': True}
 
 
 def database_roles(major, name, database):

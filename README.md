@@ -1,6 +1,6 @@
 # Codex Approval Bridge — CAB
 
-Version : 4.30.4
+Version : 4.30.5
 
 ## Composants
 
@@ -290,11 +290,15 @@ Maison ramène à la liste depuis chaque fiche. Le menu présente les clusters e
 ligne. La ligne Instance(s) affiche le nom cliquable du cluster. Le lien cab
 ouvre /devops/database/cab.
 
-Chaque fiche affiche les utilisateurs, les chemins propres à chaque base et
-sa taille. Le cluster utilisé par CAB est protégé en lecture seule. Sur les
-autres clusters, les administrateurs peuvent éditer l’adresse et le port,
-les droits sur une base et les rôles du cluster. À l’installation, CAB cherche
-le premier port disponible à partir de 5432.
+Chaque fiche présente les bases dans un tableau avec leur nom, leurs
+utilisateurs, leurs chemins, leur taille et leur disponibilité pour les tests
+DevOps. Sur un cluster modifiable, les administrateurs peuvent gérer les
+droits et le drapeau Devops depuis l’Overview d’édition, puis confirmer la
+suppression d’une base ordinaire dans un Overview dédié. La suppression est
+désactivée pour le cluster utilisé par CAB, la base postgres et les modèles
+PostgreSQL. Le cluster utilisé par CAB reste en lecture seule. L’adresse,
+le port et les rôles des autres clusters restent administrables. À
+l’installation, CAB cherche le premier port disponible à partir de 5432.
 
 ## Installation et suivi3.0.3
 La page **Administration → Base de données** présente le compte PostgreSQL
