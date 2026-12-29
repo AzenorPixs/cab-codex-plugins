@@ -135,7 +135,42 @@ function Card({variants,catalog,instance,instances,groupSize,packageActions}:{
     </Dialog>}
   </article>
 }
+const instanceTabs=[
+  {id:'docker',label:'Docker'},
+  {id:'mariadb',label:'MariaDB'},
+  {id:'postgresql',label:'PostgreSQL'},
+] as const
+
 export function DevOpsDatabase(){
+  const [selected,setSelected]=useState<(typeof instanceTabs)[number]['id']>('postgresql')
+  return <>
+    <nav className="table-tabs apt-catalog-tabs" role="tablist" aria-label="Catégories d’instances">
+      {instanceTabs.map(({id,label},index)=><button key={id} type="button" role="tab" id={'instance-tab-'+id}
+        aria-controls={'instance-panel-'+id} aria-selected={selected===id} tabIndex={selected===id?0:-1}
+        onClick={()=>setSelected(id)} onKeyDown={event=>{
+          const last=instanceTabs.length-1
+          let targetIndex:number
+          switch(event.key){
+            case 'Home': targetIndex=0; break
+            case 'End': targetIndex=last; break
+            case 'ArrowLeft': targetIndex=index===0?last:index-1; break
+            case 'ArrowRight': targetIndex=index===last?0:index+1; break
+            default: return
+          }
+          event.preventDefault()
+          const target=instanceTabs[targetIndex].id
+          setSelected(target)
+          document.getElementById('instance-tab-'+target)?.focus()
+        }}>{label}</button>)}
+    </nav>
+    {instanceTabs.map(({id})=><section key={id} role="tabpanel" id={'instance-panel-'+id}
+      aria-labelledby={'instance-tab-'+id} tabIndex={0} hidden={selected!==id}>
+      {id==='postgresql'?<PostgreSQLInstances/>:<p>Inventaire non disponible</p>}
+    </section>)}
+  </>
+}
+
+function PostgreSQLInstances(){
   const query=useQuery({queryKey:[endpoint],queryFn:async()=>{
     const result=await api<Catalog>(endpoint)
     if(!result||!Array.isArray(result.packages)||!Array.isArray(result.repositories)||typeof result.admin!=='boolean'){

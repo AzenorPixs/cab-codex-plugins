@@ -33,6 +33,42 @@ async function assertPage(instanceDirectory) {
     iframe.style.cssText = 'width:'+width+'px;height:930px;border:0'
     iframe.src = '/devops/database'
     const doc = await wait('Instances', () => iframe.contentDocument.querySelector('h1')?.textContent==='Instances' && iframe.contentDocument)
+    const tabList = doc.querySelector('[role="tablist"][aria-label="Catégories d’instances"]')
+    check(tabList?.previousElementSibling?.textContent === 'Instances', 'Onglets sous le titre Instances')
+    const tabs = [...tabList.querySelectorAll('[role="tab"]')]
+    check(tabs.map(tab => tab.textContent).join(',') === 'Docker,MariaDB,PostgreSQL', 'Ordre des catégories')
+    check(tabList.scrollWidth <= tabList.clientWidth, 'Onglets visibles à la largeur de la page')
+
+    const checkSelected = index => {
+      tabs.forEach((tab, position) => {
+        const panel = doc.getElementById(tab.getAttribute('aria-controls'))
+        const selected = position === index
+        check(tab.getAttribute('aria-selected') === String(selected) && tab.tabIndex === (selected ? 0 : -1),
+          'Sélection et accès clavier de '+tab.textContent)
+        check(panel?.hidden === !selected && panel.getAttribute('aria-labelledby') === tab.id,
+          'Panneau associé à '+tab.textContent)
+        if (selected && position < 2) {
+          check(panel.textContent === 'Inventaire non disponible', 'Message de '+tab.textContent)
+        }
+      })
+    }
+    const key = (tab, value) => tab.dispatchEvent(new iframe.contentWindow.KeyboardEvent('keydown', {
+      key:value, bubbles:true, cancelable:true,
+    }))
+    checkSelected(2)
+    tabs[0].click()
+    await wait('Sélection Docker', () => tabs[0].getAttribute('aria-selected') === 'true')
+    checkSelected(0)
+    tabs[0].focus()
+    key(tabs[0], 'ArrowRight')
+    await wait('Sélection MariaDB', () => tabs[1].getAttribute('aria-selected') === 'true')
+    checkSelected(1)
+    check(doc.activeElement === tabs[1], 'Focus MariaDB')
+    key(tabs[1], 'End')
+    await wait('Retour PostgreSQL', () => tabs[2].getAttribute('aria-selected') === 'true')
+    checkSelected(2)
+    check(doc.activeElement === tabs[2], 'Focus PostgreSQL')
+
     const active = await wait('Instance en ligne', () => doc.querySelector('article a[href="/devops/database/cab"]'))
     const menu = doc.querySelector('nav[aria-label="Navigation Base de données"]')
     check(menu.querySelector('a[aria-label="Accueil Base de données"]').getAttribute('href') === '/devops/database',
@@ -90,6 +126,8 @@ async function assertPage(instanceDirectory) {
     check(detailMenu.querySelector('a[href="/devops/database/cab"]').textContent === 'cab', 'Onglet cab sur la fiche')
     detailMenu.querySelector('a[aria-label="Accueil Base de données"]').click()
     await wait('Retour Maison', () => details.querySelector('h1')?.textContent==='Instances')
+    check(details.querySelector('[role="tab"][aria-selected="true"]')?.textContent === 'PostgreSQL',
+      'PostgreSQL sélectionné au retour Maison')
     iframe.src = '/devops/database/postgresql-17'
     await wait('Ancienne route retirée', () =>
       iframe.contentDocument.querySelector('[role="alert"]')?.textContent==='Instance PostgreSQL introuvable.')

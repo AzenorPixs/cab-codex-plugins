@@ -1,5 +1,10 @@
 # Historique des versions
 
+    - 2026-12-29-10-20 - tab-devops-database-instances
+        * Afficher Docker, MariaDB et PostgreSQL sous le titre Instances.
+        * Ouvrir PostgreSQL par défaut avec son inventaire et son catalogue.
+        * Indiquer « Inventaire non disponible » dans Docker et MariaDB.
+
     - 2026-12-29-09-32 - allow-read-only-cab-instance-overview
         * Afficher Éditer sur chaque bloc PostgreSQL et ouvrir l’Overview de cab en lecture seule.
         * Griser Enregistrer et empêcher l’envoi des réglages du cluster protégé.

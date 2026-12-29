@@ -285,7 +285,9 @@ README présente l’utilisation courante du projet.
 
 ### Instances PostgreSQL de l’hôte
 
-**DevOps → Base de données** présente les instances et le catalogue PostgreSQL.
+Sous **Instances**, **DevOps → Base de données** affiche les onglets Docker,
+MariaDB et PostgreSQL dans cet ordre. PostgreSQL s’ouvre par défaut et présente
+l’inventaire et le catalogue. Docker et MariaDB indiquent « Inventaire non disponible ».
 Maison ramène à la liste depuis chaque fiche. Le menu présente les clusters en
 ligne. La ligne Instance(s) affiche le nom cliquable du cluster. Le lien cab
 ouvre /devops/database/cab. Le bouton Éditer du bloc cab ouvre ses réglages
