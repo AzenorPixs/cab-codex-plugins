@@ -276,6 +276,8 @@ Web existant. La publication Debian et l’activation suivent leurs reçus CAB.
 
 ## Navigation DevOps
 
+[allow-read-only-cab-instance-overview](openspec/changes/archive/2026-12-29-allow-read-only-cab-instance-overview/), code non attribué. Overview de cab en lecture seule. Chromium et Firefox à 390 et 1440 px, OpenSpec strict, TypeScript et report du portail actif attestés. Publication Git suivie par CAB.
+
 [manage-devops-database-table](openspec/changes/archive/2026-12-29-manage-devops-database-table/),
 code non attribué. Tableau des bases par instance, drapeau Devops et suppression
 confirmée avec protection des bases de maintenance et de CAB. Chromium, Firefox,

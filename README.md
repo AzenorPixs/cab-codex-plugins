@@ -288,7 +288,8 @@ README présente l’utilisation courante du projet.
 **DevOps → Base de données** présente les instances et le catalogue PostgreSQL.
 Maison ramène à la liste depuis chaque fiche. Le menu présente les clusters en
 ligne. La ligne Instance(s) affiche le nom cliquable du cluster. Le lien cab
-ouvre /devops/database/cab.
+ouvre /devops/database/cab. Le bouton Éditer du bloc cab ouvre ses réglages
+en lecture seule, avec Enregistrer grisé.
 
 Chaque fiche présente les bases dans un tableau avec leur nom, leurs
 utilisateurs, leurs chemins, leur taille et leur disponibilité pour les tests

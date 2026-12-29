@@ -1,5 +1,9 @@
 # Historique des versions
 
+    - 2026-12-29-09-32 - allow-read-only-cab-instance-overview
+        * Afficher Éditer sur chaque bloc PostgreSQL et ouvrir l’Overview de cab en lecture seule.
+        * Griser Enregistrer et empêcher l’envoi des réglages du cluster protégé.
+
     - 2026-12-29-09-16 - manage-devops-database-table
         * Présenter les bases par instance dans un tableau avec utilisateurs, chemins, tailles et drapeau Devops.
         * Éditer les droits et le drapeau dans un Overview et confirmer la suppression des bases ordinaires.

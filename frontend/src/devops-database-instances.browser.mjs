@@ -48,7 +48,9 @@ async function assertPage(instanceDirectory) {
     check(active.textContent === 'cab' && !card.textContent.includes(instanceDirectory), 'Nom du cluster')
     check(card.querySelector('[aria-label="Documentation PostgreSQL 17"]').href === 'https://www.postgresql.org/docs/17/',
       'Lien du logo')
-    check(!card.querySelector('button[aria-label^="Éditer l’instance"]'), 'Réglages protégés')
+    const edit = card.querySelector('button[aria-label^="Éditer l’instance"]')
+    check(edit && !edit.disabled, 'Éditer est disponible sur cab')
+    check(absent.querySelector('button[aria-label^="Éditer l’instance"]')?.disabled, 'Éditer est grisé sans instance')
     check(!card.textContent.includes('Instance protégée'), 'Libellé de protection absent du bloc')
     const licence = [...card.querySelectorAll('dt')].find(field=>field.textContent==='Licence')
       ?.nextElementSibling?.querySelector('button')
@@ -58,6 +60,17 @@ async function assertPage(instanceDirectory) {
     for (const property of ['fontFamily','fontSize','fontWeight','color']) {
       check(linkStyle[property] === licenceStyle[property], 'Style Instance(s) / Licence · '+property)
     }
+    edit.click()
+    const overview = await wait('Overview des réglages', () => doc.querySelector('dialog[open][aria-label="Éditer l’instance cab"]'))
+    const server = overview.querySelector('input:not([type])')
+    const port = overview.querySelector('input[type="number"]')
+    const save = overview.querySelector('button[type="submit"]')
+    check(server?.value === '127.0.0.1' && port?.value === '5433', 'Réglages de cab affichés')
+    check(server.readOnly && port.readOnly, 'Champs de cab en lecture seule')
+    check(save?.textContent === 'Enregistrer' && save.disabled, 'Enregistrer grisé')
+    overview.querySelector('form').dispatchEvent(new iframe.contentWindow.Event('submit',{bubbles:true,cancelable:true}))
+    overview.querySelector('button[type="button"]').click()
+    await wait('Fermeture de l’Overview', () => !overview.isConnected)
     active.click()
     const details = await wait('Base de données', () => {
       const current = iframe.contentDocument
@@ -127,6 +140,7 @@ const cases = {
 }
 for (const binary of ['/usr/bin/chromium','/usr/bin/firefox']) {
   let finish
+  let protectedSettingsRequests=0
   const databases = [
     {name:'atelier',oid:17001,protected:false,devops:false,template:false,users:['recette'],paths:['/var/lib/postgresql/17/recette/base/17001'],size:4096},
     {name:'postgres',oid:5,protected:true,devops:false,template:false,users:[],paths:[],size:2048},
@@ -147,6 +161,9 @@ for (const binary of ['/usr/bin/chromium','/usr/bin/firefox']) {
         send('text/html','<!doctype html><meta charset="utf-8"><script defer src="/verify.js"></script>')
       }else if(path==='/verify.js'){
         send('text/javascript','('+assertPage.toString()+')('+JSON.stringify(fixture.directory)+').then(()=>({ok:true}),error=>({error:error.message})).then(value=>fetch("/result",{method:"POST",body:JSON.stringify(value)}))')
+      }else if(path==='/api/v1/devops/database-instances/17/cab/settings'&&req.method==='POST'){
+        protectedSettingsRequests++
+        res.writeHead(409).end()
       }else if(path==='/api/v1/devops/database-instances/17'&&url.searchParams.get('cluster')==='recette'){
         send('application/json',JSON.stringify({admin:true,instance:modifiable,databases}))
       }else if(path==='/api/v1/devops/database-instances/17/recette/roles'){
@@ -195,6 +212,7 @@ for (const binary of ['/usr/bin/chromium','/usr/bin/firefox']) {
       timer=setTimeout(()=>done({error:'Délai de recette dépassé'}),45000)
     }),stopped.then(([code])=>({error:'Sortie navigateur '+code}))])
     assert.equal(outcome.ok,true,binary+' '+(outcome.error??''))
+    assert.equal(protectedSettingsRequests,0,binary+' · aucune requête de modification sur cab')
     console.log(binary+' · Instances et bases vérifiées à 390 et 1440 px')
   }finally{
     clearTimeout(timer)

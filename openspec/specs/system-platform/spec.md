@@ -6239,10 +6239,16 @@ Le titre Instances MUST reprendre l’espace sous le menu horizontal des pages P
 - **WHEN** l’administrateur active Éditer sur un bloc modifiable et confirme des réglages
 - **THEN** CAB valide les valeurs, revérifie la disponibilité avant bascule et refuse un port occupé, y compris par Docker
 - **AND** CAB vérifie le serveur et le port effectifs avant de confirmer l’application et rétablit les réglages précédents si le redémarrage échoue
+#### Scenario: Afficher la commande Éditer sur les blocs d’instances
+
+- **WHEN** un utilisateur consulte les blocs d’instances
+- **THEN** chaque bloc MUST afficher le bouton Éditer. Le bouton MUST être grisé pour un bloc sans instance disponible
+
 #### Scenario: Présenter le cluster utilisé par CAB dans la liste
 
-- **WHEN** un utilisateur consulte le bloc du cluster utilisé par CAB
-- **THEN** le bloc présente son lien d’instance et MUST NOT afficher de commande d’édition ni de libellé de protection
+- **WHEN** un utilisateur active Éditer sur le bloc du cluster utilisé par CAB
+- **THEN** CAB MUST ouvrir l’Overview avec les réglages disponibles en lecture seule et Enregistrer grisé
+- **AND** l’Overview MUST NOT émettre de demande de modification. Le bloc MUST NOT afficher de libellé de protection
 
 #### Scenario: Consulter le cluster utilisé par CAB
 

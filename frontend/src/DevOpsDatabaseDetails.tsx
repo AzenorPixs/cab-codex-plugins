@@ -82,7 +82,7 @@ export function DatabaseEditButton({label,disabled=false,open}:{
 }
 
 export function InstanceEditor({instance,close}:{instance:Instance;close:()=>void}){
-  const initial=instance.settings
+  const initial=instance.settings??(instance.protected?instance.observed:null)
   const [server,setServer]=useState(initial?.server??'')
   const [port,setPort]=useState(String(initial?.port??''))
   const client=useQueryClient()
@@ -95,18 +95,20 @@ export function InstanceEditor({instance,close}:{instance:Instance;close:()=>voi
       close()
     },
   })
+  const canSave=Boolean(initial)&&!instance.protected&&!mutation.isPending
   function submit(event:FormEvent<HTMLFormElement>){
     event.preventDefault()
-    if(initial&&!mutation.isPending) mutation.mutate()
+    if(canSave) mutation.mutate()
   }
   return <Dialog title={'Éditer l’instance '+instance.name} close={close} saving={mutation.isPending}>
     <form onSubmit={submit}>
-      <label>Serveur<input required value={server} disabled={mutation.isPending}
+      <label>Serveur<input required value={server} readOnly={instance.protected} disabled={mutation.isPending}
         onChange={event=>setServer(event.target.value)}/></label>
-      <label>Port<input required type="number" min={1} max={65535} value={port} disabled={mutation.isPending}
+      <label>Port<input required type="number" min={1} max={65535} value={port}
+        readOnly={instance.protected} disabled={mutation.isPending}
         onChange={event=>setPort(event.target.value)}/></label>
       {mutation.isError&&<p role="alert">{diagnostic(mutation.error)}</p>}
-      <button type="submit" disabled={!initial||mutation.isPending}>Enregistrer</button>
+      <button type="submit" disabled={!canSave}>Enregistrer</button>
     </form>
   </Dialog>
 }

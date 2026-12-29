@@ -94,8 +94,9 @@ function Card({variants,catalog,instance,instances,groupSize,packageActions}:{
           aria-describedby={unknown?'pg-source-unknown':undefined} disabled={blocked||!alternate||unknown}
           style={{gridTemplateColumns:'repeat(2,minmax(3.75rem,auto))'}}
           onClick={()=>{if(alternate) changeSource(alternate)}}><span>Debian</span><span>PGDG</span></button>}
-        {!instance?.protected&&<DatabaseEditButton label={'Éditer l’instance '+title}
-          disabled={!catalog.admin||!instance?.settings} open={()=>setEditing(true)}/>}
+        <DatabaseEditButton label={'Éditer l’instance '+title}
+          disabled={!instance||(!instance.protected&&(!catalog.admin||!instance.settings))}
+          open={()=>setEditing(true)}/>
       </div>
     </div>
     {packageActions&&unknown&&<p id={major==='17'?'pg-source-unknown':undefined} role="status">Provenance locale indéterminée</p>}
@@ -116,7 +117,7 @@ function Card({variants,catalog,instance,instances,groupSize,packageActions}:{
           :'—'}</Field>
       </dl>
     </div>
-    {editing&&instance&&!instance.protected&&<InstanceEditor instance={instance} close={()=>setEditing(false)}/>}
+    {editing&&instance&&<InstanceEditor instance={instance} close={()=>setEditing(false)}/>}
     {showLicence&&<LicenseOverview name="PostgreSQL" onClose={()=>setShowLicence(false)}/>}
     {showRepository&&repository&&<Dialog title={repository.name} close={()=>setShowRepository(false)}>
       <RepositoryDetails repository={repository}/>

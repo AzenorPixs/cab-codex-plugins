@@ -1,5 +1,7 @@
 # Registre des codes de lot — Codex Approval Bridge
 
+[allow-read-only-cab-instance-overview](changes/archive/2026-12-29-allow-read-only-cab-instance-overview/), code non attribué. Overview de cab en lecture seule. Chromium et Firefox à 390 et 1440 px, OpenSpec strict, TypeScript et report du portail actif attestés. Publication Git suivie par CAB.
+
 [polish-devops-database-instance-cards](changes/archive/2026-12-29-polish-devops-database-instance-cards/), code non attribué. Présentation du bloc cab vérifiée sous Chromium et Firefox à 390 et 1440 px. OpenSpec strict, TypeScript et report du portail actif attestés. Publication Git suivie par CAB.
 
 [fix-devops-database-instance-navigation-and-protection](changes/archive/2026-12-28-fix-devops-database-instance-navigation-and-protection/), code non attribué. Navigation par nom et protection du cluster de CAB. Chromium et Firefox, 33 tests PostgreSQL, OpenSpec strict et report TED attestés. La publication Git suit son reçu CAB.
