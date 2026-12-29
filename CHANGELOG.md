@@ -1,5 +1,9 @@
 # Historique des versions
 
+    - 2026-12-29-10-37 - reconcile-devops-postgresql-instance-observations
+        * Enregistrer par cluster les valeurs observées par PostgreSQL, y compris lorsque l’adresse d’écoute est implicite.
+        * Renseigner le serveur et le port dans l’Overview en lecture seule du cluster utilisé par CAB.
+
     - 2026-12-29-10-20 - tab-devops-database-instances
         * Afficher Docker, MariaDB et PostgreSQL sous le titre Instances.
         * Ouvrir PostgreSQL par défaut avec son inventaire et son catalogue.

@@ -1,3 +1,4 @@
+from subprocess import CalledProcessError
 from unittest.mock import call, patch
 
 import psycopg
@@ -95,6 +96,38 @@ class DatabaseInstancePersistenceTests(TestCase):
         row = DatabaseInstance.objects.get(pk='postgresql-17/main')
         self.assertEqual(row.data['observed'], {'server': '127.0.0.1', 'port': 5433})
         self.assertEqual(result['observed_at'], row.data['observed_at'])
+
+    def test_inventory_handles_implicit_explicit_and_unreadable_addresses(self):
+        cases = (
+            ('implicit', {'output': '# listen_addresses not found in postgresql.conf\n',
+                          'stderr': ''}, 'localhost'),
+            ('socket_only', None, ''),
+            ('unreadable', {'output': '', 'stderr': 'could not read configuration'}, None),
+        )
+        for offset, (name, failure, expected_server) in enumerate(cases):
+            with self.subTest(cluster=name):
+                port = 5433 + offset
+                cluster = {**CLUSTER, 'name': name, 'port': str(port),
+                           'directory': f'/var/lib/postgresql/17/{name}'}
+                endpoint = {'server': 'localhost' if expected_server is None else expected_server,
+                            'port': port}
+                observed = {**endpoint, 'directory': cluster['directory']}
+                with (patch.object(engine, 'clusters', return_value=[cluster]),
+                      patch.object(engine.subprocess, 'run') as command,
+                      patch.object(engine, 'query', return_value=observed)):
+                    if failure:
+                        command.side_effect = CalledProcessError(1, engine.CONFIG, **failure)
+                    else:
+                        command.return_value.stdout = '\n'
+                    result, = engine.inventory()
+                row = DatabaseInstance.objects.get(pk=f'postgresql-17/{name}')
+                settings = None if expected_server is None else endpoint
+                self.assertEqual(result['settings'], settings)
+                self.assertEqual(row.data['settings'], settings)
+                self.assertEqual(result['observed'], endpoint)
+                self.assertEqual(row.data['observed'], endpoint)
+                self.assertEqual(row.data['last_observed'], endpoint)
+                self.assertTrue(row.data['observed_at'])
 
     def test_privilege_revocation_targets_the_database_only(self):
         with (patch.object(engine, 'lock_host'),

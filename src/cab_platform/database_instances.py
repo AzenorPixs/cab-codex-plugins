@@ -50,14 +50,24 @@ def resolve(major, name=None):
     return row
 
 
-def command(*argv, statement=None, timeout=15):
+def command(*argv, statement=None, timeout=15, absent_output=None):
     try:
         return subprocess.run(argv, input=statement or '', encoding='utf-8', capture_output=True,
                               check=True, timeout=timeout, env={
                                   'PATH': '/usr/bin:/bin', 'LC_ALL': 'C.UTF-8',
                               }).stdout.strip()
-    except (OSError, UnicodeError, subprocess.SubprocessError) as error:
+    except subprocess.CalledProcessError as error:
+        if (absent_output is not None and error.returncode == 1
+                and (error.stdout or '').strip() == absent_output and not error.stderr):
+            return None
         raise InstanceError('database-instance-command-failed') from None
+    except (OSError, UnicodeError, subprocess.SubprocessError):
+        raise InstanceError('database-instance-command-failed') from None
+
+
+def configured_listen_addresses(cluster):
+    return command(CONFIG, '-v', cluster['major'], cluster['name'], 'show', '-s',
+                   'listen_addresses', absent_output='# listen_addresses not found in postgresql.conf')
 
 
 def query(cluster, statement, *, database='postgres'):
@@ -89,8 +99,12 @@ def public(cluster, data):
 def observe(cluster):
     key = identity(cluster['major'], cluster['name'])
     previous = DatabaseInstance.objects.filter(pk=key).values_list('data', flat=True).first() or {}
-    options = (cluster['major'], cluster['name'])
-    configured = command(CONFIG, *options, 'show', '-s', 'listen_addresses') or 'localhost'
+    try:
+        configured = configured_listen_addresses(cluster)
+        settings = {'server': 'localhost' if configured is None else configured,
+                    'port': int(cluster['port'])}
+    except InstanceError:
+        settings = None
     observation = None
     if cluster['status'].startswith('online'):
         try:
@@ -103,8 +117,8 @@ def observe(cluster):
             pass
     if observation and observation.pop('directory') != cluster['directory']:
         raise InstanceError('database-instance-identity-changed')
-    data = {'settings': {'server': configured, 'port': int(cluster['port'])},
-            'observed': observation, 'last_observed': observation or previous.get('last_observed'),
+    data = {'settings': settings, 'observed': observation,
+            'last_observed': observation or previous.get('last_observed'),
             'observed_at': timezone.now().isoformat() if observation else previous.get('observed_at')}
     save_observation(key, data)
     return public(cluster, data)
@@ -180,7 +194,7 @@ def switch(cluster, server, port):
     require_editable(cluster)
     ip = address(server)
     old_port = int(cluster['port'])
-    old_server = command(CONFIG, cluster['major'], cluster['name'], 'show', '-s', 'listen_addresses')
+    old_server = configured_listen_addresses(cluster)
     if old_port == port and old_server == server:
         return observe(cluster)
     if port != old_port and occupied(port, skip=(cluster['major'], cluster['name'])):
@@ -207,12 +221,13 @@ def switch(cluster, server, port):
         return result
     except (InstanceError, OSError) as error:
         try:
-            configure(cluster, 'listen_addresses', old_server or None)
+            configure(cluster, 'listen_addresses', old_server)
             configure(cluster, 'port', old_port)
             if online:
                 control(cluster, 'restart')
             restored = observe(resolve(cluster['major'], cluster['name']))
-            if restored['settings']['port'] != old_port or (online and not restored['observed']):
+            expected = {'server': 'localhost' if old_server is None else old_server, 'port': old_port}
+            if restored['settings'] != expected or (online and not restored['observed']):
                 raise InstanceError('database-instance-restore-unverified')
         except InstanceError:
             raise InstanceError('database-instance-restore-unverified') from error
