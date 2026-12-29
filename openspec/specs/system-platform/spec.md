@@ -6269,22 +6269,31 @@ Le titre Instances MUST reprendre l’espace sous le menu horizontal des pages P
 
 - **WHEN** un utilisateur ouvre la fiche du cluster utilisé par CAB
 - **THEN** CAB indique que l’instance est protégée et permet de consulter ses bases
-- **AND** l’API MUST refuser toute mutation de ses réglages d’écoute, des droits de ses bases ou de ses rôles, avant tout effet sur ce cluster
+- **AND** l’API MUST refuser toute mutation de ses réglages d’écoute ou de ses rôles et toute suppression de base avant tout effet sur ce cluster
 
 ### Requirement: Bases et utilisateurs d’une instance PostgreSQL
 
-La fiche du cluster MUST avoir pour titre Base de données et afficher une ligne par base dans le tableau Nom, Utilisateur(s), Chemin, Taille, Devops et Actions. Chemin MUST indiquer les chemins propres à la base dans ses tablespaces. Taille MUST indiquer sa taille mesurée. Sur le cluster utilisé par CAB, les bases et les utilisateurs MUST être présentés en lecture seule.
+La fiche du cluster MUST avoir pour titre Base de données et afficher une ligne par base dans le tableau Nom, Utilisateur(s), Chemin, Taille, Devops et Actions. Chemin MUST indiquer les chemins propres à la base dans ses tablespaces. Taille MUST indiquer sa taille mesurée. Sur le cluster utilisé par CAB, les identifiants des rôles MUST être présentés en lecture seule.
 
 #### Scenario: Consulter deux bases du même cluster
 
 - **WHEN** le cluster héberge plusieurs bases ou une base utilise un tablespace distinct
 - **THEN** chaque ligne affiche ses propres chemins et sa propre taille
 
+#### Scenario: Identifier les utilisateurs qui ont des droits sur la base
+
+- **WHEN** un utilisateur consulte le tableau des bases
+- **THEN** la colonne Utilisateur(s) MUST afficher le propriétaire s’il peut se connecter et les rôles de connexion qui détiennent CONNECT, CREATE ou TEMPORARY directement ou par héritage sur cette base
+- **AND** un droit dû uniquement à PUBLIC ou au statut de superutilisateur MUST NOT suffire à afficher le rôle
+- **AND** la liste MUST être actualisée après un octroi ou une révocation
+
 #### Scenario: Gérer les droits d’une base
 
-- **WHEN** un administrateur ouvre Éditer sur une base ordinaire d’un cluster modifiable
+- **WHEN** un administrateur ouvre Éditer sur une ligne, y compris pour un modèle ou une base du cluster utilisé par CAB
 - **THEN** l’Overview affiche les droits directs et hérités et permet l’octroi ou la révocation des droits modifiables sur cette base
 - **AND** la révocation préserve le rôle PostgreSQL et ses droits sur les autres bases
+- **AND** l’Overview MUST permettre de choisir un rôle de connexion qui n’a encore aucun droit spécifique
+- **AND** l’API MUST refuser une révocation qui retirerait un droit nécessaire au compte applicatif de CAB, y compris un droit hérité
 
 #### Scenario: Autoriser une base pour les tests DevOps
 

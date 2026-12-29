@@ -1,5 +1,9 @@
 # Historique des versions
 
+    - 2026-12-29-15-11 - fix-devops-database-table-actions-and-users
+        * Ouvrir l’édition des droits de chaque base aux administrateurs et maintenir la protection de suppression des modèles.
+        * Afficher les comptes qui détiennent des droits propres à chaque base et préserver les droits nécessaires à CAB.
+
 ## 4.31.1 - 2026-12-29-13-46 - Publié
 
     - 2026-12-29-13-46 - fix-private-ted-test-reservations

@@ -288,6 +288,13 @@ aux bases Git attestées au report et à la reprise. Les 10 tests TED et OpenSpe
 strict ont réussi. L’activation du correctif et la reprise du RUN déclarant
 gardent leurs preuves propres.
 
+[fix-devops-database-table-actions-and-users](openspec/changes/archive/2026-12-29-fix-devops-database-table-actions-and-users/),
+code non attribué. Édition des droits par base et affichage des utilisateurs titulaires
+d’ACL propres à la base. Protection de la suppression des modèles et des accès du
+compte CAB. OpenSpec strict, 13 tests PostgreSQL, Chromium et Firefox à 390 et 1440 px,
+puis révision active vérifiée et report TED attestés. La publication Git à version
+constante suit son reçu CAB.
+
 [manage-devops-database-table](openspec/changes/archive/2026-12-29-manage-devops-database-table/),
 code non attribué. Tableau des bases par instance, drapeau Devops et suppression
 confirmée avec protection des bases de maintenance et de CAB. Chromium, Firefox,

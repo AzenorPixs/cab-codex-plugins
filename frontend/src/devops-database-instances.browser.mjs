@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import {spawn} from 'node:child_process'
 import {once} from 'node:events'
-import {mkdtemp, readFile, rm} from 'node:fs/promises'
+import {mkdtemp, readFile, rm, writeFile} from 'node:fs/promises'
 import {createServer} from 'node:http'
 import {tmpdir} from 'node:os'
 import {join, resolve} from 'node:path'
@@ -22,7 +22,7 @@ async function assertPage(instanceDirectory) {
   document.body.append(iframe)
   const check = (condition, label) => {if (!condition) throw Error(label)}
   const wait = async (label, read) => {
-    for (let attempt=0;attempt<120;attempt++) {
+    for (let attempt=0;attempt<320;attempt++) {
       const result = read()
       if (result) return result
       await new Promise(done => setTimeout(done, 50))
@@ -121,7 +121,26 @@ async function assertPage(instanceDirectory) {
     check(headers.join('|')==='Nom|Utilisateur(s)|Chemin|Taille|Devops|Actions', 'Colonnes du tableau')
     const protectedDelete=details.querySelector('button[aria-label="Supprimer la base cab · Base protégée"]')
     check(protectedDelete?.disabled, 'Corbeille grisée CAB')
-    check(!details.querySelector('button[aria-label^="Éditer la base"]'), 'Droits protégés')
+    const cabEdit=details.querySelector('button[aria-label="Éditer la base cab"]')
+    check(cabEdit&&!cabEdit.disabled, 'Édition des droits sur CAB')
+    cabEdit.click()
+    const cabEditor=await wait('Droits de CAB',()=>details.querySelector('dialog[open]'))
+    const cabGrant=await wait('Premier droit sur CAB',()=>cabEditor.querySelector('[aria-label="nouveau · Connexion directe"]'))
+      .catch(error=>{throw Error(error.message+' · '+cabEditor.textContent+' · réseau '+iframe.contentWindow.navigator.onLine)})
+    check(!cabGrant.disabled&&!cabEditor.querySelector('form'), 'Droits modifiables et drapeau protégé')
+    check(![...cabEditor.querySelectorAll('button')].some(button=>button.textContent==='nouveau'), 'Rôle CAB en lecture seule')
+    cabGrant.click()
+    const cabRow=cabEdit.closest('tr')
+    await wait('Utilisateur affiché après octroi',()=>cabRow.querySelector('[data-label="Utilisateur(s)"]').textContent.includes('nouveau'))
+    ;[...cabEditor.querySelectorAll('button')].find(button=>button.textContent==='Fermer').click()
+    await wait('Édition CAB fermée',()=>!cabEditor.isConnected)
+    cabEdit.click()
+    const reopened=await wait('Réouverture de la base CAB',()=>details.querySelector('dialog[open]'))
+    const revoke=await wait('Droit direct accordé',()=>reopened.querySelector('[aria-label="nouveau · Connexion directe"]:checked'))
+    revoke.click()
+    await wait('Utilisateur retiré après révocation',()=>!cabRow.querySelector('[data-label="Utilisateur(s)"]').textContent.includes('nouveau'))
+    ;[...reopened.querySelectorAll('button')].find(button=>button.textContent==='Fermer').click()
+    await wait('Révocation CAB fermée',()=>!reopened.isConnected)
     const detailMenu = details.querySelector('nav[aria-label="Navigation Base de données"]')
     check(detailMenu.querySelector('a[href="/devops/database/cab"]').textContent === 'cab', 'Onglet cab sur la fiche')
     detailMenu.querySelector('a[aria-label="Accueil Base de données"]').click()
@@ -141,7 +160,16 @@ async function assertPage(instanceDirectory) {
   check(iframe.contentWindow.getComputedStyle(target.querySelector(unavailable)).color==='rgb(255, 255, 255)',
     'Tiret blanc')
   check(doc.querySelector('button[aria-label="Supprimer la base postgres · Base protégée"]')?.disabled, 'Base postgres protégée')
-  check(doc.querySelector('button[aria-label="Supprimer la base template1 · Base protégée"]')?.disabled, 'Modèle protégé')
+  for(const name of ['postgres','template0','template1']){
+    const edit=doc.querySelector('button[aria-label="Éditer la base '+name+'"]')
+    check(edit&&!edit.disabled, 'Édition de '+name)
+    check(doc.querySelector('button[aria-label="Supprimer la base '+name+' · Base protégée"]')?.disabled, 'Suppression protégée de '+name)
+    edit.click()
+    const dialog=await wait('Édition de '+name,()=>doc.querySelector('dialog[open]'))
+    await wait('Droits de '+name,()=>dialog.querySelector('[aria-label="recette · Connexion directe"]'))
+    ;[...dialog.querySelectorAll('button')].find(button=>button.textContent==='Fermer').click()
+    await wait('Fermeture de '+name,()=>!dialog.isConnected)
+  }
   target.querySelector('[aria-label="Éditer la base atelier"]').click()
   const editor=await wait('Overview d’édition',()=>doc.querySelector('dialog[open]'))
   check(editor.getAttribute('aria-label')==='Éditer la base atelier','Titre de l’éditeur')
@@ -179,9 +207,12 @@ const cases = {
 for (const binary of ['/usr/bin/chromium','/usr/bin/firefox']) {
   let finish
   let protectedSettingsRequests=0
+  let cabGranted=false
+  const cabRoles=()=>({roles:[{identifier:'nouveau',protected:false,direct:cabGranted?['CONNECT']:[],effective:['CONNECT']}]})
   const databases = [
     {name:'atelier',oid:17001,protected:false,devops:false,template:false,users:['recette'],paths:['/var/lib/postgresql/17/recette/base/17001'],size:4096},
     {name:'postgres',oid:5,protected:true,devops:false,template:false,users:[],paths:[],size:2048},
+    {name:'template0',oid:4,protected:true,devops:false,template:true,users:[],paths:[],size:2048},
     {name:'template1',oid:1,protected:true,devops:false,template:true,users:[],paths:[],size:2048},
   ]
   const result = new Promise(done => {finish=done})
@@ -204,6 +235,21 @@ for (const binary of ['/usr/bin/chromium','/usr/bin/firefox']) {
         res.writeHead(409).end()
       }else if(path==='/api/v1/devops/database-instances/17'&&url.searchParams.get('cluster')==='recette'){
         send('application/json',JSON.stringify({admin:true,instance:modifiable,databases}))
+      }else if(path==='/api/v1/devops/database-instances/17'&&url.searchParams.get('cluster')==='cab'){
+        const data=cases[path]
+        send('application/json',JSON.stringify({...data,databases:data.databases.map(database=>({
+          ...database,users:cabGranted?[...database.users,'nouveau']:database.users,
+        }))}))
+      }else if(path==='/api/v1/devops/database-instances/17/cab/roles'){
+        send('application/json',JSON.stringify(cabRoles()))
+      }else if(path==='/api/v1/devops/database-instances/17/cab/privileges'){
+        assert.equal(req.method,'POST')
+        let body=''
+        for await(const chunk of req) body+=chunk
+        const input=JSON.parse(body)
+        assert.deepEqual(input,{database:'cab',role:'nouveau',privilege:'CONNECT',grant:!cabGranted})
+        cabGranted=input.grant
+        send('application/json',JSON.stringify(cabRoles()))
       }else if(path==='/api/v1/devops/database-instances/17/recette/roles'){
         send('application/json',JSON.stringify({roles:[{identifier:'recette',protected:false,effective:['CONNECT'],direct:[]}]}))
       }else if(path==='/api/v1/devops/database-instances/17/recette/devops'||path==='/api/v1/devops/database-instances/17/recette/delete'){
@@ -240,6 +286,8 @@ for (const binary of ['/usr/bin/chromium','/usr/bin/firefox']) {
   await once(server,'listening')
   const profile = await mkdtemp(join(tmpdir(),'cab-instances-browser-'))
   const chrome=binary.endsWith('chromium')
+  // The isolated bank has a reachable loopback server without a network uplink.
+  if(!chrome) await writeFile(join(profile,'user.js'),'user_pref("network.manage-offline-status", false);\n')
   const args=chrome?['--headless','--no-sandbox','--disable-gpu','--disable-background-networking',
     '--no-first-run','--user-data-dir='+profile]:['--headless','--no-remote','--profile',profile]
   const child=spawn(binary,[...args,'http://127.0.0.1:'+server.address().port],{stdio:'ignore',detached:true})
@@ -247,7 +295,7 @@ for (const binary of ['/usr/bin/chromium','/usr/bin/firefox']) {
   let timer
   try{
     const outcome=await Promise.race([result,new Promise(done=>{
-      timer=setTimeout(()=>done({error:'Délai de recette dépassé'}),45000)
+      timer=setTimeout(()=>done({error:'Délai de recette dépassé'}),70000)
     }),stopped.then(([code])=>({error:'Sortie navigateur '+code}))])
     assert.equal(outcome.ok,true,binary+' '+(outcome.error??''))
     assert.equal(protectedSettingsRequests,0,binary+' · aucune requête de modification sur cab')

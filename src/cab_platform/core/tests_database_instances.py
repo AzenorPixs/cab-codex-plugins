@@ -68,10 +68,9 @@ class DatabaseInstanceHostTests(SimpleTestCase):
 
 
 class DatabaseInstancePersistenceTests(TestCase):
-    def test_cab_cluster_rejects_all_instance_mutations_before_side_effects(self):
+    def test_cab_cluster_rejects_settings_and_role_mutations_before_side_effects(self):
         for operation, arguments in (
             (engine.update, ('17', 'main', '127.0.0.1', 5434, '127.0.0.1', 5433)),
-            (engine.change_privilege, ('17', 'main', 'other', 'fixture', 'CONNECT', True)),
             (engine.change_role, ('17', 'main', 'fixture', 'other', None)),
         ):
             with (self.subTest(operation=operation.__name__),
@@ -150,10 +149,74 @@ class DatabaseInstancePersistenceTests(TestCase):
         self.assertIn('ALTER ROLE "fixture" RENAME TO "fixture""new"', query.call_args.args[1])
 
 
+    def test_database_users_and_cab_revocation_on_postgresql(self):
+        databases = ('cab_acl_a', 'cab_acl_b')
+        roles = ('cab_acl_app', 'cab_acl_member', 'cab_acl_unrelated', 'cab_acl_super', 'cab_acl_owner')
+        params = {**connection.get_connection_params(), 'dbname': 'postgres'}
+        with psycopg.connect(**params, autocommit=True) as maintenance:
+            created_databases = []
+            created_roles = []
+            try:
+                for role in roles:
+                    attributes = 'LOGIN SUPERUSER' if role == 'cab_acl_super' else 'LOGIN'
+                    maintenance.execute(sql.SQL('CREATE ROLE {} {}').format(
+                        sql.Identifier(role), sql.SQL(attributes)))
+                    created_roles.append(role)
+                for database in databases:
+                    maintenance.execute(sql.SQL('CREATE DATABASE {} OWNER cab_acl_owner').format(
+                        sql.Identifier(database)))
+                    created_databases.append(database)
+                maintenance.execute('REVOKE CONNECT ON DATABASE cab_acl_a FROM PUBLIC')
+                maintenance.execute('GRANT cab_acl_member TO cab_acl_app')
+                maintenance.execute('GRANT CONNECT ON DATABASE cab_acl_a TO cab_acl_member')
+                maintenance.execute('GRANT CREATE ON DATABASE cab_acl_b TO cab_acl_unrelated')
+
+                def query(_cluster, statement, **kwargs):
+                    with maintenance.cursor() as cursor:
+                        cursor.execute(statement)
+                        while cursor.description is None:
+                            if not cursor.nextset():
+                                return None
+                        return cursor.fetchone()[0]
+
+                def users():
+                    rows = query(CLUSTER, engine.DATABASES)
+                    return {row['name']: set(row['users']) & set(roles) for row in rows
+                            if row['name'] in databases}
+
+                self.assertEqual(users(), {
+                    'cab_acl_a': {'cab_acl_owner', 'cab_acl_app', 'cab_acl_member'},
+                    'cab_acl_b': {'cab_acl_owner', 'cab_acl_unrelated'},
+                })
+                configured = engine.settings.DATABASES['default']
+                with (patch.dict(configured, {'NAME': 'cab_acl_a', 'USER': 'cab_acl_app'}),
+                      patch.object(engine, 'lock_host'),
+                      patch.object(engine, 'resolve', return_value=CLUSTER),
+                      patch.object(engine, 'uses_cab', return_value=True),
+                      patch.object(engine, 'query', side_effect=query)):
+                    engine.change_privilege('17', 'main', 'cab_acl_a', 'cab_acl_unrelated',
+                                            'TEMPORARY', True)
+                    self.assertIn('cab_acl_unrelated', users()['cab_acl_a'])
+                    engine.change_privilege('17', 'main', 'cab_acl_a', 'cab_acl_unrelated',
+                                            'TEMPORARY', False)
+                    self.assertNotIn('cab_acl_unrelated', users()['cab_acl_a'])
+                    with self.assertRaisesRegex(engine.InstanceError, 'cab-privilege-protected'):
+                        engine.change_privilege('17', 'main', 'cab_acl_a', 'cab_acl_member',
+                                                'CONNECT', False)
+                    self.assertIn('cab_acl_app', users()['cab_acl_a'])
+                    self.assertIn('cab_acl_unrelated', users()['cab_acl_b'])
+            finally:
+                for database in reversed(created_databases):
+                    maintenance.execute(sql.SQL('DROP DATABASE {}').format(sql.Identifier(database)))
+                for role in reversed(created_roles):
+                    maintenance.execute(sql.SQL('DROP ROLE {}').format(sql.Identifier(role)))
+
+
 class DatabaseInstanceDeletionTests(TestCase):
     def test_maintenance_and_stale_targets_are_refused(self):
         for row, oid, diagnostic in (
             ({'name': 'postgres', 'oid': 5, 'template': False}, 5, 'protected'),
+            ({'name': 'template0', 'oid': 4, 'template': True}, 4, 'protected'),
             ({'name': 'template1', 'oid': 1, 'template': True}, 1, 'protected'),
             ({'name': 'recette', 'oid': 25, 'template': False}, 24, 'changed'),
         ):

@@ -274,6 +274,15 @@ def installed_cluster(major, before):
 
 
 DATABASES = """
+WITH RECURSIVE inherited(login, role_oid) AS (
+    SELECT oid, oid FROM pg_roles WHERE rolcanlogin
+    UNION
+    SELECT i.login, m.roleid
+    FROM inherited i
+    JOIN pg_auth_members m ON m.member = i.role_oid
+    JOIN pg_roles member ON member.oid = i.role_oid
+    WHERE coalesce((to_jsonb(m)->>'inherit_option')::boolean, member.rolinherit)
+)
 SELECT coalesce(json_agg(row_to_json(result) ORDER BY result.name), '[]')
 FROM (
     SELECT d.datname AS name, d.oid::bigint AS oid, d.datallowconn AS connectable,
@@ -281,7 +290,13 @@ FROM (
            t.spcname AS tablespace,
            coalesce((SELECT json_agg(r.rolname ORDER BY r.rolname)
                      FROM pg_roles r WHERE r.rolcanlogin
-                     AND has_database_privilege(r.oid, d.oid, 'CONNECT')), '[]') AS users
+                     AND (r.oid = d.datdba OR EXISTS (
+                         SELECT 1
+                         FROM aclexplode(coalesce(d.datacl, acldefault('d', d.datdba))) a
+                         JOIN inherited i ON i.role_oid = a.grantee
+                         WHERE i.login = r.oid
+                           AND a.privilege_type IN ('CONNECT', 'CREATE', 'TEMPORARY')
+                     ))), '[]') AS users
     FROM pg_database d JOIN pg_tablespace t ON t.oid = d.dattablespace
 ) result
 """
@@ -411,16 +426,48 @@ def target_role(cluster, role):
         raise InstanceError('database-instance-role-protected')
 
 
+def revoke_cab_database_privilege(cluster, database, privilege, statement):
+    account = settings.DATABASES['default']['USER']
+    if not account:
+        raise InstanceError('database-instance-cab-privilege-protected')
+    block = sql.SQL("""
+    DECLARE
+        had_privilege boolean := has_database_privilege({account}, {database}, {privilege});
+    BEGIN
+        BEGIN
+            EXECUTE {statement};
+            IF had_privilege AND NOT has_database_privilege({account}, {database}, {privilege}) THEN
+                RAISE SQLSTATE 'PCA01';
+            END IF;
+        EXCEPTION WHEN SQLSTATE 'PCA01' THEN
+            PERFORM set_config('cab.database_privilege_protected', 'yes', true);
+        END;
+    END
+    """).format(account=sql.Literal(account), database=sql.Literal(database),
+                privilege=sql.Literal(privilege), statement=sql.Literal(statement))
+    guarded = sql.SQL("""
+        BEGIN;
+        DO {};
+        SELECT to_json(current_setting('cab.database_privilege_protected', true) = 'yes');
+        COMMIT;
+    """).format(sql.Literal(block.as_string()))
+    if query(cluster, guarded.as_string()):
+        raise InstanceError('database-instance-cab-privilege-protected')
+
+
 @transaction.atomic
 def change_privilege(major, name, database, role, privilege, grant):
     if privilege not in PRIVILEGES:
         raise InstanceError('database-instance-privilege-invalid')
     lock_host()
     cluster = resolve(major, name)
-    require_editable(cluster)
     target_role(cluster, role)
     action = sql.SQL('GRANT {} ON DATABASE {} TO {}' if grant else 'REVOKE {} ON DATABASE {} FROM {}')
-    query(cluster, action.format(sql.SQL(privilege), sql.Identifier(database), sql.Identifier(role)).as_string())
+    statement = action.format(sql.SQL(privilege), sql.Identifier(database), sql.Identifier(role))
+    if not grant and uses_cab(cluster) and database == settings.DATABASES['default']['NAME']:
+        revoke_cab_database_privilege(cluster, database, privilege, statement.as_string())
+    else:
+        query(cluster, statement.as_string())
     return database_roles(major, name, database)
 
 

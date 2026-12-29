@@ -56,6 +56,7 @@ function diagnostic(error:unknown){
     'database-instance-database-changed':'La base a changé depuis l’ouverture de la fiche. Actualisez le tableau.',
     'database-instance-database-not-found':'Cette base est introuvable.',
     'database-instance-drop-refused':'PostgreSQL a refusé la suppression. Vérifiez les connexions et le résultat avant de réessayer.',
+    'database-instance-cab-privilege-protected':'Ce droit est nécessaire au compte PostgreSQL de CAB.',
     'database-instance-role-protected':'Ce rôle PostgreSQL est protégé.',
     'database-instance-role-invalid':'Saisissez un identifiant PostgreSQL valide (63 octets maximum).',
     'database-instance-password-invalid':'Le nouveau mot de passe est invalide.',
@@ -120,8 +121,9 @@ function size(value:number|null){
   return number.format(value/1024**unit)+' '+units[unit]
 }
 
-function DatabaseEditor({base,database,close,refresh,editRole}:{
+function DatabaseEditor({base,database,close,refresh,editRole,allowRoleEdit}:{
   base:string;database:Database;close:()=>void;refresh:()=>Promise<void>;editRole:(role:string)=>void
+  allowRoleEdit:boolean
 }){
   const path=base+'/roles?database='+encodeURIComponent(database.name)
   const [enabled,setEnabled]=useState(database.devops)
@@ -160,7 +162,7 @@ function DatabaseEditor({base,database,close,refresh,editRole}:{
     {query.data&&<table>
       <thead><tr><th>Utilisateur</th>{privileges.map(privilege=><th key={privilege}>{labels[privilege]}</th>)}</tr></thead>
       <tbody>{query.data.roles.map(role=><tr key={role.identifier}>
-        <th scope="row">{role.protected?role.identifier:<button type="button" className="text-button"
+        <th scope="row">{role.protected||!allowRoleEdit?role.identifier:<button type="button" className="text-button"
           disabled={saving} onClick={()=>editRole(role.identifier)}>{role.identifier}</button>}</th>
         {privileges.map(privilege=>{
           const direct=role.direct.includes(privilege)
@@ -285,8 +287,8 @@ function DatabaseDetails({instance}:{instance:Instance}){
                     style={{color:'#fff',background:'#48555b',borderRadius:4,padding:'0 .22em'}}>—</span>}
               </td>
               <td data-label="Actions"><div className="session-actions">
-                {!protectedInstance&&<DatabaseEditButton label={'Éditer la base '+database.name}
-                  disabled={!data.admin||database.template} open={()=>setDialog({oid:database.oid})}/>}
+                <DatabaseEditButton label={'Éditer la base '+database.name}
+                  disabled={!data.admin} open={()=>setDialog({oid:database.oid})}/>
                 <button type="button" className="forge-edit" aria-label={deleteLabel} title={deleteLabel}
                   style={protectedDatabase?{color:'var(--muted)',cursor:'not-allowed'}:undefined}
                   disabled={!data.admin||protectedDatabase} onClick={()=>setDialog({oid:database.oid,delete:true})}>
@@ -301,13 +303,13 @@ function DatabaseDetails({instance}:{instance:Instance}){
         </tbody>
       </table>
     </div>
-    {!protectedInstance&&data.admin&&dialog&&selected&&(dialog.role
-      ?<RoleEditor key={dialog.role} base={base} role={dialog.role} refresh={refresh}
+    {data.admin&&dialog&&selected&&(dialog.role
+      ?!protectedInstance&&<RoleEditor key={dialog.role} base={base} role={dialog.role} refresh={refresh}
         close={dialog.fromEditor?()=>setDialog({oid:selected.oid}):close}/>
       :dialog.delete
-        ?!selected.protected&&<DatabaseDeletion key={selected.oid} base={base} instance={data.instance}
+        ?!protectedInstance&&!selected.protected&&<DatabaseDeletion key={selected.oid} base={base} instance={data.instance}
           database={selected} close={close} refresh={refresh}/>
         :<DatabaseEditor key={selected.oid} base={base} database={selected} close={close} refresh={refresh}
-          editRole={role=>setDialog({oid:selected.oid,role,fromEditor:true})}/>)}
+          allowRoleEdit={!protectedInstance} editRole={role=>setDialog({oid:selected.oid,role,fromEditor:true})}/>)}
   </>
 }

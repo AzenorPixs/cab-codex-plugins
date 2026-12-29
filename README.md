@@ -303,13 +303,15 @@ en lecture seule, avec Enregistrer grisé.
 
 Chaque fiche présente les bases dans un tableau avec leur nom, leurs
 utilisateurs, leurs chemins, leur taille et leur disponibilité pour les tests
-DevOps. Sur un cluster modifiable, les administrateurs peuvent gérer les
-droits et le drapeau Devops depuis l’Overview d’édition, puis confirmer la
-suppression d’une base ordinaire dans un Overview dédié. La suppression est
-désactivée pour le cluster utilisé par CAB, la base postgres et les modèles
-PostgreSQL. Le cluster utilisé par CAB reste en lecture seule. L’adresse,
-le port et les rôles des autres clusters restent administrables. À
-l’installation, CAB cherche le premier port disponible à partir de 5432.
+DevOps. La colonne Utilisateur(s) présente le propriétaire de la base et
+les rôles de connexion ayant des droits propres à cette base, directs ou
+hérités. Les administrateurs peuvent ouvrir Éditer sur chaque ligne pour
+gérer les droits. Les accès nécessaires au compte applicatif de CAB sont
+protégés. Le drapeau Devops et la suppression sont réservés aux bases
+ordinaires des clusters modifiables. La suppression utilise un Overview
+dédié. L’adresse, le port et les rôles des autres clusters restent
+administrables. À l’installation, CAB cherche le premier port disponible
+à partir de 5432.
 
 ## Installation et suivi3.0.3
 La page **Administration → Base de données** présente le compte PostgreSQL
