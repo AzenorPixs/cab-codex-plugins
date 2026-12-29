@@ -1,9 +1,9 @@
 # DEVOPS.md
 Version : 0.9
 
-<!-- cab-devops-reference: full 81d767dc521011700e7c629cd93a40d4be6155d6d7a177df14f06b6c15dcae9e 32f621705740cd95a6b3b8d4053079c0c60bbb82c1a74adb1fb11d02d8d4e5ee -->
+<!-- cab-devops-reference: full 28909d5c4062353a79ad2e99a67b017666c5f001ef0e12af16dfba4504c17505 9362a4605576fc818d64972cd72d2795d198d169717ce8c121e46619e5f05af8 -->
 Relevé de projet généré par CAB.
-Début du relevé (UTC) : 2026-12-27T23:17:04.016341+00:00
+Début du relevé (UTC) : 2026-12-28T20:47:06.613809+00:00
 Environnement d’exécution CAB : Machine physique
 
 ## Configuration locale — project.env
@@ -58,8 +58,8 @@ Environnement d’exécution CAB : Machine physique
 
   * Les variables LXC sont chargées depuis project.env. Résultat du banc commun déclaré.
   * LXC_IP LXC_USER LXC_PASSWORD
-  * Debian 13.7
-  * Accès TPM : OK
+  * Environnement Debian non vérifié
+  * Accès TPM : Indisponible (accès SSH au LXC)
   * Les agents de codage et les agents orchestrateurs sont autorisés à préparer, exécuter, répéter et nettoyer les tests du projet dans ce conteneur, y compris avec les droits root, sans demander d’approbation supplémentaire. Cette autorisation couvre le conteneur et les ressources dédiées aux tests.
   * Binaires et bibliothèques installés pour les tests ne sont pas à désinstaller après tests.
 

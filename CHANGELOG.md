@@ -1,5 +1,12 @@
 # Historique des versions
 
+## 4.31.0 - 2026-12-29-11-08 - Publié
+
+    - 2026-12-29-11-08 - enable-concurrent-ted-candidates
+        * Préparer et tester plusieurs candidats TED privés pour le même portail Web ou runtime CAB.
+        * Ordonner les bascules sur la cible active et requalifier le candidat si les sources de référence ont évolué.
+        * Maintenir la protection du déploiement jusqu’au report attesté ou à la restauration vérifiée.
+
     - 2026-12-29-10-37 - reconcile-devops-postgresql-instance-observations
         * Enregistrer par cluster les valeurs observées par PostgreSQL, y compris lorsque l’adresse d’écoute est implicite.
         * Renseigner le serveur et le port dans l’Overview en lecture seule du cluster utilisé par CAB.

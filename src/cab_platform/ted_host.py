@@ -127,6 +127,7 @@ def preview_url(run):
 
 
 def view(record, run=None):
+    from . import ted_concurrent
     from .stage_reservations import deployment_key, deployment_keys
     result = {**record, 'deployment_digest': deployment_digest(record)
               if record.get('files') else None,
@@ -152,6 +153,8 @@ def view(record, run=None):
     if record.get('consumer'):
         observed = record.get('live_proof', {}).get('digest') == live_revision(record)
         result.update(test_target='active-host', portal_updated=observed)
+    if ted_concurrent.private(record):
+        result.update(test_target='candidate', portal_updated=False, reservation_keys=deployment_keys(record))
     if record.get('state') == 'FALLBACK':
         result.update(test_target='workshop', portal_updated=False,
                       message="Prévol TED refusé. Les essais utilisent l’atelier ; le portail sert le paquet installé.")
@@ -684,13 +687,17 @@ def build_web_reference(run, descriptor, base, candidate):
 
 
 def qualify_web(run, request, *, retry=False, candidate_path=None, previous_files=None,
-                reference_root=None):
+                reference_root=None, activation=False):
     from .resource_reservations import overlaps
-    from .stage_reservations import deployment_conflict
+    from .stage_reservations import deployment_conflict, enabled
     from .workshops import workshop
 
-    c.require(set(request) - {'stateful'} == {'profile', 'files'}
-              and type(request.get('stateful', False)) is bool, 'ted-web-preflight-invalid', 400)
+    c.require(set(request) - {'stateful', 'concurrent'} == {'profile', 'files'}
+              and all(type(request.get(key, False)) is bool for key in ('stateful', 'concurrent')),
+              'ted-web-preflight-invalid', 400)
+    concurrent = request.get('concurrent', False)
+    candidate_only = concurrent and not activation
+    c.require(not concurrent or enabled(run), 'ted-concurrent-reservations-required')
     files = request['files']
     c.require(isinstance(files, list) and 1 <= len(files) <= 64
               and all(isinstance(item, str) and framed(run, item) for item in files)
@@ -701,13 +708,16 @@ def qualify_web(run, request, *, retry=False, candidate_path=None, previous_file
     keys = ['deployment:' + str(root)]
     controller = descriptor.get('stateful')
     c.require(not request.get('stateful') or controller is not None, 'ted-stateful-adapter-unavailable')
+    c.require(not concurrent or not controller or controller.get('adapter') == 'cab-postgresql',
+              'ted-concurrent-adapter-unsupported', 400)
     if request.get('stateful'):
         keys.append('deployment:' + controller['socket'] + '/' + controller['target'])
-    from .core.models import Lease
-    leases = Lease.objects.filter(state='HELD', resource__key__startswith='deployment:').exclude(run=run)
-    held = tuple(leases.values_list('resource__key', flat=True))
-    c.require(not any(deployment_conflict(run, key) or any(overlaps(key, other) for other in held)
-                      for key in keys), 'ted-deployment-reserved')
+    if not candidate_only:
+        from .core.models import Lease
+        leases = Lease.objects.filter(state='HELD', resource__key__startswith='deployment:').exclude(run=run)
+        held = tuple(leases.values_list('resource__key', flat=True))
+        c.require(not any(deployment_conflict(run, key) or any(overlaps(key, other) for other in held)
+                          for key in keys), 'ted-deployment-reserved')
     version, marker = ted_web.version(descriptor)
     c.require(version == source_version(run), 'ted-version-mismatch')
     source = reference_root or deployment_source_root(run)
@@ -723,9 +733,6 @@ def qualify_web(run, request, *, retry=False, candidate_path=None, previous_file
                 relative.is_relative_to(ted_web.public_input(entry)) for entry in descriptor['inputs']
             ), 'ted-web-source-outside-adapter')
         mappings[item] = relative.as_posix()
-    served = ted_web.inventory(root, owner=os.geteuid(), protected=True)
-    baseline = ted_package.payload_digest(served)
-    checks = ted_web.routes(descriptor, served)
     candidate = candidate_path or workshop(run, testing=True) / ted_package.CANDIDATE
     if retry and os.path.lexists(candidate):
         info = candidate.lstat()
@@ -735,14 +742,25 @@ def qualify_web(run, request, *, retry=False, candidate_path=None, previous_file
     record = {'state': 'ACTIVE', 'profile': ted_web.PROFILE, 'root': str(root),
               'version': version, 'marker_digest': marker, 'files': {}, 'web_adapter': descriptor,
               'consumer': {**descriptor['consumer'], 'deployment_root': str(root)},
-              'web_active': baseline, 'web_baseline': baseline, 'live_checks': checks,
-              'web_baseline_checks': checks, 'web_source': str(candidate)}
-    if request.get('stateful'):
-        initial = ted_web.stateful_request(controller, 'preflight')
-        record['stateful_baseline'] = record['stateful_current'] = ted_web.stateful_revision(initial)
-    ted_live_evidence.verify(live_consumer(record), baseline, checks, **live_options(record))
+              'web_source': str(candidate)}
+    if concurrent:
+        record.update(concurrent=True, concurrent_stateful=request.get('stateful', False),
+                      candidate_only=candidate_only)
+    if not candidate_only:
+        served = ted_web.inventory(root, owner=os.geteuid(), protected=True)
+        baseline = ted_package.payload_digest(served)
+        checks = ted_web.routes(descriptor, served)
+        record.update(web_active=baseline, web_baseline=baseline, live_checks=checks, web_baseline_checks=checks)
+        if request.get('stateful'):
+            initial = ted_web.stateful_request(controller, 'preflight')
+            record['stateful_baseline'] = record['stateful_current'] = ted_web.stateful_revision(initial)
+        ted_live_evidence.verify(live_consumer(record), baseline, checks, **live_options(record))
     built = build_web_reference(run, descriptor, base, candidate)
-    c.require(ted_package.payload_digest(built) == baseline, 'ted-web-baseline-build-divergent')
+    built_digest = ted_package.payload_digest(built)
+    if candidate_only:
+        record.update(web_active=built_digest, web_baseline=built_digest)
+    else:
+        c.require(built_digest == baseline, 'ted-web-baseline-build-divergent')
     for item, relative in mappings.items():
         new_file = request.get('stateful') is True and not (Path(source) / item).exists()
         initial = file(run, source, item, catalogue_source=True, allow_create=new_file)
@@ -752,9 +770,9 @@ def qualify_web(run, request, *, retry=False, candidate_path=None, previous_file
         record['files'][item] = {'deployed': relative, 'baseline': copy['digest'], 'current': copy['digest']}
         previous = (previous_files or {}).get(item)
         if reference_root is None:
-            if previous is None:
+            if previous is None and not activation:
                 atomic_json(backup_path(run, item), {'text': copy['text']})
-            else:
+            elif previous is not None:
                 c.require(previous['baseline'] == copy['digest'], 'ted-source-drift:' + item)
     return record
 
@@ -1029,6 +1047,12 @@ def build_web_active(run, record, declaration):
     source = Path(record['web_source'])
     source_revision = web_build_revision(record)
     require_matching_versions(run, record)
+    if record.get('concurrent'):
+        from .ted_concurrent import prepared_revision, require_stable_schema
+
+        c.require(not record.get('candidate_only') and not declaration, 'ted-candidate-activation-required')
+        require_stable_schema(path for path, item in record['files'].items() if item['baseline'] != item['current'])
+        prepared_revision(run, record)
     if 'stateful_baseline' in record and record['web_active'] == record['web_baseline']:
         edited = {path for path, file in record['files'].items() if file['baseline'] != file['current']}
         _, missing = stateful_plan_resources(run, edited, declaration,
@@ -1046,6 +1070,10 @@ def build_web_active(run, record, declaration):
         inspect_deployment(run, record)
         output = source.parent / ('.ted-build-' + uuid.uuid4().hex)
         build_active_web(run, source.parent, source, output, record['web_adapter']['argv'])
+        if record.get('concurrent'):
+            files = ted_web.inventory(output, owner=run.actor.uid)
+            c.require(ted_package.payload_digest(files) == record['candidate_build']['web'],
+                      'ted-candidate-build-stale')
         inspect_deployment(run, record)
         options = dict(owner=run.actor.uid, expected=record['web_baseline'],
                        definition=record['web_adapter'], source_revision=source_revision)
@@ -1415,6 +1443,8 @@ def deployment_digest(record):
 
 
 def route_operation(run, data):
+    from . import ted_concurrent
+
     c.require('ted_environment' not in data, 'ted-environment-server-only', 403)
     if not selected(run) or data['kind'] == 'native':
         return data
@@ -1429,13 +1459,20 @@ def route_operation(run, data):
     c.require(data['kind'] == 'local' and data.get('phase') in ('test', 'verification')
               and not data.get('write_paths') and not data.get('host_authorization'),
               'ted-host-test-required')
+    if ted_concurrent.private(record):
+        return {**data, 'ted_environment': ted_concurrent.prepared_revision(run, record)}
     deployment = inspect_deployment(run, record)
     require_current_web(record, deployment)
     return {**data, 'ted_environment': deployment}
 
 
 def execution_target(run, expected):
+    from . import ted_concurrent
+
     record = state(run)
+    if ted_concurrent.private(record):
+        c.require(ted_concurrent.prepared_revision(run, record) == expected, 'ted-test-deployment-changed')
+        return record['web_source']
     c.require(record.get('state') in ('ACTIVE', 'REVIEWED', 'REPORTED')
               and inspect_deployment(run, record) == expected, 'ted-test-deployment-changed')
     require_current_web(record, expected)
@@ -1578,6 +1615,7 @@ def command(actor, run, action, args):
 
 
 def _command(actor, run, action, args):
+    from . import ted_concurrent
     from .resource_reservations import git_guard, resource_guard
     from .stage_reservations import deployment_keys, require_uses
     from .stage_protocol import authority
@@ -1589,6 +1627,9 @@ def _command(actor, run, action, args):
     record = state(run)
     if action == 'status':
         return view(record, run)
+    if ted_concurrent.private(record):
+        c.require(action in ('edit', 'prepare_candidate', 'queue_candidate', 'leave_queue', 'admit_candidate'),
+                  'ted-candidate-activation-required')
     if action == 'amend_preflight':
         c.require(authority(actor, run), 'ted-preflight-protected', 403)
         return amend_web_preflight(run, record, args)
@@ -1607,8 +1648,14 @@ def _command(actor, run, action, args):
         return reopen_reported_web(run, record, args)
     c.working(run)
     c.require(c.no_pending(run), 'ted-effects-protected')
-    resource_guard()
+    proposed = args.get('deployment')
+    private_preflight = (action == 'preflight' and isinstance(proposed, dict)
+                         and proposed.get('profile') == ted_web.PROFILE and proposed.get('concurrent') is True)
+    private_edit = ted_concurrent.private(record) and action in ('edit', 'prepare_candidate')
+    if not (private_preflight or private_edit):
+        resource_guard()
     if (action in ('edit', 'review', 'restore', 'report', 'build', 'preview', 'rebase', 'template_assets', 'live_check')
+            and not private_edit
             and (record.get('state') in OPEN or action == 'rebase' and args.get('after_restore') is True)):
         require_uses(run, resources=deployment_keys(record))
     worktree = record.get('profile') == PROJECT_WORKTREE
@@ -1646,6 +1693,20 @@ def _command(actor, run, action, args):
                 from . import __version__
 
                 record['installed_version'] = __version__
+    elif action in ('prepare_candidate', 'queue_candidate', 'leave_queue', 'admit_candidate'):
+        c.require(ted_concurrent.private(record) and not args and actor.pk == run.actor_id
+                  and run.stage == 6, 'ted-candidate-action-protected', 403)
+        if action != 'leave_queue':
+            require_uses(run)
+        if action == 'prepare_candidate':
+            record = ted_concurrent.prepare(run, record)
+        elif action == 'queue_candidate':
+            record = ted_concurrent.enqueue(run, record)
+        elif action == 'leave_queue':
+            record.pop('queue_revision', None)
+            record.pop('queue_ticket', None)
+        else:
+            record = ted_concurrent.admit(run, record)
     elif action == 'rebase':
         c.require(authority(actor, run) and run.stage < 7, 'ted-rebase-protected')
         record = (refresh_web_preflight(run, record, args) if record.get('profile') == ted_web.PROFILE
@@ -1662,9 +1723,18 @@ def _command(actor, run, action, args):
         c.require(actor.pk == run.actor_id and record.get('state') == 'ACTIVE', 'ted-write-protected')
         if record.get('profile') == ted_web.PROFILE:
             c.require(not web_slot(run, record).exists(), 'ted-web-active-revision-protected')
-        inspect_deployment(run, record)
         source = args.get('source')
         c.require(isinstance(source, str) and source in record['files'], 'ted-source-outside-framing', 403)
+        if record.get('concurrent'):
+            c.require(private_edit and run.stage == 6, 'ted-candidate-action-protected')
+            require_uses(run)
+            ted_concurrent.require_stable_schema([source])
+            inspect_files(run, record)
+            record.pop('candidate_build', None)
+            record.pop('queue_revision', None)
+            record.pop('queue_ticket', None)
+        else:
+            inspect_deployment(run, record)
         c.require(source not in record.get('applied_migrations', {}), 'ted-reopen-migration-protected')
         item = record['files'][source]
         c.require(args.get('expected_digest') == item['current'], 'ted-base-changed')
@@ -1790,7 +1860,7 @@ def _command(actor, run, action, args):
     details = {'state': record['state'], 'actor': actor.pk,
                'digest': c.digest(record), 'reason': record.get('reason')}
     if record.get('consumer'):
-        details['test_target'] = 'active-host'
+        details['test_target'] = 'candidate' if ted_concurrent.private(record) else 'active-host'
     c.event(run, 'ted-' + action, details)
     return view(record, run)
 

@@ -1,5 +1,8 @@
 """Réservations exclusives liées à une tentative du cycle de codage."""
+import os
+
 from django.db import connection, transaction
+from django.db.models import Q
 from django.utils import timezone
 from .git_workspaces import source_project
 
@@ -9,7 +12,8 @@ from .resource_reservations import overlaps, resource_guard, return_unused_banks
 
 
 PROFILE = 'stage_reservations'
-CONTENTION = {'bank-held', 'session-git-reserved', 'session-git-resource-protected', 'stage-resource-held'}
+CONTENTION = {'bank-held', 'session-git-reserved', 'session-git-resource-protected',
+              'stage-resource-held', 'stage-ted-activation-queued'}
 EXPIRED_WRITE = 'stage-write-lease-expired'
 
 
@@ -87,8 +91,8 @@ def deployment_key(record):
 
 def deployment_keys(record):
     keys = [deployment_key(record)]
-    if 'stateful_baseline' in record:
-        controller = record['web_adapter']['stateful']
+    controller = record.get('web_adapter', {}).get('stateful')
+    if controller and ('stateful_baseline' in record or record.get('concurrent_stateful')):
         keys.append('deployment:' + controller['socket'] + '/' + controller['target'])
     return keys
 
@@ -144,11 +148,16 @@ def deployment_conflict(run, key):
         return True
     from .ted_host import web_slot
 
-    stateful = Run.objects.filter(configuration__ted__state__in=OPEN,
-                                  configuration__ted__has_key='stateful_baseline').exclude(pk=run.pk)
-    for other in stateful:
+    managed = Run.objects.filter(Q(configuration__ted__has_key='stateful_baseline')
+                                 | Q(configuration__ted__concurrent=True),
+                                 configuration__ted__state__in=OPEN).exclude(pk=run.pk)
+    for other in managed:
         record = state(other)
         if not any(overlaps(key, item) for item in deployment_keys(record)):
+            continue
+        if record.get('concurrent'):
+            if os.path.lexists(web_slot(other, record)):
+                return True
             continue
         if other.state not in TERMINAL_RUNS:
             return True
@@ -161,10 +170,16 @@ def deployment_conflict(run, key):
 def acquire(run, attempt, plan, request_id, *, changelog=False, retry_files=None):
     """Le savepoint empêche une acquisition partielle si le lot est contesté."""
     from .session_git import _reserve_files_locked, _written_fingerprint
+    from .ted_concurrent import first_in_queue, private
+    from .ted_host import state
 
     resource_guard()
     resource_keys = plan['resources']
     if resource_keys:
+        record = state(run)
+        if private(record) and any(overlaps(key, target) for key in resource_keys for target in deployment_keys(record)):
+            c.require(set(deployment_keys(record)) <= set(resource_keys), 'stage-reservation-required')
+            c.require(first_in_queue(run, record), 'stage-ted-activation-queued')
         for key in resource_keys:
             return_unused_banks(timezone.now(), key)
         held = tuple(Lease.objects.filter(state='HELD').values_list('resource_id', flat=True))

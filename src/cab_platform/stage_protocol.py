@@ -275,6 +275,11 @@ def _begin(actor, data):
     keys = keys_for(run)
     c.require(type(stage) is int and 1 <= stage <= len(keys),'run-stage-invalid',400)
     name = keys[stage-1]
+    if name == 'verification':
+        from .ted_concurrent import private
+        from .ted_host import state
+
+        c.require(not private(state(run)), 'ted-candidate-activation-required')
     if name == 'closure':
         from .git_workspaces import source_projection_issue
 

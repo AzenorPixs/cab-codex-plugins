@@ -36,6 +36,8 @@ Version : 4.30.5
 
 ## Plans TED PostgreSQL successifs
 
+`enable-concurrent-ted-candidates`, code non attribué. Préparation privée de révisions TED pour une même cible, admission ordonnée et bascule exclusive sous schéma PostgreSQL stable. Les reçus du RUN distinguent la qualification, la livraison CICDF et l’activation CABU. Voir le [contrat TED](openspec/specs/coding-session-autonomy/spec.md).
+
 [requalify-ted-after-attested-source-advance](openspec/changes/archive/2026-12-22-requalify-ted-after-attested-source-advance/), code non attribué. Reprise d’une base de paquet attestée par des reports TED successifs et de sources fusionnées via CAB. Le retour déclarant suit le RUN d’origine après CABU.
 
 [requalify-reported-ted-before-publication](openspec/changes/archive/2026-12-22-requalify-reported-ted-before-publication/), code non attribué. Requalification d’un report TED avec conservation des preuves et des migrations acquises, à version identique ou après CABU. Le retour sur le RUN déclarant est suivi par CCAB.

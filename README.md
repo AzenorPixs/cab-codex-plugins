@@ -212,6 +212,14 @@ runtime et le schéma actifs et publier une projection PostgreSQL dans
 Electric pour les champs publics.
 Le retour peut retirer la projection reconstruisible après remplissage,
 en préservant les données métier.
+
+Avec le parcours TED concurrent, chaque RUN prépare et teste son candidat
+dans un atelier privé. CAB ordonne les candidats prêts d’une même cible.
+Une bascule à la fois peut être appliquée, vérifiée et reportée. Si les
+sources du déploiement actif ont changé, CAB vérifie leurs préimages et
+demande une nouvelle qualification quand la révision du candidat évolue.
+Ce parcours couvre le Web et le runtime CAB sous schéma PostgreSQL stable.
+
 Le [mandat TED](integrations/mandats/TED.md)
 détaille le prévol, les reçus et l’autorisation des chemins du paquet CAB.
 

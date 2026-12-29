@@ -1,6 +1,6 @@
 # Travail En Direct
 
-Version : 0.3.1
+Version : 0.3.2
 
 Le mandat TED porte sur le déploiement actif de l’hôte. L’ordre est
 obligatoire : modifier les fichiers réellement utilisés, vérifier cette
@@ -62,6 +62,26 @@ correspond aux ressources servies. Préparer les éditions, puis appeler
 `live_check`, la revue et le report exigent la preuve de cette génération
 sur le service actif. Une demande de restauration prend fin après la
 vérification de la révision initiale sur ce même service.
+
+Pour préparer plusieurs candidats d’un même portail, ajouter `deployment.concurrent=true`
+au prévol `active-web`. Avec `deployment.stateful=true`, ce parcours accepte
+le runtime CAB sous schéma PostgreSQL stable. L’étape 6 peut s’ouvrir sans
+réservation du déploiement. Après les éditions, appeler `prepare_candidate`,
+exécuter les contrôles du RUN dans l’atelier puis appeler `queue_candidate`.
+Le statut distingue le candidat privé du service actif.
+
+Reprendre l’étape 6 avec les `reservation_keys` indiquées par le statut.
+`stage-ted-activation-queued` indique qu’un candidat prêt précède ce RUN.
+Une fois le passage réservé, appeler `admit_candidate`. CAB compare les
+préimages à la base qui reproduit le déploiement actif. Si le reçu indique
+`candidate_requalification_required`, reprendre l’étape sans clés de
+déploiement, puis reconstruire, retester et remettre le candidat en file.
+`leave_queue` permet de retirer une demande en attente. Un conflit de
+préimage exige une résolution avant une nouvelle qualification.
+
+Après admission, appeler `build` et `live_check`, puis suivre la revue et
+le report TED avec les mêmes clés. L’effet et sa restauration gardent les
+preuves et protections du parcours actif jusqu’à une issue confirmée.
 
 Si le déploiement comprend une migration PostgreSQL additive et réversible,
 déclarer aussi `deployment.stateful=true`. Le prévol requiert un contrôleur
