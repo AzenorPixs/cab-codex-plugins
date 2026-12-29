@@ -48,6 +48,15 @@ async function assertPage(instanceDirectory) {
     check(card.querySelector('[aria-label="Documentation PostgreSQL 17"]').href === 'https://www.postgresql.org/docs/17/',
       'Lien du logo')
     check(!card.querySelector('button[aria-label^="Éditer l’instance"]'), 'Réglages protégés')
+    check(!card.textContent.includes('Instance protégée'), 'Libellé de protection absent du bloc')
+    const licence = [...card.querySelectorAll('dt')].find(field=>field.textContent==='Licence')
+      ?.nextElementSibling?.querySelector('button')
+    check(licence, 'Lien Licence présent')
+    const linkStyle = iframe.contentWindow.getComputedStyle(active)
+    const licenceStyle = iframe.contentWindow.getComputedStyle(licence)
+    for (const property of ['fontFamily','fontSize','fontWeight','color']) {
+      check(linkStyle[property] === licenceStyle[property], 'Style Instance(s) / Licence · '+property)
+    }
     active.click()
     const details = await wait('Base de données', () => {
       const current = iframe.contentDocument

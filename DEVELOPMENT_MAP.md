@@ -276,6 +276,8 @@ Web existant. La publication Debian et l’activation suivent leurs reçus CAB.
 
 ## Navigation DevOps
 
+[polish-devops-database-instance-cards](openspec/changes/archive/2026-12-29-polish-devops-database-instance-cards/), code non attribué. Présentation du bloc cab vérifiée sous Chromium et Firefox à 390 et 1440 px. OpenSpec strict, TypeScript et report du portail actif attestés. Publication Git suivie par CAB.
+
 [fix-devops-database-instance-navigation-and-protection](openspec/changes/archive/2026-12-28-fix-devops-database-instance-navigation-and-protection/), code non attribué. Navigation par nom et protection du cluster de CAB. Chromium et Firefox, 33 tests PostgreSQL, OpenSpec strict et report TED attestés. La publication Git suit son reçu CAB.
 
 [manage-devops-database-instances](openspec/changes/archive/2026-12-28-manage-devops-database-instances/), code non attribué. Vues Instances et Base de données, métadonnées des clusters PostgreSQL, réglages d’écoute protégés et édition des droits et rôles. OpenSpec strict, 32 tests PostgreSQL et APT, Chromium et Firefox à 390 et 1 440 px et report TED attestés. La publication Git à version constante suit son reçu CAB.

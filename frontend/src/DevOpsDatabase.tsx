@@ -13,6 +13,7 @@ type Family=Variant['postgresql']['source']
 const familyName:Record<Family,string>={debian:'Debian',pgdg:'PGDG'}
 const refreshIcon='M20 6v5h-5M4 18v-5h5m-4-1a7 7 0 0 1 12-5l3 4m-16 2 3 4a7 7 0 0 0 12-5'
 const fieldLinkStyle={color:'var(--accent-text)'}
+const cardLinkStyle={...fieldLinkStyle,fontSize:'calc(17px * var(--font-scale))'}
 function Field({label,children}:{label:string;children:ReactNode}){
   return <div style={{gridTemplateColumns:'min(8ch,30%) minmax(0,1fr)'}}>
     <dt>{label}</dt><dd style={{overflowWrap:'anywhere',minInlineSize:0}}>{children}</dd>
@@ -93,10 +94,8 @@ function Card({variants,catalog,instance,instances,groupSize,packageActions}:{
           aria-describedby={unknown?'pg-source-unknown':undefined} disabled={blocked||!alternate||unknown}
           style={{gridTemplateColumns:'repeat(2,minmax(3.75rem,auto))'}}
           onClick={()=>{if(alternate) changeSource(alternate)}}><span>Debian</span><span>PGDG</span></button>}
-        {instance?.protected
-          ?<span className="muted">Instance protégée</span>
-          :<DatabaseEditButton label={'Éditer l’instance '+title} disabled={!catalog.admin||!instance?.settings}
-            open={()=>setEditing(true)}/>}
+        {!instance?.protected&&<DatabaseEditButton label={'Éditer l’instance '+title}
+          disabled={!catalog.admin||!instance?.settings} open={()=>setEditing(true)}/>}
       </div>
     </div>
     {packageActions&&unknown&&<p id={major==='17'?'pg-source-unknown':undefined} role="status">Provenance locale indéterminée</p>}
@@ -110,10 +109,10 @@ function Card({variants,catalog,instance,instances,groupSize,packageActions}:{
           onClick={()=>setShowRepository(true)}>{repository.name}</button>:familyName[variant.postgresql.source]}</Field>
         <Field label="Binaire"><code style={{display:'block',whiteSpace:'nowrap',overflowX:'auto'}}>{binary}</code></Field>
         <Field label="Version">{local??variant.candidate??'—'}</Field>
-        <Field label="Licence"><button type="button" className="text-button" style={fieldLinkStyle}
+        <Field label="Licence"><button type="button" className="text-button" style={cardLinkStyle}
           onClick={()=>setShowLicence(true)}>PostgreSQL</button></Field>
         <Field label="Instance(s)">{instance
-          ?<DatabaseInstanceLink instance={instance} instances={instances}/>
+          ?<DatabaseInstanceLink instance={instance} instances={instances} className="text-button" style={cardLinkStyle}/>
           :'—'}</Field>
       </dl>
     </div>

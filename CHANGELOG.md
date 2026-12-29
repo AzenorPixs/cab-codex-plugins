@@ -1,5 +1,9 @@
 # Historique des versions
 
+    - 2026-12-29-08-51 - polish-devops-database-instance-cards
+        * Retirer le libellé de protection du bloc d’instance CAB.
+        * Aligner la typographie du lien Instance(s) sur celle du lien Licence.
+
     - 2026-12-28-16-17 - fix-devops-database-instance-navigation-and-protection
         * Faire revenir Maison à Base de données et afficher les instances actives dans le menu.
         * Ouvrir les fiches par le nom du cluster et présenter Instance(s) dans les blocs.

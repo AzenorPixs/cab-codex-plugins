@@ -6054,6 +6054,7 @@ Sur Debian 13, CAB MUST gérer uniquement les serveurs PostgreSQL 16, 17, 18 et 
 
 - **WHEN** l’utilisateur consulte un bloc PostgreSQL
 - **THEN** CAB présente sa source, le paquet APT, le binaire, la version complète, la licence et la ligne Instance(s) dans cet ordre. Instance(s) MUST afficher uniquement le nom cliquable du cluster, ou un tiret si le bloc ne correspond à aucun cluster. Les blocs MUST NOT afficher de lignes Serveur et Port
+- **AND** le nom cliquable reprend la typographie et la couleur du lien Licence dans le même bloc
 - **AND** APT ouvre le catalogue du moteur, la source ouvre son Overview et la licence ouvre la fiche PostgreSQL de CAB
 - **AND** le bloc présente une colonne de libellés et une colonne de valeurs rapprochée. Le chemin du binaire reste sur une ligne
 
@@ -6238,9 +6239,14 @@ Le titre Instances MUST reprendre l’espace sous le menu horizontal des pages P
 - **WHEN** l’administrateur active Éditer sur un bloc modifiable et confirme des réglages
 - **THEN** CAB valide les valeurs, revérifie la disponibilité avant bascule et refuse un port occupé, y compris par Docker
 - **AND** CAB vérifie le serveur et le port effectifs avant de confirmer l’application et rétablit les réglages précédents si le redémarrage échoue
+#### Scenario: Présenter le cluster utilisé par CAB dans la liste
+
+- **WHEN** un utilisateur consulte le bloc du cluster utilisé par CAB
+- **THEN** le bloc présente son lien d’instance et MUST NOT afficher de commande d’édition ni de libellé de protection
+
 #### Scenario: Consulter le cluster utilisé par CAB
 
-- **WHEN** un utilisateur consulte le cluster utilisé par CAB
+- **WHEN** un utilisateur ouvre la fiche du cluster utilisé par CAB
 - **THEN** CAB indique que l’instance est protégée et permet de consulter ses bases
 - **AND** l’API MUST refuser toute mutation de ses réglages d’écoute, des droits de ses bases ou de ses rôles, avant tout effet sur ce cluster
 

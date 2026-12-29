@@ -1,6 +1,6 @@
 import {useMutation,useQuery,useQueryClient} from '@tanstack/react-query'
 import {Link} from '@tanstack/react-router'
-import {useState,type FormEvent,type ReactNode} from 'react'
+import {useState,type CSSProperties,type FormEvent,type ReactNode} from 'react'
 import {api} from './api'
 import {Dialog} from './DevOpsAptPackages'
 
@@ -23,16 +23,16 @@ export function useDatabaseInstances(){
   })
 }
 
-export function DatabaseInstanceLink({instance,instances,distinguishHomonyms=false}:{
-  instance:Instance;instances:Instance[];distinguishHomonyms?:boolean
+export function DatabaseInstanceLink({instance,instances,distinguishHomonyms=false,className,style}:{
+  instance:Instance;instances:Instance[];distinguishHomonyms?:boolean;className?:string;style?:CSSProperties
 }){
   const homonym=instances.some(other=>other.name===instance.name&&other.major!==instance.major)
   const label=distinguishHomonyms&&homonym?instance.name+' · PostgreSQL '+instance.major:instance.name
   return homonym||legacyMajorRoute.test(instance.name)
     ?<Link to="/devops/database/$instance/$major"
-      params={{instance:instance.name,major:instance.major}} activeOptions={{exact:true}}>{label}</Link>
+      params={{instance:instance.name,major:instance.major}} activeOptions={{exact:true}} className={className} style={style}>{label}</Link>
     :<Link to="/devops/database/$instance"
-      params={{instance:instance.name}} activeOptions={{exact:true}}>{label}</Link>
+      params={{instance:instance.name}} activeOptions={{exact:true}} className={className} style={style}>{label}</Link>
 }
 
 function instanceUrl(major:string,name:string){
