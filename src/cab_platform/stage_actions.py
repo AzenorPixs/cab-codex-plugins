@@ -91,6 +91,8 @@ def add_mandates(actor, data):
     c.require(isinstance(authorization,str) and 20<=len(authorization.strip())<=1000,
               'stage-mandate-authorization-required',400)
     requested=normalize_mandates(data['mandates'])
+    from .ted_recipe import enabled as private_recipe
+    c.require(not private_recipe(run), 'ted-recipe-mandates-frozen', 403)
     if run.configuration.get('archive_revalidation'):
         c.validate_revalidation_mandates(requested)
     if run.configuration.get('refactoring'):

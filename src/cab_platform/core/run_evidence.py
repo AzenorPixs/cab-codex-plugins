@@ -2,11 +2,16 @@
 import re
 import copy
 from django.db import transaction
-from cab_platform.finalization_contract import validate,replace_check_argv,ContractError,KINDS
+from cab_platform.finalization_contract import validate,replace_check_argv,ContractError,KINDS,TED_RECIPE
 from . import commands as c
 from .models import Actor,Event,EvidenceProducer,FinalizationPlan,Operation,Run,RunEvidence,SystemUpdate
 
 def validate_policy(run,policy):
+    from cab_platform.ted_recipe import enabled as private_recipe
+
+    if isinstance(policy, dict):
+        c.require((policy.get('nature') == TED_RECIPE) == private_recipe(run),
+                  'ted-recipe-policy-immutable', 403)
     if run.configuration.get('refactoring') and isinstance(policy, dict):
         c.require(not policy.get('target_version') and not policy.get('post_close_cabu')
                   and policy.get('nature','development') in ('development','delivery'),

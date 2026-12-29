@@ -2,7 +2,7 @@
 
 [allow-amending-run-browser-resources](openspec/changes/archive/2026-12-28-allow-amending-run-browser-resources/), code non attribué. Correctif CCAB du cadrage des navigateurs d’un RUN existant. Onze tests PostgreSQL réussis et OpenSpec strict contrôlé. Livraison, activation et retour via l’incident CCAB.
 
-Version : 4.31.0
+Version : 4.31.1
 
 ## Identité PostgreSQL unique de CAB
 
@@ -35,6 +35,8 @@ Version : 4.31.0
 [resume-blocked-runs-after-ted-restoration](openspec/changes/archive/2026-12-27-resume-blocked-runs-after-ted-restoration/), code non attribué. Reprise du même RUN direct après clôture bloquée et restauration TED attestée. Incident CCAB-TED-RESTORED-RUN-RESUME-20261227, OpenSpec strict et 28 tests PostgreSQL réussis. Livraison et activation à vérifier sur leurs reçus CAB.
 
 ## Plans TED PostgreSQL successifs
+
+`close-private-ted-recipe-runs`, code non attribué. Clôture et archivage d’une recette privée sur les preuves du candidat, avec rapport canonique du RUN et restitution de l’atelier. L’activation et la recette installée suivent leurs reçus CAB.
 
 `fix-private-ted-test-reservations`, code non attribué. Correctif du contrôle de réservation à l’admission et au lancement des tests d’un candidat TED privé. La recette sur le service installé suit le reçu CABU.
 

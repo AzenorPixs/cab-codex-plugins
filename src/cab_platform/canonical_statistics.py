@@ -17,9 +17,14 @@ def directory(run) -> str:
     return 'statistics/runs/'+c.digest(scope(run))
 
 def eligible(run) -> bool:
+    from . import ted_recipe
+    from .finalization_contract import TED_RECIPE
+
     root=Path(run.project.root)
     if run.change_record.local_sources.exists():return False
     if (root/'openspec/changes'/run.change).exists() or any((root/'openspec/changes/archive').glob('????-??-??-'+run.change)):return False
+    if ted_recipe.enabled(run):
+        return run.finalization_plan.policy.get('nature') == TED_RECIPE
     if run.finalization_plan.policy.get('nature')!='delivery':return False
     for name in run.mandate.get('paths',[]):
         if re.fullmatch(r'openspec/specs/[^/]+/spec\.md',name) and c.safe_path(root,name,exists=False).is_file():return True

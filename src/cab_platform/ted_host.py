@@ -1658,6 +1658,7 @@ def command(actor, run, action, args):
 
 def _command(actor, run, action, args):
     from . import ted_concurrent
+    from . import ted_recipe
     from .resource_reservations import git_guard, resource_guard
     from .stage_reservations import deployment_keys, require_uses
     from .stage_protocol import authority
@@ -1669,6 +1670,13 @@ def _command(actor, run, action, args):
     record = state(run)
     if action == 'status':
         return view(record, run)
+    if ted_recipe.enabled(run):
+        c.require(action in ('preflight', 'edit', 'prepare_candidate') and not ted_recipe.sealed(run),
+                  'ted-recipe-action-protected', 403)
+        if action == 'preflight':
+            proposed = args.get('deployment')
+            c.require(isinstance(proposed, dict) and proposed.get('profile') == ted_web.PROFILE
+                      and proposed.get('concurrent') is True, 'ted-recipe-private-profile-required', 400)
     if ted_concurrent.private(record):
         c.require(action in ('edit', 'prepare_candidate', 'queue_candidate', 'leave_queue', 'admit_candidate'),
                   'ted-candidate-activation-required')
@@ -1921,6 +1929,11 @@ def require_preflight(run):
 
 
 def require_report(run):
+    from . import ted_recipe
+
+    if ted_recipe.enabled(run):
+        ted_recipe.verified_seal(run)
+        return
     if selected(run):
         c.require(state(run).get('state') in ('FALLBACK', 'RESTORED', 'REPORTED'), 'ted-report-required')
 

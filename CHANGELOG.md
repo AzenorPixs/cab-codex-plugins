@@ -1,5 +1,11 @@
 # Historique des versions
 
+## 4.31.2 - 2026-12-29-18-09 - Publié
+
+    - 2026-12-29-18-09 - close-private-ted-recipe-runs
+        * Clôturer en TERMINÉ les recettes TED privées sur le sceau de leurs contrôles et la restitution de l’atelier.
+        * Produire un rapport statistique propre au RUN et archiver automatiquement sa session CAB.
+
     - 2026-12-29-15-32 - protect-cab-postgresql-uninstall
         * Afficher sur 1 et griser l’interrupteur PostgreSQL de l’instance qui héberge CAB.
         * Refuser le retrait de sa majeure côté APT et conserver le retrait des majeures indépendantes.

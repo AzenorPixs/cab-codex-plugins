@@ -11,6 +11,7 @@ from cab_platform.change_stage_metrics import statistics_at_closure
 log = logging.getLogger(__name__)
 
 def dossier(run,plan,*,allow_terminal_git=False):
+    from cab_platform import ted_recipe
     from .run_lifecycle import archive_state,guard,require_closed_change
     missing=[];selected=[];archive=None;boundary=False
     if not plan.policy:return {'missing':['finalization-contract-required'],'proofs':[],'boundary':False}
@@ -26,7 +27,16 @@ def dossier(run,plan,*,allow_terminal_git=False):
         has_source=run.change_record_id and run.change_record.local_sources.exists()
         root=Path(run.project.root)
         has_archive=any((root/'openspec/changes/archive').glob('????-??-??-'+run.change))
-        if nature=='development' or run.mode!='service' and (has_source or has_archive):
+        if ted_recipe.enabled(run):
+            from cab_platform.canonical_statistics import eligible
+
+            c.require(eligible(run), 'ted-recipe-source-change-present')
+            ted_recipe.verified_seal(run)
+            if run.stage == 12:
+                cleanup = run.configuration['stage_protocol']['active'].get('10', {})
+                c.require(cleanup.get('validated') and cleanup.get('cab', {}).get('workshop') == 'REMOVED',
+                          'ted-recipe-workshop-not-released')
+        elif nature=='development' or run.mode!='service' and (has_source or has_archive):
             archive,_=archive_state(run)
         elif nature=='delivery':
             from cab_platform.canonical_statistics import eligible
@@ -244,7 +254,8 @@ def _process(run_id):
         source=run.change_record.local_sources.filter(present=True,path=result['archive_path']).first()
         if result['archive_path']:c.require(source is not None,'closure-archive-required')
         canonical=None
-        if source is None and enabled(run):
+        from cab_platform import ted_recipe
+        if source is None and (enabled(run) or ted_recipe.enabled(run)):
             from cab_platform.canonical_statistics import eligible,directory
             c.require(eligible(run),'closure-canonical-source-required')
             canonical=run
@@ -302,6 +313,8 @@ def _process(run_id):
         if terminal is None and run.configuration.get('host_completion'):
             receipt['host_completion']=run.configuration['host_completion']
             receipt['delivered']=False
+        if ted_recipe.enabled(run):
+            receipt.update(delivered=False, private_ted_recipe=ted_recipe.verified_seal(run))
         from cab_platform import stage_reservations
         stage_reservations.release(run, stage_reservations.current(run), closing=True)
         plan.receipt=receipt;plan.phase='CLOSED';plan.missing=[];plan.save()

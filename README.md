@@ -220,6 +220,10 @@ sources du déploiement actif ont changé, CAB vérifie leurs préimages et
 demande une nouvelle qualification quand la révision du candidat évolue.
 Ce parcours couvre le Web et le runtime CAB sous schéma PostgreSQL stable.
 
+Un RUN direct déclaré pour une recette TED privée se termine sur ses reçus
+de test et la restitution de l’atelier. CAB génère le rapport du RUN,
+scelle la clôture et archive la session, sans bascule du portail.
+
 Le [mandat TED](integrations/mandats/TED.md)
 détaille le prévol, les reçus et l’autorisation des chemins du paquet CAB.
 

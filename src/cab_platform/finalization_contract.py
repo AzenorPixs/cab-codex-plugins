@@ -4,7 +4,8 @@ from copy import deepcopy
 from .cabu_recovery_policy import describe as recovery_policy
 
 KINDS={'verification','publication','installation','availability','service_end'}
-NATURES={'development','delivery','activation','service'}
+TED_RECIPE = 'private-ted-recipe'
+NATURES={'development','delivery','activation','service',TED_RECIPE}
 
 class ContractError(ValueError):pass
 
@@ -102,6 +103,12 @@ def validate(policy: dict,criteria: list[str],mode: str, *, legacy=True) -> dict
     if nature=='service':require(any(r['kind']=='service_end' for r in clean_requirements),'finalization-service-proof-required')
     if nature=='activation':require({'installation','availability'}<={r['kind'] for r in clean_requirements},'finalization-activation-proofs-required')
     if nature=='delivery':require(any(r['kind']=='publication' for r in clean_requirements),'finalization-publication-proof-required')
+    if nature == TED_RECIPE:
+        require(mode == 'direct' and bool(clean_checks) and not clean_requirements and not review
+                and all(check['executor'] == 'local' and 'inputs' not in check for check in clean_checks)
+                and not {'target_version', 'update_request_id', 'post_close_cabu'} & policy.keys(),
+                'ted-recipe-policy-invalid')
+        policy = {**policy, 'archive_on_close': True}
     if nature == 'delivery' and 'target_version' in policy:
         from .versioning import VersionError, numeric_parts
         try:

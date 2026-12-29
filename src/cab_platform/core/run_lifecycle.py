@@ -230,6 +230,10 @@ def evaluate(run, *, lock_archive_index=False):
             result.update(action='normalize' if run.stage!=run.cycle_steps else 'closed',terminal=proof)
             if proof['kind']=='legacy-technical-retirement':
                 result['archive_allowed']=True;result['evaluation_digest']=c.digest(result);return result
+            from cab_platform import ted_recipe
+            if ted_recipe.enabled(run):
+                ted_recipe.verify_archive(run, proof['receipt'])
+                result['archive_allowed']=True;result['evaluation_digest']=c.digest(result);return result
             if plan and plan.receipt and plan.policy['nature']!='development':
                 result['archive_allowed']=True;result['evaluation_digest']=c.digest(result);return result
             try:

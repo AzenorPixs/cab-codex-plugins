@@ -268,6 +268,8 @@ def begin(actor, data):
 
 
 def _begin(actor, data):
+    from . import ted_recipe
+
     run, key, fingerprint, prior = _request(actor,data,'stage-agent-started')
     if prior:
         return prior
@@ -275,11 +277,13 @@ def _begin(actor, data):
     keys = keys_for(run)
     c.require(type(stage) is int and 1 <= stage <= len(keys),'run-stage-invalid',400)
     name = keys[stage-1]
+    recipe = ted_recipe.enabled(run)
     if name == 'verification':
         from .ted_concurrent import private
         from .ted_host import state
 
-        c.require(not private(state(run)), 'ted-candidate-activation-required')
+        candidate = private(state(run))
+        c.require(candidate if recipe else not candidate, 'ted-candidate-activation-required')
     if name == 'closure':
         from .git_workspaces import source_projection_issue
 
@@ -287,6 +291,10 @@ def _begin(actor, data):
         c.require(issue is None, issue)
     from . import stage_reservations
     reservation_plan = stage_reservations.manifest(run, data)
+    if recipe:
+        c.require(reservation_plan is not None and not any(reservation_plan.values())
+                  and not ({'version', 'scope'} & data.keys()), 'ted-recipe-stage-protected', 403)
+        c.require(stage > 8 or not ted_recipe.sealed(run), 'ted-recipe-sealed', 409)
     if reservation_plan is not None:
         c.require(name not in ('publication', 'closure') or not reservation_plan['write_paths'],
                   'stage-sources-frozen', 403)
@@ -316,7 +324,7 @@ def _begin(actor, data):
         from .run_cleanup import inventory
         approved = previous.get('cab', {}).get('inventory', {})
         c.require(approved.get('digest') == inventory(run)['digest'], 'cleanup-inventory-changed')
-    if not revalidation and name in ('implementation','verification','review','archival','statistics','vacant','cleanup','publication','closure'):
+    if not (revalidation or recipe) and name in ('implementation','verification','review','archival','statistics','vacant','cleanup','publication','closure'):
         from .version_skill import require_acknowledged
         require_acknowledged(run, closing=name == 'closure')
     active = dict(protocol.get('active', {}))
@@ -357,7 +365,7 @@ def _begin(actor, data):
             resources = set(reservation_plan['resources'])
             resources.add(stage_reservations.project_version_resource(run))
             reservation_plan = {**reservation_plan, 'resources': sorted(resources)}
-    if name == 'publication' and journal.enabled(run) and not replay:
+    if name == 'publication' and journal.enabled(run) and not (replay or recipe):
         from .session_delivery import planned_artifact_publication, version_policy
         has_delivery = _requires_delivery(run)
         current_version = version_policy(run)['current_version'] if has_delivery else ''
@@ -445,7 +453,7 @@ def _begin(actor, data):
         ids = _start_checks(run,attempt)
         if ids:
             entry['cab']={'state':'ADMITTED','operations':ids}
-    elif name == 'archival' and _plan(run).get('checks'):
+    elif name == 'archival' and not recipe and _plan(run).get('checks'):
         entry['cab']={'state':'ARCHIVE_WAITING'}
         from .core.models import GitSessionIndex
         if _requires_delivery(run) or GitSessionIndex.objects.filter(
@@ -617,6 +625,8 @@ def validate(actor, data):
 
 
 def _validate(actor, data):
+    from . import ted_recipe
+
     c.require(set(data)=={'project_id','run_id','request_id','attempt','text'},'stage-validation-fields-invalid',400)
     run,key,fingerprint,prior=_request(actor,data,'stage-agent-validated')
     if prior:
@@ -667,11 +677,15 @@ def _validate(actor, data):
                     'missing':['stage:1:git-worktree-required'],'reports':reports(run)}
     if name=='review':
         from .ted_host import require_report
-        require_report(run)
+
+        if ted_recipe.enabled(run):
+            ted_recipe.seal(run)
+        else:
+            require_report(run)
     if name=='version-skill':
         from .version_skill import require_acknowledged
         require_acknowledged(run)
-    if name=='archival':
+    if name=='archival' and not ted_recipe.enabled(run):
         from .core.run_lifecycle import archive_state
         archive_state(run)
         if current['cab']['state']=='ARCHIVE_WAITING':

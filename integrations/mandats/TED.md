@@ -1,6 +1,6 @@
 # Travail En Direct
 
-Version : 0.3.2
+Version : 0.3.3
 
 Le mandat TED porte sur le déploiement actif de l’hôte. L’ordre est
 obligatoire : modifier les fichiers réellement utilisés, vérifier cette
@@ -82,6 +82,14 @@ préimage exige une résolution avant une nouvelle qualification.
 Après admission, appeler `build` et `live_check`, puis suivre la revue et
 le report TED avec les mêmes clés. L’effet et sa restauration gardent les
 preuves et protections du parcours actif jusqu’à une issue confirmée.
+
+Pour une recette qui se termine dans le candidat, cadrer dès l’ouverture
+du RUN direct les mandats TED et NV et `finalization.nature=private-ted-recipe`.
+Le prévol utilise `active-web` avec `concurrent=true`. Préparer le candidat
+avant les vérifications. CAB exécute les contrôles locaux sur ce candidat,
+scelle leurs reçus en revue puis restitue l’atelier au Nettoyage. Après la
+fin native, CAB génère `STATISTICS.md` par RUN et archive la session.
+Ce parcours n’admet ni bascule ni report du candidat.
 
 Si le déploiement comprend une migration PostgreSQL additive et réversible,
 déclarer aussi `deployment.stateful=true`. Le prévol requiert un contrôleur

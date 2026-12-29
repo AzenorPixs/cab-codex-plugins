@@ -342,6 +342,15 @@ def begin_run(actor,data,*,stage_protocol=False):
     configuration['catalog_actions'] = actions
     data = {**data, 'mandates': [entry['code'] for entry in actions if entry['type'] == 'mandat']}
     prompts = {entry['code'] for entry in actions if entry['type'] == 'prompt'}
+    from cab_platform.finalization_contract import TED_RECIPE
+    from cab_platform.ted_recipe import PROFILE, enabled as private_recipe
+    policy = data.get('finalization')
+    if isinstance(policy, dict) and policy.get('nature') == TED_RECIPE:
+        require(stage_protocol and prompts == {'SCM'} and mode == 'direct'
+                and set(data['mandates']) == {'CAB', 'TED', 'NV'}
+                and not (data.get('resources') or data.get('archive_retirements')
+                         or data.get('external_profiles')), 'ted-recipe-admission-invalid', 400)
+        configuration[PROFILE] = True
     from . import change_refactoring
     refactoring = bool(prompts & change_refactoring.PROMPTS)
     if refactoring:
@@ -380,6 +389,9 @@ def begin_run(actor,data,*,stage_protocol=False):
         archive_state(r)
         require(not any(rule['kind']=='publication' for rule in r.finalization_plan.policy['requirements']),
                 'revalidation-contract-invalid',400)
+    elif private_recipe(r):
+        from cab_platform.canonical_statistics import eligible
+        require(eligible(r),'ted-recipe-source-change-present',400)
     else:
         from cab_platform.session_git import capture_initial
         capture_initial(r)
@@ -502,6 +514,11 @@ def start_operation(actor,data,*,host_authorized=False,cleanup_qualification=Fal
         require(prior.input_digest==input_hash,'operation-input-conflict');return prior,False
     working(r)
     require(data.get('kind') in ('local','external','native'),'operation-kind-invalid',400)
+    from cab_platform.ted_recipe import enabled as private_recipe, sealed
+    if private_recipe(r):
+        require(data['kind'] == 'local' and data.get('phase') in ('test', 'verification')
+                and not (data.get('write_paths') or data.get('resources') or host_authorized)
+                and not sealed(r), 'ted-recipe-operation-protected', 403)
     if r.configuration.get('refactoring') and not native:
         from .change_refactoring import EVENT
         require(Event.objects.filter(pk=r.configuration.get('refactoring_reset'), run=r, kind=EVENT,
