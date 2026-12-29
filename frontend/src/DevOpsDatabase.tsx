@@ -8,7 +8,7 @@ import {Confirmation,Dialog,Receipts,RepositoryDetails,RepositoryLogo,endpoint,m
 import {LicenseOverview} from './Templates'
 import {DatabaseEditButton,DatabaseInstanceLink,InstanceEditor,useDatabaseInstances,type Instance} from './DevOpsDatabaseDetails'
 
-type Variant=Package & {id:string;postgresql:NonNullable<Package['postgresql']>}
+type Variant=Package & {id:string;postgresql:NonNullable<Package['postgresql']> & {protected_clusters?:string[]}}
 type Family=Variant['postgresql']['source']
 const familyName:Record<Family,string>={debian:'Debian',pgdg:'PGDG'}
 const refreshIcon='M20 6v5h-5M4 18v-5h5m-4-1a7 7 0 0 1 12-5l3 4m-16 2 3 4a7 7 0 0 0 12-5'
@@ -62,7 +62,10 @@ function Card({variants,catalog,instance,instances,groupSize,packageActions}:{
     else setDialog({target:next.id})
   }
   const installAction=variant.actions.includes('install')?'install':'prepare-source'
-  const canToggle=local?variant.actions.includes('uninstall'):variant.actions.includes(installAction)
+  const protectedClusters=first.postgresql.protected_clusters
+  const protectedInstance=instance&&(protectedClusters?.includes(instance.name)??instance.protected)
+  const protectedPackage=protectedClusters?protectedClusters.length>0:instances.some(cluster=>cluster.major===major&&cluster.protected)
+  const canToggle=!protectedPackage&&(local?variant.actions.includes('uninstall'):variant.actions.includes(installAction))
   const unknown=Boolean(local&&!localSource)
   const titleContent=<span style={local?{background:'color-mix(in srgb,var(--accent-text) 18%,var(--surface))',
     color:'var(--accent-text)',borderRadius:4,paddingInline:5}:undefined}>{title}</span>
@@ -86,7 +89,7 @@ function Card({variants,catalog,instance,instances,groupSize,packageActions}:{
           disabled={blocked||refreshing||!variant.actions.includes('refresh-package')}
           title={'Actualiser '+title} aria-label={'Actualiser '+title} aria-busy={refreshing}
           onClick={()=>refresh.mutate()}><ActionIcon path={refreshIcon}/></button>}
-        {packageActions&&<button type="button" className="forge-activation-switch" role="switch" aria-checked={Boolean(local)}
+        {(packageActions||protectedInstance)&&<button type="button" className="forge-activation-switch" role="switch" aria-checked={Boolean(local||protectedPackage)}
           aria-label={title+' installé'} disabled={blocked||!canToggle}
           onClick={()=>setDialog({target:variant.id,action:local?'uninstall':installAction})}><span>0</span><span>1</span></button>}
         {packageActions&&hasSwitch&&<button type="button" className="forge-activation-switch" role="switch"

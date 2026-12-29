@@ -51,6 +51,12 @@ class AptPackageTests(unittest.TestCase):
             data = {'postgresql': variants, 'observation': {'postgresql': observation}}
             debian, pgdg = [row for row in engine.public_postgres(data, repos, True, False)
                             if row['package'] == 'postgresql-17']
+            with patch.object(engine, 'cab_postgres_clusters', return_value={('17', 'cab')}):
+                protected = [row for row in engine.public_postgres(data, repos, True, False)
+                             if row['package'] == 'postgresql-17']
+        self.assertIn('uninstall', debian['actions'])
+        self.assertTrue(all('uninstall' not in row['actions'] for row in protected))
+        self.assertTrue(all(row['postgresql']['protected_clusters'] == ['cab'] for row in protected))
         self.assertEqual(debian['local'], pgdg['local'])
         self.assertEqual(pgdg['postgresql']['local_source'], 'debian')
         self.assertIn('update', debian['actions'])
@@ -140,6 +146,7 @@ class AptPackageTests(unittest.TestCase):
 
     def test_postgresql_removal_preserves_clients_and_protects_the_cab_cluster(self):
         from django.conf import settings
+        from cab_platform import database_instances
         repos = {'debian': {'id': 'debian', 'name': 'Debian', 'suite': 'trixie', 'active': True}}
         local = {'postgresql-17': '17.12-0+deb13u1', 'postgresql-client-17': '17.12-0+deb13u1'}
         removed = [{'action': 'Remv', 'package': 'postgresql-17', 'version': None}]
@@ -152,9 +159,14 @@ class AptPackageTests(unittest.TestCase):
             self.assertEqual(plan['targets'], ['postgresql-17'])
             self.assertIn('postgresql-client-17', plan['kept'])
             self.assertNotIn('purge', engine.command_args(plan['action'], plan['targets']))
-            clusters.return_value = [{'major': '17', 'port': str(settings.DATABASES['default']['PORT'])}]
-            with self.assertRaisesRegex(engine.AptError, 'apt-postgresql-used-by-cab'):
-                engine.postgres_plan('postgresql-17--debian', 'uninstall', {})
+            clusters.return_value = [{'major': '17', 'name': 'cab', 'port': '5433', 'status': 'down'}]
+            with (patch.dict(settings.DATABASES['default'], HOST='127.0.0.1', PORT=5433),
+                  patch.object(database_instances, 'configured_listen_addresses', return_value='localhost')):
+                with self.assertRaisesRegex(engine.AptError, 'apt-postgresql-used-by-cab'):
+                    engine.postgres_plan('postgresql-17--debian', 'uninstall', {})
+                generic = {'packages': {'postgresql-17': {'repository': 'debian', 'links': {}}}}
+                with self.assertRaisesRegex(engine.AptError, 'apt-postgresql-used-by-cab'):
+                    engine.package_plan('postgresql-17', 'uninstall', generic)
 
     def test_seed_and_first_observation_adopt_codex(self):
         repo = source.source_id(source.OPENAI, 'stable')

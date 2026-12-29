@@ -1,9 +1,11 @@
 """CAB APT catalogue, confirmations, provenance and durable receipts."""
 
 import fcntl
+import ipaddress
 import json
 import re
 import shlex
+import socket
 import subprocess
 import tempfile
 from datetime import timedelta
@@ -317,6 +319,10 @@ def package_plan(primary, action, data):
     targets, kept, origins, needs_uri = [], {}, {}, []
     if action == 'uninstall':
         targets, kept = removal_plan(primary, config, packages, local)
+        majors = {match[1] for target in targets
+                  if (match := POSTGRES_PACKAGE.fullmatch(normalized(target)))}
+        if majors & cab_postgres_majors(postgres_clusters() if majors else ()):
+            raise AptError('apt-postgresql-used-by-cab')
     else:
         if action == 'update' and primary not in local:
             raise AptError('apt-package-not-installed')
@@ -509,15 +515,69 @@ def postgres_clusters(*, measure=False):
     return clusters
 
 
-def postgres_protect_cab(major, clusters):
+def resolved_addresses(host):
+    return {ipaddress.ip_address(row[4][0]) for row in socket.getaddrinfo(
+        host, None, type=socket.SOCK_STREAM,
+    )}
+
+
+def local_address(address):
+    if address.is_loopback:
+        return True
+    family = socket.AF_INET if address.version == 4 else socket.AF_INET6
+    try:
+        with socket.socket(family, socket.SOCK_STREAM) as listener:
+            listener.bind((str(address), 0))
+    except OSError:
+        return False
+    return True
+
+
+def postgres_cluster_serves_cab(cluster):
     from django.conf import settings
-    database = settings.DATABASES['default']
-    if str(database.get('HOST') or '') not in {'localhost', '127.0.0.1', '::1', ''} and not str(
-            database['HOST']).startswith('/'):
-        return
-    port = str(database.get('PORT') or '5432')
-    if any(cluster['major'] == major and cluster['port'] == port for cluster in clusters):
-        raise AptError('apt-postgresql-used-by-cab')
+    from .database_instances import InstanceError, configured_listen_addresses, query
+
+    observation = None
+    configured = settings.DATABASES['default']
+    if str(configured.get('PORT') or '5432') != str(cluster['port']):
+        return False
+    hosts = str(configured.get('HOST') or '').split(',')
+    if any(not host or host.startswith('/') for host in hosts):
+        return True
+    try:
+        addresses = {address for host in hosts for address in resolved_addresses(host)
+                     if local_address(address)}
+        if not addresses:
+            return False
+        if observation is None and cluster['status'].startswith('online'):
+            observation = query(cluster, """
+                SELECT json_build_object('server', current_setting('listen_addresses'),
+                    'port', current_setting('port')::integer,
+                    'directory', current_setting('data_directory'))
+            """)
+            if not observation or observation['directory'] != cluster['directory']:
+                return True
+        server = observation['server'] if observation is not None else configured_listen_addresses(cluster)
+        names = [name.strip() for name in ('localhost' if server is None else server).split(',')]
+        if '*' in names:
+            return True
+        listeners = {address for name in names if name for address in resolved_addresses(name)}
+        return bool(addresses & listeners or any(
+            listener.is_unspecified and listener.version == address.version
+            for listener in listeners for address in addresses
+        ))
+    except (InstanceError, socket.gaierror):
+        # Un port correspondant reste protégé si son adresse effective est indéterminée.
+        return True
+
+
+
+def cab_postgres_clusters(clusters):
+    return {(cluster['major'], cluster['name']) for cluster in clusters if postgres_cluster_serves_cab(cluster)}
+
+
+def cab_postgres_majors(clusters):
+    return {major for major, _name in cab_postgres_clusters(clusters)}
 
 
 def postgres_plan(name, action, data):
@@ -535,7 +595,8 @@ def postgres_plan(name, action, data):
         return {'action': action, 'selected': name, 'activation': activation,
                 'repository': repository['id'], 'local': previous}
     if action == 'uninstall':
-        postgres_protect_cab(config['major'], clusters)
+        if config['major'] in cab_postgres_majors(clusters):
+            raise AptError('apt-postgresql-used-by-cab')
         targets = [package] if previous else []
         changes = simulate(action, targets) if targets else []
         if any(change['action'] != 'Remv' or normalized(change['package']) != package for change in changes):
@@ -1075,6 +1136,7 @@ def postgres_observation(repositories, local, metadata):
 def public_postgres(data, repositories, admin, busy):
     raw = data.get('observation', {})
     observations = raw.get('postgresql', {})
+    protected = cab_postgres_clusters(raw.get('postgresql_clusters', []))
     variants = postgres_variants(repositories, data.get('postgresql_metadata'))
     if 'postgresql' in data:
         variants = {key: config for key, config in variants.items() if key in data['postgresql']}
@@ -1085,10 +1147,12 @@ def public_postgres(data, repositories, admin, busy):
         local = observed.get('local')
         family = observed.get('family')
         repository = repositories.get(config['repository'], {})
+        protected_names = sorted(name for version, name in protected if version == major)
         actions = ['refresh-package'] if admin and not busy else []
         if admin and not busy and not data.get('error') and observed:
             if local and family == config['family']:
-                actions.append('uninstall')
+                if not protected_names:
+                    actions.append('uninstall')
                 if observed['outdated']:
                     actions.append('update')
             elif not observed['active'] or not observed['candidate']:
@@ -1112,6 +1176,7 @@ def public_postgres(data, repositories, admin, busy):
             'postgresql': {'major': major, 'source': config['family'], 'local_source': family,
                            'observed': bool(observed), 'supported': True,
                            'clusters': clusters, 'binary': f'/usr/lib/postgresql/{major}/bin/postgres',
+                           'protected_clusters': protected_names,
                            'checked_links': observed.get('links', {})},
         })
     return rows
@@ -1123,8 +1188,10 @@ def public_catalog(admin):
     packages = []
     busy = any(item['state'] in PROTECTED for item in data.get('operations', []))
     repos = {row['id']: row for row in observation.get('repositories', [])}
+    protected_postgres = cab_postgres_majors(observation.get('postgresql_clusters', []))
     for name, config in data['packages'].items():
-        if source.debian_codename() == 'trixie' and POSTGRES_PACKAGE.fullmatch(normalized(name)):
+        postgres_package = POSTGRES_PACKAGE.fullmatch(normalized(name))
+        if source.debian_codename() == 'trixie' and postgres_package:
             continue
         local = observation.get('installed', {}).get(name)
         available = observation.get('candidates', {}).get(name)
@@ -1132,7 +1199,7 @@ def public_catalog(admin):
         actions = ['refresh-package']
         if not busy and not data.get('error'):
             if local:
-                if name != FLATPAK_PACKAGE:
+                if name != FLATPAK_PACKAGE and not (postgres_package and postgres_package[1] in protected_postgres):
                     actions.append('uninstall')
                 if outdated:
                     actions.append('update')

@@ -2,12 +2,13 @@ from subprocess import CalledProcessError
 from unittest.mock import call, patch
 
 import psycopg
+from django.conf import settings
 from django.db import connection
 from psycopg import sql
 
 from django.test import SimpleTestCase, TestCase
 
-from cab_platform import database_instances as engine
+from cab_platform import apt_packages, database_instances as engine
 from cab_platform.core.models import DatabaseInstance
 
 
@@ -16,6 +17,20 @@ CLUSTER = {'major': '17', 'name': 'main', 'owner': 'postgres', 'port': '5433',
 
 
 class DatabaseInstanceHostTests(SimpleTestCase):
+    def test_cab_protection_matches_the_effective_server_and_port(self):
+        cluster = {**CLUSTER, 'status': 'down'}
+        with (patch.dict(settings.DATABASES['default'], HOST='127.0.0.1', PORT=5433),
+              patch.object(engine, 'configured_listen_addresses', return_value='localhost') as server):
+            self.assertTrue(apt_packages.postgres_cluster_serves_cab(cluster))
+            self.assertFalse(apt_packages.postgres_cluster_serves_cab({**cluster, 'port': '5434'}))
+            server.return_value = '::1'
+            self.assertFalse(apt_packages.postgres_cluster_serves_cab(cluster))
+            server.return_value = '0.0.0.0'
+            self.assertTrue(apt_packages.postgres_cluster_serves_cab(cluster))
+        with (patch.dict(settings.DATABASES['default'], HOST='192.0.2.31', PORT=5433),
+              patch.object(apt_packages, 'local_address', return_value=False)):
+            self.assertFalse(apt_packages.postgres_cluster_serves_cab(cluster))
+
     def test_selects_first_port_after_consecutive_listeners(self):
         with patch.object(engine, 'occupied', side_effect=[True, True, False]) as occupied:
             self.assertEqual(engine.available_port(), 5434)

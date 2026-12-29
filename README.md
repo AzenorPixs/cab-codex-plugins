@@ -1,6 +1,6 @@
 # Codex Approval Bridge — CAB
 
-Version : 4.30.5
+Version : 4.31.1
 
 ## Composants
 
@@ -300,6 +300,8 @@ Maison ramène à la liste depuis chaque fiche. Le menu présente les clusters e
 ligne. La ligne Instance(s) affiche le nom cliquable du cluster. Le lien cab
 ouvre /devops/database/cab. Le bouton Éditer du bloc cab ouvre ses réglages
 en lecture seule, avec Enregistrer grisé.
+L’interrupteur 0/1 de l’instance qui héberge CAB est grisé sur 1.
+Le moteur APT refuse le retrait du paquet serveur de sa majeure PostgreSQL.
 
 Chaque fiche présente les bases dans un tableau avec leur nom, leurs
 utilisateurs, leurs chemins, leur taille et leur disponibilité pour les tests

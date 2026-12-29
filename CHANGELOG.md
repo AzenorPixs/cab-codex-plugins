@@ -1,5 +1,9 @@
 # Historique des versions
 
+    - 2026-12-29-15-32 - protect-cab-postgresql-uninstall
+        * Afficher sur 1 et griser l’interrupteur PostgreSQL de l’instance qui héberge CAB.
+        * Refuser le retrait de sa majeure côté APT et conserver le retrait des majeures indépendantes.
+
     - 2026-12-29-15-11 - fix-devops-database-table-actions-and-users
         * Ouvrir l’édition des droits de chaque base aux administrateurs et maintenir la protection de suppression des modèles.
         * Afficher les comptes qui détiennent des droits propres à chaque base et préserver les droits nécessaires à CAB.

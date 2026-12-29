@@ -6098,6 +6098,14 @@ Sur Debian 13, CAB MUST gérer uniquement les serveurs PostgreSQL 16, 17, 18 et 
 - **THEN** CAB vérifie les candidats du dépôt suivi pour le serveur et ses paquets liés
 - **AND** lorsque le plan contient une mise à jour, CAB accentue le bloc et propose un Overview depuis la bulle Mise à jour
 
+#### Scenario: Protéger la présence du serveur PostgreSQL de CAB
+
+- **GIVEN** une instance locale dessert le serveur et le port PostgreSQL configurés dans Administration / Base de données
+- **WHEN** l’inventaire et le catalogue des paquets sont consultés
+- **THEN** le bloc de cette instance affiche son interrupteur 0/1 grisé sur 1 et le catalogue ne propose pas de désinstaller le paquet serveur de sa majeure
+- **AND** CAB MUST refuser le retrait de ce paquet avant tout effet, y compris depuis une autre entrée APT de la même majeure
+- **AND** le retrait d’une majeure indépendante reste soumis aux contrôles ordinaires
+
 #### Scenario: Retirer le paquet serveur
 
 - **WHEN** un administrateur confirme le retrait d’une version PostgreSQL admissible

@@ -7,17 +7,19 @@ import {tmpdir} from 'node:os'
 import {join, resolve} from 'node:path'
 
 const dist = resolve(process.argv[2] ?? 'frontend/dist')
+const switchesOnly = process.argv[3] === '--switches-only'
 const index = await readFile(join(dist, 'index.html'))
 const fixture = {name:'cab', id:'postgresql-17/cab', major:'17', directory:'/var/lib/postgresql/17/cab',
   status:'online', protected:true, settings:{server:'127.0.0.1',port:5433}, observed:{server:'127.0.0.1',port:5433}}
 const modifiable = {...fixture,name:'recette',id:'postgresql-17/recette',protected:false}
-const apt = ['16','17'].map(major => ({
-  id:'postgresql-'+major+'--debian', package:'postgresql-'+major, local:major==='17'?'17.12':null,
-  actions:[], operations:[], postgresql:{major, source:'debian', local_source:'debian', observed:true,
-    supported:true, binary:'/usr/lib/postgresql/'+major+'/bin/postgres', clusters:[], checked_links:{}},
+const apt = ['16','17','18'].map(major => ({
+  id:'postgresql-'+major+'--debian', package:'postgresql-'+major, local:major==='16'?null:major+'.12',
+  actions:major==='16'?[]:['uninstall'], operations:[], postgresql:{major, source:'debian', local_source:'debian', observed:true,
+    supported:true, binary:'/usr/lib/postgresql/'+major+'/bin/postgres', clusters:[],
+    protected_clusters:major==='17'?['cab']:[], checked_links:{}},
 }))
 
-async function assertPage(instanceDirectory) {
+async function assertPage(instanceDirectory, switchesOnly) {
   const iframe = document.createElement('iframe')
   document.body.append(iframe)
   const check = (condition, label) => {if (!condition) throw Error(label)}
@@ -31,8 +33,10 @@ async function assertPage(instanceDirectory) {
   }
   for (const width of [390,1440]) {
     iframe.style.cssText = 'width:'+width+'px;height:930px;border:0'
+    const previousDocument = iframe.contentDocument
     iframe.src = '/devops/database'
-    const doc = await wait('Instances', () => iframe.contentDocument.querySelector('h1')?.textContent==='Instances' && iframe.contentDocument)
+    const doc = await wait('Instances', () => iframe.contentDocument !== previousDocument &&
+      iframe.contentDocument?.querySelector('h1')?.textContent==='Instances' && iframe.contentDocument)
     const tabList = doc.querySelector('[role="tablist"][aria-label="Catégories d’instances"]')
     check(tabList?.previousElementSibling?.textContent === 'Instances', 'Onglets sous le titre Instances')
     const tabs = [...tabList.querySelectorAll('[role="tab"]')]
@@ -75,6 +79,15 @@ async function assertPage(instanceDirectory) {
       'Maison de la liste')
     check(menu.querySelector('a[href="/devops/database/cab"]').textContent === 'cab', 'Onglet cab')
     const card = active.closest('article')
+    const presence = card.querySelector('button[role="switch"][aria-label$=" installé"]')
+    check(presence?.disabled && presence.getAttribute('aria-checked') === 'true',
+      'Le cluster CAB affiche son interrupteur grisé sur 1')
+    const shared = doc.querySelector('article a[href="/devops/database/recette"]')?.closest('article')
+    check(shared?.querySelector('button[role="switch"][aria-label$=" installé"]')?.disabled,
+      'La même majeure ne peut pas être retirée depuis un autre bloc')
+    const independent = doc.querySelector('button[role="switch"][aria-label="PostgreSQL 18 installé"]')
+    check(independent && !independent.disabled, 'Une majeure indépendante reste désinstallable')
+    if (switchesOnly) continue
     const absent = [...doc.querySelectorAll('article')].find(item => item.matches('.forge-card-disabled'))
     check(absent?.textContent.includes('PostgreSQL 16'), 'Bloc non installé')
     check(iframe.contentWindow.getComputedStyle(absent).filter === 'grayscale(1)', 'Rendu Forges')
@@ -151,6 +164,7 @@ async function assertPage(instanceDirectory) {
     await wait('Ancienne route retirée', () =>
       iframe.contentDocument.querySelector('[role="alert"]')?.textContent==='Instance PostgreSQL introuvable.')
   }
+  if (switchesOnly) return
   iframe.src = '/devops/database/recette'
   const doc = await wait('Tableau de l’instance de recette', () =>
     iframe.contentDocument.querySelector('button[aria-label="Éditer la base atelier"]') && iframe.contentDocument)
@@ -198,7 +212,7 @@ const cases = {
   '/api/v1/health': {state:'READY', initialized:true, csrf_token:'fixture'},
   '/api/v1/interface/preferences': {font_scale:100, component_style:{}},
   '/api/v1/devops/apt-packages': {admin:true,busy:false,repositories:[],packages:apt},
-  '/api/v1/devops/database-instances': [fixture,modifiable],
+  '/api/v1/devops/database-instances': [modifiable,fixture],
   '/api/v1/devops/database-instances/17': {admin:true,instance:fixture,databases:[
     {name:'cab',oid:16384,protected:true,devops:false,size:2362232013,paths:['/var/lib/postgresql/17/cab/base/16384'],users:['recette'],template:false},
   ]},
@@ -229,7 +243,7 @@ for (const binary of ['/usr/bin/chromium','/usr/bin/firefox']) {
       }else if(path==='/'){
         send('text/html','<!doctype html><meta charset="utf-8"><script defer src="/verify.js"></script>')
       }else if(path==='/verify.js'){
-        send('text/javascript','('+assertPage.toString()+')('+JSON.stringify(fixture.directory)+').then(()=>({ok:true}),error=>({error:error.message})).then(value=>fetch("/result",{method:"POST",body:JSON.stringify(value)}))')
+        send('text/javascript','('+assertPage.toString()+')('+JSON.stringify(fixture.directory)+','+switchesOnly+').then(()=>({ok:true}),error=>({error:error.message})).then(value=>fetch("/result",{method:"POST",body:JSON.stringify(value)}))')
       }else if(path==='/api/v1/devops/database-instances/17/cab/settings'&&req.method==='POST'){
         protectedSettingsRequests++
         res.writeHead(409).end()
