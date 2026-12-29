@@ -254,5 +254,80 @@ class TedPostgresqlResourceAmendmentTests(unittest.TestCase):
         self.run.save.assert_not_called()
 
 
+class RefreshTedSameVersionTests(unittest.TestCase):
+    def setUp(self):
+        self.run = SimpleNamespace()
+        self.record = {
+            'state': 'ACTIVE', 'profile': ted_host.ted_web.PROFILE, 'root': '/installed/web',
+            'version': '4.31.2', 'marker_digest': 'same-marker', 'web_adapter': {},
+            'web_active': 'original-web', 'web_baseline': 'original-web',
+            'files': {'frontend/src/page.tsx': {'baseline': 'original', 'current': 'original'}},
+        }
+        self.candidate = Path('/private/test/ted-package-refresh')
+        self.updated = {**deepcopy(self.record), 'web_active': 'new-web', 'web_baseline': 'new-web'}
+        self.enterContext(patch('cab_platform.version_skill.publication_only', return_value=True))
+        self.enterContext(patch.object(ted_host, 'live_contract', return_value=True))
+        self.started = self.enterContext(patch.object(ted_host, 'work_started', return_value=False))
+        self.enterContext(patch.object(ted_host, 'web_slot', return_value=Path('/unused/slot')))
+        self.enterContext(patch.object(ted_host.os.path, 'lexists', return_value=False))
+        self.enterContext(patch.object(ted_host, 'resolve_web_adapter', return_value={}))
+        self.enterContext(patch.object(ted_host, 'source_version', return_value='4.31.2'))
+        self.version = self.enterContext(patch.object(ted_host.ted_web, 'version',
+                                                     return_value=('4.31.2', 'same-marker')))
+        self.enterContext(patch.object(ted_host, 'renewed_web_candidate', return_value=self.candidate))
+        self.qualify = self.enterContext(patch.object(ted_host, 'qualify_web', return_value=self.updated))
+        self.event = self.enterContext(patch.object(ted_host.c, 'event'))
+
+    def renew(self, **args):
+        return ted_host.refresh_web_preflight(self.run, self.record, {
+            'digest': ted_host.deployment_digest(self.record), **args,
+        })
+
+    def test_renewal_verifies_previous_files_and_keeps_the_original_receipt(self):
+        result = self.renew()
+        self.qualify.assert_called_once_with(self.run, {
+            'profile': ted_host.ted_web.PROFILE, 'files': ['frontend/src/page.tsx'],
+        }, candidate_path=self.candidate, previous_files=self.record['files'])
+        self.assertEqual(result['version'], self.record['version'])
+        self.assertEqual(result['web_baseline'], 'new-web')
+        self.assertEqual(result['web_slot_epoch'], self.candidate.name)
+        self.assertEqual(self.event.call_args.args[2]['previous'], self.record)
+        self.assertEqual(self.record['web_baseline'], 'original-web')
+
+    def test_protects_unchanged_generation_and_changed_stateful_baseline(self):
+        self.updated['web_baseline'] = self.record['web_baseline']
+        with self.assertRaisesRegex(Refused, 'ted-rebase-web-generation-unchanged'):
+            self.renew()
+        self.updated.update(web_baseline='new-web', stateful_baseline={'runtime': 'changed'})
+        with self.assertRaisesRegex(Refused, 'ted-rebase-stateful-baseline-divergent'):
+            self.renew()
+        self.event.assert_not_called()
+
+    def test_protects_a_started_operation_a_local_edit_and_a_changed_marker(self):
+        self.started.return_value = True
+        with self.assertRaisesRegex(Refused, 'ted-rebase-protected'):
+            self.renew()
+        self.started.return_value = False
+        item = self.record['files']['frontend/src/page.tsx']
+        item['current'] = 'edited'
+        with self.assertRaisesRegex(Refused, 'ted-rebase-protected'):
+            self.renew()
+        item['current'] = item['baseline']
+        self.version.return_value = ('4.31.2', 'different-marker')
+        with self.assertRaisesRegex(Refused, 'ted-rebase-version-divergent'):
+            self.renew()
+        self.qualify.assert_not_called()
+        self.event.assert_not_called()
+
+    def test_preserves_receipt_if_the_build_witness_or_preimages_diverge(self):
+        for reason in ('ted-web-baseline-build-divergent', 'ted-live-digest-divergent',
+                       'ted-source-drift:frontend/src/page.tsx'):
+            with self.subTest(reason=reason):
+                self.qualify.side_effect = Refused(reason)
+                with self.assertRaisesRegex(Refused, reason):
+                    self.renew()
+        self.event.assert_not_called()
+
+
 if __name__ == '__main__':
     unittest.main(verbosity=2)

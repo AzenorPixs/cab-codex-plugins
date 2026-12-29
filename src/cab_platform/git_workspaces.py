@@ -106,7 +106,9 @@ def initial_files(run):
 def import_initial_files(project, root, paths):
     from .session_git import _written_fingerprint
 
-    group = root.stat().st_gid
+    root_info = root.stat()
+    group = root_info.st_gid
+    directory_mode = stat.S_IMODE(root_info.st_mode)
     for path, fingerprint in paths.items():
         c.require(_written_fingerprint(project, path) == fingerprint,
                   'git-worktree-preexisting-source-changed', details={'path': path})
@@ -118,6 +120,7 @@ def import_initial_files(project, root, paths):
             parent.mkdir(mode=0o770)
             if os.geteuid() == 0:
                 os.chown(parent, project.owner_uid, group)
+            parent.chmod(directory_mode)
         shutil.copyfile(source, destination, follow_symlinks=False)
         if os.geteuid() == 0:
             os.chown(destination, project.owner_uid, group)
@@ -139,28 +142,113 @@ def materialization_options(project, root, options):
     return {**options, 'umask': 0o007 if shared else 0o077}
 
 
+def pending_index_writes(run, index, base, imported):
+    """Vérifie les écritures d’un RUN bloqué avant de les reporter au worktree."""
+    from .core.models import GitDelivery
+    from .stage_actions import mandates_for
+
+    previous = index.initial_run
+    c.require(run.mode == 'direct' and 'CICD' in mandates_for(run)
+              and previous is not None and previous.pk != run.pk
+              and previous.mode == 'direct' and previous.actor_id == run.actor_id
+              and previous.project_id == run.project_id
+              and previous.coding_session_id == run.coding_session_id
+              and previous.change_record_id == run.change_record_id
+              and previous.state == 'BLOCKED' and not previous.suspension
+              and previous.review.get('closure', {}).get('branch') == 'BLOQUÉ'
+              and KEY not in previous.configuration and c.no_pending(previous),
+              'git-worktree-already-started')
+    c.require(index.state == 'PENDING' and bool(base) and index.base_head == base
+              and not (index.index_path or index.keep_ref or index.keep_oid)
+              and not index.origin.get('staged_sources')
+              and not index.origin.get('adoption')
+              and not index.reservations.filter(active=True).exists()
+              and not index.effects.exists()
+              and not GitDelivery.objects.filter(git_index=index).exists(),
+              'git-worktree-pending-index-protected')
+    writes = index.origin.get('finished_writes', {})
+    c.require(writes and all(imported.get(path) == proof for path, proof in writes.items()),
+              'git-worktree-pending-index-source-divergent')
+    return writes
+
+
+def bind_pending_index_source(run, index, proof):
+    """Rattache la source de publication au worktree en gardant la filiation."""
+    from .core.models import GitDelivery
+    from .git_commit_remove import context, run as git
+    from .session_git import _index_path
+
+    previous = index.initial_run
+    c.require(previous is not None and previous.run_id == proof['previous_run']
+              and previous.actor_id == run.actor_id and previous.coding_session_id == run.coding_session_id
+              and previous.state == 'BLOCKED' and not previous.suspension and c.no_pending(previous)
+              and index.pk == proof['index_id'] and index.base_head == proof['base']
+              and run.configuration[KEY]['base'] == proof['base']
+              and not index.reservations.filter(active=True).exists()
+              and not GitDelivery.objects.filter(git_index=index).exists()
+              and not index.effects.exclude(run=run, state='COMPLETED').exists(),
+              'git-worktree-pending-index-protected')
+    if index.state == 'OPEN':
+        project = run.project
+        options, env = context(project)
+        c.require(index.index_path == _index_path(project, index, options, env)
+                  and index.keep_ref and index.keep_oid, 'git-worktree-pending-index-protected')
+        kept = git(project, options, env, 'rev-parse', '--verify', index.keep_ref)
+        matching = git(project, options, {**env, 'GIT_INDEX_FILE': index.index_path},
+                       'diff', '--cached', '--quiet', '--no-ext-diff', index.keep_oid, '--')
+        c.require(kept.returncode == 0 and kept.stdout.decode('ascii').strip() == index.keep_oid
+                  and matching.returncode == 0, 'git-worktree-pending-index-protected')
+    else:
+        c.require(index.state == 'PENDING' and not (index.index_path or index.keep_oid or index.keep_ref),
+                  'git-worktree-pending-index-protected')
+    index.initial_run = run
+    index.origin = {**index.origin, 'worktree_admission': {
+        'previous_run': previous.run_id, 'run_id': run.run_id, 'base': index.base_head,
+    }}
+    index.save(update_fields=['initial_run', 'origin', 'updated'])
+    c.event(run, 'git-worktree-pending-index-source-bound', index.origin['worktree_admission'])
+
+
 @transaction.atomic
 def prepare(actor, data):
+    from django.db import connection
     from .git_commit_remove import context, run as git
     from .session_delivery import _head
+    from .session_git import _written_fingerprint
 
+    with connection.cursor() as cursor:
+        cursor.execute('SELECT pg_advisory_xact_lock(%s,%s)', [7348501, 7348502])
     run = c.run_scope(actor, data['run_id'], data['project_id'], lock=True)
     c.working(run)
     c.require(set(data) == {'project_id', 'run_id'}, 'git-worktree-fields-invalid', 400)
     if KEY in run.configuration:
-        return view(run)
+        workspace = view(run)
+        from .core.models import Event
+        adoption = Event.objects.filter(run=run, kind='git-worktree-pending-index-adopted').last()
+        if adoption is not None:
+            index = run.change_record.git_indexes.select_for_update().get(session_id=run.coding_session_id)
+            if index.initial_run_id != run.pk:
+                c.require(workspace['state'] == 'PREPARED' and run.stage <= 6 and c.no_pending(run),
+                          'git-worktree-pending-index-protected')
+                bind_pending_index_source(run, index, adoption.data)
+        return workspace
     c.require(admitted(run), 'git-worktree-mandate-invalid')
     c.require(run.stage == 1 and c.no_pending(run)
-              and not run.operation_set.exclude(request__kind='native').exists()
-              and not run.change_record.git_indexes.filter(session_id=run.coding_session_id).exists(),
+              and not run.operation_set.exclude(request__kind='native').exists(),
               'git-worktree-already-started')
-    adopted = adopt_blocked_worktree(run)
-    if adopted:
-        return adopted
+    index = run.change_record.git_indexes.select_for_update().filter(
+        session_id=run.coding_session_id,
+    ).first()
+    if index is None:
+        adopted = adopt_blocked_worktree(run)
+        if adopted:
+            return adopted
     project = run.project
     options, env = context(project)
     target, base = _head(project, options, env)
     imported = initial_files(run)
+    if index is not None:
+        original_writes = pending_index_writes(run, index, base, imported)
     raw = git(project, options, env, 'rev-parse', '--path-format=absolute', '--git-common-dir')
     c.require(raw.returncode == 0, 'git-worktree-common-dir-unavailable')
     common = Path(raw.stdout.decode('utf-8', 'strict').strip())
@@ -201,6 +289,19 @@ def prepare(actor, data):
                  'initial_files': imported}
     run.configuration = {**run.configuration, KEY: workspace}
     run.save(update_fields=['configuration', 'updated'])
+    if index is not None:
+        isolated = source_project(run)
+        copied_writes = {path: _written_fingerprint(isolated, path) for path in original_writes}
+        c.require(all(item and (item['sha256'], item['mode']) == (original_writes[path]['sha256'],
+                                                               original_writes[path]['mode'])
+                      for path, item in copied_writes.items()), 'git-worktree-pending-index-source-divergent')
+        index.origin = {**index.origin, 'finished_writes': copied_writes}
+        proof = {
+            'index_id': index.pk, 'previous_run': index.initial_run.run_id,
+            'base': base, 'original_writes': original_writes, 'worktree_writes': copied_writes,
+        }
+        bind_pending_index_source(run, index, proof)
+        c.event(run, 'git-worktree-pending-index-adopted', proof)
     c.event(run, 'git-worktree-prepared', workspace)
     return {'state': 'PREPARED', **workspace}
 

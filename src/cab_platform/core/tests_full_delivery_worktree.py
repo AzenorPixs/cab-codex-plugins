@@ -12,12 +12,66 @@ from django.test import SimpleTestCase
 
 from cab_platform.core.commands import Refused
 from cab_platform.git_workspaces import (
+    bind_pending_index_source,
     materialize_publication_workspace,
+    pending_index_writes,
     publication_workspace,
     retire_publication_workspace,
 )
 from cab_platform.postcommit_delivery_recovery import verify_steps
 from cab_platform.session_delivery import _complete_full_publication_cleanup, _delivery_keys
+
+
+class PendingIndexWorktreeTests(SimpleTestCase):
+    def setUp(self):
+        context = {'mode': 'direct', 'actor_id': 'actor', 'project_id': 'project',
+                   'coding_session_id': 'session', 'change_record_id': 'change'}
+        self.run = SimpleNamespace(pk=2, **context)
+        previous = SimpleNamespace(pk=1, **context, state='BLOCKED', suspension='',
+                                   configuration={}, review={'closure': {'branch': 'BLOQUÉ'}})
+        self.writes = {'src/module.py': {'sha256': 'source', 'mode': 0o660}}
+        self.index = SimpleNamespace(initial_run=previous, state='PENDING', base_head='base',
+                                     index_path='', keep_ref='', keep_oid='',
+                                     origin={'finished_writes': self.writes},
+                                     reservations=Mock(), effects=Mock())
+        self.index.reservations.filter.return_value.exists.return_value = False
+        self.index.effects.exists.return_value = False
+        self.enterContext(patch('cab_platform.core.commands.no_pending', return_value=True))
+        self.enterContext(patch('cab_platform.stage_actions.mandates_for', return_value=['CAB', 'CICD']))
+        delivery = self.enterContext(patch('cab_platform.core.models.GitDelivery.objects.filter'))
+        delivery.return_value.exists.return_value = False
+
+    def test_accepts_the_same_pending_index_and_attested_writes(self):
+        self.assertEqual(pending_index_writes(self.run, self.index, 'base', self.writes), self.writes)
+
+    def test_publication_uses_the_worktree_and_retains_the_original_run(self):
+        self.run.run_id = 'delivery'
+        self.run.configuration = {'git_worktree': {'base': 'base'}}
+        self.index.initial_run.run_id = 'development'
+        self.index.pk = 3
+        self.index.save = Mock()
+        self.index.effects.exclude.return_value.exists.return_value = False
+        event = self.enterContext(patch('cab_platform.core.commands.event'))
+        proof = {'previous_run': 'development', 'index_id': 3, 'base': 'base'}
+        bind_pending_index_source(self.run, self.index, proof)
+        self.assertIs(self.index.initial_run, self.run)
+        self.assertEqual(self.index.origin['worktree_admission']['previous_run'], 'development')
+        self.assertEqual(self.index.origin['finished_writes'], self.writes)
+        event.assert_called_once()
+
+    def test_refuses_a_different_base_or_any_git_effect(self):
+        with self.assertRaisesRegex(Refused, 'git-worktree-pending-index-protected'):
+            pending_index_writes(self.run, self.index, 'other', self.writes)
+        self.index.effects.exists.return_value = True
+        with self.assertRaisesRegex(Refused, 'git-worktree-pending-index-protected'):
+            pending_index_writes(self.run, self.index, 'base', self.writes)
+
+    def test_refuses_a_foreign_session_or_changed_source(self):
+        with self.assertRaisesRegex(Refused, 'git-worktree-pending-index-source-divergent'):
+            pending_index_writes(self.run, self.index, 'base', {})
+        self.index.initial_run.coding_session_id = 'other'
+        with self.assertRaisesRegex(Refused, 'git-worktree-already-started'):
+            pending_index_writes(self.run, self.index, 'base', self.writes)
 
 
 class FullDeliveryWorktreeTests(SimpleTestCase):

@@ -1,5 +1,11 @@
 # Historique des versions
 
+## 4.31.4 - 2026-12-29-23-11 - Publié
+
+    - 2026-12-29-23-11 - reconcile-ted-web-preflight-same-version
+        * Renouveler un prévol Web TED inutilisé sur une génération vérifiée à version identique.
+        * Reprendre dans la même session un index PENDING attesté lors de la préparation du worktree CICD.
+
 ## 4.31.3 - 2026-12-29-21-20 - Publié
 
     - 2026-12-29-21-20 - recover-git-contract-from-reported-ted

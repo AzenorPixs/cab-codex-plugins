@@ -1,4 +1,4 @@
-Version : 4.30.0
+Version : 4.31.3
 
 La migration `0039_ccab_incident_table` renomme la table des incidents en `ccab`. Elle conserve les identifiants, relations, preuves, claims et résolutions. Sauvegarder avant migration et vérifier l’empreinte canonique complète du registre avant/après à une frontière coordonnée.
 
@@ -118,6 +118,18 @@ restauration sous les réservations de la cible. Une édition déjà engagée ou
 une bascule enregistrée protègent le prévol précédent. Le candidat renouvelé
 porte un identifiant propre. L’atelier monte en lecture seule ce répertoire
 privé du RUN après les mêmes contrôles de chemin que pour le candidat initial.
+
+Si la génération Web a changé à version et marqueur identiques, ce même
+parcours renouvelle un prévol inutilisé avec les chemins déjà cadrés.
+Le build de référence doit reproduire les ressources servies, les préimages
+doivent concorder et les empreintes du runtime et du schéma contrôlés doivent
+rester identiques. CAB conserve le reçu initial et le déploiement en service.
+
+Un RUN direct CICD peut reprendre l’index PENDING du même change et de la même
+session après un RUN de développement bloqué. CAB vérifie le commit de base,
+les empreintes des écritures et l’absence d’effet Git avant de copier les
+sources dans le worktree. Le reçu de préparation conserve les empreintes
+initiales et identifie l’index réutilisé.
 
 ### Reprise TED Web après restauration
 

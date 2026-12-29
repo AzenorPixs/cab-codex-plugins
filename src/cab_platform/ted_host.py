@@ -2139,12 +2139,18 @@ def refresh_web_preflight(run, record, args):
     adapter = resolve_web_adapter(run, record)
     c.require(adapter == record['web_adapter'], 'ted-web-adapter-changed')
     version, marker = ted_web.version(adapter)
+    same_marker = version == record['version'] and marker == record['marker_digest']
     same_restored_version = (after_restore and record['state'] == 'RESTORED'
-                             and version == record['version'] and marker == record['marker_digest'])
+                             and same_marker)
+    same_version_generation = not after_restore and same_marker
     newer_version = (marker != record['marker_digest']
                      and delivery_version_order(version) > delivery_version_order(record['version']))
-    c.require(version == source_version(run) and (same_restored_version or newer_version),
+    c.require(version == source_version(run)
+              and (same_restored_version or same_version_generation or newer_version),
               'ted-rebase-version-divergent')
+    if same_version_generation:
+        c.require(not edited and not extra and unissued is None and not record.get('live_proof')
+                  and not record.get('template_assets'), 'ted-rebase-protected')
 
     if restored:
         _slot, controller, operation = restored
@@ -2157,7 +2163,8 @@ def refresh_web_preflight(run, record, args):
         deployment['stateful'] = True
     candidate = renewed_web_candidate(run)
     try:
-        updated = qualify_web(run, deployment, candidate_path=candidate)
+        updated = qualify_web(run, deployment, candidate_path=candidate,
+                              previous_files=record['files'] if same_version_generation else None)
     except OSError as error:
         raise c.Refused('ted-restore-point-unavailable') from error
     c.require(updated['version'] == version and updated['marker_digest'] == marker
@@ -2166,7 +2173,12 @@ def refresh_web_preflight(run, record, args):
         c.require(updated['web_baseline'] == record['web_baseline']
                   and updated.get('stateful_baseline') == record.get('stateful_baseline'),
                   'ted-rebase-restored-baseline-divergent')
-    if after_restore:
+    if same_version_generation:
+        c.require(updated['web_baseline'] != record['web_baseline'],
+                  'ted-rebase-web-generation-unchanged')
+        c.require(updated.get('stateful_baseline') == record.get('stateful_baseline'),
+                  'ted-rebase-stateful-baseline-divergent')
+    if after_restore or same_version_generation:
         updated['web_slot_epoch'] = candidate.name
     for path, item in edited.items():
         target = updated['files'][path]
