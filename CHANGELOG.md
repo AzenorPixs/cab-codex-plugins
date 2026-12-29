@@ -1,5 +1,11 @@
 # Historique des versions
 
+## 4.31.3 - 2026-12-29-21-20 - Publié
+
+    - 2026-12-29-21-20 - recover-git-contract-from-reported-ted
+        * Reclasser une preuve TED à partir des reçus et des sources attestés avant une publication Git seule.
+        * Reprendre le même RUN en conservant la politique de version et le report TED existant.
+
 ## 4.31.2 - 2026-12-29-18-09 - Publié
 
     - 2026-12-29-18-09 - close-private-ted-recipe-runs

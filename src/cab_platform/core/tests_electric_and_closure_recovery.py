@@ -379,6 +379,96 @@ class ReportedTedEvidenceTests(unittest.TestCase):
             self.assertFalse(run_evidence.recorded_ted_proof_current(self.run, payload))
 
 
+class TedGitContractRecoveryTests(unittest.TestCase):
+    def setUp(self):
+        from cab_platform import host_completion
+
+        self.recovery = host_completion
+        self.policy = {
+            'nature': 'delivery', 'checks': [], 'review_required': False,
+            'requirements': [
+                {'id': 'witness', 'kind': 'availability', 'producer': 'cab-ted', 'criteria': ['TED']},
+                {'id': 'send', 'kind': 'publication', 'producer': 'forge', 'criteria': ['Git'],
+                 'artifact_group': 'git'},
+            ],
+        }
+        self.run = SimpleNamespace(mode='direct', pk=13, stage=10, mandate={
+            'criteria': ['TED', 'Git'], 'paths': ['ui.ts'],
+        }, finalization_evidence=Mock())
+        self.run.finalization_evidence.filter.return_value.exists.return_value = False
+
+    def test_corrects_only_report_rule_for_change_and_project_scopes(self):
+        from hashlib import sha256
+        from cab_platform import session_delivery, ted_host
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            path = root / 'ui.ts'
+            path.write_bytes(b'approved')
+            record = {'files': {'ui.ts': {'current': sha256(b'approved').hexdigest()}}}
+            for scope in ('change', 'project'):
+                with (self.subTest(scope=scope),
+                      patch('cab_platform.git_workspaces.source_root', return_value=root),
+                      patch.object(ted_host, 'selected', return_value=True),
+                      patch.object(ted_host, 'state', return_value=record),
+                      patch.object(run_evidence, 'reported_ted_events', return_value={'report_event': 4}) as proof,
+                      patch.object(session_delivery, 'delivery_behavior') as delivery):
+                    policy, rule_id, witness = self.recovery.reported_ted_git_policy(self.run, self.policy, scope)
+                    expected = {**self.policy['requirements'][0], 'kind': 'verification', 'producer': 'ted-host'}
+                    self.assertEqual(policy['requirements'], [expected, self.policy['requirements'][1]])
+                    self.assertEqual(rule_id, 'witness')
+                    self.assertEqual(witness, {'report_event': 4})
+                    self.assertEqual(self.policy['requirements'][0]['kind'], 'availability')
+                    proof.assert_called_once_with(self.run, record)
+                    delivery.assert_called_once_with(self.run, scope, policy)
+                    path.write_bytes(b'different')
+                    with self.assertRaisesRegex(commands.Refused, 'ted-git-contract-source-divergent'):
+                        self.recovery.reported_ted_git_policy(self.run, self.policy, scope)
+                    path.write_bytes(b'approved')
+
+    def test_preserves_unrelated_availability_and_existing_effect(self):
+        from cab_platform import session_delivery, ted_host
+
+        other = {'id': 'other', 'kind': 'availability', 'producer': 'installer', 'criteria': ['TED']}
+        self.policy['requirements'].append(other)
+        with (patch.object(ted_host, 'selected', return_value=True),
+              patch.object(session_delivery, 'mandated_delivery_scope', return_value=('change', True)),
+              patch.object(run_evidence, 'reported_ted_events') as witness):
+            with self.assertRaisesRegex(commands.Refused, 'session-delivery-git-only-artifacts-forbidden'):
+                self.recovery.reported_ted_git_policy(self.run, self.policy, 'change')
+            witness.assert_not_called()
+        plan = SimpleNamespace(policy=self.policy)
+        step = {'stage': 10, 'attempt': 3, 'validated': True}
+        with (patch('cab_platform.publication_boundary.frozen', return_value=False),
+              patch.object(self.recovery.GitDelivery.objects, 'filter') as deliveries,
+              patch.object(self.recovery, 'reported_ted_git_policy') as reclassify):
+            deliveries.return_value.exists.return_value = True
+            with self.assertRaisesRegex(commands.Refused, 'delivery-contract-recovery-effects-protected'):
+                self.recovery.recover_reported_ted_git_contract(
+                    self.run, plan, step, {'attempt': 3}, Mock(), 'same', 'fingerprint', 'audit',
+                )
+            reclassify.assert_not_called()
+
+    def test_repeated_administrative_request_returns_original_receipt(self):
+        actor = SimpleNamespace(active=True, role='admin')
+        data = {
+            'project_id': 'project', 'run_id': 'run', 'request_id': 'same-request',
+            'expected_policy_digest': 'policy', 'expected_framing_digest': 'framing',
+            'authorization': 'Reprendre le contrat sur le reçu TED existant.', 'attempt': 2,
+        }
+        receipt = {'reframed': True, 'ted_witness': {'report_event': 4}, 'effects_issued': False}
+        event = SimpleNamespace(data={'fingerprint': commands.digest(data), 'receipt': receipt})
+        with (patch.object(commands, 'run_scope', return_value=self.run),
+              patch.object(self.recovery.Event.objects, 'filter') as events,
+              patch.object(self.recovery.FinalizationPlan.objects, 'select_for_update') as plan):
+            events.return_value.first.return_value = event
+            result = self.recovery.admission(actor, data, 'recovery-event', {'attempt'})
+            self.assertEqual(result[-1], receipt)
+            with self.assertRaisesRegex(commands.Refused, 'host-completion-request-conflict'):
+                self.recovery.admission(actor, {**data, 'attempt': 3}, 'recovery-event', {'attempt'})
+            plan.assert_not_called()
+
+
 class WorktreeAccessTests(unittest.TestCase):
     def test_git_read_tree_respects_shared_and_private_materialization(self):
         import subprocess

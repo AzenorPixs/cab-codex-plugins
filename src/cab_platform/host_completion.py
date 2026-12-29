@@ -1,5 +1,6 @@
 """Décisions administratives traçables pour le travail hôte sans livraison."""
 from copy import deepcopy
+from hashlib import sha256
 from django.db import transaction
 from .core import commands as c
 from .core.models import Event,FinalizationPlan,GitDelivery,GitSessionEffect,GitSessionIndex,GitFileReservation,TerminalGitCommit
@@ -66,6 +67,88 @@ def reframe_prequalification(actor,data):
     return receipt
 
 
+def reported_ted_git_policy(run, policy, scope):
+    from .core.run_evidence import TED_REPORT_SOURCE, reported_ted_events
+    from .git_workspaces import source_root
+    from .session_delivery import delivery_behavior
+    from .ted_host import selected, state
+
+    c.require(policy.get('nature') == 'delivery' and scope and selected(run),
+              'delivery-contract-recovery-not-applicable')
+    candidates = [
+        rule for rule in policy['requirements']
+        if rule['producer'] == TED_REPORT_SOURCE and rule['kind'] == 'availability'
+        and not rule.get('artifact_group')
+    ]
+    c.require(len(candidates) == 1, 'ted-git-contract-rule-ambiguous')
+    rule_id = candidates[0]['id']
+    c.require(not run.finalization_evidence.filter(payload__rule_id=rule_id).exists(),
+              'ted-git-contract-rule-already-attested')
+
+    corrected = deepcopy(policy)
+    rule = next(rule for rule in corrected['requirements'] if rule['id'] == rule_id)
+    rule.update(kind='verification', producer='ted-host')
+    try:
+        corrected = validate(corrected, run.mandate['criteria'], run.mode)
+    except ContractError as error:
+        raise c.Refused(str(error), 400) from None
+    delivery_behavior(run, scope, corrected)
+
+    record = state(run)
+    witness = reported_ted_events(run, record)
+    source = source_root(run)
+    for name, item in record['files'].items():
+        c.require(name in run.mandate['paths'], 'ted-git-contract-source-divergent', details={'path': name})
+        fingerprint = item['current']
+        path = c.safe_path(source, name, exists=fingerprint is not None)
+        actual = sha256(path.read_bytes()).hexdigest() if path.is_file() else None
+        c.require(actual == fingerprint,
+                  'ted-git-contract-source-divergent', details={'path': name})
+    return corrected, rule_id, witness
+
+
+def recover_reported_ted_git_contract(run, plan, step, data, actor, key, fingerprint, kind):
+    from .core.run_evidence import qualified_operations
+    from .core.run_lifecycle import archive_state
+    from .publication_boundary import frozen
+    from .session_delivery import git_only_scope
+
+    c.require(run.mode == 'direct' and run.stage == 10 and step.get('stage') == 10
+              and step.get('validated') and type(data['attempt']) is int
+              and step.get('attempt') == data['attempt'] and not frozen(run),
+              'delivery-contract-recovery-not-applicable')
+    c.require(not GitDelivery.objects.filter(run=run).exists()
+              and not GitSessionEffect.objects.filter(run=run).exists()
+              and not TerminalGitCommit.objects.filter(run=run).exists(),
+              'delivery-contract-recovery-effects-protected')
+    archive, _ = archive_state(run)
+    revision = c.revision(run)
+    qualified = qualified_operations(run, revision)
+    c.require(all(check['id'] in qualified for check in plan.policy['checks']),
+              'ted-git-contract-qualification-stale')
+    old_policy = plan.policy
+    policy, rule_id, witness = reported_ted_git_policy(run, old_policy, git_only_scope(run))
+    c.require(c.revision(run) == revision, 'delivery-contract-recovery-source-changed')
+
+    plan.policy = policy
+    plan.digest = c.digest(policy)
+    plan.save(update_fields=['policy', 'digest', 'updated'])
+    run.mandate = {**run.mandate, 'finalization': policy}
+    run.mandate['framing_digest'] = c.digest({
+        name: value for name, value in run.mandate.items()
+        if name not in ('framing_digest', 'native_source', 'native_frozen_at', 'native_source_history')
+    })
+    run.save(update_fields=['mandate', 'updated'])
+    receipt = {'reframed': True, 'rule_id': rule_id, 'policy_digest': plan.digest,
+               'framing_digest': run.mandate['framing_digest'], 'attempt': step['attempt'],
+               'source_revision': revision, 'archive_path': archive, 'ted_witness': witness,
+               'publication_started': False, 'effects_issued': False}
+    c.event(run, kind, {'request_id': key, 'fingerprint': fingerprint, 'authority': actor.pk,
+                        'authorization': data['authorization'], 'previous_policy': old_policy,
+                        'previous_framing_digest': data['expected_framing_digest'], 'receipt': receipt})
+    return receipt
+
+
 def recover_delivery_contract(actor, data):
     """Corrige le contrat après un refus certain, sans relancer la livraison."""
     from .core.run_lifecycle import archive_state, guard
@@ -84,6 +167,8 @@ def recover_delivery_contract(actor, data):
             return previous
         guard(run, allow_measurement=True)
         step = run.configuration.get(STAGES, {}).get('current') or {}
+        if step.get('stage') == 10:
+            return recover_reported_ted_git_contract(run, plan, step, data, actor, key, fingerprint, kind)
         cab = step.get('cab', {})
         scope = git_only_scope(run)
         c.require(run.mode == 'direct' and scope == cab.get('scope') and cab.get('git_only') is True

@@ -2,7 +2,7 @@
 
 [allow-amending-run-browser-resources](openspec/changes/archive/2026-12-28-allow-amending-run-browser-resources/), code non attribué. Correctif CCAB du cadrage des navigateurs d’un RUN existant. Onze tests PostgreSQL réussis et OpenSpec strict contrôlé. Livraison, activation et retour via l’incident CCAB.
 
-Version : 4.31.1
+Version : 4.31.2
 
 ## Identité PostgreSQL unique de CAB
 
@@ -283,6 +283,8 @@ Web existant. La publication Debian et l’activation suivent leurs reçus CAB.
 ## Navigation DevOps
 
 [allow-read-only-cab-instance-overview](openspec/changes/archive/2026-12-29-allow-read-only-cab-instance-overview/), code non attribué. Overview de cab en lecture seule. Chromium et Firefox à 390 et 1440 px, OpenSpec strict, TypeScript et report du portail actif attestés. Publication Git suivie par CAB.
+
+[recover-git-contract-from-reported-ted](openspec/changes/archive/2026-12-29-recover-git-contract-from-reported-ted/), code non attribué. Reprise d’un contrat Git seul avant publication à partir du report TED et des sources attestés. Six contrôles ciblés et OpenSpec strict vérifiés. Livraison et activation suivent leurs reçus CAB.
 
 [reopen-ted-from-proven-report-base](openspec/changes/archive/2026-12-29-reopen-ted-from-proven-report-base/),
 code non attribué. Reprise d’un report TED dont la base du paquet correspond
