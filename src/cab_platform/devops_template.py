@@ -2,6 +2,7 @@
 
 from datetime import datetime, timedelta, timezone
 from hashlib import sha256
+import json
 import logging
 import os
 import platform
@@ -228,7 +229,17 @@ def lxc_section(reported, status, source):
                    'Binaires et bibliothèques installés pour les tests ne sont pas à désinstaller après tests.', level=2)
 
 
-def render(values, user, group, started=None):
+def database_inventory_section(inventory):
+    def markdown_name(value):
+        return ''.join(char if char.isalnum() or char in ' ._-' else f'&#{ord(char)};' for char in value)
+
+    return section('Bases PostgreSQL disponibles pour DevOps', *(
+        f'{markdown_name(database)} · instance {markdown_name(cluster)} · PostgreSQL {major} · port {port}'
+        for major, cluster, port, database in inventory
+    ), level=2)
+
+
+def render(values, user, group, started=None, *, database_inventory=()):
     """Le modèle persistant ne contient aucune dépendance spécifique à un projet."""
     from .devops_probes import DOCKER_SOCKET, DEFAULT_IMAGE, active_environment, docker_tpm, lxc_observation
     from .devops_settings import LXC_KEYS, settings
@@ -290,6 +301,8 @@ def render(values, user, group, started=None):
         binary = host_binary(name)
         lines.append(section(title, version(binary, args), display_path(binary), level=2))
     lines.append(postgres_section(*postgresql_server(), 'Connexion applicative CAB.'))
+    if database_inventory:
+        lines.append(database_inventory_section(database_inventory))
     lines.append('# Langages\n')
 
     def describe(title, binary, args=('--version',), interpreter=None, level=2, extra=()):
@@ -360,6 +373,7 @@ def current_model_version(path):
 
 
 def regenerate(now=None, *, automatic=False):
+    from .database_instances import devops_inventory
     from .paths import atomic_json, config, read_json
     from .projects import project_accounts, project_values
     from .project_templates import (
@@ -370,24 +384,29 @@ def regenerate(now=None, *, automatic=False):
     with catalogue_lock('.devops-generation.lock'):
         now = now or datetime.now(timezone.utc)
         schedule = path.with_name('devops-generation.json')
-        if automatic and path.is_file() and current_model_version(path):
-            data = read_json(schedule, {})
+        data = read_json(schedule, {})
+        data = data if isinstance(data, dict) else {}
+        inventory = devops_inventory()
+        inventory_digest = sha256(json.dumps(inventory, ensure_ascii=False).encode('utf-8')).hexdigest()
+        previous_digest = data.get('database_inventory', sha256(b'[]').hexdigest())
+        if automatic and inventory_digest == previous_digest and path.is_file() and current_model_version(path):
             try:
-                due = datetime.fromisoformat(data.get('next', '') if isinstance(data, dict) else '')
+                due = datetime.fromisoformat(data.get('next', ''))
             except (TypeError, ValueError):
                 due = now
             if due.tzinfo is not None and now < due <= now + timedelta(days=1):
                 return None
         values = project_values(config())
         user, group = project_accounts(values)
-        content = render(values, user, group, now)
+        content = render(values, user, group, now, database_inventory=inventory)
         with catalogue_lock():
             atomic_markdown(path, content)
             document = template_revision(DEVOPS)
             publish_catalogue(DEVOPS, document)
         if automatic:
             next_due = now + timedelta(seconds=random.SystemRandom().randint(12 * 3600, 24 * 3600))
-            atomic_json(schedule, {'next': next_due.isoformat()})
+            data['next'] = next_due.isoformat()
+        atomic_json(schedule, {**data, 'database_inventory': inventory_digest})
         return document
 
 

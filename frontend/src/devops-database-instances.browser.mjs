@@ -154,6 +154,41 @@ async function assertPage(instanceDirectory, switchesOnly) {
     await wait('Utilisateur retiré après révocation',()=>!cabRow.querySelector('[data-label="Utilisateur(s)"]').textContent.includes('nouveau'))
     ;[...reopened.querySelectorAll('button')].find(button=>button.textContent==='Fermer').click()
     await wait('Révocation CAB fermée',()=>!reopened.isConnected)
+    const addDatabase=[...details.querySelectorAll('button')].find(button=>button.textContent.trim()==='Ajouter une base de données')
+    check(addDatabase&&!addDatabase.disabled, 'Ajout accessible sur cab')
+    addDatabase.click()
+    const creation=await wait('Overview de création',()=>details.querySelector('dialog[open][aria-label="Ajouter une base de données"]'))
+    const form=creation.querySelector('form')
+    const submit=form.querySelector('button[type="submit"]')
+    const password=creation.querySelector('#database-creation-password')
+    check(submit.disabled&&password.type==='password','Champs requis et mot de passe masqué')
+    const win=iframe.contentWindow
+    const inputValue=Object.getOwnPropertyDescriptor(win.HTMLInputElement.prototype,'value').set
+    const setInput=(input,value)=>{
+      inputValue.call(input,value)
+      input.dispatchEvent(new win.Event('input',{bubbles:true}))
+    }
+    const [databaseInput,roleInput]=form.querySelectorAll('input:not([type])')
+    setInput(databaseInput,'RECETTE_'+width)
+    setInput(roleInput,'role_'+width)
+    const generate=[...form.querySelectorAll('button')].find(button=>button.textContent==='Générer')
+    generate.click()
+    await wait('Mot de passe généré',()=>password.value.length===22)
+    check(/[a-z]/.test(password.value)&&/[A-Z]/.test(password.value)&&/[0-9]/.test(password.value)&&
+      /[^a-zA-Z0-9]/.test(password.value),'Quatre familles de caractères')
+    const show=form.querySelector('[aria-label="Afficher le mot de passe"]')
+    show.click()
+    await wait('Mot de passe visible',()=>password.type==='text')
+    form.querySelector('[aria-label="Masquer le mot de passe"]').click()
+    await wait('Mot de passe de nouveau masqué',()=>password.type==='password')
+    const options=form.querySelectorAll('input[type="checkbox"]')
+    options[2].click()
+    options[3].click()
+    check(!submit.disabled,'Formulaire prêt')
+    submit.click()
+    await wait('Fermeture de la création',()=>!creation.isConnected)
+    const created=await wait('Base créée visible',()=>details.querySelector('[aria-label="Éditer la base recette_'+width+'"]')?.closest('tr'))
+    check(created.querySelector('[aria-label="Utilisable pour les tests DevOps"]'),'Drapeau Devops après création')
     const detailMenu = details.querySelector('nav[aria-label="Navigation Base de données"]')
     check(detailMenu.querySelector('a[href="/devops/database/cab"]').textContent === 'cab', 'Onglet cab sur la fiche')
     detailMenu.querySelector('a[aria-label="Accueil Base de données"]').click()
@@ -222,6 +257,7 @@ for (const binary of ['/usr/bin/chromium','/usr/bin/firefox']) {
   let finish
   let protectedSettingsRequests=0
   let cabGranted=false
+  const createdDatabases=[]
   const cabRoles=()=>({roles:[{identifier:'nouveau',protected:false,direct:cabGranted?['CONNECT']:[],effective:['CONNECT']}]})
   const databases = [
     {name:'atelier',oid:17001,protected:false,devops:false,template:false,users:['recette'],paths:['/var/lib/postgresql/17/recette/base/17001'],size:4096},
@@ -251,9 +287,24 @@ for (const binary of ['/usr/bin/chromium','/usr/bin/firefox']) {
         send('application/json',JSON.stringify({admin:true,instance:modifiable,databases}))
       }else if(path==='/api/v1/devops/database-instances/17'&&url.searchParams.get('cluster')==='cab'){
         const data=cases[path]
-        send('application/json',JSON.stringify({...data,databases:data.databases.map(database=>({
+        send('application/json',JSON.stringify({...data,databases:[...data.databases,...createdDatabases].map(database=>({
           ...database,users:cabGranted?[...database.users,'nouveau']:database.users,
         }))}))
+      }else if(path==='/api/v1/devops/database-instances/17/cab/create'){
+        assert.equal(req.method,'POST')
+        let body=''
+        for await(const chunk of req) body+=chunk
+        const input=JSON.parse(body)
+        assert.match(input.database,/^RECETTE_(390|1440)$/)
+        assert.equal(input.identifier,'role_'+input.database.split('_').at(-1))
+        assert.deepEqual(input.privileges,['CONNECT','TEMPORARY'])
+        assert.equal(input.devops,true)
+        assert.equal(typeof input.password==='string'&&input.password.length===22,true)
+        const name=input.database.toLowerCase()
+        const oid=18000+createdDatabases.length
+        createdDatabases.push({name,oid,protected:true,devops:true,size:4096,paths:[],
+          users:[input.identifier],template:false})
+        send('application/json',JSON.stringify({name,oid,devops:true}))
       }else if(path==='/api/v1/devops/database-instances/17/cab/roles'){
         send('application/json',JSON.stringify(cabRoles()))
       }else if(path==='/api/v1/devops/database-instances/17/cab/privileges'){

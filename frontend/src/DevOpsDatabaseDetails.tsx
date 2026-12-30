@@ -60,6 +60,12 @@ function diagnostic(error:unknown){
     'database-instance-role-protected':'Ce rôle PostgreSQL est protégé.',
     'database-instance-role-invalid':'Saisissez un identifiant PostgreSQL valide (63 octets maximum).',
     'database-instance-password-invalid':'Le nouveau mot de passe est invalide.',
+    'database-instance-password-storage-unavailable':'Le chiffrement du mot de passe est indisponible.',
+    'database-instance-database-invalid':'Saisissez un nom PostgreSQL valide (63 octets maximum).',
+    'database-instance-database-exists':'Une base porte déjà ce nom sur cette instance.',
+    'database-instance-role-exists':'Un rôle porte déjà cet identifiant sur cette instance.',
+    'database-instance-create-failed':'PostgreSQL a refusé la création.',
+    'database-instance-create-unverified':'La création n’a pas pu être confirmée. Actualisez le tableau avant de réessayer.',
   }
   const code=error instanceof ApiError?error.code:error instanceof Error?error.message:''
   return messages[code]??'L’opération PostgreSQL n’a pas pu être vérifiée.'
@@ -236,6 +242,107 @@ function RoleEditor({base,role,close,refresh}:{
   </Dialog>
 }
 
+const passwordFamilies=[
+  'ABCDEFGHIJKLMNOPQRSTUVWXYZ',
+  'abcdefghijklmnopqrstuvwxyz',
+  '0123456789',
+  '!@#$%&*+-=?_',
+]
+
+function randomIndex(max:number){
+  const sample=new Uint32Array(1)
+  const limit=2**32-2**32%max
+  do { crypto.getRandomValues(sample) } while (sample[0]>=limit)
+  return sample[0]%max
+}
+
+function generateDatabasePassword(){
+  const all=passwordFamilies.join('')
+  const password=passwordFamilies.map(family=>family[randomIndex(family.length)])
+  while(password.length<22) password.push(all[randomIndex(all.length)])
+  for(let index=password.length-1;index>0;index--){
+    const swap=randomIndex(index+1)
+    const character=password[index]
+    password[index]=password[swap]
+    password[swap]=character
+  }
+  return password.join('')
+}
+
+function DatabaseCreation({base,instance,close,refresh}:{
+  base:string;instance:Instance;close:()=>void;refresh:()=>Promise<void>
+}){
+  const [database,setDatabase]=useState('')
+  const [identifier,setIdentifier]=useState('')
+  const [password,setPassword]=useState('')
+  const [visible,setVisible]=useState(false)
+  const [devops,setDevops]=useState(false)
+  const [rights,setRights]=useState<(typeof privileges)[number][]>(['CONNECT'])
+  const [busy,setBusy]=useState(false)
+  const [error,setError]=useState('')
+  async function submit(event:FormEvent<HTMLFormElement>){
+    event.preventDefault()
+    if(busy||!database.trim()||!identifier.trim()||!password) return
+    setBusy(true)
+    setError('')
+    try{
+      await api(base+'/create',{database,identifier,password,privileges:rights,devops})
+      setPassword('')
+      await refresh()
+      close()
+    }catch(reason){
+      setError(diagnostic(reason))
+    }finally{
+      setBusy(false)
+    }
+  }
+  const visibilityLabel=visible?'Masquer le mot de passe':'Afficher le mot de passe'
+  return <Dialog title="Ajouter une base de données" close={close} closeLabel="Annuler" saving={busy}>
+    <p>Instance <strong>{instance.name} · PostgreSQL {instance.major}</strong></p>
+    <form onSubmit={submit}>
+      <label>Nom de la base de données
+        <input required maxLength={63} value={database} disabled={busy}
+          onChange={event=>setDatabase(event.target.value)}/>
+      </label>
+      <label>Identifiant de l’utilisateur
+        <input required maxLength={63} value={identifier} disabled={busy} autoComplete="off"
+          onChange={event=>setIdentifier(event.target.value)}/>
+      </label>
+      <fieldset disabled={busy}>
+        <legend>Droits de l’utilisateur</legend>
+        {privileges.map(privilege=><label key={privilege} className="historical-consent">
+          <input type="checkbox" checked={rights.includes(privilege)} onChange={event=>
+            setRights(event.target.checked?[...rights,privilege]:rights.filter(right=>right!==privilege))}/>
+          {labels[privilege]}
+        </label>)}
+      </fieldset>
+      <label htmlFor="database-creation-password">Mot de passe de l’utilisateur</label>
+      <div style={{display:'flex',gap:'.4rem',alignItems:'center'}}>
+        <input id="database-creation-password" style={{minWidth:0,flex:1}}
+          required maxLength={1024} type={visible?'text':'password'} autoComplete="new-password"
+          value={password} disabled={busy} onChange={event=>setPassword(event.target.value)}/>
+        <button type="button" className="forge-edit" aria-label={visibilityLabel} title={visibilityLabel}
+          disabled={busy} onClick={()=>setVisible(!visible)}>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+            <path d="M2 12s4-6 10-6 10 6 10 6-4 6-10 6-10-6-10-6Z"/>
+            <circle cx="12" cy="12" r="2.5"/>
+            {visible&&<path d="M4 20 20 4"/>}
+          </svg>
+        </button>
+        <button type="button" className="secondary-button" disabled={busy}
+          onClick={()=>setPassword(generateDatabasePassword())}>Générer</button>
+      </div>
+      <label className="historical-consent">
+        <input type="checkbox" checked={devops} disabled={busy}
+          onChange={event=>setDevops(event.target.checked)}/>
+        Devops
+      </label>
+      {error&&<p role="alert">{error}</p>}
+      <button type="submit" disabled={busy||!database.trim()||!identifier.trim()||!password}>Créer</button>
+    </form>
+  </Dialog>
+}
+
 export function DevOpsDatabaseDetails({instance,major}:{instance:string;major?:string}){
   const inventory=useDatabaseInstances()
   const legacy=!major&&legacyMajorRoute.test(instance)
@@ -254,6 +361,7 @@ function DatabaseDetails({instance}:{instance:Instance}){
   const path=instancesEndpoint+'/'+encodeURIComponent(major)+'?cluster='+encodeURIComponent(name)
   const query=useQuery({queryKey:[path],queryFn:()=>api<DatabaseList>(path),retry:false,networkMode:'always'})
   const [dialog,setDialog]=useState<{oid:number;delete?:boolean;role?:string;fromEditor?:boolean}|null>(null)
+  const [creating,setCreating]=useState(false)
   if(query.isPending) return <p role="status">Lecture des bases de données…</p>
   if(query.isError||!query.data) return <p role="alert">{diagnostic(query.error)}</p>
   const data=query.data
@@ -264,7 +372,14 @@ function DatabaseDetails({instance}:{instance:Instance}){
   const selected=data.databases.find(database=>database.oid===dialog?.oid)
   const columns=['Nom','Utilisateur(s)','Chemin','Taille','Devops','Actions']
   return <>
-    <p><Link to="/devops/database">Instances</Link> · PostgreSQL {major} · {data.instance.name}{protectedInstance&&' · Instance protégée'}</p>
+    <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',flexWrap:'wrap',gap:'.6rem'}}>
+      <p><Link to="/devops/database">Instances</Link> · PostgreSQL {major} · {data.instance.name}{protectedInstance&&' · Instance protégée'}</p>
+      {data.admin&&<button type="button" style={{marginInlineStart:'auto'}} onClick={()=>setCreating(true)}>
+        Ajouter une base de données
+      </button>}
+    </div>
+    {data.admin&&creating&&<DatabaseCreation base={base} instance={data.instance}
+      close={()=>setCreating(false)} refresh={refresh}/>}
     <div className="table-wrap">
       <table className="monitor-table" aria-label="Bases de données">
         <thead><tr>{columns.map(column=><th key={column} scope="col">{column}</th>)}</tr></thead>

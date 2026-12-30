@@ -1,4 +1,8 @@
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
 from subprocess import CalledProcessError
+from tempfile import TemporaryDirectory
+from types import SimpleNamespace
 from unittest.mock import call, patch
 
 import psycopg
@@ -288,3 +292,106 @@ class DatabaseInstanceDeletionTests(TestCase):
                     self.assertEqual(DatabaseInstance.objects.get(pk='postgresql-17/main').data['devops_databases'], {})
             finally:
                 maintenance.execute(sql.SQL('DROP DATABASE IF EXISTS {}').format(name))
+
+
+class DatabaseInstanceCreationTests(TestCase):
+    def test_creates_on_cab_with_selected_rights_and_an_encrypted_inventory_entry(self):
+        parameters = {**connection.get_connection_params(), 'dbname': 'postgres'}
+        password = r"fixture-only-A7!\x"
+        name, role = 'cab_created_database', 'cab_created_login'
+
+        def query(cluster, statement, *, database='postgres'):
+            try:
+                with psycopg.connect(**{**parameters, 'dbname': database}, autocommit=True) as target:
+                    cursor = target.execute(statement)
+                    row = cursor.fetchone() if cursor.description else None
+                    return row[0] if row is not None else None
+            except psycopg.Error:
+                raise engine.InstanceError('database-instance-command-failed') from None
+
+        with (psycopg.connect(**parameters, autocommit=True) as maintenance,
+              patch.object(engine, 'clusters', return_value=[CLUSTER]),
+              patch.object(engine, 'uses_cab', return_value=True),
+              patch.object(engine, 'query', side_effect=query),
+              patch('cab_platform.forge_settings.crypt_credential', return_value=b'encrypted-fixture') as cipher):
+            try:
+                result = engine.create_database('17', 'main', name.upper(), role, password,
+                                                ['CONNECT', 'TEMPORARY'], True)
+                self.assertEqual(result['name'], name)
+                self.assertTrue(result['devops'])
+                self.assertNotIn(password, str(result))
+                self.assertEqual(cipher.call_args.args[1], password.encode())
+                metadata = DatabaseInstance.objects.get(pk='postgresql-17/main').data
+                self.assertEqual(metadata['created_databases'][str(result['oid'])]['ciphertext'],
+                                 'encrypted-fixture')
+                self.assertNotIn(password, str(metadata))
+                self.assertEqual(engine.devops_inventory(), [('17', 'main', '5433', name)])
+                rights = {entry['identifier']: entry['direct']
+                          for entry in engine.database_roles('17', 'main', name)['roles']}
+                self.assertEqual(rights[role], ['CONNECT', 'TEMPORARY'])
+                application_role = maintenance.execute(
+                    "SELECT rolpassword LIKE 'SCRAM-SHA-256$%%' FROM pg_authid WHERE rolname = %s",
+                    (role,)).fetchone()
+                self.assertEqual(application_role, (True,))
+                with self.assertRaisesRegex(engine.InstanceError, 'database-exists'):
+                    engine.create_database('17', 'main', name, role, password, [], False)
+                with self.assertRaisesRegex(engine.InstanceError, 'role-exists'):
+                    engine.create_database('17', 'main', name + '_other', role, password, [], False)
+                with self.assertRaisesRegex(engine.InstanceError, 'instance-protected'):
+                    engine.delete_database('17', 'main', name, result['oid'])
+                self.assertNotIn(password, str(engine.database_list('17', 'main')))
+                with patch.object(engine, 'activate_database', side_effect=engine.InstanceError('fixture')):
+                    with self.assertRaisesRegex(engine.InstanceError, 'create-failed'):
+                        engine.create_database('17', 'main', name + '_failed', role + '_failed',
+                                               password, ['CONNECT'], True)
+                self.assertIsNone(engine.catalogue_database(CLUSTER, name + '_failed'))
+                self.assertEqual(engine.devops_inventory(), [('17', 'main', '5433', name)])
+                staged = maintenance.execute("SELECT datname FROM pg_database WHERE starts_with(datname, %s)",
+                                             (engine.STAGING_PREFIX,)).fetchall()
+                self.assertEqual(staged, [])
+                unmarked = engine.create_database('17', 'main', name + '_unmarked', role + '_unmarked',
+                                                   password, ['CONNECT'], False)
+                self.assertFalse(unmarked['devops'])
+                self.assertEqual(engine.devops_inventory(), [('17', 'main', '5433', name)])
+            finally:
+                for database in [name, name + '_unmarked']:
+                    maintenance.execute(sql.SQL('DROP DATABASE IF EXISTS {}').format(sql.Identifier(database)))
+                for created_role in [role, role + '_unmarked']:
+                    maintenance.execute(sql.SQL('DROP ROLE IF EXISTS {}').format(sql.Identifier(created_role)))
+
+    def test_changed_inventory_publishes_general_model_before_project_refresh(self):
+        from cab_platform import devops_template, project_template_sync, project_templates
+        from cab_platform.paths import atomic_json
+
+        now = datetime.now(timezone.utc)
+        inventory = [('17', 'cab', '5432', 'cab_fixture_database')]
+        with (TemporaryDirectory() as root,
+              patch.object(project_templates, 'STATE', Path(root)),
+              patch.object(engine, 'devops_inventory', return_value=[]) as collect,
+              patch('cab_platform.paths.config', return_value={}),
+              patch('cab_platform.projects.project_values', return_value={}),
+              patch('cab_platform.projects.project_accounts', return_value=(None, None)),
+              patch.object(project_templates, 'publish_catalogue') as publish,
+              patch.object(devops_template, 'render', side_effect=lambda *args, database_inventory:
+                           '# DEVOPS.md\nVersion : 0.9\n\n' +
+                           devops_template.database_inventory_section(database_inventory))):
+            template_path = project_templates.generated_devops_path()
+            template_path.parent.mkdir(parents=True)
+            template_path.write_text('# DEVOPS.md\nVersion : 0.9\n')
+            atomic_json(template_path.with_name('devops-generation.json'),
+                        {'next': (now + timedelta(hours=12)).isoformat()})
+            self.assertIsNone(devops_template.regenerate(now, automatic=True))
+            publish.assert_not_called()
+            collect.return_value = inventory
+            document = devops_template.regenerate(now, automatic=True)
+            self.assertIn('cab_fixture_database', template_path.read_text())
+            publish.assert_called_once_with(project_templates.DEVOPS, document)
+            self.assertIsNone(devops_template.regenerate(now, automatic=True))
+            for project_id in ('fixture-a', 'fixture-b'):
+                project = SimpleNamespace(pk=project_id)
+                with (patch.object(devops_template, 'generate_project_report',
+                                   side_effect=lambda project, base, reference: base),
+                      patch.object(project_template_sync, 'write_document', return_value=True) as write):
+                    observed = project_template_sync.reconcile_devops(project, document, None, {}, False)
+                    self.assertEqual(observed['reference_sha256'], document['sha256'])
+                    self.assertIn('cab_fixture_database', write.call_args.args[2])

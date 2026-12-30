@@ -1,5 +1,9 @@
 # Historique des versions
 
+    - 2026-12-30-22-07 - create-devops-instance-database
+        * Créer une base PostgreSQL et son rôle dédié depuis la fiche d’instance, avec sélection des droits et mot de passe chiffré.
+        * Régénérer le DEVOPS.md général puis les relevés des projets lorsqu’une nouvelle base est marquée Devops.
+
 ## 4.31.9 - 2026-12-30-13-44 - Publié
 
     - 2026-12-30-13-44 - enforce-observed-cab-stage-validation

@@ -5344,6 +5344,13 @@ CAB MUST générer le modèle DEVOPS.md version 0.9 dans son dossier de modèles
 - **AND** les sondes MUST être bornées et restituer leurs ressources
 - **AND** la rubrique Docker MUST être présente quand Docker est détecté sur l’hôte, et la rubrique LXC quand son accès est configuré dans Administration → DevOps
 
+#### Scenario: Déclencher la régénération sur création d’une base Devops
+
+- **WHEN** la création d’une base avec Devops coché est confirmée
+- **THEN** CAB régénère automatiquement le DEVOPS.md général avec la nouvelle base
+- **AND** la publication du modèle général déclenche ensuite la régénération du DEVOPS.md de chaque projet admissible avec la nouvelle référence
+- **AND** une base créée sans la case cochée ne déclenche pas cette régénération
+
 ### Requirement: Copies documentaires des projets
 
 CAB MUST reconstruire DEVOPS.md sous l’identité du projet, en prenant le modèle général courant puis en l’enrichissant avec les données propres au projet. La génération n’ajoute ni Notes locales, ni historique, ni sauvegarde. Les squelettes BUILD.md, DEVELOPMENT_MAP.md, PROJECT.md, README.md et TECHNICAL.md MUST rester sans version de modèle. Une écriture prise en charge par CAB de ces squelettes édités MUST inscrire PROJECT_VERSION lorsqu’il est disponible.
@@ -6310,7 +6317,7 @@ Le titre Instances MUST reprendre l’espace sous le menu horizontal des pages P
 
 - **WHEN** un utilisateur ouvre la fiche du cluster utilisé par CAB
 - **THEN** CAB indique que l’instance est protégée et permet de consulter ses bases
-- **AND** l’API MUST refuser toute mutation de ses réglages d’écoute ou de ses rôles et toute suppression de base avant tout effet sur ce cluster
+- **AND** l’API MUST refuser toute mutation de ses réglages d’écoute, toute modification d’un rôle existant et toute suppression de base avant tout effet sur ce cluster. La création d’une base et de son nouveau rôle dédié suit le scénario de création
 
 ### Requirement: Bases et utilisateurs d’une instance PostgreSQL
 
@@ -6361,6 +6368,16 @@ La fiche du cluster MUST avoir pour titre Base de données et afficher une ligne
 - **WHEN** le tableau présente une base du cluster utilisé par CAB, la base postgres ou une base modèle PostgreSQL
 - **THEN** la corbeille grisée est désactivée et indique que la base est protégée
 - **AND** l’API MUST refuser la suppression avant toute opération destructive
+
+#### Scenario: Créer une base et son rôle dédié
+
+- **WHEN** un administrateur ouvre « Ajouter une base de données » sur la fiche d’une instance
+- **THEN** CAB affiche un Overview avec le nom obligatoire, l’identifiant du nouveau rôle, les droits Connexion, Création de schémas et Objets temporaires, le mot de passe initial et la case Devops
+- **AND** le mot de passe est masqué par défaut, un bouton permet de le révéler et la génération produit 22 caractères comprenant les quatre familles
+- **AND** à la validation, CAB crée la base sous son nom en minuscules, crée le rôle et applique les droits sélectionnés. Il actualise le tableau après succès
+- **AND** CAB protège les bases et les rôles existants, refuse un nom déjà pris et vérifie l’issue de toute création interrompue avant de la déclarer réussie
+- **AND** CAB chiffre le secret conservé dans son stockage avec son mécanisme existant, utilise SCRAM sur PostgreSQL et exclut le secret des réponses, des traces et de l’inventaire
+- **AND** ce parcours est également autorisé sur le cluster de CAB pour la nouvelle base et son nouveau rôle
 
 ### Requirement: Arbitrage de la bascule des candidats TED concurrents
 

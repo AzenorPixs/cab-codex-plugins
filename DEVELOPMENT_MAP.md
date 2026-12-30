@@ -2,7 +2,7 @@
 
 [allow-amending-run-browser-resources](openspec/changes/archive/2026-12-28-allow-amending-run-browser-resources/), code non attribué. Correctif CCAB du cadrage des navigateurs d’un RUN existant. Onze tests PostgreSQL réussis et OpenSpec strict contrôlé. Livraison, activation et retour via l’incident CCAB.
 
-Version : 4.31.5
+Version : 4.31.9
 
 ## Identité PostgreSQL unique de CAB
 
@@ -297,6 +297,12 @@ code non attribué. Reprise d’un report TED dont la base du paquet correspond
 aux bases Git attestées au report et à la reprise. Les 10 tests TED et OpenSpec
 strict ont réussi. L’activation du correctif et la reprise du RUN déclarant
 gardent leurs preuves propres.
+
+[create-devops-instance-database](openspec/changes/archive/2026-12-30-create-devops-instance-database/),
+code non attribué. Création d’une base et d’un rôle dédié depuis la fiche
+d’instance, avec inventaire DevOps et cascade de régénération des relevés.
+OpenSpec strict, seize tests PostgreSQL, Chromium, Firefox et TypeScript
+vérifiés, puis Web et runtime TED actifs attestés et reportés.
 
 [fix-devops-database-table-actions-and-users](openspec/changes/archive/2026-12-29-fix-devops-database-table-actions-and-users/),
 code non attribué. Édition des droits par base et affichage des utilisateurs titulaires

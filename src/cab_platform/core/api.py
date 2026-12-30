@@ -1997,6 +1997,14 @@ class DatabaseInstanceRole(Schema):
     password: SecretStr | None = None
 
 
+class DatabaseInstanceCreation(Schema):
+    database: str = Field(min_length=1, max_length=63)
+    identifier: str = Field(min_length=1, max_length=63)
+    password: SecretStr
+    privileges: list[str] = Field(max_length=3)
+    devops: StrictBool
+
+
 class DatabaseInstanceTarget(Schema):
     database: str = Field(min_length=1, max_length=63)
     oid: int = Field(strict=True, gt=0, le=4294967295)
@@ -2055,6 +2063,15 @@ def change_database_instance_settings(request, major: str, cluster: str, body: D
     principal(request, admin=True)
     return database_instance_result(update, major, cluster, body.server, body.port,
                                     body.expected_server, body.expected_port)
+
+
+@api.post('/devops/database-instances/{major}/{cluster}/create')
+def create_database_in_instance(request, major: str, cluster: str, body: DatabaseInstanceCreation):
+    from cab_platform.database_instances import create_database
+
+    principal(request, admin=True)
+    return database_instance_result(create_database, major, cluster, body.database, body.identifier,
+                                    body.password.get_secret_value(), body.privileges, body.devops)
 
 
 @api.post('/devops/database-instances/{major}/{cluster}/devops')

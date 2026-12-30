@@ -1,6 +1,6 @@
 # Codex Approval Bridge — CAB
 
-Version : 4.31.2
+Version : 4.31.9
 
 ## Composants
 
@@ -315,11 +315,19 @@ DevOps. La colonne Utilisateur(s) présente le propriétaire de la base et
 les rôles de connexion ayant des droits propres à cette base, directs ou
 hérités. Les administrateurs peuvent ouvrir Éditer sur chaque ligne pour
 gérer les droits. Les accès nécessaires au compte applicatif de CAB sont
-protégés. Le drapeau Devops et la suppression sont réservés aux bases
+protégés. La modification du drapeau Devops et la suppression sont
+réservées aux bases
 ordinaires des clusters modifiables. La suppression utilise un Overview
 dédié. L’adresse, le port et les rôles des autres clusters restent
 administrables. À l’installation, CAB cherche le premier port disponible
 à partir de 5432.
+
+Sur une instance en ligne, **Ajouter une base de données** permet à un
+administrateur de créer une base et son rôle dédié, y compris sur l’instance
+CAB. CAB met le nom en minuscules, applique les droits sélectionnés et
+chiffre le mot de passe conservé. La case **Devops** demande l’inclusion dans
+l’inventaire lors de la prochaine génération automatique du DEVOPS.md
+général, suivie de la régénération des relevés des projets.
 
 ## Installation et suivi3.0.3
 La page **Administration → Base de données** présente le compte PostgreSQL

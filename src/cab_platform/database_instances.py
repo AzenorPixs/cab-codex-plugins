@@ -4,11 +4,13 @@ import ipaddress
 import json
 import re
 import socket
+from hashlib import sha256
+from uuid import uuid4
 import subprocess
 from pathlib import PurePosixPath
 
 from django.conf import settings
-from django.db import connection, transaction
+from django.db import DatabaseError, connection, transaction
 from django.utils import timezone
 from psycopg import sql
 
@@ -23,6 +25,7 @@ class InstanceError(RuntimeError):
 PRIVILEGES = ('CONNECT', 'CREATE', 'TEMPORARY')
 CONTROL = '/usr/bin/pg_ctlcluster'
 CONFIG = '/usr/bin/pg_conftool'
+STAGING_PREFIX = '_cab_create_'
 
 
 def identity(major, name):
@@ -323,9 +326,11 @@ def database_list(major, name=None):
         'data', flat=True).first() or {}
     devops = metadata.get('devops_databases', {})
     protected = uses_cab(cluster)
+    databases = [row for row in databases if not row['name'].startswith(STAGING_PREFIX)]
     for row in databases:
-        row['protected'] = protected or is_maintenance_database(row)
-        row['devops'] = not row['protected'] and devops.get(str(row['oid'])) == row['name']
+        maintenance = is_maintenance_database(row)
+        row['protected'] = protected or maintenance
+        row['devops'] = not maintenance and devops.get(str(row['oid'])) == row['name']
         paths = query(cluster, PATHS, database=row['name']) if row['connectable'] else []
         if not paths and row['tablespace'] == 'pg_default':
             paths = [str(directory / 'base' / str(row['oid']))]
@@ -353,10 +358,176 @@ def editable_database(cluster, database, oid):
     return row
 
 
-def save_devops(cluster, row, enabled):
+def catalogue_database(cluster, database):
+    statement = sql.SQL("""
+        SELECT json_build_object('name', datname, 'oid', oid::bigint)
+        FROM pg_database WHERE datname = {}
+    """).format(sql.Literal(database))
+    return query(cluster, statement.as_string())
+
+
+def instance_metadata(cluster):
     key = identity(cluster['major'], cluster['name'])
     settings_row, _ = DatabaseInstance.objects.select_for_update().get_or_create(
         pk=key, defaults={'data': {}})
+    return settings_row
+
+
+def store_created_database(cluster, oid, database, identifier, ciphertext, enabled):
+    metadata = instance_metadata(cluster)
+    records = dict(metadata.data.get('created_databases', {}))
+    records[str(oid)] = {'name': database, 'identifier': identifier, 'ciphertext': ciphertext}
+    marked = dict(metadata.data.get('devops_databases', {}))
+    if enabled:
+        marked[str(oid)] = database
+    metadata.data = {**metadata.data, 'created_databases': records, 'devops_databases': marked}
+    metadata.save(update_fields=['data'])
+
+
+def forget_created_database(cluster, oid):
+    metadata = instance_metadata(cluster)
+    records = dict(metadata.data.get('created_databases', {}))
+    marked = dict(metadata.data.get('devops_databases', {}))
+    records.pop(str(oid), None)
+    marked.pop(str(oid), None)
+    metadata.data = {**metadata.data, 'created_databases': records, 'devops_databases': marked}
+    metadata.save(update_fields=['data'])
+
+
+def validate_identifier(value, diagnostic):
+    if not value or not value.isprintable() or len(value.encode('utf-8')) > 63:
+        raise InstanceError(diagnostic)
+
+
+def encrypted_password(cluster, identifier, password):
+    from .forge_settings import crypt_credential
+
+    key = sha256(f"{identity(cluster['major'], cluster['name'])}/{identifier}".encode()).hexdigest()
+    return crypt_credential('cab-database-' + key[:32], password.encode('utf-8'),
+                            failure='database-instance-password-storage-unavailable').decode('ascii')
+
+
+PASSWORD_SQL_SETTINGS = """
+    SET LOCAL standard_conforming_strings = on;
+    SET LOCAL log_statement = 'none';
+    SET LOCAL log_min_duration_statement = -1;
+    SET LOCAL log_min_duration_sample = -1;
+    SET LOCAL log_min_error_statement = 'panic';
+    SET LOCAL log_transaction_sample_rate = 0;
+    SET LOCAL password_encryption = 'scram-sha-256';
+"""
+
+
+def activate_database(cluster, staging, database, identifier, verifier, privileges):
+    staging_name = sql.Identifier(staging)
+    role = sql.Identifier(identifier)
+    statements = [
+        sql.SQL('BEGIN'),
+        sql.SQL(PASSWORD_SQL_SETTINGS.strip().removesuffix(';')),
+        sql.SQL('CREATE ROLE {} LOGIN PASSWORD {}').format(role, sql.Literal(verifier)),
+        sql.SQL('REVOKE ALL ON DATABASE {} FROM PUBLIC').format(staging_name),
+    ]
+    if privileges:
+        statements.append(sql.SQL('GRANT {} ON DATABASE {} TO {}').format(
+            sql.SQL(', ').join(map(sql.SQL, privileges)), staging_name, role))
+    statements.extend([
+        sql.SQL('ALTER DATABASE {} RENAME TO {}').format(staging_name, sql.Identifier(database)),
+        sql.SQL('ALTER DATABASE {} ALLOW_CONNECTIONS true').format(sql.Identifier(database)),
+        sql.SQL('COMMIT'),
+    ])
+    query(cluster, sql.SQL(';\n').join(statements).as_string() + ';\n')
+
+
+def discard_staging_database(cluster, staging, oid=None):
+    row = catalogue_database(cluster, staging)
+    if row and (oid is None or row['oid'] == oid):
+        query(cluster, sql.SQL('DROP DATABASE {}').format(sql.Identifier(staging)).as_string())
+
+
+def create_database(major: str, name: str, database: str, identifier: str, password: str,
+                    privileges: list[str], enabled: bool) -> dict:
+    database = database.strip().lower()
+    identifier = identifier.strip()
+    validate_identifier(database, 'database-instance-database-invalid')
+    validate_identifier(identifier, 'database-instance-role-invalid')
+    if database.startswith(STAGING_PREFIX) or database in ('postgres', 'template0', 'template1'):
+        raise InstanceError('database-instance-database-protected')
+    if identifier.lower().startswith('pg_'):
+        raise InstanceError('database-instance-role-invalid')
+    if not password or len(password) > 1024 or '\x00' in password:
+        raise InstanceError('database-instance-password-invalid')
+    if len(set(privileges)) != len(privileges) or any(value not in PRIVILEGES for value in privileges):
+        raise InstanceError('database-instance-privilege-invalid')
+
+    staging = STAGING_PREFIX + uuid4().hex
+    with transaction.atomic():
+        lock_host()
+        cluster = resolve(major, name)
+        if catalogue_database(cluster, database):
+            raise InstanceError('database-instance-database-exists')
+        role_exists = sql.SQL('SELECT to_json(EXISTS (SELECT 1 FROM pg_roles WHERE rolname = {}))')
+        if query(cluster, role_exists.format(sql.Literal(identifier)).as_string()):
+            raise InstanceError('database-instance-role-exists')
+        ciphertext = encrypted_password(cluster, identifier, password)
+        verifier = connection.connection.pgconn.encrypt_password(
+            password.encode('utf-8'), identifier.encode('utf-8'), b'scram-sha-256').decode('ascii')
+        create = sql.SQL('CREATE DATABASE {} TEMPLATE template0 ALLOW_CONNECTIONS false')
+        try:
+            query(cluster, create.format(sql.Identifier(staging)).as_string())
+            staged = catalogue_database(cluster, staging)
+            if not staged:
+                raise InstanceError('database-instance-create-unverified')
+            oid = staged['oid']
+            store_created_database(cluster, oid, database, identifier, ciphertext, enabled)
+        except (DatabaseError, InstanceError):
+            discard_staging_database(cluster, staging)
+            raise InstanceError('database-instance-create-failed') from None
+
+    # Persist the encrypted credential before making the database and role usable.
+    activated = True
+    with transaction.atomic():
+        lock_host()
+        current = resolve(major, name)
+        if any(current[key] != cluster[key] for key in ('port', 'directory', 'owner')):
+            raise InstanceError('database-instance-create-unverified')
+        try:
+            activate_database(cluster, staging, database, identifier, verifier, privileges)
+        except InstanceError:
+            try:
+                observed = catalogue_database(cluster, database)
+                if not observed or observed['oid'] != oid:
+                    discard_staging_database(cluster, staging, oid)
+                    forget_created_database(cluster, oid)
+                    activated = False
+            except InstanceError:
+                raise InstanceError('database-instance-create-unverified') from None
+    if not activated:
+        raise InstanceError('database-instance-create-failed')
+    return {'name': database, 'oid': oid, 'devops': enabled}
+
+
+def devops_inventory():
+    metadata = {row.name: row.data.get('devops_databases', {})
+                for row in DatabaseInstance.objects.all() if row.data.get('devops_databases')}
+    if not metadata:
+        return []
+    entries = []
+    for cluster in sorted(clusters(), key=lambda row: (row['major'], row['name'])):
+        marked = metadata.get(identity(cluster['major'], cluster['name']))
+        if not marked or not cluster['status'].startswith('online'):
+            continue
+        rows = query(cluster, """
+            SELECT coalesce(json_agg(json_build_object('oid', oid::bigint, 'name', datname)
+                ORDER BY datname), '[]'::json)
+            FROM pg_database WHERE NOT datistemplate AND datallowconn AND datname <> 'postgres'
+        """)
+        entries.extend((cluster['major'], cluster['name'], str(cluster['port']), row['name'])
+                       for row in rows if marked.get(str(row['oid'])) == row['name'])
+    return entries
+
+
+def save_devops(cluster, row, enabled):
+    settings_row = instance_metadata(cluster)
     entries = dict(settings_row.data.get('devops_databases', {}))
     oid = str(row['oid'])
     if enabled:
@@ -382,7 +553,7 @@ def delete_database(major, name, database, oid):
     cluster = resolve(major, name)
     row = editable_database(cluster, database, oid)
     # The metadata write rolls back if PostgreSQL refuses the drop.
-    save_devops(cluster, row, False)
+    forget_created_database(cluster, oid)
     statement = sql.SQL('DROP DATABASE {}').format(sql.Identifier(row['name']))
     try:
         query(cluster, statement.as_string())
