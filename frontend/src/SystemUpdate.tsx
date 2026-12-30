@@ -206,14 +206,16 @@ export function PackageCatalogActions({engine,compactTarget,disabled=false,befor
   const refreshState=status.data?.refresh[engine]
   const refreshLabel=refreshState?.state==='pending'?'Actualisation demandée…':
     refreshState?.state==='failed'?'Actualisation incomplète. Le dernier relevé disponible est conservé.':''
-  const controls=status.data?.admin&&<div className={compactTarget?'package-catalog-actions package-catalog-actions-compact':'package-catalog-actions'}
-    style={afterUpdate?{flexWrap:'nowrap',whiteSpace:'nowrap'}:undefined}>
-    {beforeRefresh}
-    <button className="secondary-button" type="button" onClick={()=>refresh.mutate()}
+  const refreshButton=<button className="secondary-button" type="button" onClick={()=>refresh.mutate()}
       aria-label={compactTarget?'Actualiser':undefined} title={compactTarget?'Actualiser':undefined}
       disabled={disabled||refresh.isPending||refreshState?.state==='pending'}>
       <ActionIcon path={refreshIcon}/>{!compactTarget&&'Actualiser'}
     </button>
+  const controls=status.data?.admin&&<div className={compactTarget?'package-catalog-actions package-catalog-actions-compact':'package-catalog-actions'}
+    style={afterUpdate?{flexWrap:'nowrap',whiteSpace:'nowrap'}:undefined}>
+    {beforeRefresh?<span style={{display:'inline-flex',alignItems:'center',gap:'inherit'}}>
+      {beforeRefresh}{refreshButton}
+    </span>:refreshButton}
     <button type="button" disabled={disabled||!status.data.counts[engine]} onClick={()=>setView('plan')}
       aria-label={compactTarget?'Mise à jour':undefined} title={compactTarget?'Mise à jour':undefined}>
       <ActionIcon path={updateIcon}/>{!compactTarget&&'Mettre à jour'}

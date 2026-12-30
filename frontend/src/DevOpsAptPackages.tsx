@@ -227,7 +227,7 @@ export function RepositoryDetails({repository,showIndex=true}:{repository:Reposi
   </>
 }
 
-function AddPackage(){
+function AddPackageOverview({busy,close}:{busy:boolean;close:()=>void}){
   const client=useQueryClient()
   const empty={name:'',package:'',linked:'',repositories:{}}
   const [draft,setDraft]=useState<PackageDraft>(empty)
@@ -241,26 +241,32 @@ function AddPackage(){
     discovery.reset()
     register.reset()
   }
-  return <form aria-label="Ajouter un paquet APT" onSubmit={event=>{
-    event.preventDefault()
-    if(discovery.data) register.mutate()
-    else discovery.mutate()
-  }}>
-    <h2>Ajouter un paquet APT</h2>
-    <label>Nom de l’application <input required value={draft.name} onChange={event=>update('name',event.target.value)}/></label>
-    <label>Nom exact du paquet APT <input required value={draft.package} onChange={event=>update('package',event.target.value)}/></label>
-    <label>Paquet APT lié (séparé par des virgules) <input value={draft.linked} onChange={event=>update('linked',event.target.value)}/></label>
-    {Object.entries(discovery.data?.options??{}).filter(([,choices])=>choices.length>1).map(([name,choices])=><label key={name}>
-      Dépôt pour {name} <select required value={draft.repositories[name]??''}
-        onChange={event=>setDraft({...draft,repositories:{...draft.repositories,[name]:event.target.value}})}>
-        <option value="">Choisir un dépôt</option>
-        {choices.map(choice=><option key={choice.id} value={choice.id}>{choice.name} · {choice.version}</option>)}
-      </select>
-    </label>)}
-    <button disabled={discovery.isPending||register.isPending} type="submit">{discovery.data?'Ajouter':'Vérifier'}</button>
-    {(discovery.isError||register.isError)&&<p role="alert">{message(discovery.error??register.error)}</p>}
-    {register.isSuccess&&<p role="status">Paquet ajouté au catalogue.</p>}
-  </form>
+  const pending=discovery.isPending||register.isPending
+  return <Dialog title="Ajouter un paquet APT" close={close} closeLabel={register.isSuccess?'Fermer':'Annuler'} saving={pending}>
+    <form onSubmit={event=>{
+      event.preventDefault()
+      if(pending||busy)return
+      if(discovery.data)register.mutate()
+      else discovery.mutate()
+    }}>
+      <fieldset disabled={pending||busy} style={{border:0,padding:0,margin:0,minWidth:0}}>
+        <label>Nom de l’application <input required value={draft.name} onChange={event=>update('name',event.target.value)}/></label>
+        <label>Nom exact du paquet APT <input required value={draft.package} onChange={event=>update('package',event.target.value)}/></label>
+        <label>Paquets APT liés (séparés par des virgules) <input value={draft.linked} onChange={event=>update('linked',event.target.value)}/></label>
+        {Object.entries(discovery.data?.options??{}).filter(([,choices])=>choices.length>1).map(([name,choices])=><label key={name}>
+          Dépôt pour {name} <select required value={draft.repositories[name]??''}
+            onChange={event=>setDraft({...draft,repositories:{...draft.repositories,[name]:event.target.value}})}>
+            <option value="">Choisir un dépôt</option>
+            {choices.map(choice=><option key={choice.id} value={choice.id}>{choice.name} · {choice.version}</option>)}
+          </select>
+        </label>)}
+        <button type="submit">{discovery.data?'Ajouter':'Vérifier'}</button>
+      </fieldset>
+      {busy&&<p role="status">{message('apt-operation-pending')}</p>}
+      {(discovery.isError||register.isError)&&<p role="alert">{message(discovery.error??register.error)}</p>}
+      {register.isSuccess&&<p role="status">Paquet ajouté au catalogue.</p>}
+    </form>
+  </Dialog>
 }
 
 function EditPackage({row,busy,close}:{row:Package;busy:boolean;close:()=>void}){
@@ -499,6 +505,7 @@ export function DevOpsAptPackages(){
     event.currentTarget.parentElement?.querySelectorAll<HTMLButtonElement>('[role=tab]')[target]?.focus()
   }
   const [selected,setSelected]=useState<Selection>()
+  const [adding,setAdding]=useState(false)
   const query=useQuery({
     queryKey:[endpoint],queryFn:async()=>{
       const data=await api<Catalog>(endpoint)
@@ -512,9 +519,12 @@ export function DevOpsAptPackages(){
   const pkg=selected&&selected.kind!=='source'?data?.packages.find(row=>(row.id??row.package)===selected.name):undefined
   const repo=selected?.kind==='source'?data?.repositories.find(row=>row.id===selected.name):undefined
   return <>
-    <PackageCatalogActions engine="apt" beforeRefresh={tab==='sources'&&data?.admin&&
-      <button className="secondary-button" type="button" disabled={data.busy}
-        onClick={()=>setSelected({kind:'source',name:'new',action:'add'})}>Ajouter un dépôt</button>}/>
+    <PackageCatalogActions engine="apt" beforeRefresh={data?.admin&&(tab==='packages'?
+      <button type="button" className="secondary-button" disabled={data.busy} onClick={()=>setAdding(true)}>
+        Ajouter un paquet APT
+      </button>:
+      <button type="button" className="secondary-button" disabled={data.busy}
+        onClick={()=>setSelected({kind:'source',name:'new',action:'add'})}>Ajouter un dépôt</button>)}/>
     <nav className="table-tabs apt-catalog-tabs" role="tablist" aria-label="Gestion APT">
       {aptTabs.map(({id,label},index)=><button type="button" role="tab" id={`apt-tab-${id}`} key={id}
         aria-selected={tab===id} aria-controls="apt-panel" tabIndex={tab===id?0:-1}
@@ -523,11 +533,9 @@ export function DevOpsAptPackages(){
     <div role="tabpanel" id="apt-panel" aria-labelledby={`apt-tab-${tab}`} tabIndex={0}>
       {query.isError&&<p role="alert">Impossible de lire le catalogue APT.</p>}
       {data?.error&&<p role="status">{message(data.error)}</p>}
-      {tab==='packages'?<>
-        <Packages data={data} open={setSelected}/>
-        {data?.admin&&<AddPackage/>}
-      </>:<Repositories data={data} open={setSelected}/>}
+      {tab==='packages'?<Packages data={data} open={setSelected}/>:<Repositories data={data} open={setSelected}/>}
     </div>
+    {data?.admin&&adding&&<AddPackageOverview busy={data.busy} close={()=>setAdding(false)}/>}
     {selected?.kind!=='source'&&selected?.action==='edit'?
       data?.admin&&pkg&&<EditPackage key={pkg.id??pkg.package} row={pkg} busy={data.busy} close={()=>setSelected(undefined)}/>:
       selected&&<Dialog title={pkg?.name??repo?.name??'Ajouter un dépôt'} close={()=>setSelected(undefined)}>

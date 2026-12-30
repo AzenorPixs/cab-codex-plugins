@@ -282,6 +282,8 @@ Web existant. La publication Debian et l’activation suivent leurs reçus CAB.
 
 ## Navigation DevOps
 
+[move-apt-package-registration-to-overview](openspec/changes/archive/2026-12-29-move-apt-package-registration-to-overview/), code non attribué. L’ajout et la vérification des paquets APT se font dans un Overview ouvert depuis la barre du catalogue. OpenSpec strict, TypeScript/Vite, Chromium et Firefox à 390 et 1440 px, ainsi que le report TED ont été vérifiés. La publication Git à version constante suit son reçu CAB.
+
 [allow-read-only-cab-instance-overview](openspec/changes/archive/2026-12-29-allow-read-only-cab-instance-overview/), code non attribué. Overview de cab en lecture seule. Chromium et Firefox à 390 et 1440 px, OpenSpec strict, TypeScript et report du portail actif attestés. Publication Git suivie par CAB.
 
 [qualify-git-merged-sources-after-ted](openspec/changes/archive/2026-12-30-qualify-git-merged-sources-after-ted/), code non attribué. Preuve Git distincte par chemin fusionné après report TED. Treize tests ciblés et OpenSpec strict vérifiés. Livraison et activation suivent leurs reçus CAB.

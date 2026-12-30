@@ -152,14 +152,31 @@ async function measureCatalogues(routes, aptTabs, profiles, verifyStatus) {
               check(Math.abs(below() - result.below) <= 0.1, label + ' / écart modifié au clavier')
             }
           }
-          const addPackage = () => page.querySelector('form[aria-label="Ajouter un paquet APT"]')
-          const addRepository = () => [...(actions?.querySelectorAll('button') ?? [])]
-            .find(button => button.textContent.trim() === 'Ajouter un dépôt')
+          const toolbarButton = text => [...(actions?.querySelectorAll('button') ?? [])]
+            .find(button => button.textContent.trim() === text)
+          const addPackage = () => toolbarButton('Ajouter un paquet APT')
+          const addRepository = () => toolbarButton('Ajouter un dépôt')
           tabs[0].focus()
           checkTab(0, table)
           if (verifyStatus) {
-            check(Boolean(addPackage()) === Boolean(actions) && !addRepository(),
-              label + ' / formulaire et actions de l’onglet Paquets')
+            const add = addPackage()
+            check(Boolean(add) === Boolean(actions) && !addRepository() && !panel.querySelector('form'),
+              label + ' / actions de l’onglet Paquets')
+            if (add) {
+              const refresh = add.nextElementSibling
+              check(refresh?.textContent.trim() === 'Actualiser' && rect(add).right <= rect(refresh).left + 1 &&
+                rect(add).top < rect(refresh).bottom, label + ' / Ajouter un paquet à gauche d’Actualiser')
+              add.click()
+              await new Promise(done => frame.contentWindow.requestAnimationFrame(done))
+              const dialog = page.querySelector('dialog[open][aria-label="Ajouter un paquet APT"]')
+              const fields = [...(dialog?.querySelectorAll('form label') ?? [])].map(field => field.textContent.trim())
+              check(fields.join('|') === 'Nom de l’application|Nom exact du paquet APT|Paquets APT liés (séparés par des virgules)',
+                label + ' / champs d’ajout du paquet')
+              const close = [...dialog.querySelectorAll('button')].find(button => button.textContent === 'Annuler')
+              close.click()
+              await new Promise(done => frame.contentWindow.requestAnimationFrame(done))
+              check(!page.querySelector('dialog[open]'), label + ' / annulation de l’ajout du paquet')
+            }
           }
           for (const [from, to, key, tableLabel] of [
             [0, 1, 'ArrowRight', 'Dépôts APT'],

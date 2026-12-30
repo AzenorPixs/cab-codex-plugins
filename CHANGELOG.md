@@ -1,5 +1,9 @@
 # Historique des versions
 
+    - 2026-12-30-10-58 - move-apt-package-registration-to-overview
+        * Ouvrir l’ajout de paquet APT depuis un bouton placé à gauche d’Actualiser.
+        * Regrouper la saisie, la vérification des dépôts et l’ajout dans l’Overview.
+
 ## 4.31.6 - 2026-12-30-10-49 - Publié
 
     - 2026-12-30-10-49 - qualify-git-merged-sources-after-ted
