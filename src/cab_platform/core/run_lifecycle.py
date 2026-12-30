@@ -196,6 +196,8 @@ def evaluate(run, *, lock_archive_index=False):
             c.require(issue is None,issue)
         if SessionArchive.objects.filter(run=run).exists():result['action']='archived';return result
         if run.state in ('CLOSED', 'BLOCKED'):
+            from cab_platform.session_stage_progress import require_complete_archive
+            require_complete_archive(run)
             index = archive_index(run, lock=lock_archive_index)
             if index is not None:
                 result['archive_index'] = index
@@ -300,6 +302,9 @@ def archive_session(actor,data):
         raise c.Refused(ARCHIVE_INDEX_OPEN, details={'index': evaluation['archive_index']})
     if ARCHIVE_WORKTREE_PENDING in evaluation['reasons']:
         raise c.Refused(ARCHIVE_WORKTREE_PENDING, details=evaluation['archive_worktree'])
+    from cab_platform.session_stage_progress import require_complete_archive
+    if run.state in ('CLOSED', 'BLOCKED'):
+        require_complete_archive(run)
     c.require(run.state in ('CLOSED', 'BLOCKED') and evaluation['archive_allowed'],'session-not-archivable')
     c.require(data.get('evaluation_digest')==evaluation['evaluation_digest'],'closure-evaluation-stale')
     row=SessionArchive.objects.create(run=run,actor=actor,request_id=request,evidence={'identity':{'project_id':run.project_id,'run_id':run.run_id,'session_id':run.session_id,'generation':run.generation},'evaluation':evaluation})

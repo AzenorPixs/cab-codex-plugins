@@ -1,5 +1,11 @@
 # Historique des versions
 
+## 4.31.8 - 2026-12-30-12-24 - Publié
+
+    - 2026-12-30-12-24 - validate-all-session-stages-before-archival
+        * Enregistrer chaque étape ouverte et validée lors d’une clôture fondée sur une reprise livrée.
+        * Exiger douze validations, y compris les dispenses, avant l’archivage final des sessions à douze étapes.
+
 ## 4.31.7 - 2026-12-30-11-16 - Publié
 
     - 2026-12-30-11-16 - close-development-run-from-delivered-recovery

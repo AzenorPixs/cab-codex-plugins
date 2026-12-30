@@ -3142,6 +3142,9 @@ def command(request,body:Command):
     if name in ('run.inspect_close_recovered_development', 'run.close_recovered_development'):
         from .recovery_replay import close_development
         return close_development(actor, data, apply=name == 'run.close_recovered_development')
+    if name == 'run.recovered_development_stage':
+        from .recovery_replay import development_stage
+        return development_stage(actor, data)
     if name in ('run.inspect_restored_ted_recovery', 'run.resume_restored_ted_recovery'):
         from .run_replacement import recover_restored_ted_run
         return recover_restored_ted_run(actor, data, resume=name.startswith('run.resume_'))

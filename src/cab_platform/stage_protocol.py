@@ -41,6 +41,26 @@ def _requires_delivery(run):
 REVALIDATION_STAGES = (1, 7, 8, 10, 12)
 
 
+def validate_profile_dispensations(run, numbers, active, sequence, request_id):
+    from .stage_substeps import phase
+
+    keys = keys_for(run)
+    for offset, number in enumerate(numbers, 1):
+        attempt = sequence + offset
+        reference = f'revalidation-dispensation-{attempt}'
+        receipt = {'reason': 'revalidation-profile', 'source_request': request_id}
+        entry = {'stage': number, 'attempt': attempt, 'validated': False,
+                 'cab': {'state': 'NOT_REQUIRED', 'dispensation': receipt}}
+        phase(run, keys[number - 1], reference, 'RUNNING', receipt)
+        c.event(run, 'stage-agent-started', {'request_id': reference + '-open',
+                                             'digest': c.digest(entry), 'result': entry})
+        validated = {**entry, 'validated': True}
+        c.event(run, 'stage-agent-validated', {'request_id': reference + '-validate',
+                                               'digest': c.digest(validated), 'result': validated})
+        phase(run, keys[number - 1], reference, 'SKIPPED', receipt)
+        active[str(number)] = validated
+
+
 def transition(current, target, *, restart=False, revalidation=False):
     """Un enchaînement vers l’avant exige la validation et ne saute aucun passage."""
     if revalidation:
@@ -393,7 +413,9 @@ def _begin(actor, data):
     retry_files = retry if recovered_sources is None else None
     if recovered_sources is not None and retry:
         recovered_sources = {**recovered_sources, 'covered_expirations': retry}
-    attempt = protocol.get('sequence',0)+1
+    sequence = protocol.get('sequence', 0)
+    dispensations = range(previous['stage'] + 1, stage) if revalidation and previous else range(0)
+    attempt = sequence + len(dispensations) + 1
     if reservation_plan is not None:
         if not retry_files:
             stage_reservations.release(run, previous)
@@ -420,6 +442,8 @@ def _begin(actor, data):
                 'withdrawn': [path for path, observed in retry_files.items() if observed is None],
                 'write_paths': reservation_plan['write_paths'],
             })
+    if dispensations:
+        validate_profile_dispensations(run, dispensations, active, sequence, key)
     if previous and (previous['stage'] != stage or again):
         old = ChangeStageIteration.objects.filter(run=run,stage__key=keys[previous['stage']-1],
             parent__isnull=True,asynchronous=False,ended_at__isnull=True).first()

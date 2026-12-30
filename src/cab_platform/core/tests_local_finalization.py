@@ -17,7 +17,7 @@ from unittest.mock import Mock, patch
 from django.db import connection, connections
 from django.utils import timezone
 
-from cab_platform import closed_index_recovery, phase_statistics, ted_host
+from cab_platform import closed_index_recovery, phase_statistics, session_stage_progress, ted_host
 from cab_platform.core import commands, recovery_replay, run_finalization, run_lifecycle, run_replacement
 from cab_platform.core import statistics_service as stats
 from cab_platform.core.models import (
@@ -66,23 +66,25 @@ class RecoveredDevelopmentClosureTests(unittest.TestCase):
 
     def test_uncertain_effect_blocks_the_transition(self):
         run = SimpleNamespace(state='BLOCKED', mode='direct', actor=SimpleNamespace(active=True),
-                              suspension='', mandate={}, configuration={},
+                              suspension='', mandate={}, configuration={}, cycle_steps=12,
                               review={'closure': {'branch': 'BLOQUÉ'}})
-        with patch.object(Event.objects, 'filter') as events, patch.object(
+        with patch('cab_platform.stage_protocol.enabled', return_value=True), patch.object(
+            Event.objects, 'filter',
+        ) as events, patch.object(
             run_lifecycle, 'guard', side_effect=commands.Refused('closure-effects-protected'),
         ):
             events.return_value.exists.return_value = True
             with self.assertRaisesRegex(commands.Refused, 'closure-effects-protected'):
                 recovery_replay.development_closure_proof(run, object(), 9)
 
-    def test_close_preserves_original_receipt_and_replays_only_the_response(self):
+    def test_preparation_preserves_the_original_state_and_is_idempotent(self):
         actor = SimpleNamespace(active=True, role='admin', uid=0, pk='admin')
         initial = {'receipt_id': 'blocked', 'branch': 'BLOQUÉ'}
         plan = SimpleNamespace(digest='policy', policy={'nature': 'development'}, save=Mock())
-        run = SimpleNamespace(review={'closure': initial}, state='BLOCKED', cycle_steps=12,
+        run = SimpleNamespace(run_id='initial', review={'closure': initial}, state='BLOCKED', cycle_steps=12,
                               finalization_plan=plan, save=Mock())
         successor = object()
-        proof = {'evidence_digest': 'digest', 'blocked_receipt': 'blocked',
+        proof = {'evidence_digest': 'digest', 'blocked_receipt': 'blocked', 'missing_stages': [8, 9, 10, 11, 12],
                  'delivery': {'archive_path': 'archive', 'delivery_id': 9}}
         data = {'project_id': 'project', 'run_id': 'initial', 'recovery_run_id': 'delivery', 'delivery_id': 9,
                 'request_id': 'close-development', 'evidence_digest': 'digest',
@@ -99,15 +101,78 @@ class RecoveredDevelopmentClosureTests(unittest.TestCase):
                 command(actor, {**data, 'evidence_digest': 'stale'}, apply=True)
             run.save.assert_not_called()
             receipt = command(actor, data, apply=True)
-            self.assertEqual((run.state, plan.phase, receipt['delivered']), ('CLOSED', 'CLOSED', False))
-            self.assertEqual(audit.call_args_list[0].args[2]['blocked_receipt'], initial)
+            self.assertEqual((run.state, receipt['state'], receipt['next_stage']), ('BLOCKED', 'PREPARED', 8))
+            self.assertEqual(run.review['closure'], initial)
             self.assertFalse(receipt['effects_replayed'])
             prior.return_value = SimpleNamespace(data=audit.call_args_list[0].args[2])
             self.assertEqual(command(actor, data, apply=True), receipt)
             with self.assertRaisesRegex(commands.Refused, 'recovered-development-request-conflict'):
                 command(actor, {**data, 'delivery_id': 10}, apply=True)
             self.assertEqual(inspect.call_count, 2)
-            run.save.assert_called_once()
+            run.save.assert_not_called()
+
+    def test_requires_matching_opening_and_validation_for_each_stage(self):
+        active = {str(n): {'attempt': n, 'validated': True} for n in range(1, 13)}
+        events = [{'kind': kind, 'data': {'result': {'stage': n, 'attempt': n, 'validated': validated}}}
+                  for n in range(1, 13)
+                  for kind, validated in (('stage-agent-started', False), ('stage-agent-validated', True))]
+        self.assertEqual(session_stage_progress.unvalidated_stages(active, events, 12), [])
+        self.assertEqual(session_stage_progress.unvalidated_stages(active, events[:-2], 12), [12])
+        active['8']['attempt'] = 19
+        self.assertEqual(session_stage_progress.unvalidated_stages(active, events, 12), [8])
+        run = SimpleNamespace(mode='direct', cycle_steps=12)
+        with patch('cab_platform.stage_protocol.enabled', return_value=True), patch.object(
+            session_stage_progress, 'outstanding_validations', return_value=[8, 12],
+        ):
+            with self.assertRaisesRegex(commands.Refused, 'session-archive-stage-validation-incomplete'):
+                session_stage_progress.require_complete_archive(run)
+            with self.assertRaisesRegex(commands.Refused, 'session-archive-stage-validation-incomplete'):
+                recovery_replay.seal_development(None, run, None, {}, 'close', 'digest')
+
+    def test_recovery_stage_requires_order_and_its_own_opening(self):
+        actor = SimpleNamespace(active=True, role='admin', uid=0, pk='admin')
+        run = SimpleNamespace(project_id='project', cycle_steps=12, configuration={
+            'stage_protocol': {'sequence': 8, 'active': {}, 'current': {}},
+        }, save=Mock())
+        proof = {'missing_stages': [8, 9, 10, 11, 12],
+                 'delivery': {'delivery_id': 633, 'recovery_run': 'delivery', 'closure_receipt': 'sealed'}}
+        data = {'project_id': 'project', 'run_id': 'initial', 'preparation': 'prepared',
+                'request_id': 'stage8', 'stage': 8, 'action': 'open'}
+        command = recovery_replay.development_stage.__wrapped__
+        def find(*args, **kwargs):
+            event = SimpleNamespace(data={'proof': proof})
+            return SimpleNamespace(first=lambda: None, last=lambda: event)
+        with patch('cab_platform.resource_reservations.git_guard'), patch(
+            'cab_platform.resource_reservations.resource_guard',
+        ), patch.object(commands, 'run_scope', return_value=run), patch.object(
+            recovery_replay, 'development_closure_proof', return_value=proof,
+        ), patch.object(Event.objects, 'filter', side_effect=find), patch.object(
+            commands, 'event',
+        ), patch('cab_platform.stage_substeps.phase') as phase:
+            with self.assertRaisesRegex(commands.Refused, 'recovered-development-stage-out-of-order'):
+                command(actor, {**data, 'stage': 9})
+            with self.assertRaisesRegex(commands.Refused, 'stage-attempt-not-current'):
+                command(actor, {**data, 'action': 'validate'})
+            opening = command(actor, data)
+            self.assertFalse(opening['validated'])
+            with self.assertRaisesRegex(commands.Refused, 'stage-already-started'):
+                command(actor, {**data, 'request_id': 'duplicate'})
+            validated = command(actor, {**data, 'request_id': 'validate8', 'action': 'validate'})
+            self.assertTrue(validated['validated'])
+            self.assertEqual(validated['attempt'], opening['attempt'])
+            self.assertFalse(validated['effects_replayed'])
+            self.assertEqual([call.args[3] for call in phase.call_args_list], ['RUNNING', 'SKIPPED'])
+
+    def test_profile_dispensation_records_opening_and_validation_for_same_attempt(self):
+        from cab_platform import stage_protocol
+
+        run = SimpleNamespace(cycle_steps=12, configuration={'cycle_profile': 'publication-12-v1'})
+        active = {}
+        with patch('cab_platform.stage_substeps.phase') as phase, patch.object(commands, 'event') as audit:
+            stage_protocol.validate_profile_dispensations(run, range(1, 3), active, 3, 'preflight')
+        self.assertEqual([call.args[3] for call in phase.call_args_list], ['RUNNING', 'SKIPPED'] * 2)
+        events = [{'kind': call.args[1], 'data': call.args[2]} for call in audit.call_args_list]
+        self.assertEqual(session_stage_progress.unvalidated_stages(active, events, 2), [])
 
 
 def capture_event(run, kind, data):

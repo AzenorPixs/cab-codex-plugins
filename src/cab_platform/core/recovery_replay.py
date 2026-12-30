@@ -208,37 +208,59 @@ def development_coverage(run, successor, source_plan, closure, archive):
     return {'covered_paths': paths, 'qualifications': qualifications}
 
 
+DEVELOPMENT_CLOSURE = 'run-closed-from-delivered-development-recovery'
+DEVELOPMENT_PREPARED = 'recovered-development-closure-prepared'
+
+
+def original_development_block(run):
+    closure = run.review.get('closure') or {}
+    if run.state != 'CLOSED':
+        return closure
+    c.require(closure.get('kind') == 'recovered-development',
+              'recovered-development-original-protected')
+    event = Event.objects.filter(run=run, kind=DEVELOPMENT_CLOSURE, data__receipt=closure).first()
+    c.require(event is not None, 'recovered-development-original-protected')
+    return event.data['blocked_receipt']
+
+
 def development_closure_proof(run, successor, delivery_id):
+    from cab_platform.session_stage_progress import outstanding_validations
+    from cab_platform.stage_protocol import enabled
     from .run_lifecycle import archive_state, guard
     from .run_replacement import TERMINAL
 
-    closure = run.review.get('closure') or {}
-    c.require(run.state == 'BLOCKED' and run.mode == 'direct' and run.actor.active
+    closure = original_development_block(run)
+    c.require(run.state in ('BLOCKED', 'CLOSED') and run.mode == 'direct' and run.actor.active
+              and enabled(run) and run.cycle_steps == 12
               and not run.suspension and not run.mandate.get('legacy_snapshot_id')
               and not run.mandate.get('native_frozen_at') and not run.configuration.get(KEY)
               and closure.get('branch') == BLOCKED
               and Event.objects.filter(run=run, kind='run-closed', data=closure).exists(),
               'recovered-development-original-protected')
     guard(run)
-    c.require(not SessionArchive.objects.filter(run=run).exists()
-              and not GitDelivery.objects.filter(run=run).exists()
+    c.require(not GitDelivery.objects.filter(run=run).exists()
               and not GitFileReservation.objects.filter(active=True, stage_run=run).exists()
               and not GitFileReservation.objects.filter(active=True, git_index__initial_run=run).exists()
               and not Run.objects.filter(project=run.project, change_record_id=run.change_record_id)
                       .exclude(pk=run.pk).exclude(state__in=TERMINAL).exists(),
               'recovered-development-effects-protected')
     plan = FinalizationPlan.objects.get(run=run)
-    c.require(plan.digest == c.digest(plan.policy) and not plan.receipt,
+    previous = run.review.get('closure', {}) if run.state == 'CLOSED' else {}
+    c.require(plan.digest == c.digest(plan.policy) and plan.receipt == previous,
               'recovered-development-original-protected')
     delivery = delivery_proof(run, successor, development=True)
     archive, _ = archive_state(run)
     c.require(delivery['delivery_id'] == delivery_id and delivery['archive_path'] == archive,
               'recovered-development-delivery-divergent')
     snapshots = verify_sources(run, delivery, run.mandate['paths'])
+    missing = outstanding_validations(run)
+    c.require(missing and missing == list(range(missing[0], run.cycle_steps + 1)),
+              'recovered-development-stage-sequence-divergent')
     proof = {'run_id': run.run_id, 'session_id': run.session_id, 'generation': run.generation,
              'project_id': run.project_id, 'framing_digest': run.mandate['framing_digest'],
              'policy_digest': plan.digest, 'blocked_receipt': closure['receipt_id'],
-             'blocked_digest': c.digest(closure), 'delivery': delivery, 'sources': snapshots}
+             'blocked_digest': c.digest(closure), 'delivery': delivery, 'sources': snapshots,
+             'previous_closure': previous, 'missing_stages': missing}
     return {**proof, 'evidence_digest': c.digest(proof)}
 
 
@@ -257,11 +279,10 @@ def close_development(actor, data, *, apply=False):
     resource_guard()
     run = c.run_scope(actor, data['run_id'], data['project_id'], lock=True, owner=False)
     successor = c.run_scope(actor, data['recovery_run_id'], data['project_id'], lock=True, owner=False)
-    kind = 'run-closed-from-delivered-development-recovery'
     if apply:
         key = c.identifier(data['request_id'])
         fingerprint = c.digest(data)
-        previous = Event.objects.filter(run=run, kind=kind, data__request_id=key).first()
+        previous = Event.objects.filter(run=run, kind=DEVELOPMENT_PREPARED, data__request_id=key).first()
         if previous:
             c.require(previous.data['request_digest'] == fingerprint, 'recovered-development-request-conflict')
             return previous.data['receipt']
@@ -271,22 +292,107 @@ def close_development(actor, data, *, apply=False):
     if not apply:
         return {**proof, 'effects_issued': False}
     c.require(data['evidence_digest'] == proof['evidence_digest'], 'recovery-replay-evidence-stale')
-    blocked = run.review['closure']
+    receipt = {'state': 'PREPARED', 'request_id': key, 'run_id': run.run_id,
+               'next_stage': proof['missing_stages'][0], 'evidence_digest': proof['evidence_digest'],
+               'delivery_id': data['delivery_id'], 'effects_replayed': False}
+    c.event(run, DEVELOPMENT_PREPARED, {'request_id': key, 'request_digest': fingerprint, 'proof': proof,
+                                       'receipt': receipt, 'authorization': data['authorization']})
+    return receipt
+
+
+def seal_development(actor, run, prepared, proof, key, fingerprint):
+    from cab_platform.session_stage_progress import outstanding_validations
+
+    c.require(not outstanding_validations(run), 'session-archive-stage-validation-incomplete')
+    blocked = original_development_block(run)
     plan = run.finalization_plan
     receipt = {'receipt_id': key, 'kind': 'recovered-development', 'branch': 'TERMINÉ',
                'policy_digest': plan.digest, 'nature': plan.policy['nature'], 'delivered': False,
                'archive_path': proof['delivery']['archive_path'], 'reused_delivery': proof['delivery'],
-               'blocked_receipt': proof['blocked_receipt'], 'evidence_digest': proof['evidence_digest'],
+               'blocked_receipt': blocked['receipt_id'], 'evidence_digest': prepared.data['proof']['evidence_digest'],
+               'previous_closure': proof['previous_closure'].get('receipt_id'),
                'authority': actor.pk, 'effects_replayed': False}
     run.review = {**run.review, 'closure': receipt}
     run.state, run.stage, run.phase = 'CLOSED', run.cycle_steps, 'CLOSED'
     run.save(update_fields=['review', 'state', 'stage', 'phase', 'updated'])
     plan.receipt, plan.phase, plan.missing = receipt, 'CLOSED', []
     plan.save(update_fields=['receipt', 'phase', 'missing', 'updated'])
-    c.event(run, kind, {'request_id': key, 'request_digest': fingerprint, 'proof': proof,
-                        'blocked_receipt': blocked, 'receipt': receipt, 'authorization': data['authorization']})
+    c.event(run, DEVELOPMENT_CLOSURE, {'request_id': key, 'request_digest': fingerprint, 'proof': proof,
+                                       'blocked_receipt': blocked, 'receipt': receipt,
+                                       'authorization': prepared.data['authorization']})
     c.event(run, 'run-closed', receipt)
     return receipt
+
+
+@transaction.atomic
+def development_stage(actor, data):
+    from cab_platform.change_stage_metrics import keys_for
+    from cab_platform.resource_reservations import git_guard, resource_guard
+    from cab_platform.stage_substeps import phase
+
+    required = {'project_id', 'run_id', 'request_id', 'preparation', 'stage', 'action'}
+    c.require(set(data) == required and data['action'] in ('open', 'validate')
+              and type(data['stage']) is int, 'recovered-development-stage-fields-invalid', 400)
+    c.require(actor.active and actor.role == 'admin' and actor.uid == 0,
+              'recovery-replay-admin-required', 403)
+    git_guard()
+    resource_guard()
+    run = c.run_scope(actor, data['run_id'], data['project_id'], lock=True, owner=False)
+    key = c.identifier(data['request_id'])
+    fingerprint = c.digest(data)
+    # Une validation finale produit aussi le sceau dans la même transaction.
+    kind = 'stage-agent-started' if data['action'] == 'open' else 'stage-agent-validated'
+    prior = Event.objects.filter(run=run, kind=kind, data__request_id=key).first()
+    if prior:
+        c.require(prior.data['digest'] == fingerprint, 'recovered-development-request-conflict')
+        result = prior.data['result']
+        if result['validated'] and result['stage'] == run.cycle_steps:
+            closed = Event.objects.get(run=run, kind=DEVELOPMENT_CLOSURE, data__request_id=key)
+            return {**result, 'closure': closed.data['receipt']}
+        return result
+    prepared = Event.objects.filter(run=run, kind=DEVELOPMENT_PREPARED,
+                                    data__request_id=data['preparation']).last()
+    c.require(prepared is not None, 'recovered-development-preparation-required')
+    old = prepared.data['proof']
+    successor = c.run_scope(actor, old['delivery']['recovery_run'], run.project_id, lock=True, owner=False)
+    proof = development_closure_proof(run, successor, old['delivery']['delivery_id'])
+    c.require(all(proof.get(name) == old.get(name) for name in (
+        'session_id', 'generation', 'framing_digest', 'policy_digest', 'blocked_digest',
+        'delivery', 'sources', 'previous_closure',
+    )), 'recovery-replay-evidence-stale')
+    number = data['stage']
+    c.require(number == proof['missing_stages'][0], 'recovered-development-stage-out-of-order')
+    from cab_platform.stage_protocol import KEY as STAGES, _save
+
+    protocol = run.configuration[STAGES]
+    current = protocol.get('current') or {}
+    pending = current.get('recovered_development') == data['preparation'] and not current.get('validated')
+    basis = {'preparation': data['preparation'], 'delivery_id': proof['delivery']['delivery_id'],
+             'closure_receipt': proof['delivery']['closure_receipt'], 'effects_replayed': False}
+    name = keys_for(run)[number - 1]
+    if data['action'] == 'open':
+        c.require(not current.get('recovered_development') or current.get('validated'),
+                  'stage-already-started')
+        attempt = protocol.get('sequence', 0) + 1
+        current = {'stage': number, 'attempt': attempt, 'validated': False,
+                   'cab': {'state': 'NOT_REQUIRED', 'proof': basis},
+                   'recovered_development': data['preparation']}
+        protocol = {**protocol, 'sequence': attempt}
+        phase(run, name, f'recovered-development-{attempt}', 'RUNNING', basis)
+    else:
+        c.require(pending and current.get('stage') == number, 'stage-attempt-not-current')
+        attempt = current['attempt']
+        current = {**current, 'validated': True}
+    _save(run, {**protocol, 'current': current, 'active': {**protocol['active'], str(number): current}})
+    result = {'stage': number, 'attempt': attempt, 'validated': current['validated'],
+              'cab': current['cab'], 'delivery_id': basis['delivery_id'], 'effects_replayed': False}
+    c.event(run, kind, {'request_id': key, 'digest': fingerprint, 'actor': actor.pk, 'result': result})
+    if data['action'] == 'validate':
+        phase(run, name, f'recovered-development-{attempt}', 'SKIPPED', basis)
+        if number == run.cycle_steps:
+            receipt = seal_development(actor, run, prepared, proof, key, fingerprint)
+            return {**result, 'closure': receipt}
+    return result
 
 
 def verify_sources(run, proof, paths):

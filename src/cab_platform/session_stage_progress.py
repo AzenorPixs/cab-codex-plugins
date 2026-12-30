@@ -89,9 +89,6 @@ def build_progress(run, passages, events, *, reconcile_dispensations=True):
         last_stage = keys[run.stage - 1]
         observed_start = True
 
-    if reconcile_dispensations and observed_start and run.configuration.get('archive_revalidation') is True:
-        from .stage_protocol import REVALIDATION_STAGES
-        without_action.update(set(range(1, len(keys) + 1)).difference(REVALIDATION_STAGES))
     completed.update(keys[number - 1] for number in without_action)
 
     return {
@@ -134,3 +131,37 @@ def refresh_progress(run):
 
 def incomplete(progress):
     return progress.get('completed') is not None and progress['completed'] < progress['total']
+
+
+def unvalidated_stages(active, events, total):
+    """Les deux reçus doivent désigner la tentative encore retenue."""
+    starts, validations = set(), set()
+    for event in events:
+        result = event['data'].get('result', {})
+        step = (result.get('stage'), result.get('attempt'))
+        if event['kind'] == STARTED:
+            starts.add(step)
+        elif event['kind'] == VALIDATED and result.get('validated') is True:
+            validations.add(step)
+    missing = []
+    for number in range(1, total + 1):
+        stage = active.get(str(number), {})
+        version = (number, stage.get('attempt'))
+        if stage.get('validated') is not True or version not in starts or version not in validations:
+            missing.append(number)
+    return missing
+
+
+def require_complete_archive(run):
+    from .core import commands as c
+    from .stage_protocol import enabled
+
+    if run.mode == 'service' or run.cycle_steps != 12 or not enabled(run):
+        return
+    missing = outstanding_validations(run)
+    c.require(not missing, 'session-archive-stage-validation-incomplete', details={'stages': missing})
+
+
+def outstanding_validations(run):
+    events = Event.objects.filter(run=run, kind__in=(STARTED, VALIDATED)).values('kind', 'data')
+    return unvalidated_stages(run.configuration['stage_protocol']['active'], events, run.cycle_steps)
