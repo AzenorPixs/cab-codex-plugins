@@ -12,13 +12,13 @@ import tempfile
 import threading
 from types import SimpleNamespace
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from django.db import connection, connections
 from django.utils import timezone
 
 from cab_platform import closed_index_recovery, phase_statistics, ted_host
-from cab_platform.core import commands, run_finalization, run_lifecycle, run_replacement
+from cab_platform.core import commands, recovery_replay, run_finalization, run_lifecycle, run_replacement
 from cab_platform.core import statistics_service as stats
 from cab_platform.core.models import (
     Actor, Change, ChangeSource, CodingSession, Event, FinalizationPlan, GitDelivery,
@@ -30,6 +30,84 @@ from cab_platform.core.models import (
 MODELS = (Actor, Project, Change, ChangeSource, CodingSession, Run, Event, FinalizationPlan,
           GitSessionIndex, GitSessionEffect, GitDelivery, Maintenance, SessionArchive,
           StatisticsDocument, StatisticsJob, StatisticsLock)
+
+
+class RecoveredDevelopmentClosureTests(unittest.TestCase):
+    def test_coverage_requires_sealed_checks_and_framed_sources(self):
+        examples = (
+            ('engine-change', 'src/engine.py', 'Moteur qualifié'),
+            ('portal-change', 'frontend/Page.tsx', 'Page qualifiée'),
+        )
+        for change, path, criterion in examples:
+            with self.subTest(change=change):
+                old = f'openspec/changes/{change}/tasks.md'
+                archive = f'openspec/changes/archive/2026-01-02-{change}'
+                run = SimpleNamespace(change=change, mandate={'paths': [old, path], 'criteria': [criterion]})
+                successor = SimpleNamespace(project_id='project', run_id='delivery', session_id='native',
+                                            change=change, generation=1, finalization_evidence=Mock(),
+                                            mandate={'paths': [archive + '/tasks.md', path]})
+                payload = {'rule_id': 'verify', 'result': 'passed', 'scope': {
+                    'project_id': 'project', 'run_id': 'delivery', 'session_id': 'native',
+                    'change': change, 'generation': 1,
+                }}
+                row = SimpleNamespace(pk=9, digest=commands.digest(payload), payload=payload)
+                successor.finalization_evidence.filter.return_value.order_by.return_value = [row]
+                closure = {'proofs': [{'id': row.pk, 'digest': row.digest, 'rule_id': 'verify'}]}
+                plan = SimpleNamespace(policy={'checks': [{'id': 'verify', 'criteria': [criterion]}]})
+                proof = recovery_replay.development_coverage(run, successor, plan, closure, archive)
+                self.assertEqual(proof['covered_paths'], [archive + '/tasks.md', path])
+                successor.mandate['paths'].remove(path)
+                with self.assertRaisesRegex(commands.Refused, 'recovered-development-coverage-unproven'):
+                    recovery_replay.development_coverage(run, successor, plan, closure, archive)
+                successor.mandate['paths'].append(path)
+                row.digest = 'divergent'
+                with self.assertRaisesRegex(commands.Refused, 'recovered-development-qualification-divergent'):
+                    recovery_replay.development_coverage(run, successor, plan, closure, archive)
+
+    def test_uncertain_effect_blocks_the_transition(self):
+        run = SimpleNamespace(state='BLOCKED', mode='direct', actor=SimpleNamespace(active=True),
+                              suspension='', mandate={}, configuration={},
+                              review={'closure': {'branch': 'BLOQUÉ'}})
+        with patch.object(Event.objects, 'filter') as events, patch.object(
+            run_lifecycle, 'guard', side_effect=commands.Refused('closure-effects-protected'),
+        ):
+            events.return_value.exists.return_value = True
+            with self.assertRaisesRegex(commands.Refused, 'closure-effects-protected'):
+                recovery_replay.development_closure_proof(run, object(), 9)
+
+    def test_close_preserves_original_receipt_and_replays_only_the_response(self):
+        actor = SimpleNamespace(active=True, role='admin', uid=0, pk='admin')
+        initial = {'receipt_id': 'blocked', 'branch': 'BLOQUÉ'}
+        plan = SimpleNamespace(digest='policy', policy={'nature': 'development'}, save=Mock())
+        run = SimpleNamespace(review={'closure': initial}, state='BLOCKED', cycle_steps=12,
+                              finalization_plan=plan, save=Mock())
+        successor = object()
+        proof = {'evidence_digest': 'digest', 'blocked_receipt': 'blocked',
+                 'delivery': {'archive_path': 'archive', 'delivery_id': 9}}
+        data = {'project_id': 'project', 'run_id': 'initial', 'recovery_run_id': 'delivery', 'delivery_id': 9,
+                'request_id': 'close-development', 'evidence_digest': 'digest',
+                'authorization': 'Le développeur valide la clôture sur preuves.'}
+        command = recovery_replay.close_development.__wrapped__
+        with patch('cab_platform.resource_reservations.git_guard'), patch(
+            'cab_platform.resource_reservations.resource_guard',
+        ), patch.object(commands, 'run_scope', side_effect=[run, successor] * 4), patch.object(
+            recovery_replay, 'development_closure_proof', return_value=proof,
+        ) as inspect, patch.object(Event.objects, 'filter') as events, patch.object(commands, 'event') as audit:
+            prior = events.return_value.first
+            prior.return_value = None
+            with self.assertRaisesRegex(commands.Refused, 'recovery-replay-evidence-stale'):
+                command(actor, {**data, 'evidence_digest': 'stale'}, apply=True)
+            run.save.assert_not_called()
+            receipt = command(actor, data, apply=True)
+            self.assertEqual((run.state, plan.phase, receipt['delivered']), ('CLOSED', 'CLOSED', False))
+            self.assertEqual(audit.call_args_list[0].args[2]['blocked_receipt'], initial)
+            self.assertFalse(receipt['effects_replayed'])
+            prior.return_value = SimpleNamespace(data=audit.call_args_list[0].args[2])
+            self.assertEqual(command(actor, data, apply=True), receipt)
+            with self.assertRaisesRegex(commands.Refused, 'recovered-development-request-conflict'):
+                command(actor, {**data, 'delivery_id': 10}, apply=True)
+            self.assertEqual(inspect.call_count, 2)
+            run.save.assert_called_once()
 
 
 def capture_event(run, kind, data):

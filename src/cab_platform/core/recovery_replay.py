@@ -107,7 +107,7 @@ def _project_coverage(run, stop, delivery, archive, plan):
             'qualifications': _qualifications(run, revision, plan), 'archive_path': origin_archive}
 
 
-def delivery_proof(run, successor):
+def delivery_proof(run, successor, *, development=False):
     from .run_lifecycle import archive_state, terminal_proof
 
     stop = run.configuration.get(KEY, {}).get('blocked_receipt') or run.review.get('closure', {})
@@ -144,6 +144,9 @@ def delivery_proof(run, successor):
         c.require(link.get('archive_path') == archive, 'recovery-replay-archive-divergent', 409)
 
     plan = FinalizationPlan.objects.get(run=run)
+    if development:
+        c.require(same_change and plan.policy['nature'] == 'development' and not plan.policy['requirements'],
+                  'recovered-development-policy-required')
     coverage = _project_coverage(run, stop, delivery, archive, plan) if project_coverage else {}
     source_groups = {(rule['producer'], rule.get('artifact_group', 'release'))
                      for rule in source_plan.policy['requirements'] if rule['kind'] == 'publication'}
@@ -156,7 +159,7 @@ def delivery_proof(run, successor):
         c.require((rule['producer'], group) in source_groups and isinstance(digest, str)
                   and re.fullmatch(r'[0-9a-f]{64}', digest), 'recovery-replay-artifact-unproven', 409)
         artifacts[rule['id']] = digest
-    c.require(artifacts, 'recovery-replay-delivery-required', 409)
+    c.require(artifacts or development, 'recovery-replay-delivery-required', 409)
 
     update_id = None
     if plan.policy.get('post_close_cabu'):
@@ -166,11 +169,124 @@ def delivery_proof(run, successor):
                   and update.result.get('delivery_proof', {}).get('delivery_id') == delivery.pk
                   and update.result['delivery_proof'].get('package_sha256') == closure['artifact_groups'].get('package'),
                   'recovery-replay-installation-unproven', 409)
+    if development:
+        coverage = development_coverage(run, successor, source_plan, closure, archive)
     return {'recovery_run':successor.run_id,'closure_receipt':closure['receipt_id'],
             'closure_digest':c.digest(closure),'delivery_id':delivery.pk,
             'commit':delivery.commit_oid,'version':delivery.version,
             'artifact_source_revision':closure['source_revision'],'archive_path':archive,
             'artifacts':artifacts,'update_request_id':update_id,**coverage}
+
+
+def development_coverage(run, successor, source_plan, closure, archive):
+    """Relie chaque critère initial à un contrôle présent dans le sceau de reprise."""
+    from .run_evidence import identity
+
+    requirements = run.mandate['criteria']
+    scopes = successor.mandate['paths']
+    prefix = 'openspec/changes/' + run.change + '/'
+    paths = [archive + '/' + path.removeprefix(prefix) if path.startswith(prefix) else path
+             for path in run.mandate['paths']]
+    c.require(all(any(path == scope or path.startswith(scope + '/') for scope in scopes)
+                  for path in paths), 'recovered-development-coverage-unproven')
+
+    checks = {rule['id']: rule for rule in source_plan.policy['checks']}
+    selected = {proof['id']: proof for proof in closure['proofs'] if proof['rule_id'] in checks}
+    covered = set()
+    qualifications = []
+    for row in successor.finalization_evidence.filter(pk__in=selected, source='cab-operation').order_by('pk'):
+        proof = selected[row.pk]
+        payload = row.payload
+        rule = proof['rule_id']
+        c.require(row.digest == proof['digest'] == c.digest(payload)
+                  and payload.get('rule_id') == rule and payload.get('result') == 'passed'
+                  and payload.get('scope') == identity(successor),
+                  'recovered-development-qualification-divergent')
+        covered.update(checks[rule]['criteria'])
+        qualifications.append(proof)
+    c.require(requirements and set(requirements) <= covered, 'recovered-development-coverage-unproven')
+    return {'covered_paths': paths, 'qualifications': qualifications}
+
+
+def development_closure_proof(run, successor, delivery_id):
+    from .run_lifecycle import archive_state, guard
+    from .run_replacement import TERMINAL
+
+    closure = run.review.get('closure') or {}
+    c.require(run.state == 'BLOCKED' and run.mode == 'direct' and run.actor.active
+              and not run.suspension and not run.mandate.get('legacy_snapshot_id')
+              and not run.mandate.get('native_frozen_at') and not run.configuration.get(KEY)
+              and closure.get('branch') == BLOCKED
+              and Event.objects.filter(run=run, kind='run-closed', data=closure).exists(),
+              'recovered-development-original-protected')
+    guard(run)
+    c.require(not SessionArchive.objects.filter(run=run).exists()
+              and not GitDelivery.objects.filter(run=run).exists()
+              and not GitFileReservation.objects.filter(active=True, stage_run=run).exists()
+              and not GitFileReservation.objects.filter(active=True, git_index__initial_run=run).exists()
+              and not Run.objects.filter(project=run.project, change_record_id=run.change_record_id)
+                      .exclude(pk=run.pk).exclude(state__in=TERMINAL).exists(),
+              'recovered-development-effects-protected')
+    plan = FinalizationPlan.objects.get(run=run)
+    c.require(plan.digest == c.digest(plan.policy) and not plan.receipt,
+              'recovered-development-original-protected')
+    delivery = delivery_proof(run, successor, development=True)
+    archive, _ = archive_state(run)
+    c.require(delivery['delivery_id'] == delivery_id and delivery['archive_path'] == archive,
+              'recovered-development-delivery-divergent')
+    snapshots = verify_sources(run, delivery, run.mandate['paths'])
+    proof = {'run_id': run.run_id, 'session_id': run.session_id, 'generation': run.generation,
+             'project_id': run.project_id, 'framing_digest': run.mandate['framing_digest'],
+             'policy_digest': plan.digest, 'blocked_receipt': closure['receipt_id'],
+             'blocked_digest': c.digest(closure), 'delivery': delivery, 'sources': snapshots}
+    return {**proof, 'evidence_digest': c.digest(proof)}
+
+
+@transaction.atomic
+def close_development(actor, data, *, apply=False):
+    from cab_platform.resource_reservations import git_guard, resource_guard
+
+    required = {'project_id', 'run_id', 'recovery_run_id', 'delivery_id'}
+    if apply:
+        required |= {'request_id', 'evidence_digest', 'authorization'}
+    c.require(set(data) == required and type(data['delivery_id']) is int and data['delivery_id'] > 0,
+              'recovered-development-fields-invalid', 400)
+    c.require(actor.active and actor.role == 'admin' and actor.uid == 0,
+              'recovery-replay-admin-required', 403)
+    git_guard()
+    resource_guard()
+    run = c.run_scope(actor, data['run_id'], data['project_id'], lock=True, owner=False)
+    successor = c.run_scope(actor, data['recovery_run_id'], data['project_id'], lock=True, owner=False)
+    kind = 'run-closed-from-delivered-development-recovery'
+    if apply:
+        key = c.identifier(data['request_id'])
+        fingerprint = c.digest(data)
+        previous = Event.objects.filter(run=run, kind=kind, data__request_id=key).first()
+        if previous:
+            c.require(previous.data['request_digest'] == fingerprint, 'recovered-development-request-conflict')
+            return previous.data['receipt']
+        c.require(isinstance(data['authorization'], str) and 20 <= len(data['authorization'].strip()) <= 2000,
+                  'recovery-replay-authorization-required', 400)
+    proof = development_closure_proof(run, successor, data['delivery_id'])
+    if not apply:
+        return {**proof, 'effects_issued': False}
+    c.require(data['evidence_digest'] == proof['evidence_digest'], 'recovery-replay-evidence-stale')
+    blocked = run.review['closure']
+    plan = run.finalization_plan
+    receipt = {'receipt_id': key, 'kind': 'recovered-development', 'branch': 'TERMINÉ',
+               'policy_digest': plan.digest, 'nature': plan.policy['nature'], 'delivered': False,
+               'archive_path': proof['delivery']['archive_path'], 'reused_delivery': proof['delivery'],
+               'blocked_receipt': proof['blocked_receipt'], 'evidence_digest': proof['evidence_digest'],
+               'authority': actor.pk, 'effects_replayed': False}
+    run.review = {**run.review, 'closure': receipt}
+    run.state, run.stage, run.phase = 'CLOSED', run.cycle_steps, 'CLOSED'
+    run.save(update_fields=['review', 'state', 'stage', 'phase', 'updated'])
+    plan.receipt, plan.phase, plan.missing = receipt, 'CLOSED', []
+    plan.save(update_fields=['receipt', 'phase', 'missing', 'updated'])
+    c.event(run, kind, {'request_id': key, 'request_digest': fingerprint, 'proof': proof,
+                        'blocked_receipt': blocked, 'receipt': receipt, 'authorization': data['authorization']})
+    c.event(run, 'run-closed', receipt)
+    return receipt
 
 
 def verify_sources(run, proof, paths):

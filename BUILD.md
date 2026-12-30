@@ -1,4 +1,4 @@
-Version : 4.31.3
+Version : 4.31.6
 
 La migration `0039_ccab_incident_table` renomme la table des incidents en `ccab`. Elle conserve les identifiants, relations, preuves, claims et résolutions. Sauvegarder avant migration et vérifier l’empreinte canonique complète du registre avant/après à une frontière coordonnée.
 
@@ -99,6 +99,14 @@ Pour un fichier du projet appartenant au propriétaire non privilégié, CAB vé
 Après un refus de droits, CAB permet de relancer le prévol du même RUN si aucun travail ni effet n’a commencé et qu’aucune réservation n’est détenue. Une nouvelle autorisation administrative revalide le manifeste et les préimages du paquet sur le même ensemble de fichiers et d’empreintes finales. Le refus précédent reste journalisé.
 
 ## Reprise de fin de session
+
+Pour un RUN de développement bloqué dont la reprise liée est livrée et
+clôturée, l’administrateur local peut utiliser
+`run.inspect_close_recovered_development`, puis
+`run.close_recovered_development` avec l’empreinte obtenue et une demande
+stable. CAB contrôle les reçus, les chemins et les critères couverts sur le
+même SID. Il clôture le RUN initial en conservant son reçu de blocage et le
+lien de reprise. Aucun effet de publication ou d’installation n’est émis.
 
 Après une clôture attestée, CAB réévalue l’index privé du même RUN. Il vérifie la provenance des écritures, l’archive, l’identité de l’index et les protections d’effets, puis enregistre une restitution idempotente. Le mode Git suit `core.filemode` et le mode POSIX observé reste dans la preuve. Une divergence reste visible dans l’évaluation de la clôture. L’archivage de session suit la politique autorisée par le développeur.
 

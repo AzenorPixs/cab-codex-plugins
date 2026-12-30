@@ -1,5 +1,11 @@
 # Historique des versions
 
+## 4.31.7 - 2026-12-30-11-16 - Publié
+
+    - 2026-12-30-11-16 - close-development-run-from-delivered-recovery
+        * Clore un RUN de développement bloqué après vérification de sa reprise liée et livrée.
+        * Conserver le reçu de blocage et réutiliser seulement les preuves de la livraison existante.
+
     - 2026-12-30-10-58 - move-apt-package-registration-to-overview
         * Ouvrir l’ajout de paquet APT depuis un bouton placé à gauche d’Actualiser.
         * Regrouper la saisie, la vérification des dépôts et l’ajout dans l’Overview.
