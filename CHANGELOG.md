@@ -1,5 +1,11 @@
 # Historique des versions
 
+## 4.31.6 - 2026-12-30-10-49 - Publié
+
+    - 2026-12-30-10-49 - qualify-git-merged-sources-after-ted
+        * Attester séparément les chemins Git fusionnés à partir du report TED et des contrôles de sources.
+        * Vérifier les empreintes des fichiers fusionnés à l’indexation et sur le commit publié.
+
 ## 4.31.5 - 2026-12-30-01-38 - Publié
 
     - 2026-12-30-01-38 - requalify-git-sources-after-reported-ted

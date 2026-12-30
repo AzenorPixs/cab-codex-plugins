@@ -1695,7 +1695,7 @@ def _command(actor, run, action, args):
     from .resource_reservations import git_guard, resource_guard
     from .stage_reservations import deployment_keys, require_uses
     from .stage_protocol import authority
-    if action in ('report', 'reopen_reported', 'rebase_active_after_cabu'):
+    if action in ('report', 'reopen_reported', 'rebase_active_after_cabu', 'qualify_git_merge'):
         git_guard()
     run = c.run_scope(actor, run.run_id, run.project_id, lock=True, owner=False)
     c.require(selected(run) and actor.pk in (run.actor_id, run.mandate.get('orchestrator_id')),
@@ -1703,6 +1703,10 @@ def _command(actor, run, action, args):
     record = state(run)
     if action == 'status':
         return view(record, run)
+    if action == 'qualify_git_merge':
+        c.require(run.mode == 'direct' and actor.pk == run.actor_id, 'ted-git-merge-owner-required', 403)
+        resource_guard()
+        return qualify_git_merge(run, record, args)
     if ted_recipe.enabled(run):
         c.require(action in ('preflight', 'edit', 'prepare_candidate') and not ted_recipe.sealed(run),
                   'ted-recipe-action-protected', 403)
@@ -1971,6 +1975,111 @@ def require_report(run):
         c.require(state(run).get('state') in ('FALLBACK', 'RESTORED', 'REPORTED'), 'ted-report-required')
 
 
+GIT_MERGE_PROOF = 'ted-git-merge-qualified'
+
+
+def git_merge_chain(receipts, base, historical, current, blob_digest):
+    """Relie des octets Git par reçus successifs, jusqu'au blob reporté."""
+    chain = []
+    for event_id, receipt in receipts:
+        if receipt['target'] != base or blob_digest(receipt['tree']) != current:
+            break
+        chain.append(event_id)
+        previous = blob_digest(receipt['keep_oid'])
+        if previous == historical:
+            return chain
+        if previous is None:
+            break
+        base, current = receipt['previous'], previous
+    raise c.Refused('ted-git-merge-lineage-divergent')
+
+
+def git_merge_proof(run, record, revision):
+    """Relit seulement une preuve liée à la révision Git et au report demandés."""
+    event = Event.objects.filter(
+        run=run, kind=GIT_MERGE_PROOF, data__receipt__source_revision=revision,
+        data__receipt__report_digest=c.digest(record),
+    ).order_by('-pk').first()
+    return {'event': event.pk, **event.data['receipt']} if event else None
+
+
+def qualify_git_merge(run, record, args):
+    from .core.run_evidence import qualified_operations, reported_ted_events, ted_report_rule
+    from .core.run_lifecycle import guard
+    from .git_commit_remove import OID, context
+    from .git_workspaces import view as worktree_view
+    from .preexisting_git import validate_paths
+    from .publication_boundary import frozen
+    from .publication_changelog import git_blob
+    from .session_delivery import _git, git_only_scope
+
+    c.require(set(args) == {'request_id', 'source_revision', 'paths', 'authorization'}
+              and isinstance(args['authorization'], str)
+              and 20 <= len(args['authorization'].strip()) <= 2000, 'ted-git-merge-fields-invalid', 400)
+    key = c.identifier(args['request_id'])
+    fingerprint = c.digest(args)
+    prior = Event.objects.filter(run=run, kind=GIT_MERGE_PROOF, data__request_id=key).first()
+    if prior:
+        c.require(prior.data['fingerprint'] == fingerprint, 'ted-git-merge-request-conflict')
+        return prior.data['receipt']
+
+    c.working(run)
+    guard(run, allow_measurement=True)
+    stage = run.configuration.get('stage_protocol', {}).get('current', {})
+    c.require(run.mode == 'direct' and git_only_scope(run) and not run.suspension and not run.review
+              and not run.mandate.get('native_frozen_at') and not run.mandate.get('legacy_snapshot_id')
+              and stage.get('stage') == 10 and stage.get('validated') and not frozen(run)
+              and record.get('profile') == ted_web.PROFILE and record.get('state') == 'REPORTED',
+              'ted-git-merge-qualification-protected')
+    paths = validate_paths(args['paths'])
+    c.require(0 < len(paths) <= 32 and set(paths) <= set(record['files']) & set(run.mandate['paths']),
+              'ted-git-merge-paths-outside-report', 403)
+    revision = c.revision(run)
+    c.require(revision == args['source_revision'], 'ted-git-merge-source-stale')
+    plan = FinalizationPlan.objects.get(run=run)
+    c.require(any(ted_report_rule(rule) for rule in plan.policy.get('requirements', ())),
+              'ted-git-merge-contract-required')
+    checks = qualified_operations(run, revision)
+    c.require(checks and set(checks) == {rule['id'] for rule in plan.policy['checks']},
+              'ted-git-merge-checks-required')
+    operations = list(Operation.objects.filter(run=run, pk__in=checks.values(),
+                                              source_revision=revision))
+    c.require(len(operations) == len(set(checks.values())) and all(
+        op.receipt.get('execution_environment') == 'sandbox' and not op.request.get('ted_environment')
+        and op.receipt_digest == c.digest(op.receipt) for op in operations
+    ), 'ted-git-merge-checks-not-source-only')
+
+    witness = reported_ted_events(run, record)
+    workspace = worktree_view(run)
+    c.require(workspace['state'] == 'PREPARED', 'ted-git-merge-worktree-required')
+    history = [(event.pk, event.data['receipt']) for event in Event.objects.filter(
+        run=run, kind='git-worktree-open-index-reconciled', pk__gt=witness['report_event'],
+        data__receipt__state='RECONCILED',
+    ).order_by('-pk')[:128]]
+    root = deployment_source_root(run)
+    options, env = context(run.project)
+    proofs = {}
+    for name in paths:
+        historical = record['files'][name]['current']
+        current = file(run, root, name)['digest']
+        c.require(historical and current and current != historical, 'ted-git-merge-path-not-divergent')
+
+        def blob_digest(tree):
+            c.require(OID.fullmatch(tree or ''), 'ted-git-merge-tree-invalid')
+            blob = git_blob(_git, run.project, options, env, f'{tree}:{name}')
+            return hashlib.sha256(blob).hexdigest() if blob is not None else None
+
+        chain = git_merge_chain(history, workspace['base'], historical, current, blob_digest)
+        proofs[name] = {'ted_sha256': historical, 'git_sha256': current, 'reconciliation_events': chain}
+    c.require(c.revision(run) == revision, 'ted-git-merge-source-stale')
+    receipt = {'request_id': key, 'source_revision': revision, 'paths': proofs,
+               'report_digest': witness['report_digest'], 'report_event': witness['report_event'],
+               'checks': checks, 'effects_issued': False}
+    c.event(run, GIT_MERGE_PROOF, {'request_id': key, 'fingerprint': fingerprint,
+                                 'authorization': args['authorization'], 'receipt': receipt})
+    return receipt
+
+
 def require_reported_sources(run, paths):
     record = state(run)
     if record.get('state') in ('FALLBACK', 'RESTORED'):
@@ -1984,9 +2093,17 @@ def require_reported_sources(run, paths):
     if not relevant:
         return
     root = deployment_source_root(run)
+    proof = None
     for source in relevant:
         require_report(run)
-        c.require(file(run, root, source)['digest'] == record['files'][source]['current'],
+        current = file(run, root, source)['digest']
+        historical = record['files'][source]['current']
+        if current == historical:
+            continue
+        if proof is None:
+            proof = git_merge_proof(run, record, c.revision(run)) or {}
+        approved = proof.get('paths', {}).get(source, {})
+        c.require(approved.get('ted_sha256') == historical and approved.get('git_sha256') == current,
                   'ted-source-drift:' + source)
 
 

@@ -401,7 +401,7 @@ def reported_ted_events(run, record):
             'report_digest': c.digest(record), 'ted_revision': record['review']}
 
 
-def verify_reported_ted_commit(delivery, record):
+def verify_reported_ted_commit(delivery, record, git_proof=None):
     from hashlib import sha256
     from pathlib import PurePosixPath
     from cab_platform.git_commit_remove import OID, context
@@ -411,21 +411,27 @@ def verify_reported_ted_commit(delivery, record):
     c.require(OID.fullmatch(commit or ''), 'ted-finalization-commit-missing')
     project = delivery.project
     options, env = context(project)
+    merged = git_proof['paths'] if git_proof else {}
+    c.require(set(merged) <= set(record['files']), 'ted-finalization-source-unsafe')
     for name, item in record['files'].items():
-        if item['baseline'] == item['current']:
+        if item['baseline'] == item['current'] and name not in merged:
             continue
+        expected = item['current']
+        if name in merged:
+            c.require(merged[name]['ted_sha256'] == expected, 'ted-finalization-commit-divergent')
+            expected = merged[name]['git_sha256']
         path = PurePosixPath(name)
         c.require(path.parts and str(path) == name and not path.is_absolute()
                   and not any(part in ('..', '.') or part in c.PROTECTED for part in path.parts)
                   and not c.SECRET.search(name), 'ted-finalization-source-unsafe')
         result = _git(project, options, env, 'cat-file', 'blob', f'{commit}:{name}')
-        c.require(result.returncode == 0 and sha256(result.stdout).hexdigest() == item['current'],
+        c.require(result.returncode == 0 and sha256(result.stdout).hexdigest() == expected,
                   'ted-finalization-commit-divergent')
 
 
 def capture_reported_ted(plan):
     from cab_platform.git_workspaces import source_projection_delivery
-    from cab_platform.ted_host import selected, state
+    from cab_platform.ted_host import git_merge_proof, selected, state
 
     rules = [rule for rule in plan.policy['requirements'] if ted_report_rule(rule)]
     run = plan.run
@@ -448,7 +454,14 @@ def capture_reported_ted(plan):
         return
     try:
         witness = reported_ted_events(run, record)
-        verify_reported_ted_commit(delivery, record)
+        git_proof = git_merge_proof(run, record, revision)
+        if git_proof:
+            c.require(git_proof['report_event'] == witness['report_event'],
+                      'ted-finalization-report-missing')
+            verify_reported_ted_commit(delivery, record, git_proof)
+            witness = {**witness, 'git_source_qualification': git_proof}
+        else:
+            verify_reported_ted_commit(delivery, record)
     except (KeyError, OSError, TypeError, ValueError, c.Refused):
         return
     for rule in rules:

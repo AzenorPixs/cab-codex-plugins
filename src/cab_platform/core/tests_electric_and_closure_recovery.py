@@ -357,6 +357,7 @@ class ReportedTedEvidenceTests(unittest.TestCase):
         with patch('cab_platform.git_workspaces.source_projection_delivery', return_value=delivery), \
                 patch('cab_platform.ted_host.selected', return_value=True), \
                 patch('cab_platform.ted_host.state', return_value=self.record), \
+                patch('cab_platform.ted_host.git_merge_proof', return_value=None), \
                 patch.object(run_evidence.RunEvidence.objects, 'filter') as existing, \
                 patch.object(run_evidence, 'reported_ted_events',
                              return_value={'report_digest': commands.digest(self.record)}) as witness, \
@@ -537,6 +538,71 @@ class ReportedTedGitSourceChecksTests(unittest.TestCase):
             events.return_value.exists.return_value = True
             with self.assertRaisesRegex(commands.Refused, 'ted-finalization-report-missing'):
                 self.host.reported_git_source_verification(self.run, self.record, self.check)
+
+
+class ReportedTedGitMergeProofTests(unittest.TestCase):
+    def test_chain_preserves_anchors_across_consecutive_merges(self):
+        from cab_platform.ted_host import git_merge_chain
+
+        history = [
+            (8, {'target': 'main-3', 'tree': 'tree-3', 'keep_oid': 'before-3', 'previous': 'main-2'}),
+            (7, {'target': 'main-2', 'tree': 'tree-2', 'keep_oid': 'before-2', 'previous': 'main-1'}),
+        ]
+        blobs = {'tree-3': 'published', 'before-3': 'intermediate',
+                 'tree-2': 'intermediate', 'before-2': 'deployed'}
+        self.assertEqual(git_merge_chain(history, 'main-3', 'deployed', 'published', blobs.get), [8, 7])
+        blobs['tree-2'] = 'mismatched'
+        with self.assertRaisesRegex(commands.Refused, 'ted-git-merge-lineage-divergent'):
+            git_merge_chain(history, 'main-3', 'deployed', 'published', blobs.get)
+
+    def test_unrelated_commit_cannot_reuse_an_old_lineage(self):
+        from cab_platform.ted_host import git_merge_chain
+
+        history = [(8, {'target': 'proved', 'tree': 'after', 'keep_oid': 'before', 'previous': 'main'})]
+        blobs = {'after': 'new', 'before': 'old'}
+        with self.assertRaisesRegex(commands.Refused, 'ted-git-merge-lineage-divergent'):
+            git_merge_chain(history, 'other', 'old', 'new', blobs.get)
+        with self.assertRaisesRegex(commands.Refused, 'ted-git-merge-lineage-divergent'):
+            git_merge_chain(history, 'proved', 'old', 'unrelated', blobs.get)
+
+    def test_publication_compares_merged_blob_even_for_unchanged_ted_file(self):
+        from hashlib import sha256
+
+        name = 'frontend/src/example.ts'
+        historical = sha256(b'deployed').hexdigest()
+        current = sha256(b'after merge').hexdigest()
+        record = {'files': {name: {'baseline': historical, 'current': historical}}}
+        proof = {'paths': {name: {'ted_sha256': historical, 'git_sha256': current}}}
+        delivery = SimpleNamespace(commit_oid='b' * 40, project=object())
+        with (patch('cab_platform.git_commit_remove.context', return_value=(None, {})),
+              patch('cab_platform.session_delivery._git') as git):
+            git.return_value = SimpleNamespace(returncode=0, stdout=b'after merge')
+            run_evidence.verify_reported_ted_commit(delivery, record, proof)
+            self.assertEqual(record['files'][name]['current'], historical)
+            git.return_value.stdout = b'unrelated'
+            with self.assertRaisesRegex(commands.Refused, 'ted-finalization-commit-divergent'):
+                run_evidence.verify_reported_ted_commit(delivery, record, proof)
+
+    def test_indexing_checks_exact_path_and_both_fingerprints(self):
+        from cab_platform import ted_host
+
+        name = 'frontend/src/example.ts'
+        other = 'frontend/src/other.ts'
+        run = object()
+        record = {'profile': 'active-web', 'state': 'REPORTED', 'files': {
+            name: {'current': 'old'}, other: {'current': 'different'},
+        }}
+        proof = {'paths': {name: {'ted_sha256': 'old', 'git_sha256': 'new'}}}
+        with (patch.object(ted_host, 'state', return_value=record),
+              patch.object(ted_host, 'require_report'),
+              patch.object(ted_host, 'deployment_source_root', return_value='/tmp'),
+              patch.object(ted_host, 'file', return_value={'digest': 'new'}),
+              patch.object(commands, 'revision', return_value='revision'),
+              patch.object(ted_host, 'git_merge_proof', return_value=proof) as read):
+            ted_host.require_reported_sources(run, [name])
+            read.assert_called_once_with(run, record, 'revision')
+            with self.assertRaisesRegex(commands.Refused, 'ted-source-drift:frontend/src/other.ts'):
+                ted_host.require_reported_sources(run, [other])
 
 
 class WorktreeAccessTests(unittest.TestCase):

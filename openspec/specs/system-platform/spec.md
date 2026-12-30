@@ -5612,6 +5612,14 @@ Lorsqu’un contrat exige le producteur natif ted-host, CAB MUST reconnaître le
 - **AND** une opération d’écriture ou de déploiement reste soumise au routage TED normal
 - **AND** un contrôle de sources MUST NOT tenir lieu de nouveau contrôle sur le service actif ni remplacer la comparaison de la preuve TED au commit publié
 
+#### Scenario: Publier un fichier fusionné grâce à une preuve Git distincte
+
+- **WHEN** la publication Git seule d’un RUN reporté sous TED porte sur un chemin fusionné explicitement autorisé
+- **THEN** CAB MUST retrouver les octets du report dans une chaîne continue de reçus de rapprochement du même RUN, vérifier les octets de l’arbre Git final et les contrôles de sources en lecture seule sur la révision courante
+- **AND** CAB MUST enregistrer une preuve Git bornée au chemin, à ses empreintes, au report historique et à la révision des sources
+- **AND** la publication et la clôture MUST comparer le blob du commit à l’empreinte Git autorisée et conserver le reçu TED pour le déploiement d’origine
+- **AND** une preuve périmée, un chemin non autorisé ou une chaîne divergente MUST être refusé avant effet, tandis qu’une demande identique retrouve son reçu
+
 ### Requirement: Inventaire des paquets système
 CAB MUST collecter les paquets Debian installés, les applications Flatpak système et lire les paquets Github du catalogue CAB. CAB MUST conserver dans la table PostgreSQL `devops` le dernier relevé réussi par source, sa provenance, sa date et le résultat de la dernière tentative. L’API d’inventaire MUST exiger une authentification et lire la table sans lancer de collecte.
 
