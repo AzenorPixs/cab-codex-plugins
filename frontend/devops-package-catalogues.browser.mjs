@@ -148,10 +148,19 @@ async function measureCatalogues(routes, aptTabs, profiles, verifyStatus) {
               panel?.getAttribute('aria-labelledby') === tabs[index].id &&
               panel.querySelector('table')?.getAttribute('aria-label') === tableLabel,
             label + ' / onglet APT ' + tableLabel)
-            check(Math.abs(below() - result.below) <= 0.1, label + ' / écart modifié au clavier')
+            if (index === 0 || !actions || !verifyStatus) {
+              check(Math.abs(below() - result.below) <= 0.1, label + ' / écart modifié au clavier')
+            }
           }
+          const addPackage = () => page.querySelector('form[aria-label="Ajouter un paquet APT"]')
+          const addRepository = () => [...(actions?.querySelectorAll('button') ?? [])]
+            .find(button => button.textContent.trim() === 'Ajouter un dépôt')
           tabs[0].focus()
           checkTab(0, table)
+          if (verifyStatus) {
+            check(Boolean(addPackage()) === Boolean(actions) && !addRepository(),
+              label + ' / formulaire et actions de l’onglet Paquets')
+          }
           for (const [from, to, key, tableLabel] of [
             [0, 1, 'ArrowRight', 'Dépôts APT'],
             [1, 0, 'ArrowLeft', table],
@@ -162,6 +171,24 @@ async function measureCatalogues(routes, aptTabs, profiles, verifyStatus) {
             await new Promise(done => frame.contentWindow.requestAnimationFrame(done))
             checkTab(to, tableLabel)
             if (verifyStatus && to === 1) {
+              const add = addRepository()
+              check(!addPackage() && !panel.querySelector('[aria-label="Ajouter un dépôt"]') &&
+                Boolean(add) === Boolean(actions), label + ' / commandes de l’onglet Dépôts')
+              if (add) {
+                const refresh = add.nextElementSibling
+                check(refresh?.textContent.trim() === 'Actualiser' && rect(add).right <= rect(refresh).left + 1 &&
+                  rect(add).top < rect(refresh).bottom, label + ' / Ajouter un dépôt à gauche d’Actualiser')
+                add.click()
+                await new Promise(done => frame.contentWindow.requestAnimationFrame(done))
+                const dialog = page.querySelector('dialog[open][aria-label="Ajouter un dépôt"]')
+                const fields = [...(dialog?.querySelectorAll('form label') ?? [])].map(field => field.textContent.trim())
+                check(fields.includes('URL du dépôt') && fields.includes('URL de la clé GPG'),
+                  label + ' / dialogue existant d’ajout de dépôt')
+                const close = [...dialog.querySelectorAll('button')].find(button => button.textContent === 'Fermer')
+                close.click()
+                await new Promise(done => frame.contentWindow.requestAnimationFrame(done))
+                check(!dialog.isConnected, label + ' / fermeture sans soumission')
+              }
               const repositories = panel.querySelector('table')
               const headers = [...repositories.querySelectorAll('th')].map(cell => cell.textContent)
               check(headers.join('|') === 'Logo|Nom du dépôt|URL du dépôt|Suite|Clé GPG|État|Horodatage|Actions',

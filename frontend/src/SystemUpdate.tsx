@@ -182,8 +182,8 @@ export function PackageUpdateIndicator({open}:{open:()=>void}){
   </button>
 }
 
-export function PackageCatalogActions({engine,compactTarget,disabled=false,afterUpdate}:{
-  engine:Engine;compactTarget?:RefObject<HTMLDivElement|null>;disabled?:boolean;afterUpdate?:ReactNode
+export function PackageCatalogActions({engine,compactTarget,disabled=false,beforeRefresh,afterUpdate}:{
+  engine:Engine;compactTarget?:RefObject<HTMLDivElement|null>;disabled?:boolean;beforeRefresh?:ReactNode;afterUpdate?:ReactNode
 }){
   const client=useQueryClient()
   const status=useCatalogStatus()
@@ -208,6 +208,7 @@ export function PackageCatalogActions({engine,compactTarget,disabled=false,after
     refreshState?.state==='failed'?'Actualisation incomplète. Le dernier relevé disponible est conservé.':''
   const controls=status.data?.admin&&<div className={compactTarget?'package-catalog-actions package-catalog-actions-compact':'package-catalog-actions'}
     style={afterUpdate?{flexWrap:'nowrap',whiteSpace:'nowrap'}:undefined}>
+    {beforeRefresh}
     <button className="secondary-button" type="button" onClick={()=>refresh.mutate()}
       aria-label={compactTarget?'Actualiser':undefined} title={compactTarget?'Actualiser':undefined}
       disabled={disabled||refresh.isPending||refreshState?.state==='pending'}>

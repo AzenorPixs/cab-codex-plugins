@@ -1,6 +1,6 @@
 # Codex Approval Bridge — CAB
 
-Version : 4.31.1
+Version : 4.31.2
 
 ## Composants
 
@@ -114,8 +114,10 @@ APT, GitHub et Flatpak. Les mises à jour de paquets sont soumises à confirmati
 dans un Overview qui affiche les versions et les changements prévus.
 
 La page APT présente le catalogue CAB et les dépôts de l’hôte dans deux
-onglets. Codex correspond au paquet `chatgpt`. Le formulaire accepte le nom
-exact du paquet et une liste de paquets liés. L’installation inclut les
+onglets. Codex correspond au paquet `chatgpt`. Dans l’onglet Paquets, le
+formulaire accepte le nom exact du paquet et une liste de paquets liés.
+Dans l’onglet Dépôts, le bouton « Ajouter un dépôt » précède « Actualiser »
+dans l’en-tête et ouvre le dialogue de création de dépôt. L’installation inclut les
 recommandations. La confirmation de désinstallation expose les paquets liés
 retirables et les motifs de conservation. Une fiche de dépôt parcourt ses
 index et affiche la clé de signature disponible. Dans l’onglet Dépôts, la première

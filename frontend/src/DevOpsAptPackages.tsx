@@ -512,7 +512,9 @@ export function DevOpsAptPackages(){
   const pkg=selected&&selected.kind!=='source'?data?.packages.find(row=>(row.id??row.package)===selected.name):undefined
   const repo=selected?.kind==='source'?data?.repositories.find(row=>row.id===selected.name):undefined
   return <>
-    <PackageCatalogActions engine="apt"/>
+    <PackageCatalogActions engine="apt" beforeRefresh={tab==='sources'&&data?.admin&&
+      <button className="secondary-button" type="button" disabled={data.busy}
+        onClick={()=>setSelected({kind:'source',name:'new',action:'add'})}>Ajouter un dépôt</button>}/>
     <nav className="table-tabs apt-catalog-tabs" role="tablist" aria-label="Gestion APT">
       {aptTabs.map(({id,label},index)=><button type="button" role="tab" id={`apt-tab-${id}`} key={id}
         aria-selected={tab===id} aria-controls="apt-panel" tabIndex={tab===id?0:-1}
@@ -521,13 +523,11 @@ export function DevOpsAptPackages(){
     <div role="tabpanel" id="apt-panel" aria-labelledby={`apt-tab-${tab}`} tabIndex={0}>
       {query.isError&&<p role="alert">Impossible de lire le catalogue APT.</p>}
       {data?.error&&<p role="status">{message(data.error)}</p>}
-      {tab==='packages'?<Packages data={data} open={setSelected}/>:<>
-        {data?.admin&&<Icon action="add" disabled={data.busy}
-          click={()=>setSelected({kind:'source',name:'new',action:'add'})}/>}
-        <Repositories data={data} open={setSelected}/>
-      </>}
+      {tab==='packages'?<>
+        <Packages data={data} open={setSelected}/>
+        {data?.admin&&<AddPackage/>}
+      </>:<Repositories data={data} open={setSelected}/>}
     </div>
-    {data?.admin&&<AddPackage/>}
     {selected?.kind!=='source'&&selected?.action==='edit'?
       data?.admin&&pkg&&<EditPackage key={pkg.id??pkg.package} row={pkg} busy={data.busy} close={()=>setSelected(undefined)}/>:
       selected&&<Dialog title={pkg?.name??repo?.name??'Ajouter un dépôt'} close={()=>setSelected(undefined)}>

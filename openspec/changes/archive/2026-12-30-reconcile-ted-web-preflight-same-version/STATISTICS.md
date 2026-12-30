@@ -2,20 +2,20 @@
 
 <!-- CAB_STATISTICS_CURRENT_V1 -->
 
-Change : `reconcile-ted-web-preflight-same-version` · état local : `working`. Les valeurs absentes restent N/A.
+Change : `reconcile-ted-web-preflight-same-version` · état local : `archived`. Les valeurs absentes restent N/A.
 
 ## 1. Statistiques générales et décisions
 
 | Mesure | Valeur | Preuve ou limite |
 | --- | --- | --- |
-| Durée globale | 1041.859875 | Bornes serveur et union des périodes fermées. |
-| Durée hors pauses et attentes | 1041.859875 | Bornes serveur et union des périodes fermées. |
-| Tokens d’entrée | 7556020 | Périodes CAB : bornes et empreintes de l’export. |
-| Tokens de sortie | 13022 | Périodes CAB : bornes et empreintes de l’export. |
-| Tokens de raisonnement | 2923 | Périodes CAB : bornes et empreintes de l’export. |
-| Tokens de cache lus | 7509798 | Périodes CAB : bornes et empreintes de l’export. |
-| Tokens de cache écrits | 0 | Périodes CAB : bornes et empreintes de l’export. |
-| Total natif des tokens | 7569042 | Périodes CAB : bornes et empreintes de l’export. |
+| Durée globale | N/A | Mesure absente ou périmètre exhaustif non identifiable |
+| Durée hors pauses et attentes | N/A | Mesure absente ou périmètre exhaustif non identifiable |
+| Tokens d’entrée | N/A | Mesure absente ou périmètre exhaustif non identifiable |
+| Tokens de sortie | N/A | Mesure absente ou périmètre exhaustif non identifiable |
+| Tokens de raisonnement | N/A | Mesure absente ou périmètre exhaustif non identifiable |
+| Tokens de cache lus | N/A | Mesure absente ou périmètre exhaustif non identifiable |
+| Tokens de cache écrits | N/A | Mesure absente ou périmètre exhaustif non identifiable |
+| Total natif des tokens | N/A | Mesure absente ou périmètre exhaustif non identifiable |
 | Compactions achevées | N/A | Mesure absente ou périmètre exhaustif non identifiable |
 | Demandes d’autorisation distinctes | N/A | Mesure absente ou périmètre exhaustif non identifiable |
 | Demandes approuvées | N/A | Mesure absente ou périmètre exhaustif non identifiable |
@@ -29,7 +29,12 @@ Change : `reconcile-ted-web-preflight-same-version` · état local : `working`. 
 | coder | codex | N/A | N/A |
 
 
-Provenance : change-periods:657c6107b2bd6f4ddb941c672e0b998831605cfd40135c6d6761c8b0e84fe597
+Provenance : change-periods:3e1f189c0cac176cd61292fbb2de8c4bb64ff3141c13be834fc970e942e3f7ae
+
+| RUN | Rôle | Session | Fin native | Travail (s) | Entrants | Sortants | Cache lu | Cache écrit |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| SCM-TED-SAME-VERSION-PREFLIGHT-CICD-20261229 | coder | 01a2c336-8302-7093-b1fe-8ef7f52bba47 | 2026-12-29T23:38:23.239000+00:00 | 1695.371239 | 82388941 | 51410 | 82248558 | 0 |
+
 
 ## 2. Messages et outils
 
@@ -59,15 +64,15 @@ Provenance : change-periods:657c6107b2bd6f4ddb941c672e0b998831605cfd40135c6d6761
 | Commandes exécutées | N/A | Mesure absente ou périmètre exhaustif non identifiable |
 | Commandes réussies | N/A | Mesure absente ou périmètre exhaustif non identifiable |
 | Commandes en échec | N/A | Mesure absente ou périmètre exhaustif non identifiable |
-| Tests exécutés dans le bilan final | 16 | Reçus de runners unittest terminés, référencés par la revue ; aucune déclaration LLM. |
-| Tests finaux réussis | 16 | Reçus de runners unittest terminés, référencés par la revue ; aucune déclaration LLM. |
+| Tests exécutés dans le bilan final | 161 | Reçus de runners unittest terminés, référencés par la revue ; aucune déclaration LLM. |
+| Tests finaux réussis | 161 | Reçus de runners unittest terminés, référencés par la revue ; aucune déclaration LLM. |
 | Tests finaux échoués | 0 | Reçus de runners unittest terminés, référencés par la revue ; aucune déclaration LLM. |
 | Fichiers ayant passé un contrôle syntaxique | N/A | Mesure absente ou périmètre exhaustif non identifiable |
 | Validations OpenSpec standard réussies | N/A | Mesure absente ou périmètre exhaustif non identifiable |
 | Validations OpenSpec standard échouées | N/A | Mesure absente ou périmètre exhaustif non identifiable |
 | Validations OpenSpec strictes réussies | N/A | Mesure absente ou périmètre exhaustif non identifiable |
 | Validations OpenSpec strictes échouées | N/A | Mesure absente ou périmètre exhaustif non identifiable |
-| Tâches OpenSpec prouvées et terminées | 3 | Cases locales de tasks.md ; ne valent pas validation du RUN. |
+| Tâches OpenSpec prouvées et terminées | 4 | Cases locales de tasks.md ; ne valent pas validation du RUN. |
 
 
 ## 5. Accès web
@@ -92,4 +97,4 @@ Provenance : change-periods:657c6107b2bd6f4ddb941c672e0b998831605cfd40135c6d6761
 
 
 <!-- CAB_STATISTICS_CURRENT_END -->
-<!-- CAB_STATISTICS_DOCUMENT_V1 {"content_sha256": "0117890cee2601c488a5c49c28a365652205b8d3407df4ca5c12c12b9190d31e", "generated_at": "2026-12-29T22:16:29.830342+00:00", "revision": "0117890cee2601c488a5c49c28a365652205b8d3407df4ca5c12c12b9190d31e", "scope": "change"} -->
+<!-- CAB_STATISTICS_DOCUMENT_V1 {"content_sha256": "1bdc61e17972862722fc5835f5a49f1478583ecf32b14a95d3d137e3411ebab9", "generated_at": "2026-12-30T00:48:10.101682+00:00", "revision": "1bdc61e17972862722fc5835f5a49f1478583ecf32b14a95d3d137e3411ebab9", "scope": "change"} -->
