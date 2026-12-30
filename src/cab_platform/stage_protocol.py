@@ -48,7 +48,7 @@ def validate_profile_dispensations(run, numbers, active, sequence, request_id):
     for offset, number in enumerate(numbers, 1):
         attempt = sequence + offset
         reference = f'revalidation-dispensation-{attempt}'
-        receipt = {'reason': 'revalidation-profile', 'source_request': request_id}
+        receipt = {'reason': 'revalidation-profile', 'source_request': request_id, 'without_effect': True}
         entry = {'stage': number, 'attempt': attempt, 'validated': False,
                  'cab': {'state': 'NOT_REQUIRED', 'dispensation': receipt}}
         phase(run, keys[number - 1], reference, 'RUNNING', receipt)
@@ -57,7 +57,7 @@ def validate_profile_dispensations(run, numbers, active, sequence, request_id):
         validated = {**entry, 'validated': True}
         c.event(run, 'stage-agent-validated', {'request_id': reference + '-validate',
                                                'digest': c.digest(validated), 'result': validated})
-        phase(run, keys[number - 1], reference, 'SKIPPED', receipt)
+        phase(run, keys[number - 1], reference, 'COMPLETED', receipt)
         active[str(number)] = validated
 
 
@@ -766,7 +766,10 @@ def _validate(actor, data):
             return {'validated':False,'stage':current['stage'],'attempt':current['attempt'],
                     'missing':['stage:implementation:native-tokens-required'],'reports':reports(run)}
     if old and name!='closure':
-        finish_iteration(old,timezone.now(),'agent-validated',state='SKIPPED' if name=='vacant' else 'COMPLETED')
+        if name == 'vacant':
+            old.receipt = {**old.receipt, 'without_effect': True, 'reason': 'vacant-stage'}
+            old.save(update_fields=['receipt'])
+        finish_iteration(old, timezone.now(), 'agent-validated')
     current={**current,'validated':True}
     active={**protocol['active'],str(current['stage']):current}
     _save(run,{**protocol,'active':active,'current':current})

@@ -1,5 +1,11 @@
 # Historique des versions
 
+## 4.31.9 - 2026-12-30-13-44 - Publié
+
+    - 2026-12-30-13-44 - enforce-observed-cab-stage-validation
+        * Exiger douze passages ouverts, effectués et validés avant clôture et archivage d’un RUN CAB.
+        * Rattacher les preuves des passages historiques et afficher les mesures natives disponibles.
+
 ## 4.31.8 - 2026-12-30-12-24 - Publié
 
     - 2026-12-30-12-24 - validate-all-session-stages-before-archival

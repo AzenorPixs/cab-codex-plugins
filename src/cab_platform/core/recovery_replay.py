@@ -368,7 +368,8 @@ def development_stage(actor, data):
     current = protocol.get('current') or {}
     pending = current.get('recovered_development') == data['preparation'] and not current.get('validated')
     basis = {'preparation': data['preparation'], 'delivery_id': proof['delivery']['delivery_id'],
-             'closure_receipt': proof['delivery']['closure_receipt'], 'effects_replayed': False}
+             'closure_receipt': proof['delivery']['closure_receipt'], 'effects_replayed': False,
+             'without_effect': True}
     name = keys_for(run)[number - 1]
     if data['action'] == 'open':
         c.require(not current.get('recovered_development') or current.get('validated'),
@@ -388,11 +389,115 @@ def development_stage(actor, data):
               'cab': current['cab'], 'delivery_id': basis['delivery_id'], 'effects_replayed': False}
     c.event(run, kind, {'request_id': key, 'digest': fingerprint, 'actor': actor.pk, 'result': result})
     if data['action'] == 'validate':
-        phase(run, name, f'recovered-development-{attempt}', 'SKIPPED', basis)
+        row = phase(run, name, f'recovered-development-{attempt}', 'COMPLETED', basis)
+        row.description = f"Contrôle effectué et validé sur preuve du reçu {basis['delivery_id']}."
+        row.save(update_fields=['description'])
         if number == run.cycle_steps:
+            track_development_passages(run, development_passages(run))
             receipt = seal_development(actor, run, prepared, proof, key, fingerprint)
             return {**result, 'closure': receipt}
     return result
+
+
+def development_passages(run):
+    """Relie chaque itération observée à ses deux reçus natifs CAB."""
+    from cab_platform.change_stage_metrics import keys_for
+    from cab_platform.stage_protocol import KEY as STAGES
+    from .models import ChangeStageIteration
+
+    passages = []
+    for number, name in enumerate(keys_for(run), 1):
+        stage = run.configuration[STAGES]['active'].get(str(number), {})
+        if not stage.get('recovered_development'):
+            continue
+        attempt = stage['attempt']
+        reference = c.digest([run.pk, 'phase', f'recovered-development-{attempt}'])
+        row = ChangeStageIteration.objects.select_for_update().filter(run=run, reference=reference).first()
+        events = Event.objects.filter(run=run, data__result__stage=number, data__result__attempt=attempt)
+        opened = events.filter(kind='stage-agent-started').first()
+        validated = events.filter(kind='stage-agent-validated', data__result__validated=True).first()
+        proof = stage['cab']['proof']
+        c.require(stage.get('validated') is True and row and row.stage.key == name
+                  and row.state in ('SKIPPED', 'COMPLETED') and row.started_at and row.ended_at
+                  and row.receipt.get('delivery_id') == proof['delivery_id']
+                  and row.receipt.get('preparation') == stage['recovered_development']
+                  and opened and validated and row.started_at <= opened.created <= validated.created <= row.ended_at,
+                  'recovered-development-passage-unproven', details={'stage': number})
+        passages.append((number, row, opened.pk, validated.pk))
+    c.require(passages, 'recovered-development-passage-unproven')
+    return passages
+
+
+def track_development_passages(run, passages):
+    """Rattache les fenêtres effectivement observées sans calculer de tokens fictifs."""
+    from cab_platform.change_stage_metrics import finish_cycle, keys_for
+    from .models import ChangeStageIteration, RunCycleIteration
+
+    rows = [row for _number, row, _opened, _validated in passages if row.cycle_id is None]
+    if not rows:
+        return
+    last = RunCycleIteration.objects.filter(run=run).order_by('-number').first()
+    cycle = RunCycleIteration.objects.create(
+        run=run, number=last.number + 1 if last else 1,
+        started_at=min(row.started_at for row in rows), visited=[row.stage.key for row in rows],
+    )
+    ChangeStageIteration.objects.filter(pk__in=[row.pk for row in rows], cycle__isnull=True).update(cycle=cycle)
+    finish_cycle(cycle, max(row.ended_at for row in rows), keys_for(run))
+
+
+@transaction.atomic
+def reconcile_development_passages(actor, data, *, apply=False):
+    from cab_platform.resource_reservations import git_guard, resource_guard
+    from .run_lifecycle import terminal_proof
+
+    fields = {'project_id', 'run_id', 'delivery_id'}
+    if apply:
+        fields |= {'request_id', 'evidence_digest', 'authorization'}
+    c.require(set(data) == fields and type(data['delivery_id']) is int,
+              'recovered-development-fields-invalid', 400)
+    c.require(actor.active and actor.role == 'admin' and actor.uid == 0,
+              'recovery-replay-admin-required', 403)
+    git_guard()
+    resource_guard()
+    run = c.run_scope(actor, data['run_id'], data['project_id'], lock=True, owner=False)
+    kind = 'recovered-development-passages-reconciled'
+    if apply:
+        key = c.identifier(data['request_id'])
+        fingerprint = c.digest(data)
+        prior = Event.objects.filter(run=run, kind=kind, data__request_id=key).first()
+        if prior:
+            c.require(prior.data['request_digest'] == fingerprint, 'recovered-development-request-conflict')
+            return prior.data['receipt']
+        c.require(isinstance(data['authorization'], str) and 20 <= len(data['authorization'].strip()) <= 2000,
+                  'recovery-replay-authorization-required', 400)
+    c.require(run.state == 'CLOSED', 'recovered-development-original-protected')
+    closure = terminal_proof(run)['receipt']
+    c.require(closure.get('kind') == 'recovered-development'
+              and closure.get('reused_delivery', {}).get('delivery_id') == data['delivery_id'],
+              'recovered-development-delivery-divergent')
+    passages = development_passages(run)
+    records = [{'stage': number, 'id': row.pk, 'state': row.state, 'opening': opened,
+                'validation': validated} for number,row,opened,validated in passages]
+    proof = {'run_id': run.run_id, 'session_id': run.session_id, 'delivery_id': data['delivery_id'],
+             'closure_digest': c.digest(closure), 'passages': records, 'effects_issued': False}
+    digest = c.digest(proof)
+    if not apply:
+        return {**proof, 'evidence_digest': digest}
+    c.require(data['evidence_digest'] == digest, 'recovery-replay-evidence-stale')
+    for _number, row, _opened, _validated in passages:
+        if row.state == 'SKIPPED':
+            row.state, row.end_reason = 'COMPLETED', 'recovery-stage-validated'
+            row.receipt = {**row.receipt, 'original_state': 'SKIPPED', 'without_effect': True}
+            row.description = f"Contrôle effectué et validé sur preuve du reçu {data['delivery_id']}."
+            row.save(update_fields=['state', 'end_reason', 'receipt', 'description'])
+    track_development_passages(run, passages)
+    c.projection(run, refresh_stage_progress=True)
+    receipt = {'state': 'RECONCILED', 'request_id': key, 'stages': [number for number, *_ in passages],
+               'delivery_id': data['delivery_id'], 'closure_receipt': closure['receipt_id'],
+               'effects_issued': False}
+    c.event(run, kind, {'request_id': key, 'request_digest': fingerprint, 'proof': proof,
+                        'receipt': receipt, 'authorization': data['authorization']})
+    return receipt
 
 
 def verify_sources(run, proof, paths):

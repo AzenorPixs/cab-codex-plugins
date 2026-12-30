@@ -3145,6 +3145,9 @@ def command(request,body:Command):
     if name == 'run.recovered_development_stage':
         from .recovery_replay import development_stage
         return development_stage(actor, data)
+    if name in ('run.inspect_recovered_development_passages', 'run.reconcile_recovered_development_passages'):
+        from .recovery_replay import reconcile_development_passages
+        return reconcile_development_passages(actor, data, apply=name == 'run.reconcile_recovered_development_passages')
     if name in ('run.inspect_restored_ted_recovery', 'run.resume_restored_ted_recovery'):
         from .run_replacement import recover_restored_ted_run
         return recover_restored_ted_run(actor, data, resume=name.startswith('run.resume_'))

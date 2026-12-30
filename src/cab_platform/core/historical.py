@@ -240,6 +240,8 @@ def _close(actor,data) -> dict:
     else:
         evidence = inspect_run(run,data['archive_path'])
     c.require(evidence['evidence_digest']==data['evidence_digest'],'historical-evidence-stale')
+    from cab_platform.session_stage_progress import require_complete_archive
+    require_complete_archive(run)
     receipt={'receipt_id':receipt_id,'kind':'historical','branch':'HISTORIQUE','actor':actor.pk,'at':timezone.now().isoformat(),'authorization':authorization,'reason':reason,'request_digest':request_digest,'evidence':evidence,'normal_acceptance':False,'tests_replayed':False,'limits':['Les preuves de tests et de livraison sont documentaires ; aucun résultat courant reconstruit.']}
     update_fields = ['review','state','stage','phase','updated']
     if worktree:

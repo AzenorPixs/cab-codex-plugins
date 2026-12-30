@@ -279,6 +279,14 @@ finaux. Ouvrir l’étape 11 avant d’indexer les fichiers qualifiés. Le moteu
 attend l’index avant d’admettre le commit et l’envoi. Relire le même reçu en
 cas d’interruption. La Clôture produit ses rapports locaux.
 
+Sur un cycle à douze étapes, chaque passage doit être ouvert, traité puis
+validé sur sa propre tentative. Une étape sans effet se termine après
+contrôle avec un reçu indiquant le motif. Une reprise sur preuves ne peut
+pas dispenser le passage de cette validation. CAB vérifie les douze
+passages avant la clôture et l’archivage final de la session. Le moteur
+conserve les mesures natives attestées et laisse explicite toute mesure
+absente.
+
 Une session native peut intervenir sur un autre projet uniquement par une
 autorisation administrative persistée, révocable et bornée au RUN, à son projet
 cible et aux chemins autorisés. Le journal natif d'origine et le SID restent

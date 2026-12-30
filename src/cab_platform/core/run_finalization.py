@@ -227,6 +227,8 @@ def _process(run_id):
             if result['boundary'] and run.state!='FINALIZATION_PENDING':
                 run.state='FINALIZATION_PENDING';run.save(update_fields=['state','updated']);c.event(run,'finalization-waiting',{'missing':plan.missing})
             return
+        from cab_platform.session_stage_progress import require_complete_archive
+        require_complete_archive(run)
         if run.state!='FINALIZING':
             run.state='FINALIZING';run.stage=run.cycle_steps if run.configuration.get('cycle_profile')=='publication-12-v1' else run.cycle_steps-1;run.save(update_fields=['state','stage','updated'])
             plan.phase='FINALIZING';plan.missing=[];plan.save()
@@ -299,6 +301,8 @@ def _process(run_id):
         if plan.receipt:return plan.receipt
         current=dossier(run,plan,allow_terminal_git=True)
         c.require(not current['missing'] and current['proofs']==result['proofs'] and current['source_revision']==result['source_revision'],'finalization-proof-changed')
+        from cab_platform.session_stage_progress import require_complete_archive
+        require_complete_archive(run)
         receipt={'receipt_id':'POLICY-FINALIZE-'+str(run.pk),'kind':'policy','branch':'TERMINÉ','policy_digest':plan.digest,'nature':plan.policy['nature'],'proofs':current['proofs'],'source_revision':current['source_revision'],'artifact_groups':current['artifact_groups'],'report':report,'sha256':report_sha,'at':timezone.now().isoformat(),'authority':'cab-policy','llm_submission_required':False,'terminal_git':terminal}
         if deferred:
             from .models import GitDelivery

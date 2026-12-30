@@ -161,7 +161,8 @@ class RecoveredDevelopmentClosureTests(unittest.TestCase):
             self.assertTrue(validated['validated'])
             self.assertEqual(validated['attempt'], opening['attempt'])
             self.assertFalse(validated['effects_replayed'])
-            self.assertEqual([call.args[3] for call in phase.call_args_list], ['RUNNING', 'SKIPPED'])
+            self.assertEqual([call.args[3] for call in phase.call_args_list], ['RUNNING', 'COMPLETED'])
+            self.assertTrue(phase.call_args.args[4]['without_effect'])
 
     def test_profile_dispensation_records_opening_and_validation_for_same_attempt(self):
         from cab_platform import stage_protocol
@@ -170,9 +171,44 @@ class RecoveredDevelopmentClosureTests(unittest.TestCase):
         active = {}
         with patch('cab_platform.stage_substeps.phase') as phase, patch.object(commands, 'event') as audit:
             stage_protocol.validate_profile_dispensations(run, range(1, 3), active, 3, 'preflight')
-        self.assertEqual([call.args[3] for call in phase.call_args_list], ['RUNNING', 'SKIPPED'] * 2)
+        self.assertEqual([call.args[3] for call in phase.call_args_list], ['RUNNING', 'COMPLETED'] * 2)
         events = [{'kind': call.args[1], 'data': call.args[2]} for call in audit.call_args_list]
         self.assertEqual(session_stage_progress.unvalidated_stages(active, events, 2), [])
+
+    def test_repairs_historical_state_only_after_preview_and_preserves_receipts(self):
+        actor = SimpleNamespace(active=True, role='admin', uid=0, pk='admin')
+        row = SimpleNamespace(pk=45, state='SKIPPED', receipt={'delivery_id': 633}, save=Mock())
+        run = SimpleNamespace(state='CLOSED', run_id='initial', session_id='native')
+        closure = {'kind': 'recovered-development', 'receipt_id': 'sealed',
+                   'reused_delivery': {'delivery_id': 633}}
+        data = {'project_id': 'project', 'run_id': 'initial', 'delivery_id': 633}
+        command = recovery_replay.reconcile_development_passages.__wrapped__
+        with patch('cab_platform.resource_reservations.git_guard'), patch(
+            'cab_platform.resource_reservations.resource_guard',
+        ), patch.object(commands, 'run_scope', return_value=run), patch.object(
+            run_lifecycle, 'terminal_proof', return_value={'receipt': closure},
+        ), patch.object(recovery_replay, 'development_passages', return_value=[(8, row, 12, 14)]), patch.object(
+            recovery_replay, 'track_development_passages',
+        ) as track, patch.object(commands, 'projection'), patch.object(Event.objects, 'filter') as events, patch.object(
+            commands, 'event',
+        ) as audit:
+            events.return_value.first.return_value = None
+            preview = command(actor, data)
+            self.assertEqual(preview['passages'][0]['state'], 'SKIPPED')
+            self.assertFalse(preview['effects_issued'])
+            row.save.assert_not_called()
+            request = {**data, 'request_id': 'repair-passages', 'evidence_digest': preview['evidence_digest'],
+                       'authorization': 'Le développeur valide la correction des passages sur leurs reçus.'}
+            receipt = command(actor, request, apply=True)
+            self.assertEqual(row.state, 'COMPLETED')
+            self.assertEqual(row.receipt['original_state'], 'SKIPPED')
+            self.assertEqual(receipt['closure_receipt'], 'sealed')
+            self.assertEqual(receipt['stages'], [8])
+            self.assertFalse(receipt['effects_issued'])
+            track.assert_called_once()
+            events.return_value.first.return_value = SimpleNamespace(data=audit.call_args.args[2])
+            self.assertEqual(command(actor, request, apply=True), receipt)
+            row.save.assert_called_once()
 
 
 def capture_event(run, kind, data):
