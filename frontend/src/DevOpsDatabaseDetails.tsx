@@ -7,12 +7,19 @@ import {Dialog} from './DevOpsAptPackages'
 type Endpoint={server:string;port:number}
 export type Instance={id:string;major:string;name:string;directory:string;status:string;protected:boolean;
   settings:Endpoint|null;observed:Endpoint|null}
-type Database={name:string;oid:number;size:number|null;paths:string[];users:string[];template:boolean;protected:boolean;devops:boolean}
+type DeletionProtection='cab'|'postgresql'|'manual'
+type Database={name:string;oid:number;size:number|null;paths:string[];users:string[];template:boolean;devops:boolean;
+  settings_editable:boolean;deletion_protection:DeletionProtection|null}
 type DatabaseList={admin:boolean;instance:Instance;databases:Database[]}
 type Role={identifier:string;protected:boolean;effective:string[];direct:string[]}
-type Roles={roles:Role[]}
+type Roles={owner:string;roles:Role[]}
 const privileges=['CONNECT','CREATE','TEMPORARY'] as const
 const labels={CONNECT:'Connexion',CREATE:'Création de schémas',TEMPORARY:'Objets temporaires'}
+const deletionProtectionLabels={
+  cab:'Cette base est utilisée par CAB.',
+  postgresql:'Cette base sert au fonctionnement de PostgreSQL.',
+  manual:'Le drapeau Protégé est activé pour cette base.',
+}
 const number=new Intl.NumberFormat('fr-FR',{maximumFractionDigits:1})
 export const instancesEndpoint='devops/database-instances'
 const legacyMajorRoute=/^postgresql-[0-9]+(?:\.[0-9]+)?$/
@@ -60,6 +67,10 @@ function diagnostic(error:unknown){
     'database-instance-role-protected':'Ce rôle PostgreSQL est protégé.',
     'database-instance-role-invalid':'Saisissez un identifiant PostgreSQL valide (63 octets maximum).',
     'database-instance-password-invalid':'Le nouveau mot de passe est invalide.',
+    'database-instance-database-manually-protected':'Le drapeau Protégé empêche la suppression de cette base.',
+    'database-instance-owner-changed':'Le propriétaire a changé. Rouvrez l’éditeur pour le vérifier.',
+    'database-instance-owner-unverified':'Le transfert de propriété n’a pas pu être confirmé. Actualisez le tableau.',
+    'database-instance-role-not-found':'Ce rôle de connexion est introuvable.',
     'database-instance-password-storage-unavailable':'Le chiffrement du mot de passe est indisponible.',
     'database-instance-database-invalid':'Saisissez un nom PostgreSQL valide (63 octets maximum).',
     'database-instance-database-exists':'Une base porte déjà ce nom sur cette instance.',
@@ -133,6 +144,8 @@ function DatabaseEditor({base,database,close,refresh,editRole,allowRoleEdit}:{
 }){
   const path=base+'/roles?database='+encodeURIComponent(database.name)
   const [enabled,setEnabled]=useState(database.devops)
+  const [protectedFromDeletion,setProtectedFromDeletion]=useState(database.deletion_protection==='manual')
+  const [nextOwner,setNextOwner]=useState('')
   const client=useQueryClient()
   const query=useQuery({queryKey:[path],queryFn:()=>api<Roles>(path)})
   const mutation=useMutation({
@@ -143,24 +156,64 @@ function DatabaseEditor({base,database,close,refresh,editRole,allowRoleEdit}:{
       await refresh()
     },
   })
-  const devops=useMutation({
-    mutationFn:()=>api(base+'/devops',{database:database.name,oid:database.oid,enabled}),
+  const flag=useMutation({
+    mutationFn:(input:{key:'devops'|'protection';enabled:boolean})=>
+      api(base+'/'+input.key,{database:database.name,oid:database.oid,enabled:input.enabled}),
     onSuccess:refresh,
   })
-  const saving=mutation.isPending||devops.isPending
+  const ownership=useMutation({
+    mutationFn:(input:{owner:string;expected_owner:string})=>
+      api(base+'/owner',{database:database.name,oid:database.oid,...input}),
+    onSuccess:async()=>{
+      await Promise.all([client.invalidateQueries({queryKey:[path]}),refresh()])
+      setNextOwner('')
+    },
+  })
+  const saving=mutation.isPending||flag.isPending||ownership.isPending
+  const owner=query.data?.owner
+  const canChangeOwner=Boolean(owner&&nextOwner&&owner!==nextOwner)
+  const currentProtection=database.deletion_protection==='manual'
   return <Dialog title={'Éditer la base '+database.name} close={close} saving={saving}>
-    {!database.protected&&<form onSubmit={event=>{
-      event.preventDefault()
-      if(!saving&&enabled!==database.devops) devops.mutate()
-    }}>
-      <label className="historical-consent">
-        <input type="checkbox" checked={enabled} disabled={saving}
-          onChange={event=>setEnabled(event.target.checked)}/>
-        Utilisable pour les tests DevOps
-      </label>
-      {devops.isError&&<p role="alert">{diagnostic(devops.error)}</p>}
-      <button type="submit" disabled={saving||enabled===database.devops}>Enregistrer le drapeau Devops</button>
-    </form>}
+    {owner&&!database.settings_editable&&<p>Propriétaire <strong>{owner}</strong></p>}
+    {database.settings_editable&&<>
+      {owner&&<form onSubmit={event=>{
+        event.preventDefault()
+        if(!saving&&canChangeOwner) ownership.mutate({owner:nextOwner,expected_owner:owner})
+      }}>
+        <label>Propriétaire
+          <select value={nextOwner||owner} disabled={saving} onChange={event=>setNextOwner(event.target.value)}>
+            {!query.data?.roles.some(role=>role.identifier===owner)&&<option value={owner}>{owner}</option>}
+            {query.data?.roles.map(role=><option key={role.identifier} value={role.identifier}>{role.identifier}</option>)}
+          </select>
+        </label>
+        {ownership.isError&&<p role="alert">{diagnostic(ownership.error)}</p>}
+        <button type="submit" disabled={saving||!canChangeOwner}>Changer le propriétaire</button>
+      </form>}
+      <form onSubmit={event=>{
+        event.preventDefault()
+        if(!saving&&enabled!==database.devops) flag.mutate({key:'devops',enabled})
+      }}>
+        <label className="historical-consent">
+          <input type="checkbox" checked={enabled} disabled={saving}
+            onChange={event=>setEnabled(event.target.checked)}/>
+          Utilisable pour les tests DevOps
+        </label>
+        {flag.isError&&flag.variables?.key==='devops'&&<p role="alert">{diagnostic(flag.error)}</p>}
+        <button type="submit" disabled={saving||enabled===database.devops}>Enregistrer le drapeau Devops</button>
+      </form>
+      <form onSubmit={event=>{
+        event.preventDefault()
+        if(!saving&&protectedFromDeletion!==currentProtection) flag.mutate({key:'protection',enabled:protectedFromDeletion})
+      }}>
+        <label className="historical-consent">
+          <input type="checkbox" checked={protectedFromDeletion} disabled={saving}
+            onChange={event=>setProtectedFromDeletion(event.target.checked)}/>
+          Protégé
+        </label>
+        {flag.isError&&flag.variables?.key==='protection'&&<p role="alert">{diagnostic(flag.error)}</p>}
+        <button type="submit" disabled={saving||protectedFromDeletion===currentProtection}>Enregistrer la protection</button>
+      </form>
+    </>}
     <h3>Utilisateurs et droits</h3>
     {query.isPending&&<p role="status">Lecture des droits…</p>}
     {query.isError&&<p role="alert">{diagnostic(query.error)}</p>}
@@ -197,6 +250,9 @@ function DatabaseDeletion({base,instance,database,close,refresh}:{
       close()
     },
   })
+  if(database.deletion_protection) return <Dialog title={'Base protégée · '+database.name} close={close}>
+    <p>{deletionProtectionLabels[database.deletion_protection]} La suppression est impossible.</p>
+  </Dialog>
   return <Dialog title={'Supprimer la base '+database.name} close={close} closeLabel="Annuler" saving={deletion.isPending}>
     <p>La base <strong>{database.name}</strong> de l’instance <strong>{instance.name} · PostgreSQL {instance.major}</strong> sera définitivement supprimée.</p>
     {deletion.isError&&<p role="alert">{diagnostic(deletion.error)}</p>}
@@ -277,7 +333,7 @@ function DatabaseCreation({base,instance,close,refresh}:{
   const [password,setPassword]=useState('')
   const [visible,setVisible]=useState(false)
   const [devops,setDevops]=useState(false)
-  const [rights,setRights]=useState<(typeof privileges)[number][]>(['CONNECT'])
+  const [protectDeletion,setProtectDeletion]=useState(false)
   const [busy,setBusy]=useState(false)
   const [error,setError]=useState('')
   async function submit(event:FormEvent<HTMLFormElement>){
@@ -286,7 +342,7 @@ function DatabaseCreation({base,instance,close,refresh}:{
     setBusy(true)
     setError('')
     try{
-      await api(base+'/create',{database,identifier,password,privileges:rights,devops})
+      await api(base+'/create',{database,identifier,password,devops,protect_deletion:protectDeletion})
       setPassword('')
       await refresh()
       close()
@@ -308,11 +364,10 @@ function DatabaseCreation({base,instance,close,refresh}:{
         <input required maxLength={63} value={identifier} disabled={busy} autoComplete="off"
           onChange={event=>setIdentifier(event.target.value)}/>
       </label>
-      <fieldset disabled={busy}>
-        <legend>Droits de l’utilisateur</legend>
+      <fieldset disabled>
+        <legend>Droits du propriétaire</legend>
         {privileges.map(privilege=><label key={privilege} className="historical-consent">
-          <input type="checkbox" checked={rights.includes(privilege)} onChange={event=>
-            setRights(event.target.checked?[...rights,privilege]:rights.filter(right=>right!==privilege))}/>
+          <input type="checkbox" checked readOnly/>
           {labels[privilege]}
         </label>)}
       </fieldset>
@@ -336,6 +391,11 @@ function DatabaseCreation({base,instance,close,refresh}:{
         <input type="checkbox" checked={devops} disabled={busy}
           onChange={event=>setDevops(event.target.checked)}/>
         Devops
+      </label>
+      <label className="historical-consent">
+        <input type="checkbox" checked={protectDeletion} disabled={busy}
+          onChange={event=>setProtectDeletion(event.target.checked)}/>
+        Protégé
       </label>
       {error&&<p role="alert">{error}</p>}
       <button type="submit" disabled={busy||!database.trim()||!identifier.trim()||!password}>Créer</button>
@@ -385,7 +445,7 @@ function DatabaseDetails({instance}:{instance:Instance}){
         <thead><tr>{columns.map(column=><th key={column} scope="col">{column}</th>)}</tr></thead>
         <tbody>
           {data.databases.map(database=>{
-            const protectedDatabase=protectedInstance||database.protected
+            const protectedDatabase=Boolean(database.deletion_protection)
             const deleteLabel='Supprimer la base '+database.name+(protectedDatabase?' · Base protégée':'')
             return <tr key={database.oid}>
               <td data-label="Nom"><strong>{database.name}</strong></td>
@@ -405,8 +465,8 @@ function DatabaseDetails({instance}:{instance:Instance}){
                 <DatabaseEditButton label={'Éditer la base '+database.name}
                   disabled={!data.admin} open={()=>setDialog({oid:database.oid})}/>
                 <button type="button" className="forge-edit" aria-label={deleteLabel} title={deleteLabel}
-                  style={protectedDatabase?{color:'var(--muted)',cursor:'not-allowed'}:undefined}
-                  disabled={!data.admin||protectedDatabase} onClick={()=>setDialog({oid:database.oid,delete:true})}>
+                  style={protectedDatabase?{color:'var(--muted)'}:undefined}
+                  disabled={!data.admin} onClick={()=>setDialog({oid:database.oid,delete:true})}>
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
                     <path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7M14 10v7"/>
                   </svg>
@@ -422,7 +482,7 @@ function DatabaseDetails({instance}:{instance:Instance}){
       ?!protectedInstance&&<RoleEditor key={dialog.role} base={base} role={dialog.role} refresh={refresh}
         close={dialog.fromEditor?()=>setDialog({oid:selected.oid}):close}/>
       :dialog.delete
-        ?!protectedInstance&&!selected.protected&&<DatabaseDeletion key={selected.oid} base={base} instance={data.instance}
+        ?<DatabaseDeletion key={selected.oid} base={base} instance={data.instance}
           database={selected} close={close} refresh={refresh}/>
         :<DatabaseEditor key={selected.oid} base={base} database={selected} close={close} refresh={refresh}
           allowRoleEdit={!protectedInstance} editRole={role=>setDialog({oid:selected.oid,role,fromEditor:true})}/>)}

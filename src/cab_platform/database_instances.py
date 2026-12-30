@@ -325,11 +325,16 @@ def database_list(major, name=None):
     metadata = DatabaseInstance.objects.filter(pk=identity(major, cluster['name'])).values_list(
         'data', flat=True).first() or {}
     devops = metadata.get('devops_databases', {})
+    protection = metadata.get('protected_databases', {})
     protected = uses_cab(cluster)
     databases = [row for row in databases if not row['name'].startswith(STAGING_PREFIX)]
     for row in databases:
         maintenance = is_maintenance_database(row)
         row['protected'] = protected or maintenance
+        restriction = database_restriction(row, protected)
+        manually_protected = protection.get(str(row['oid'])) == row['name']
+        row['settings_editable'] = restriction is None
+        row['deletion_protection'] = restriction or ('manual' if manually_protected else None)
         row['devops'] = not maintenance and devops.get(str(row['oid'])) == row['name']
         paths = query(cluster, PATHS, database=row['name']) if row['connectable'] else []
         if not paths and row['tablespace'] == 'pg_default':
@@ -342,16 +347,24 @@ def is_maintenance_database(row):
     return row['name'] == 'postgres' or row.get('template', False)
 
 
+def database_restriction(row, cab_cluster):
+    if is_maintenance_database(row) or row['name'].startswith(STAGING_PREFIX):
+        return 'postgresql'
+    if cab_cluster and row['name'] == settings.DATABASES['default']['NAME']:
+        return 'cab'
+    return None
+
+
 def editable_database(cluster, database, oid):
-    require_editable(cluster)
     statement = sql.SQL("""
-        SELECT json_build_object('name', datname, 'oid', oid::bigint, 'template', datistemplate)
+        SELECT json_build_object('name', datname, 'oid', oid::bigint, 'template', datistemplate,
+                                 'owner', pg_get_userbyid(datdba))
         FROM pg_database WHERE datname = {}
     """).format(sql.Literal(database))
     row = query(cluster, statement.as_string())
     if not row:
         raise InstanceError('database-instance-database-not-found')
-    if is_maintenance_database(row):
+    if database_restriction(row, uses_cab(cluster)):
         raise InstanceError('database-instance-database-protected')
     if row['oid'] != oid:
         raise InstanceError('database-instance-database-changed')
@@ -360,7 +373,7 @@ def editable_database(cluster, database, oid):
 
 def catalogue_database(cluster, database):
     statement = sql.SQL("""
-        SELECT json_build_object('name', datname, 'oid', oid::bigint)
+        SELECT json_build_object('name', datname, 'oid', oid::bigint, 'owner', pg_get_userbyid(datdba))
         FROM pg_database WHERE datname = {}
     """).format(sql.Literal(database))
     return query(cluster, statement.as_string())
@@ -373,14 +386,18 @@ def instance_metadata(cluster):
     return settings_row
 
 
-def store_created_database(cluster, oid, database, identifier, ciphertext, enabled):
+def store_created_database(cluster, oid, database, identifier, ciphertext, enabled, protect_deletion):
     metadata = instance_metadata(cluster)
     records = dict(metadata.data.get('created_databases', {}))
     records[str(oid)] = {'name': database, 'identifier': identifier, 'ciphertext': ciphertext}
     marked = dict(metadata.data.get('devops_databases', {}))
     if enabled:
         marked[str(oid)] = database
-    metadata.data = {**metadata.data, 'created_databases': records, 'devops_databases': marked}
+    protection = dict(metadata.data.get('protected_databases', {}))
+    if protect_deletion:
+        protection[str(oid)] = database
+    metadata.data = {**metadata.data, 'created_databases': records, 'devops_databases': marked,
+                     'protected_databases': protection}
     metadata.save(update_fields=['data'])
 
 
@@ -390,7 +407,10 @@ def forget_created_database(cluster, oid):
     marked = dict(metadata.data.get('devops_databases', {}))
     records.pop(str(oid), None)
     marked.pop(str(oid), None)
-    metadata.data = {**metadata.data, 'created_databases': records, 'devops_databases': marked}
+    protection = dict(metadata.data.get('protected_databases', {}))
+    protection.pop(str(oid), None)
+    metadata.data = {**metadata.data, 'created_databases': records, 'devops_databases': marked,
+                     'protected_databases': protection}
     metadata.save(update_fields=['data'])
 
 
@@ -418,7 +438,7 @@ PASSWORD_SQL_SETTINGS = """
 """
 
 
-def activate_database(cluster, staging, database, identifier, verifier, privileges):
+def activate_database(cluster, staging, database, identifier, verifier):
     staging_name = sql.Identifier(staging)
     role = sql.Identifier(identifier)
     statements = [
@@ -426,15 +446,11 @@ def activate_database(cluster, staging, database, identifier, verifier, privileg
         sql.SQL(PASSWORD_SQL_SETTINGS.strip().removesuffix(';')),
         sql.SQL('CREATE ROLE {} LOGIN PASSWORD {}').format(role, sql.Literal(verifier)),
         sql.SQL('REVOKE ALL ON DATABASE {} FROM PUBLIC').format(staging_name),
-    ]
-    if privileges:
-        statements.append(sql.SQL('GRANT {} ON DATABASE {} TO {}').format(
-            sql.SQL(', ').join(map(sql.SQL, privileges)), staging_name, role))
-    statements.extend([
+        sql.SQL('ALTER DATABASE {} OWNER TO {}').format(staging_name, role),
         sql.SQL('ALTER DATABASE {} RENAME TO {}').format(staging_name, sql.Identifier(database)),
         sql.SQL('ALTER DATABASE {} ALLOW_CONNECTIONS true').format(sql.Identifier(database)),
         sql.SQL('COMMIT'),
-    ])
+    ]
     query(cluster, sql.SQL(';\n').join(statements).as_string() + ';\n')
 
 
@@ -445,7 +461,7 @@ def discard_staging_database(cluster, staging, oid=None):
 
 
 def create_database(major: str, name: str, database: str, identifier: str, password: str,
-                    privileges: list[str], enabled: bool) -> dict:
+                    privileges: list[str], enabled: bool, protect_deletion: bool = False) -> dict:
     database = database.strip().lower()
     identifier = identifier.strip()
     validate_identifier(database, 'database-instance-database-invalid')
@@ -478,7 +494,7 @@ def create_database(major: str, name: str, database: str, identifier: str, passw
             if not staged:
                 raise InstanceError('database-instance-create-unverified')
             oid = staged['oid']
-            store_created_database(cluster, oid, database, identifier, ciphertext, enabled)
+            store_created_database(cluster, oid, database, identifier, ciphertext, enabled, protect_deletion)
         except (DatabaseError, InstanceError):
             discard_staging_database(cluster, staging)
             raise InstanceError('database-instance-create-failed') from None
@@ -491,7 +507,7 @@ def create_database(major: str, name: str, database: str, identifier: str, passw
         if any(current[key] != cluster[key] for key in ('port', 'directory', 'owner')):
             raise InstanceError('database-instance-create-unverified')
         try:
-            activate_database(cluster, staging, database, identifier, verifier, privileges)
+            activate_database(cluster, staging, database, identifier, verifier)
         except InstanceError:
             try:
                 observed = catalogue_database(cluster, database)
@@ -499,11 +515,13 @@ def create_database(major: str, name: str, database: str, identifier: str, passw
                     discard_staging_database(cluster, staging, oid)
                     forget_created_database(cluster, oid)
                     activated = False
+                elif observed['owner'] != identifier:
+                    raise InstanceError('database-instance-create-unverified')
             except InstanceError:
                 raise InstanceError('database-instance-create-unverified') from None
     if not activated:
         raise InstanceError('database-instance-create-failed')
-    return {'name': database, 'oid': oid, 'devops': enabled}
+    return {'name': database, 'oid': oid, 'devops': enabled, 'protect_deletion': protect_deletion}
 
 
 def devops_inventory():
@@ -526,15 +544,15 @@ def devops_inventory():
     return entries
 
 
-def save_devops(cluster, row, enabled):
+def save_database_flag(cluster, row, key, enabled):
     settings_row = instance_metadata(cluster)
-    entries = dict(settings_row.data.get('devops_databases', {}))
+    entries = dict(settings_row.data.get(key, {}))
     oid = str(row['oid'])
     if enabled:
         entries[oid] = row['name']
     else:
         entries.pop(oid, None)
-    settings_row.data = {**settings_row.data, 'devops_databases': entries}
+    settings_row.data = {**settings_row.data, key: entries}
     settings_row.save(update_fields=['data'])
 
 
@@ -543,8 +561,58 @@ def change_devops(major, name, database, oid, enabled):
     lock_host()
     cluster = resolve(major, name)
     row = editable_database(cluster, database, oid)
-    save_devops(cluster, row, enabled)
+    save_database_flag(cluster, row, 'devops_databases', enabled)
     return {'devops': enabled}
+
+
+@transaction.atomic
+def change_deletion_protection(major, name, database, oid, enabled):
+    lock_host()
+    cluster = resolve(major, name)
+    row = editable_database(cluster, database, oid)
+    save_database_flag(cluster, row, 'protected_databases', enabled)
+    return {'protect_deletion': enabled}
+
+
+@transaction.atomic
+def change_database_owner(major, name, database, oid, expected_owner, owner):
+    validate_identifier(owner, 'database-instance-role-invalid')
+    lock_host()
+    cluster = resolve(major, name)
+    row = editable_database(cluster, database, oid)
+    if row['owner'] != expected_owner:
+        raise InstanceError('database-instance-owner-changed')
+    if owner == expected_owner:
+        return {'owner': owner}
+
+    role_query = sql.SQL('SELECT to_json(oid::bigint) FROM pg_roles WHERE rolname = {} AND rolcanlogin')
+    target_oid = query(cluster, role_query.format(sql.Literal(owner)).as_string())
+    if not target_oid:
+        raise InstanceError('database-instance-role-not-found')
+
+    statement = sql.SQL("""
+    BEGIN
+        IF NOT EXISTS (SELECT 1 FROM pg_database WHERE oid = {oid} AND datname = {database}
+                       AND pg_get_userbyid(datdba) = {expected_owner} AND NOT datistemplate)
+           OR NOT EXISTS (SELECT 1 FROM pg_roles WHERE oid = {target_oid}
+                         AND rolname = {owner_name} AND rolcanlogin) THEN
+            RAISE EXCEPTION 'database-instance-owner-changed';
+        END IF;
+        ALTER DATABASE {database_identifier} OWNER TO {owner_identifier};
+        IF NOT EXISTS (SELECT 1 FROM pg_database WHERE oid = {oid} AND datname = {database}
+                       AND datdba = {target_oid}) THEN
+            RAISE EXCEPTION 'database-instance-owner-unverified';
+        END IF;
+    END
+    """).format(oid=sql.Literal(oid), database=sql.Literal(database),
+                expected_owner=sql.Literal(expected_owner), target_oid=sql.Literal(target_oid),
+                owner_name=sql.Literal(owner), database_identifier=sql.Identifier(database),
+                owner_identifier=sql.Identifier(owner))
+    try:
+        query(cluster, sql.SQL('DO {};').format(sql.Literal(statement.as_string())).as_string())
+    except InstanceError:
+        raise InstanceError('database-instance-owner-unverified') from None
+    return {'owner': owner}
 
 
 @transaction.atomic
@@ -552,6 +620,9 @@ def delete_database(major, name, database, oid):
     lock_host()
     cluster = resolve(major, name)
     row = editable_database(cluster, database, oid)
+    metadata = instance_metadata(cluster)
+    if metadata.data.get('protected_databases', {}).get(str(oid)) == database:
+        raise InstanceError('database-instance-database-manually-protected')
     # The metadata write rolls back if PostgreSQL refuses the drop.
     forget_created_database(cluster, oid)
     statement = sql.SQL('DROP DATABASE {}').format(sql.Identifier(row['name']))
@@ -567,8 +638,8 @@ def delete_database(major, name, database, oid):
 def database_roles(major, name, database):
     cluster = resolve(major, name)
     statement = sql.SQL("""
-        SELECT json_build_object('roles', coalesce(json_agg(row_to_json(details)
-            ORDER BY details.identifier), '[]')) FROM (
+        SELECT json_build_object('owner', (SELECT pg_get_userbyid(datdba) FROM pg_database WHERE datname = {}),
+            'roles', coalesce(json_agg(row_to_json(details) ORDER BY details.identifier), '[]')) FROM (
             SELECT r.rolname AS identifier, r.rolsuper OR r.oid = d.datdba AS protected,
                    ARRAY(SELECT p FROM unnest(ARRAY['CONNECT','CREATE','TEMPORARY']) p
                          WHERE has_database_privilege(r.oid, d.oid, p)) AS effective,
@@ -578,7 +649,7 @@ def database_roles(major, name, database):
             FROM pg_database d CROSS JOIN pg_roles r
             WHERE d.datname = {} AND r.rolcanlogin
         ) details HAVING EXISTS (SELECT 1 FROM pg_database WHERE datname = {})
-    """).format(sql.Literal(database), sql.Literal(database))
+    """).format(*[sql.Literal(database)] * 3)
     result = query(cluster, statement.as_string())
     if not result:
         raise InstanceError('database-instance-database-not-found')

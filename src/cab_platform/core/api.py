@@ -2001,8 +2001,9 @@ class DatabaseInstanceCreation(Schema):
     database: str = Field(min_length=1, max_length=63)
     identifier: str = Field(min_length=1, max_length=63)
     password: SecretStr
-    privileges: list[str] = Field(max_length=3)
+    privileges: list[str] = Field(default_factory=list, max_length=3)
     devops: StrictBool
+    protect_deletion: StrictBool = False
 
 
 class DatabaseInstanceTarget(Schema):
@@ -2011,6 +2012,15 @@ class DatabaseInstanceTarget(Schema):
 
 
 class DatabaseInstanceDevops(DatabaseInstanceTarget):
+    enabled: StrictBool
+
+
+class DatabaseInstanceOwnership(DatabaseInstanceTarget):
+    owner: str = Field(min_length=1, max_length=63)
+    expected_owner: str = Field(min_length=1, max_length=63)
+
+
+class DatabaseInstanceDeletionProtection(DatabaseInstanceTarget):
     enabled: StrictBool
 
 
@@ -2071,7 +2081,8 @@ def create_database_in_instance(request, major: str, cluster: str, body: Databas
 
     principal(request, admin=True)
     return database_instance_result(create_database, major, cluster, body.database, body.identifier,
-                                    body.password.get_secret_value(), body.privileges, body.devops)
+                                    body.password.get_secret_value(), body.privileges, body.devops,
+                                    body.protect_deletion)
 
 
 @api.post('/devops/database-instances/{major}/{cluster}/devops')
@@ -2080,6 +2091,25 @@ def change_database_instance_devops(request, major: str, cluster: str, body: Dat
 
     admin(request)
     return database_instance_result(change_devops, major, cluster, body.database, body.oid, body.enabled)
+
+
+@api.post('/devops/database-instances/{major}/{cluster}/owner')
+def change_database_instance_owner(request, major: str, cluster: str, body: DatabaseInstanceOwnership):
+    from cab_platform.database_instances import change_database_owner
+
+    admin(request)
+    return database_instance_result(change_database_owner, major, cluster, body.database, body.oid,
+                                    body.expected_owner, body.owner)
+
+
+@api.post('/devops/database-instances/{major}/{cluster}/protection')
+def change_database_instance_deletion_protection(request, major: str, cluster: str,
+                                                 body: DatabaseInstanceDeletionProtection):
+    from cab_platform.database_instances import change_deletion_protection
+
+    admin(request)
+    return database_instance_result(change_deletion_protection, major, cluster,
+                                    body.database, body.oid, body.enabled)
 
 
 @api.post('/devops/database-instances/{major}/{cluster}/delete')

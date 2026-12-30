@@ -315,19 +315,21 @@ DevOps. La colonne Utilisateur(s) présente le propriétaire de la base et
 les rôles de connexion ayant des droits propres à cette base, directs ou
 hérités. Les administrateurs peuvent ouvrir Éditer sur chaque ligne pour
 gérer les droits. Les accès nécessaires au compte applicatif de CAB sont
-protégés. La modification du drapeau Devops et la suppression sont
-réservées aux bases
-ordinaires des clusters modifiables. La suppression utilise un Overview
-dédié. L’adresse, le port et les rôles des autres clusters restent
+protégés. Dans **Éditer**, un administrateur peut transférer la propriété
+et activer ou désactiver les drapeaux **DevOps** et **Protégé** d’une base
+ordinaire, y compris sur l’instance CAB. La corbeille demande confirmation
+pour une base ordinaire supprimable. Pour la base applicative CAB,
+postgres, les modèles ou une base marquée **Protégé**, elle affiche le
+motif du refus. L’adresse, le port et les rôles des autres clusters restent
 administrables. À l’installation, CAB cherche le premier port disponible
 à partir de 5432.
 
 Sur une instance en ligne, **Ajouter une base de données** permet à un
-administrateur de créer une base et son rôle dédié, y compris sur l’instance
-CAB. CAB met le nom en minuscules, applique les droits sélectionnés et
-chiffre le mot de passe conservé. La case **Devops** demande l’inclusion dans
-l’inventaire lors de la prochaine génération automatique du DEVOPS.md
-général, suivie de la régénération des relevés des projets.
+administrateur de créer une base et son rôle dédié propriétaire. CAB met
+le nom en minuscules et chiffre le mot de passe conservé. Le drapeau
+**Protégé**, inactif par défaut, empêche la suppression depuis CAB.
+Une modification de l’inventaire **DevOps** déclenche la génération du
+DEVOPS.md général, puis celle des relevés des projets.
 
 ## Installation et suivi3.0.3
 La page **Administration → Base de données** présente le compte PostgreSQL

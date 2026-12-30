@@ -298,6 +298,12 @@ aux bases Git attestées au report et à la reprise. Les 10 tests TED et OpenSpe
 strict ont réussi. L’activation du correctif et la reprise du RUN déclarant
 gardent leurs preuves propres.
 
+[manage-devops-database-ownership](openspec/changes/archive/2026-12-30-manage-devops-database-ownership/),
+code non attribué. Propriété du rôle dédié, transfert et drapeaux de la
+fiche PostgreSQL, suppression des bases ordinaires et restitution des motifs
+de protection. OpenSpec strict, seize tests PostgreSQL, Chromium, Firefox
+et TypeScript vérifiés, puis Web et runtime TED attestés et reportés.
+
 [create-devops-instance-database](openspec/changes/archive/2026-12-30-create-devops-instance-database/),
 code non attribué. Création d’une base et d’un rôle dédié depuis la fiche
 d’instance, avec inventaire DevOps et cascade de régénération des relevés.

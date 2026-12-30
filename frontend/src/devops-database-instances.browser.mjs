@@ -133,7 +133,13 @@ async function assertPage(instanceDirectory, switchesOnly) {
     const headers = [...details.querySelectorAll('table[aria-label="Bases de données"] thead th')].map(cell=>cell.textContent)
     check(headers.join('|')==='Nom|Utilisateur(s)|Chemin|Taille|Devops|Actions', 'Colonnes du tableau')
     const protectedDelete=details.querySelector('button[aria-label="Supprimer la base cab · Base protégée"]')
-    check(protectedDelete?.disabled, 'Corbeille grisée CAB')
+    check(protectedDelete&&!protectedDelete.disabled, 'Corbeille explicative CAB')
+    protectedDelete.click()
+    const baseProtection=await wait('Protection de CAB',()=>details.querySelector('dialog[open][aria-label="Base protégée · cab"]'))
+    check(baseProtection.textContent.includes('utilisée par CAB')&&baseProtection.textContent.includes('impossible'),
+      'Motif de protection de la base applicative')
+    baseProtection.querySelector('button').click()
+    await wait('Fermeture de la protection',()=>!baseProtection.isConnected)
     const cabEdit=details.querySelector('button[aria-label="Éditer la base cab"]')
     check(cabEdit&&!cabEdit.disabled, 'Édition des droits sur CAB')
     cabEdit.click()
@@ -182,13 +188,61 @@ async function assertPage(instanceDirectory, switchesOnly) {
     form.querySelector('[aria-label="Masquer le mot de passe"]').click()
     await wait('Mot de passe de nouveau masqué',()=>password.type==='password')
     const options=form.querySelectorAll('input[type="checkbox"]')
-    options[2].click()
+    check([...options].slice(0,3).every(option=>option.checked&&option.matches(':disabled')),
+      'Droits du propriétaire affichés')
+    check(!options[4].checked,'Protection décochée par défaut')
     options[3].click()
+    if(width===1440) options[4].click()
     check(!submit.disabled,'Formulaire prêt')
     submit.click()
     await wait('Fermeture de la création',()=>!creation.isConnected)
     const created=await wait('Base créée visible',()=>details.querySelector('[aria-label="Éditer la base recette_'+width+'"]')?.closest('tr'))
     check(created.querySelector('[aria-label="Utilisable pour les tests DevOps"]'),'Drapeau Devops après création')
+    const createdName='recette_'+width
+    created.querySelector('[aria-label="Éditer la base '+createdName+'"]').click()
+    const createdEditor=await wait('Édition de la base ordinaire de cab',()=>details.querySelector('dialog[open]'))
+    const selector=await wait('Propriétaire éditable',()=>createdEditor.querySelector('select'))
+    check(selector.value==='role_'+width,'Propriétaire dédié à la création')
+    selector.value='autre_'+width
+    selector.dispatchEvent(new win.Event('change',{bubbles:true}))
+    selector.closest('form').querySelector('[type=submit]').click()
+    await wait('Transfert de propriété affiché',()=>created.querySelector('[data-label="Utilisateur(s)"]').textContent.includes('autre_'+width))
+    const buttonNamed=(scope,label)=>[...scope.querySelectorAll('button')].find(button=>button.textContent===label)
+    const devopsSave=buttonNamed(createdEditor,'Enregistrer le drapeau Devops')
+    devopsSave.closest('form').querySelector('input').click()
+    devopsSave.click()
+    await wait('DevOps désactivé sur le cluster cab',()=>created.querySelector('[aria-label="Indisponible pour les tests DevOps"]'))
+    devopsSave.closest('form').querySelector('input').click()
+    devopsSave.click()
+    await wait('DevOps réactivé sur le cluster cab',()=>created.querySelector('[aria-label="Utilisable pour les tests DevOps"]'))
+    const protectSave=buttonNamed(createdEditor,'Enregistrer la protection')
+    const protection=protectSave.closest('form').querySelector('input')
+    check(protection.checked===(width===1440),'Protection initiale affichée')
+    if(!protection.checked){
+      protection.click()
+      protectSave.click()
+    }
+    const protectedLabel='Supprimer la base '+createdName+' · Base protégée'
+    const protectedTrash=await wait('Corbeille reflète le drapeau',()=>created.querySelector('[aria-label="'+protectedLabel+'"]'))
+    buttonNamed(createdEditor,'Fermer').click()
+    await wait('Fermeture de la fiche ordinaire',()=>!createdEditor.isConnected)
+    protectedTrash.click()
+    const blocked=await wait('Explication de la protection manuelle',()=>details.querySelector('dialog[open]'))
+    check(blocked.textContent.includes('drapeau Protégé')&&blocked.textContent.includes('impossible'),'Motif de protection manuelle')
+    buttonNamed(blocked,'Fermer').click()
+    await wait('Fermeture du motif manuel',()=>!blocked.isConnected)
+    created.querySelector('[aria-label="Éditer la base '+createdName+'"]').click()
+    const unprotect=await wait('Édition pour retirer la protection',()=>details.querySelector('dialog[open]'))
+    const unprotectSave=buttonNamed(unprotect,'Enregistrer la protection')
+    unprotectSave.closest('form').querySelector('input').click()
+    unprotectSave.click()
+    const trash=await wait('Corbeille disponible',()=>created.querySelector('[aria-label="Supprimer la base '+createdName+'"]'))
+    buttonNamed(unprotect,'Fermer').click()
+    await wait('Retour au tableau',()=>!unprotect.isConnected)
+    trash.click()
+    const confirmDeletion=await wait('Confirmation de suppression sur cab',()=>details.querySelector('dialog[open]'))
+    buttonNamed(confirmDeletion,'Supprimer définitivement').click()
+    await wait('Base ordinaire supprimée sur cab',()=>!created.isConnected)
     const detailMenu = details.querySelector('nav[aria-label="Navigation Base de données"]')
     check(detailMenu.querySelector('a[href="/devops/database/cab"]').textContent === 'cab', 'Onglet cab sur la fiche')
     detailMenu.querySelector('a[aria-label="Accueil Base de données"]').click()
@@ -208,11 +262,16 @@ async function assertPage(instanceDirectory, switchesOnly) {
   const available='[aria-label="Utilisable pour les tests DevOps"]'
   check(iframe.contentWindow.getComputedStyle(target.querySelector(unavailable)).color==='rgb(255, 255, 255)',
     'Tiret blanc')
-  check(doc.querySelector('button[aria-label="Supprimer la base postgres · Base protégée"]')?.disabled, 'Base postgres protégée')
   for(const name of ['postgres','template0','template1']){
     const edit=doc.querySelector('button[aria-label="Éditer la base '+name+'"]')
     check(edit&&!edit.disabled, 'Édition de '+name)
-    check(doc.querySelector('button[aria-label="Supprimer la base '+name+' · Base protégée"]')?.disabled, 'Suppression protégée de '+name)
+    const trash=doc.querySelector('button[aria-label="Supprimer la base '+name+' · Base protégée"]')
+    check(trash&&!trash.disabled, 'Corbeille explicative de '+name)
+    trash.click()
+    const explanation=await wait('Motif de protection de '+name,()=>doc.querySelector('dialog[open]'))
+    check(explanation.textContent.includes('fonctionnement de PostgreSQL'),'Motif PostgreSQL')
+    explanation.querySelector('button').click()
+    await wait('Fermeture du motif de '+name,()=>!explanation.isConnected)
     edit.click()
     const dialog=await wait('Édition de '+name,()=>doc.querySelector('dialog[open]'))
     await wait('Droits de '+name,()=>dialog.querySelector('[aria-label="recette · Connexion directe"]'))
@@ -223,8 +282,9 @@ async function assertPage(instanceDirectory, switchesOnly) {
   const editor=await wait('Overview d’édition',()=>doc.querySelector('dialog[open]'))
   check(editor.getAttribute('aria-label')==='Éditer la base atelier','Titre de l’éditeur')
   await wait('Droits de la base',()=>editor.querySelector('[aria-label="recette · Connexion directe"]'))
-  editor.querySelector('form input[type=checkbox]').click()
-  editor.querySelector('form button[type=submit]').click()
+  const devopsSave=[...editor.querySelectorAll('button')].find(button=>button.textContent==='Enregistrer le drapeau Devops')
+  devopsSave.closest('form').querySelector('input').click()
+  devopsSave.click()
   await wait('Drapeau mis à jour',()=>target.querySelector(available))
   check(iframe.contentWindow.getComputedStyle(target.querySelector(available)).color==='rgb(37, 133, 82)', 'Coche verte')
   ;[...editor.querySelectorAll('button')].find(button=>button.textContent==='Fermer').click()
@@ -249,7 +309,7 @@ const cases = {
   '/api/v1/devops/apt-packages': {admin:true,busy:false,repositories:[],packages:apt},
   '/api/v1/devops/database-instances': [modifiable,fixture],
   '/api/v1/devops/database-instances/17': {admin:true,instance:fixture,databases:[
-    {name:'cab',oid:16384,protected:true,devops:false,size:2362232013,paths:['/var/lib/postgresql/17/cab/base/16384'],users:['recette'],template:false},
+    {name:'cab',oid:16384,settings_editable:false,deletion_protection:'cab',devops:false,size:2362232013,paths:['/var/lib/postgresql/17/cab/base/16384'],users:['recette'],template:false},
   ]},
   '/api/v1/projects': {projects:[]},
 }
@@ -258,12 +318,12 @@ for (const binary of ['/usr/bin/chromium','/usr/bin/firefox']) {
   let protectedSettingsRequests=0
   let cabGranted=false
   const createdDatabases=[]
-  const cabRoles=()=>({roles:[{identifier:'nouveau',protected:false,direct:cabGranted?['CONNECT']:[],effective:['CONNECT']}]})
+  const cabRoles=()=>({owner:'postgres',roles:[{identifier:'nouveau',protected:false,direct:cabGranted?['CONNECT']:[],effective:['CONNECT']}]})
   const databases = [
-    {name:'atelier',oid:17001,protected:false,devops:false,template:false,users:['recette'],paths:['/var/lib/postgresql/17/recette/base/17001'],size:4096},
-    {name:'postgres',oid:5,protected:true,devops:false,template:false,users:[],paths:[],size:2048},
-    {name:'template0',oid:4,protected:true,devops:false,template:true,users:[],paths:[],size:2048},
-    {name:'template1',oid:1,protected:true,devops:false,template:true,users:[],paths:[],size:2048},
+    {name:'atelier',oid:17001,protected:false,settings_editable:true,deletion_protection:null,devops:false,template:false,users:['recette'],paths:['/var/lib/postgresql/17/recette/base/17001'],size:4096},
+    {name:'postgres',oid:5,settings_editable:false,deletion_protection:'postgresql',devops:false,template:false,users:[],paths:[],size:2048},
+    {name:'template0',oid:4,settings_editable:false,deletion_protection:'postgresql',devops:false,template:true,users:[],paths:[],size:2048},
+    {name:'template1',oid:1,settings_editable:false,deletion_protection:'postgresql',devops:false,template:true,users:[],paths:[],size:2048},
   ]
   const result = new Promise(done => {finish=done})
   const server = createServer(async (req,res) => {
@@ -297,16 +357,40 @@ for (const binary of ['/usr/bin/chromium','/usr/bin/firefox']) {
         const input=JSON.parse(body)
         assert.match(input.database,/^RECETTE_(390|1440)$/)
         assert.equal(input.identifier,'role_'+input.database.split('_').at(-1))
-        assert.deepEqual(input.privileges,['CONNECT','TEMPORARY'])
+        assert.equal('privileges' in input,false)
+        assert.equal(input.protect_deletion,input.database.endsWith('_1440'))
         assert.equal(input.devops,true)
         assert.equal(typeof input.password==='string'&&input.password.length===22,true)
         const name=input.database.toLowerCase()
         const oid=18000+createdDatabases.length
-        createdDatabases.push({name,oid,protected:true,devops:true,size:4096,paths:[],
-          users:[input.identifier],template:false})
+        createdDatabases.push({name,oid,settings_editable:true,deletion_protection:input.protect_deletion?'manual':null,
+          devops:true,size:4096,paths:[],users:[input.identifier],template:false})
         send('application/json',JSON.stringify({name,oid,devops:true}))
       }else if(path==='/api/v1/devops/database-instances/17/cab/roles'){
-        send('application/json',JSON.stringify(cabRoles()))
+        const row=createdDatabases.find(entry=>entry.name===url.searchParams.get('database'))
+        const roles=row?{owner:row.users[0],roles:[...new Set([row.users[0],'autre_'+row.name.split('_').at(-1)])]
+          .map(identifier=>({identifier,effective:[],direct:[],protected:identifier===row.users[0]}))}:cabRoles()
+        send('application/json',JSON.stringify(roles))
+      }else if(/^\/api\/v1\/devops\/database-instances\/17\/cab\/(owner|devops|protection|delete)$/.test(path)){
+        assert.equal(req.method,'POST')
+        let body=''
+        for await(const chunk of req) body+=chunk
+        const input=JSON.parse(body)
+        const row=createdDatabases.find(entry=>entry.oid===input.oid&&entry.name===input.database)
+        assert.ok(row)
+        const action=path.split('/').at(-1)
+        if(action==='owner'){
+          assert.equal(input.expected_owner,row.users[0])
+          row.users=[input.owner]
+        }
+        if(action==='devops') row.devops=input.enabled
+        if(action==='protection') row.deletion_protection=input.enabled?'manual':null
+        if(action==='delete'){
+          assert.equal(input.confirmed,true)
+          assert.equal(row.deletion_protection,null)
+          createdDatabases.splice(createdDatabases.indexOf(row),1)
+        }
+        send('application/json',JSON.stringify({ok:true}))
       }else if(path==='/api/v1/devops/database-instances/17/cab/privileges'){
         assert.equal(req.method,'POST')
         let body=''
@@ -316,7 +400,7 @@ for (const binary of ['/usr/bin/chromium','/usr/bin/firefox']) {
         cabGranted=input.grant
         send('application/json',JSON.stringify(cabRoles()))
       }else if(path==='/api/v1/devops/database-instances/17/recette/roles'){
-        send('application/json',JSON.stringify({roles:[{identifier:'recette',protected:false,effective:['CONNECT'],direct:[]}]}))
+        send('application/json',JSON.stringify({owner:'recette',roles:[{identifier:'recette',protected:false,effective:['CONNECT'],direct:[]}]}))
       }else if(path==='/api/v1/devops/database-instances/17/recette/devops'||path==='/api/v1/devops/database-instances/17/recette/delete'){
         assert.equal(req.method,'POST')
         let body=''

@@ -1,5 +1,10 @@
 # Historique des versions
 
+    - 2026-12-30-22-46 - manage-devops-database-ownership
+        * Rendre le nouveau rôle propriétaire et permettre de transférer la propriété des bases ordinaires depuis Éditer.
+        * Permettre de gérer DevOps et Protégé sur les bases ordinaires, y compris sur le cluster CAB.
+        * Confirmer la suppression des bases ordinaires et expliquer les refus sur les bases protégées.
+
     - 2026-12-30-22-07 - create-devops-instance-database
         * Créer une base PostgreSQL et son rôle dédié depuis la fiche d’instance, avec sélection des droits et mot de passe chiffré.
         * Régénérer le DEVOPS.md général puis les relevés des projets lorsqu’une nouvelle base est marquée Devops.

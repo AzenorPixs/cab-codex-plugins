@@ -5346,8 +5346,8 @@ CAB MUST générer le modèle DEVOPS.md version 0.9 dans son dossier de modèles
 
 #### Scenario: Déclencher la régénération sur création d’une base Devops
 
-- **WHEN** la création d’une base avec Devops coché est confirmée
-- **THEN** CAB régénère automatiquement le DEVOPS.md général avec la nouvelle base
+- **WHEN** une base est créée avec Devops coché ou l’inventaire est modifié par désactivation, activation ou suppression d’une base marquée
+- **THEN** CAB régénère automatiquement le DEVOPS.md général avec l’inventaire actualisé, en ajoutant ou retirant la base concernée
 - **AND** la publication du modèle général déclenche ensuite la régénération du DEVOPS.md de chaque projet admissible avec la nouvelle référence
 - **AND** une base créée sans la case cochée ne déclenche pas cette régénération
 
@@ -6317,7 +6317,7 @@ Le titre Instances MUST reprendre l’espace sous le menu horizontal des pages P
 
 - **WHEN** un utilisateur ouvre la fiche du cluster utilisé par CAB
 - **THEN** CAB indique que l’instance est protégée et permet de consulter ses bases
-- **AND** l’API MUST refuser toute mutation de ses réglages d’écoute, toute modification d’un rôle existant et toute suppression de base avant tout effet sur ce cluster. La création d’une base et de son nouveau rôle dédié suit le scénario de création
+- **AND** l’API MUST refuser toute mutation de ses réglages d’écoute et toute modification d’un rôle existant avant tout effet sur ce cluster. Les actions sur ses bases ordinaires suivent les scénarios d’édition et de suppression. La création d’une base et de son nouveau rôle dédié suit le scénario de création
 
 ### Requirement: Bases et utilisateurs d’une instance PostgreSQL
 
@@ -6333,7 +6333,7 @@ La fiche du cluster MUST avoir pour titre Base de données et afficher une ligne
 - **WHEN** un utilisateur consulte le tableau des bases
 - **THEN** la colonne Utilisateur(s) MUST afficher le propriétaire s’il peut se connecter et les rôles de connexion qui détiennent CONNECT, CREATE ou TEMPORARY directement ou par héritage sur cette base
 - **AND** un droit dû uniquement à PUBLIC ou au statut de superutilisateur MUST NOT suffire à afficher le rôle
-- **AND** la liste MUST être actualisée après un octroi ou une révocation
+- **AND** la liste MUST être actualisée après un transfert de propriété, un octroi ou une révocation
 
 #### Scenario: Gérer les droits d’une base
 
@@ -6343,12 +6343,20 @@ La fiche du cluster MUST avoir pour titre Base de données et afficher une ligne
 - **AND** l’Overview MUST permettre de choisir un rôle de connexion qui n’a encore aucun droit spécifique
 - **AND** l’API MUST refuser une révocation qui retirerait un droit nécessaire au compte applicatif de CAB, y compris un droit hérité
 
+#### Scenario: Changer le propriétaire d’une base ordinaire
+
+- **WHEN** un administrateur ouvre Éditer pour une base ordinaire, y compris sur le cluster utilisé par CAB
+- **THEN** l’Overview affiche le propriétaire actuel et permet de lui substituer un rôle de connexion existant sur cette instance
+- **AND** CAB vérifie l’OID, le nom et le propriétaire attendu avant le transfert, vérifie le nouveau propriétaire et actualise l’Overview et le tableau
+- **AND** CAB refuse le transfert pour la base applicative CAB, la base postgres, les bases modèles, un rôle inconnu ou une fiche périmée
+
 #### Scenario: Autoriser une base pour les tests DevOps
 
-- **WHEN** un administrateur ouvre Éditer sur une base ordinaire d’un cluster modifiable
-- **THEN** l’Overview permet d’enregistrer le drapeau Devops de cette base
+- **WHEN** un administrateur ouvre Éditer sur une base ordinaire, y compris sur le cluster utilisé par CAB
+- **THEN** l’Overview permet d’activer ou de désactiver le drapeau Devops de cette base
 - **AND** le tableau affiche une coche verte avec un libellé accessible lorsque le drapeau est actif et un tiret blanc dans le cas contraire
 - **AND** une base sans drapeau enregistré est considérée comme inactive
+- **AND** CAB refuse la modification du drapeau pour la base applicative CAB, la base postgres et les bases modèles
 
 #### Scenario: Éditer un utilisateur
 
@@ -6357,24 +6365,32 @@ La fiche du cluster MUST avoir pour titre Base de données et afficher une ligne
 - **AND** le renommage conserve les droits, le champ du nouveau mot de passe est vide et masqué et l’Overview indique la portée sur l’instance
 - **AND** CAB exclut le mot de passe des réponses, de sa projection et de ses traces
 
+#### Scenario: Protéger manuellement une base ordinaire
+
+- **WHEN** un administrateur crée ou édite une base ordinaire sur une instance
+- **THEN** CAB permet de définir un drapeau Protégé indépendant de DevOps, inactif par défaut
+- **AND** CAB vérifie le nom et l’OID avant d’enregistrer le drapeau depuis Éditer
+- **AND** le drapeau empêche la suppression par CAB et permet toujours la modification du propriétaire et du drapeau DevOps
+
 #### Scenario: Supprimer une base ordinaire
 
-- **WHEN** un administrateur confirme la suppression d’une base ordinaire dans un Overview identifiant la base et son instance
+- **WHEN** un administrateur confirme la suppression d’une base ordinaire sans drapeau Protégé, y compris sur le cluster utilisé par CAB, dans un Overview identifiant la base et son instance
 - **THEN** CAB vérifie l’identité de la base avant de la supprimer et actualise le tableau après succès
+- **AND** le retrait d’une base marquée DevOps actualise l’inventaire et déclenche la génération du modèle général puis des relevés des projets
 - **AND** une annulation ou un refus de PostgreSQL conserve la base
 
 #### Scenario: Protéger les bases de maintenance ou utilisées par CAB
 
-- **WHEN** le tableau présente une base du cluster utilisé par CAB, la base postgres ou une base modèle PostgreSQL
-- **THEN** la corbeille grisée est désactivée et indique que la base est protégée
-- **AND** l’API MUST refuser la suppression avant toute opération destructive
+- **WHEN** un administrateur active la corbeille de la base applicative CAB, de la base postgres, d’un modèle ou d’une base marquée Protégé
+- **THEN** CAB ouvre un Overview avec le motif de protection et l’impossibilité de supprimer cette base
+- **AND** l’API refuse la suppression avant tout effet sur une base protégée, même lors d’un appel direct
 
 #### Scenario: Créer une base et son rôle dédié
 
 - **WHEN** un administrateur ouvre « Ajouter une base de données » sur la fiche d’une instance
-- **THEN** CAB affiche un Overview avec le nom obligatoire, l’identifiant du nouveau rôle, les droits Connexion, Création de schémas et Objets temporaires, le mot de passe initial et la case Devops
+- **THEN** CAB affiche un Overview avec le nom obligatoire, l’identifiant du nouveau rôle, l’indication des droits de propriétaire Connexion, Création de schémas et Objets temporaires, le mot de passe initial et les cases Devops et Protégé
 - **AND** le mot de passe est masqué par défaut, un bouton permet de le révéler et la génération produit 22 caractères comprenant les quatre familles
-- **AND** à la validation, CAB crée la base sous son nom en minuscules, crée le rôle et applique les droits sélectionnés. Il actualise le tableau après succès
+- **AND** à la validation, CAB crée la base sous son nom en minuscules, crée le rôle dédié et lui attribue la propriété de la base. Il actualise le tableau après succès
 - **AND** CAB protège les bases et les rôles existants, refuse un nom déjà pris et vérifie l’issue de toute création interrompue avant de la déclarer réussie
 - **AND** CAB chiffre le secret conservé dans son stockage avec son mécanisme existant, utilise SCRAM sur PostgreSQL et exclut le secret des réponses, des traces et de l’inventaire
 - **AND** ce parcours est également autorisé sur le cluster de CAB pour la nouvelle base et son nouveau rôle

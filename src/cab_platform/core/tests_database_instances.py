@@ -247,14 +247,21 @@ class DatabaseInstanceDeletionTests(TestCase):
                     engine.delete_database('17', 'main', row['name'], oid)
                 query.assert_called_once()
 
-    def test_cab_cluster_refuses_devops_and_deletion_before_querying_target(self):
-        with (patch.object(engine, 'resolve', return_value=CLUSTER),
+    def test_cab_application_database_refuses_all_new_mutations(self):
+        row = {'name': 'cab', 'oid': 12, 'template': False, 'owner': 'postgres'}
+        with (patch.dict(settings.DATABASES['default'], NAME='cab'),
+              patch.object(engine, 'resolve', return_value=CLUSTER),
               patch.object(engine, 'uses_cab', return_value=True),
-              patch.object(engine, 'query') as query):
-            for operation, extra in ((engine.change_devops, (True,)), (engine.delete_database, ())):
-                with self.assertRaisesRegex(engine.InstanceError, 'database-instance-protected'):
+              patch.object(engine, 'query', return_value=row) as query):
+            operations = ((engine.change_devops, (True,)),
+                          (engine.change_deletion_protection, (False,)),
+                          (engine.change_database_owner, ('postgres', 'recette')),
+                          (engine.delete_database, ()))
+            for operation, extra in operations:
+                with self.assertRaisesRegex(engine.InstanceError, 'database-protected'):
                     operation('17', 'main', 'cab', 12, *extra)
-            query.assert_not_called()
+            self.assertEqual(query.call_count, len(operations))
+            self.assertTrue(all('SELECT json_build_object' in item.args[1] for item in query.call_args_list))
 
     def test_devops_survives_observation_and_confirmed_delete_drops_the_same_database(self):
         database = 'cab_test_database_table'
@@ -316,7 +323,7 @@ class DatabaseInstanceCreationTests(TestCase):
               patch('cab_platform.forge_settings.crypt_credential', return_value=b'encrypted-fixture') as cipher):
             try:
                 result = engine.create_database('17', 'main', name.upper(), role, password,
-                                                ['CONNECT', 'TEMPORARY'], True)
+                                                ['CONNECT', 'TEMPORARY'], True, True)
                 self.assertEqual(result['name'], name)
                 self.assertTrue(result['devops'])
                 self.assertNotIn(password, str(result))
@@ -328,7 +335,8 @@ class DatabaseInstanceCreationTests(TestCase):
                 self.assertEqual(engine.devops_inventory(), [('17', 'main', '5433', name)])
                 rights = {entry['identifier']: entry['direct']
                           for entry in engine.database_roles('17', 'main', name)['roles']}
-                self.assertEqual(rights[role], ['CONNECT', 'TEMPORARY'])
+                self.assertEqual(rights[role], ['CONNECT', 'CREATE', 'TEMPORARY'])
+                self.assertEqual(engine.catalogue_database(CLUSTER, name)['owner'], role)
                 application_role = maintenance.execute(
                     "SELECT rolpassword LIKE 'SCRAM-SHA-256$%%' FROM pg_authid WHERE rolname = %s",
                     (role,)).fetchone()
@@ -337,9 +345,26 @@ class DatabaseInstanceCreationTests(TestCase):
                     engine.create_database('17', 'main', name, role, password, [], False)
                 with self.assertRaisesRegex(engine.InstanceError, 'role-exists'):
                     engine.create_database('17', 'main', name + '_other', role, password, [], False)
-                with self.assertRaisesRegex(engine.InstanceError, 'instance-protected'):
-                    engine.delete_database('17', 'main', name, result['oid'])
-                self.assertNotIn(password, str(engine.database_list('17', 'main')))
+                oid = result['oid']
+                with self.assertRaisesRegex(engine.InstanceError, 'manually-protected'):
+                    engine.delete_database('17', 'main', name, oid)
+                self.assertEqual(engine.change_devops('17', 'main', name, oid, False), {'devops': False})
+                self.assertEqual(engine.devops_inventory(), [])
+                engine.change_devops('17', 'main', name, oid, True)
+                new_owner = role + '_owner'
+                maintenance.execute(sql.SQL('CREATE ROLE {} LOGIN').format(sql.Identifier(new_owner)))
+                self.assertEqual(engine.change_database_owner('17', 'main', name, oid, role, new_owner),
+                                 {'owner': new_owner})
+                self.assertEqual(engine.database_roles('17', 'main', name)['owner'], new_owner)
+                with self.assertRaisesRegex(engine.InstanceError, 'owner-changed'):
+                    engine.change_database_owner('17', 'main', name, oid, role, 'postgres')
+                databases = engine.database_list('17', 'main')['databases']
+                created = next(database for database in databases if database['name'] == name)
+                self.assertTrue(created['settings_editable'])
+                self.assertEqual(created['deletion_protection'], 'manual')
+                self.assertIn(new_owner, created['users'])
+                self.assertNotIn('postgres', created['users'])
+                self.assertNotIn(password, str(databases))
                 with patch.object(engine, 'activate_database', side_effect=engine.InstanceError('fixture')):
                     with self.assertRaisesRegex(engine.InstanceError, 'create-failed'):
                         engine.create_database('17', 'main', name + '_failed', role + '_failed',
@@ -352,11 +377,19 @@ class DatabaseInstanceCreationTests(TestCase):
                 unmarked = engine.create_database('17', 'main', name + '_unmarked', role + '_unmarked',
                                                    password, ['CONNECT'], False)
                 self.assertFalse(unmarked['devops'])
+                self.assertFalse(unmarked['protect_deletion'])
                 self.assertEqual(engine.devops_inventory(), [('17', 'main', '5433', name)])
+                self.assertEqual(engine.change_deletion_protection('17', 'main', name, oid, False),
+                                 {'protect_deletion': False})
+                self.assertEqual(engine.delete_database('17', 'main', name, oid), {'deleted': True})
+                self.assertIsNone(engine.catalogue_database(CLUSTER, name))
+                self.assertEqual(engine.devops_inventory(), [])
+                self.assertTrue(maintenance.execute('SELECT EXISTS (SELECT 1 FROM pg_roles WHERE rolname=%s)',
+                                                    (new_owner,)).fetchone()[0])
             finally:
                 for database in [name, name + '_unmarked']:
                     maintenance.execute(sql.SQL('DROP DATABASE IF EXISTS {}').format(sql.Identifier(database)))
-                for created_role in [role, role + '_unmarked']:
+                for created_role in [role, role + '_unmarked', role + '_owner']:
                     maintenance.execute(sql.SQL('DROP ROLE IF EXISTS {}').format(sql.Identifier(created_role)))
 
     def test_changed_inventory_publishes_general_model_before_project_refresh(self):
@@ -395,3 +428,7 @@ class DatabaseInstanceCreationTests(TestCase):
                     observed = project_template_sync.reconcile_devops(project, document, None, {}, False)
                     self.assertEqual(observed['reference_sha256'], document['sha256'])
                     self.assertIn('cab_fixture_database', write.call_args.args[2])
+            collect.return_value = []
+            removed = devops_template.regenerate(now, automatic=True)
+            self.assertNotIn('cab_fixture_database', removed['content'])
+            self.assertNotEqual(removed['sha256'], document['sha256'])
