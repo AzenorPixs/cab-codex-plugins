@@ -5604,6 +5604,14 @@ Lorsqu’un contrat exige le producteur natif ted-host, CAB MUST reconnaître le
 - **AND** la publication suit son passage normal et le report TED est reconnu sur le commit livré, sans rejouer le déploiement
 - **AND** une demande identique retrouve son reçu, tandis qu’une révision ou une preuve divergente interdit la correction
 
+#### Scenario: Requalifier les sources Git dont la base a avancé après report
+
+- **WHEN** un RUN de publication Git seule a un report TED natif attesté et un rapprochement d’index CAB vers sa base courante
+- **THEN** CAB MUST exécuter les seuls contrôles locaux prévus au contrat dans l’atelier Git en lecture seule malgré un écart de version avec l’hôte
+- **AND** CAB MUST vérifier la provenance du report avant d’admettre les contrôles et conserver les résultats du contrôle Git et du report avec leurs révisions respectives
+- **AND** une opération d’écriture ou de déploiement reste soumise au routage TED normal
+- **AND** un contrôle de sources MUST NOT tenir lieu de nouveau contrôle sur le service actif ni remplacer la comparaison de la preuve TED au commit publié
+
 ### Requirement: Inventaire des paquets système
 CAB MUST collecter les paquets Debian installés, les applications Flatpak système et lire les paquets Github du catalogue CAB. CAB MUST conserver dans la table PostgreSQL `devops` le dernier relevé réussi par source, sa provenance, sa date et le résultat de la dernière tentative. L’API d’inventaire MUST exiger une authentification et lire la table sans lancer de collecte.
 

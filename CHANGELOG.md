@@ -1,5 +1,11 @@
 # Historique des versions
 
+## 4.31.5 - 2026-12-30-01-38 - Publié
+
+    - 2026-12-30-01-38 - requalify-git-sources-after-reported-ted
+        * Requalifier en atelier les sources Git dont la base a avancé après report TED.
+        * Préserver la preuve du déploiement et conserver ses contrôles séparés.
+
     - 2026-12-30-01-00 - refine-apt-repository-tab-actions
         * Placer le bouton Ajouter un dépôt avant Actualiser dans l’onglet Dépôts APT et conserver le dialogue de création.
         * Réserver le formulaire Ajouter un paquet APT à l’onglet Paquets.

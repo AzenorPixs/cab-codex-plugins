@@ -469,6 +469,76 @@ class TedGitContractRecoveryTests(unittest.TestCase):
             plan.assert_not_called()
 
 
+class ReportedTedGitSourceChecksTests(unittest.TestCase):
+    def setUp(self):
+        from cab_platform import ted_host
+
+        self.host = ted_host
+        self.run = SimpleNamespace(mode='direct')
+        self.record = {'profile': 'active-web', 'state': 'REPORTED'}
+        self.check = {'kind': 'local', 'phase': 'verification', 'argv': ['python3', '-m', 'unittest']}
+        self.policy = {
+            'checks': [{'executor': 'local', 'argv': self.check['argv']}],
+            'requirements': [{'producer': 'ted-host', 'kind': 'verification'}],
+        }
+
+    def test_scoped_checks_use_sources_and_keep_the_ted_receipt(self):
+        with (patch.object(self.host, 'selected', return_value=True),
+              patch.object(self.host, 'state', return_value=self.record),
+              patch.object(self.host, 'inspect_deployment') as deployment,
+              patch.object(self.host.FinalizationPlan.objects, 'filter') as plan,
+              patch.object(self.host.Event.objects, 'filter') as events,
+              patch('cab_platform.git_workspaces.view',
+                    return_value={'state': 'PREPARED', 'base': 'b' * 40}),
+              patch('cab_platform.session_delivery.git_only_scope') as scope,
+              patch.object(run_evidence, 'reported_ted_events') as witness):
+            plan.return_value.first.return_value = SimpleNamespace(policy=self.policy)
+            events.return_value.exists.return_value = True
+            for value in ('change', 'project'):
+                scope.return_value = value
+                self.assertIs(self.host.route_operation(self.run, self.check), self.check)
+            deployment.assert_not_called()
+            self.assertEqual(witness.call_count, 2)
+            self.assertEqual(events.call_args.kwargs['data__receipt__target'], 'b' * 40)
+            self.assertEqual(self.record, {'profile': 'active-web', 'state': 'REPORTED'})
+
+    def test_declared_report_does_not_authorize_another_action(self):
+        with (patch.object(self.host, 'selected', return_value=True),
+              patch.object(self.host, 'state', return_value=self.record),
+              patch.object(self.host, 'inspect_deployment',
+                           side_effect=commands.Refused('ted-version-mismatch')),
+              patch.object(self.host.FinalizationPlan.objects, 'filter') as plan,
+              patch('cab_platform.session_delivery.git_only_scope', return_value='change'),
+              patch.object(run_evidence, 'reported_ted_events') as witness):
+            plan.return_value.first.return_value = SimpleNamespace(policy=self.policy)
+            for request in ({**self.check, 'phase': 'test'},
+                            {**self.check, 'argv': ['false']},
+                            {**self.check, 'resources': ['deployment:/example']}):
+                with self.assertRaisesRegex(commands.Refused, 'ted-version-mismatch'):
+                    self.host.route_operation(self.run, request)
+            for request in ({**self.check, 'write_paths': ['file']},
+                            {**self.check, 'host_authorization': {'check_id': 'other'}}):
+                with self.assertRaisesRegex(commands.Refused, 'ted-host-test-required'):
+                    self.host.route_operation(self.run, request)
+            witness.assert_not_called()
+
+    def test_missing_reconciliation_or_divergent_report_cannot_qualify_sources(self):
+        with (patch.object(self.host.FinalizationPlan.objects, 'filter') as plan,
+              patch.object(self.host.Event.objects, 'filter') as events,
+              patch('cab_platform.git_workspaces.view',
+                    return_value={'state': 'PREPARED', 'base': 'c' * 40}),
+              patch('cab_platform.session_delivery.git_only_scope', return_value='change'),
+              patch.object(run_evidence, 'reported_ted_events',
+                           side_effect=commands.Refused('ted-finalization-report-missing')) as witness):
+            plan.return_value.first.return_value = SimpleNamespace(policy=self.policy)
+            events.return_value.exists.return_value = False
+            self.assertFalse(self.host.reported_git_source_verification(self.run, self.record, self.check))
+            witness.assert_not_called()
+            events.return_value.exists.return_value = True
+            with self.assertRaisesRegex(commands.Refused, 'ted-finalization-report-missing'):
+                self.host.reported_git_source_verification(self.run, self.record, self.check)
+
+
 class WorktreeAccessTests(unittest.TestCase):
     def test_git_read_tree_respects_shared_and_private_materialization(self):
         import subprocess

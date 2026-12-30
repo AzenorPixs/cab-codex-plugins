@@ -1475,6 +1475,37 @@ def deployment_digest(record):
     return c.digest(evidence)
 
 
+def reported_git_source_verification(run, record, data):
+    """Sépare la requalification d'une base Git du déploiement déjà reporté."""
+    if (record.get('profile') != ted_web.PROFILE or record.get('state') != 'REPORTED'
+            or data['kind'] != 'local' or data.get('phase') != 'verification'
+            or data.get('write_paths') or data.get('resources') or data.get('host_authorization')):
+        return False
+
+    from .core.run_evidence import reported_ted_events, ted_report_rule
+    from .git_workspaces import view
+    from .session_delivery import git_only_scope
+
+    if not git_only_scope(run):
+        return False
+    plan = FinalizationPlan.objects.filter(run=run).first()
+    if not plan:
+        return False
+    policy = plan.policy
+    if (not any(ted_report_rule(rule) for rule in policy.get('requirements', ()))
+            or not any(rule['executor'] == 'local' and rule['argv'] == data.get('argv')
+                       for rule in policy.get('checks', ()))):
+        return False
+    workspace = view(run)
+    if workspace['state'] != 'PREPARED' or not Event.objects.filter(
+        run=run, kind='git-worktree-open-index-reconciled',
+        data__receipt__state='RECONCILED', data__receipt__target=workspace['base'],
+    ).exists():
+        return False
+    reported_ted_events(run, record)
+    return True
+
+
 def route_operation(run, data):
     from . import ted_concurrent
 
@@ -1492,6 +1523,8 @@ def route_operation(run, data):
     c.require(data['kind'] == 'local' and data.get('phase') in ('test', 'verification')
               and not data.get('write_paths') and not data.get('host_authorization'),
               'ted-host-test-required')
+    if reported_git_source_verification(run, record, data):
+        return data
     if ted_concurrent.private(record):
         return {**data, 'ted_environment': ted_concurrent.prepared_revision(run, record), 'ted_candidate': True}
     deployment = inspect_deployment(run, record)
