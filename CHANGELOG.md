@@ -1,5 +1,10 @@
 # Historique des versions
 
+    - 2026-12-30-23-52 - declare-postgresql-devops-databases
+        * Décrire les seules bases PostgreSQL Devops dans le modèle général et séparer les instances par une ligne vide.
+        * Adapter les rubriques du DEVOPS.md et les variables au choix PostgreSQL de chaque projet.
+        * Provisionner les cinq clés et les accès de la base sous PostgreSQL de tests, en conservant les anciennes affectations.
+
     - 2026-12-30-22-46 - manage-devops-database-ownership
         * Rendre le nouveau rôle propriétaire et permettre de transférer la propriété des bases ordinaires depuis Éditer.
         * Permettre de gérer DevOps et Protégé sur les bases ordinaires, y compris sur le cluster CAB.

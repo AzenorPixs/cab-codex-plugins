@@ -556,8 +556,13 @@ Le relevé DEVOPS.md 0.9 du catalogue est le modèle général. À chaque
 régénération, CAB reconstruit le relevé du projet depuis ce modèle et ses
 données locales. La fiche DEVOPS.md affiche le SHA-256 du modèle utilisé.
 La génération ne crée ni notes reportées, ni historique, ni sauvegarde.
-Les réglages
-LXC et PostgreSQL de test sont accessibles dans **Administration → DevOps**.
+Les rubriques PostgreSQL Client et PostgreSQL Serveur et les variables
+PostgreSQL de test sont réservées aux projets dont PROJECT_DB inclut PostgreSQL.
+Les cinq variables d’une base portent le suffixe de son instance et de son nom,
+par exemple PG_HOST_CAB_DEVOPS. CAB ajoute les clés sous `# PostgreSQL de tests`, avec
+une ligne vide avant la section, et utilise l’accès enregistré pour cette base.
+Les clés existantes restent disponibles pour le nettoyage manuel. Les réglages LXC
+restent accessibles dans **Administration → DevOps**.
 
 
 La fiche **Licences** de l’espace Modèles ouvre le catalogue standard Forgejo.

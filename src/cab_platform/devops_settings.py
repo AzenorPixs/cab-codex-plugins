@@ -4,6 +4,7 @@ import base64
 import ipaddress
 import re
 import shlex
+from typing import NamedTuple
 import uuid
 
 from .core.commands import require
@@ -11,11 +12,36 @@ from .paths import STATE, atomic_json, read_json
 
 LXC_KEYS = ('LXC_IP', 'LXC_USER', 'LXC_PASSWORD')
 PG_KEYS = ('PG_HOST', 'PG_PORT', 'PG_DATABASE', 'PG_USERNAME', 'PG_PASSWORD')
-DEVOPS_KEYS = (*LXC_KEYS, *PG_KEYS)
-SECRET_KEYS = frozenset({'LXC_PASSWORD', 'PG_PASSWORD'})
+SECRET_KEYS = frozenset({'LXC_PASSWORD'})
 MASK = '__SECRET_CONSERVE__'
 VARIABLE = re.compile(r'^\s*(?:export[ \t]+)?([A-Za-z_][A-Za-z0-9_]*)\s*=(.*)$')
 HOST = re.compile(r'[A-Za-z0-9](?:[A-Za-z0-9.-]{0,251}[A-Za-z0-9])?')
+
+
+class DevopsDatabase(NamedTuple):
+    major: str
+    instance: str
+    port: str
+    database: str
+    version: str
+    host: str
+    oid: int | None = None
+
+    @property
+    def keys(self):
+        suffix = '_'.join(re.sub(r'[^A-Z0-9_]', '_', part.upper())
+                          for part in (self.instance, self.database))
+        return tuple(f'{prefix}_{suffix}' for prefix in PG_KEYS)
+
+
+def database_variable_groups(inventory):
+    groups = {}
+    for entry in inventory:
+        keys = entry.keys
+        if keys in groups:
+            raise ValueError('devops-postgresql-variable-collision')
+        groups[keys] = entry
+    return groups
 
 
 def settings_path():
@@ -31,7 +57,7 @@ def settings_view():
     record = settings()
     return {'revision': record['revision'], 'configuration': {
         key: MASK if key in SECRET_KEYS and value else value
-        for key, value in record['values'].items()
+        for key, value in record['values'].items() if key in LXC_KEYS
     }, 'secret_placeholder': MASK}
 
 
@@ -48,11 +74,9 @@ def valid_setting(key, value):
         return False
     if not value:
         return True
-    if key in ('LXC_IP', 'PG_HOST'):
+    if key == 'LXC_IP':
         return valid_endpoint(value)
-    if key == 'PG_PORT':
-        return bool(re.fullmatch(r'[0-9]{1,5}', value)) and 0 < int(value) <= 65535
-    if key in ('LXC_USER', 'PG_USERNAME', 'PG_DATABASE'):
+    if key == 'LXC_USER':
         return bool(re.fullmatch(r'[A-Za-z0-9_][A-Za-z0-9_.-]{0,126}', value))
     return key in SECRET_KEYS
 
@@ -60,7 +84,7 @@ def valid_setting(key, value):
 def save_settings(revision, changes):
     from .administration import configuration_lock
 
-    require(set(changes) <= set(DEVOPS_KEYS), 'devops-settings-fields-invalid', 400)
+    require(set(changes) <= set(LXC_KEYS), 'devops-settings-fields-invalid', 400)
     with configuration_lock():
         record = settings()
         require(record['revision'] == revision, 'configuration-revision-stale')
@@ -78,9 +102,9 @@ def save_settings(revision, changes):
         return settings_view()
 
 
-def project_env_values(content):
+def project_env_values(content, database_keys=()):
     """Lire les affectations utiles, sans charger ni interpréter project.env."""
-    keys = {*DEVOPS_KEYS, 'PROJECT_DB'}
+    keys = {*LXC_KEYS, *database_keys, 'PROJECT_DB'}
     values = {}
     seen = set()
     for line in content.decode('utf-8').splitlines():
@@ -108,22 +132,78 @@ def has_postgresql(project_values):
 
 
 def missing_defaults(existing, defaults):
+    compatible = all(defaults.get(key) and existing.get(key, defaults[key]) == defaults[key]
+                     for key in ('LXC_IP', 'LXC_USER'))
+    return {key: defaults[key] for key in LXC_KEYS
+            if key not in existing and defaults.get(key) and (key not in SECRET_KEYS or compatible)}
+
+
+def postgresql_updates(existing, groups):
+    from .database_instances import devops_credentials
+
     additions = {}
-    groups = [LXC_KEYS]
-    if has_postgresql(existing):
-        groups.append(PG_KEYS)
-    for group in groups:
-        destination_keys = tuple(key for key in group if key not in SECRET_KEYS)
-        compatible = all(
-            (key == 'PG_PORT' or defaults.get(key))
-            and existing.get(key, defaults.get(key)) == defaults.get(key)
-            for key in destination_keys
-        )
-        for key in group:
-            value = defaults.get(key)
-            if key not in existing and value and (key not in SECRET_KEYS or compatible):
+    for keys, entry in groups.items():
+        host_key, port_key, database_key, username_key, password_key = keys
+        destination = {host_key: entry.host, port_key: entry.port, database_key: entry.database}
+        for key, value in destination.items():
+            if key not in existing:
+                additions[key] = value
+        credentials_needed = not existing.get(username_key) or not existing.get(password_key)
+        same_destination = all(existing.get(key, value) == value for key, value in destination.items())
+        if not (credentials_needed and same_destination):
+            continue
+        username, password = devops_credentials(entry)
+        if existing.get(username_key) and existing[username_key] != username:
+            continue
+        for key, value in ((username_key, username), (password_key, password)):
+            if not existing.get(key) and (value or key not in existing):
                 additions[key] = value
     return additions
+
+
+def env_assignments(values):
+    return ''.join(f'{key}={shlex.quote(value)}\n' for key, value in values.items()).encode('utf-8')
+
+
+def append_assignments(raw, values):
+    newline = b'\n' if raw and not raw.endswith(b'\n') else b''
+    return raw + newline + env_assignments(values)
+
+
+def postgresql_section(raw, keys, additions):
+    header = b'# PostgreSQL de tests'
+    legacy_header = b'# PostgreSQL'
+    lines = []
+    grouped = {}
+    heading = legacy_index = None
+    for line in raw.splitlines(keepends=True):
+        match = VARIABLE.fullmatch(line.decode('utf-8').rstrip('\r\n'))
+        key = match[1] if match else None
+        if key in keys:
+            grouped[key] = line if line.endswith(b'\n') else line + b'\n'
+            if heading is not None and lines[heading].strip() == legacy_header:
+                legacy_index = heading
+        else:
+            if line.lstrip().startswith(b'# '):
+                heading = len(lines)
+            lines.append(line)
+    grouped.update({key: env_assignments({key: value}) for key, value in additions.items()})
+    if not grouped:
+        return raw
+    block = b''.join(grouped.values())
+    index = next((i for i, line in enumerate(lines) if line.strip() == header), legacy_index)
+    if index is not None:
+        lines[index] = header + b'\n'
+        if index and lines[index - 1].strip():
+            lines.insert(index, b'\n')
+            index += 1
+        lines.insert(index + 1, block)
+        return b''.join(lines)
+    content = b''.join(lines)
+    if content and not content.endswith(b'\n'):
+        content += b'\n'
+    separator = b'\n' if lines and lines[-1].strip() else b''
+    return content + separator + header + b'\n' + block
 
 
 def project_test_settings(project, defaults=None):
@@ -136,13 +216,22 @@ def project_test_settings(project, defaults=None):
     raw = base64.b64decode(source['content'], validate=True)
     values = project_env_values(raw)
     additions = missing_defaults(values, settings()['values'] if defaults is None else defaults)
-    if not additions:
+    postgresql = {}
+    database_keys = set()
+    if has_postgresql(values):
+        from .database_instances import devops_inventory
+
+        groups = database_variable_groups(devops_inventory())
+        database_keys = {key for keys in groups for key in keys}
+        values = project_env_values(raw, database_keys)
+        postgresql = postgresql_updates(values, groups)
+    content = append_assignments(raw, additions) if additions else raw
+    if database_keys:
+        content = postgresql_section(content, database_keys, postgresql)
+    if content == raw:
         return values
-    newline = b'' if not raw or raw.endswith(b'\n') else b'\n'
-    rendered = '\n'.join(f'{key}={shlex.quote(value)}' for key, value in additions.items())
-    content = raw + newline + (rendered + '\n').encode()
     file_operation(project, {
         'op': 'env-write', 'digest': source['digest'],
         'content': base64.b64encode(content).decode(),
     })
-    return {**values, **additions}
+    return {**values, **additions, **postgresql}

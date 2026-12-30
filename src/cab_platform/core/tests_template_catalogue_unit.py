@@ -28,6 +28,7 @@ if not settings.configured:
 
 from cab_platform import devops_template, paths, project_templates, projects
 from cab_platform.core.models import ProjectTemplate, ProjectTemplateCatalog
+from cab_platform.devops_settings import DevopsDatabase
 
 
 
@@ -137,12 +138,13 @@ class TemplateCatalogueTests(unittest.TestCase):
                 patch.object(devops_template, 'compose_binary', return_value=None), \
                 patch.object(devops_template, 'tpm_device', return_value=None), \
                 patch.object(devops_template, 'probe', return_value=''), \
-                patch.object(devops_template, 'postgresql_server', return_value=('18.1', 'Socket Unix')), \
                 patch('cab_platform.devops_settings.settings',return_value={'values':{}}), \
                 patch('cab_platform.devops_probes.active_environment',return_value='Machine physique'), \
                 patch('cab_platform.devops_probes.docker_tpm', return_value='Indisponible'), \
                 patch.object(devops_template, 'collect_inventories') as load:
-            content = devops_template.render(values, user, group, datetime(2026, 12, 18, tzinfo=timezone.utc))
+            inventory = [DevopsDatabase('18', 'cab', '5433', 'testing', '18.1', '/var/run/postgresql')]
+            content = devops_template.render(values, user, group, datetime(2026, 12, 18, tzinfo=timezone.utc),
+                                             database_inventory=inventory)
         self.assertEqual(content.splitlines()[1], 'Version : 0.9')
         self.assertIn('Compte POSIX : devops', content)
         self.assertIn('Groupe POSIX : labdev', content)
@@ -157,8 +159,9 @@ class TemplateCatalogueTests(unittest.TestCase):
                   'projects_user': 'devops', 'projects_group': 'labdev'}
         with patch.object(paths, 'config', return_value=values), \
                 patch.object(projects, 'project_accounts', return_value=(None, None)), \
+                patch('cab_platform.database_instances.devops_inventory', return_value=[]), \
                 patch.object(devops_template, 'render',
-                             side_effect=lambda values, user, group, at: '# DEVOPS.md\nVersion : 0.9\n' + at.isoformat()), \
+                             side_effect=lambda values, user, group, at, **kwargs: '# DEVOPS.md\nVersion : 0.9\n' + at.isoformat()), \
                 patch.object(project_templates, 'publish_catalogue') as publish:
             initial = devops_template.regenerate(started, automatic=True)
             self.assertIsNone(devops_template.regenerate(started + timedelta(hours=1), automatic=True))

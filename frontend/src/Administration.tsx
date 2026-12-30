@@ -73,7 +73,6 @@ function ServiceConfigurationAccess({login,section,selectedAgent,catalog}:{login
 const devopsSettings = 'administration/devops'
 const devopsGroups = [
   {title:'Conteneur LXC', keys:['LXC_IP','LXC_USER','LXC_PASSWORD']},
-  {title:'PostgreSQL de test', keys:['PG_HOST','PG_PORT','PG_DATABASE','PG_USERNAME','PG_PASSWORD']},
 ]
 type DevOpsConfiguration = {revision:string;configuration:Record<string,string>;secret_placeholder:string}
 

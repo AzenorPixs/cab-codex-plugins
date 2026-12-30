@@ -234,6 +234,13 @@ Web existant. La publication Debian et l’activation suivent leurs reçus CAB.
 
 [rebuild-project-devops-from-current-model](openspec/changes/archive/2026-12-19-rebuild-project-devops-from-current-model/), code non attribué. Génération neuve depuis le modèle général, sans reprise de texte ni sauvegarde.
 
+## PostgreSQL déclaré dans les relevés DEVOPS
+
+[declare-postgresql-devops-databases](openspec/changes/archive/2026-12-30-declare-postgresql-devops-databases/),
+code non attribué. L’inventaire par base déclarée alimente le modèle général.
+Les relevés et variables des projets suivent PROJECT_DB. La qualification TED
+et la publication Git suivent les reçus du RUN.
+
 ## Titre Python et documents volumineux des projets
 
 [fix-devops-python-heading-and-project-document-limit](openspec/changes/archive/2026-12-19-fix-devops-python-heading-and-project-document-limit/), code non attribué. Reprise ciblée du relevé et lecture de deux documents jusqu’à 2 Mio.

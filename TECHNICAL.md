@@ -1,6 +1,6 @@
 # TECHNICAL.md — Codex Approval Bridge (CAB)
 
-Version : 4.30.4
+Version : 4.31.9
 
 ## Catalogue des modèles de projet
 
@@ -21,6 +21,14 @@ le dernier SHA-256 DEVOPS.md écrit par CAB sont enregistrés dans
 `projects.template_hashes`. La transaction alimente la projection Electric
 `project_template_projection` filtrée par projet. Elle exclut le texte des
 documents et les variables de publication.
+
+Le générateur DEVOPS rapproche le drapeau Devops par OID et nom avec le
+catalogue des bases connectables des instances en ligne, puis intègre leurs
+observations dans la révision du modèle général. Le relevé du projet
+conditionne la reprise de PostgreSQL à PROJECT_DB. CAB ajoute les clés du
+couple instance/base sous `# PostgreSQL de tests`, précédé d’une ligne vide, en une
+écriture sous l’identité du projet et sous contrôle d’empreinte. Il conserve
+les anciennes affectations et réserve l’accès enregistré à sa destination.
 
 Le serveur accepte les chemins projet du catalogue pour le chargement direct
 de l’interface. Les API restent responsables des droits de consultation et

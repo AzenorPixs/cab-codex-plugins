@@ -2,6 +2,7 @@
 
 from datetime import datetime, timedelta, timezone
 from hashlib import sha256
+from itertools import groupby
 import json
 import logging
 import os
@@ -176,22 +177,6 @@ def collect_inventories(root, python, options):
             compilation or '  * Aucun outil de compilation observé.\n')
 
 
-def postgresql_server():
-    from django.db import DatabaseError, connection, transaction
-
-    try:
-        with transaction.atomic(), connection.cursor() as cursor:
-            cursor.execute("SET LOCAL statement_timeout = '5s'")
-            cursor.execute("SELECT current_setting('server_version'), host(inet_server_addr()), inet_server_port()")
-            version, address, port = cursor.fetchone()
-        if isinstance(version, str) and VERSION_LINE.fullmatch(version):
-            host = f'[{address}]' if address and ':' in address else address
-            return version, f'{host}:{port}' if address and port else 'Socket Unix PostgreSQL'
-    except DatabaseError:
-        pass
-    return UNKNOWN, 'Adresse non vérifiable'
-
-
 def compose_binary():
     paths = (f'{parent}/docker/cli-plugins' for parent in
              ('/usr/local/lib', '/usr/local/libexec', '/usr/lib', '/usr/libexec'))
@@ -218,25 +203,32 @@ def tool_options(values, user, group):
     return tools, {'account': identity(user.pw_uid, group.gr_gid), 'search_path': path, 'home': user.pw_dir}
 
 
-def postgres_section(reported, address, source):
-    return section('PostgreSQL Serveur', reported, address, source,
-                   'PG_HOST PG_PORT PG_DATABASE PG_USERNAME PG_PASSWORD', level=2)
-
-
 def lxc_section(reported, status, source):
     return section('Conteneur LXC', source, 'LXC_IP LXC_USER LXC_PASSWORD',
                    reported, f'Accès TPM : {status}', TEST_AUTHORIZATION,
                    'Binaires et bibliothèques installés pour les tests ne sont pas à désinstaller après tests.', level=2)
 
 
-def database_inventory_section(inventory):
+def postgresql_section(inventory):
     def markdown_name(value):
         return ''.join(char if char.isalnum() or char in ' ._-' else f'&#{ord(char)};' for char in value)
 
-    return section('Bases PostgreSQL disponibles pour DevOps', *(
-        f'{markdown_name(database)} · instance {markdown_name(cluster)} · PostgreSQL {major} · port {port}'
-        for major, cluster, port, database in inventory
-    ), level=2)
+    instances = []
+    for _, rows in groupby(inventory, key=lambda row: (row.major, row.instance)):
+        databases = list(rows)
+        first = databases[0]
+        version = first.version if VERSION_LINE.fullmatch(first.version) else UNKNOWN
+        host = f'[{first.host}]' if ':' in first.host else first.host
+        endpoint = f'{host}:{first.port}' if not host.startswith('/') else f'Socket Unix {host} (port {first.port})'
+        lines = [version, endpoint]
+        for entry in databases:
+            lines.extend((
+                f'Les variables PostgreSQL de l’instance {markdown_name(entry.instance)} '
+                f'et de la base {markdown_name(entry.database)} sont à renseigner dans project.env.',
+                ' '.join(entry.keys),
+            ))
+        instances.append('\n'.join(f'  * {line}' for line in lines))
+    return '## PostgreSQL Serveur\n\n' + '\n\n'.join(instances) + '\n'
 
 
 def render(values, user, group, started=None, *, database_inventory=()):
@@ -300,9 +292,8 @@ def render(values, user, group, started=None, *, database_inventory=()):
     ):
         binary = host_binary(name)
         lines.append(section(title, version(binary, args), display_path(binary), level=2))
-    lines.append(postgres_section(*postgresql_server(), 'Connexion applicative CAB.'))
     if database_inventory:
-        lines.append(database_inventory_section(database_inventory))
+        lines.append(postgresql_section(database_inventory))
     lines.append('# Langages\n')
 
     def describe(title, binary, args=('--version',), interpreter=None, level=2, extra=()):
@@ -387,8 +378,9 @@ def regenerate(now=None, *, automatic=False):
         data = read_json(schedule, {})
         data = data if isinstance(data, dict) else {}
         inventory = devops_inventory()
-        inventory_digest = sha256(json.dumps(inventory, ensure_ascii=False).encode('utf-8')).hexdigest()
-        previous_digest = data.get('database_inventory', sha256(b'[]').hexdigest())
+        observation = ['postgresql-serveurs', inventory]
+        inventory_digest = sha256(json.dumps(observation, ensure_ascii=False).encode('utf-8')).hexdigest()
+        previous_digest = data.get('database_inventory')
         if automatic and inventory_digest == previous_digest and path.is_file() and current_model_version(path):
             try:
                 due = datetime.fromisoformat(data.get('next', ''))
@@ -603,7 +595,6 @@ def managed_block(kind, model_sha, body):
 
 
 def project_inventory(project, base, env):
-    from .devops_probes import project_postgresql
     from .devops_settings import LXC_KEYS, has_postgresql, settings
     from .paths import config
     from .projects import project_values
@@ -621,14 +612,19 @@ def project_inventory(project, base, env):
     compilation = compilation.removeprefix(LEGACY_COMPILATION_TITLE + '\n\n')
     compilers = '### Outils de compilation\n\n' + compilation
     specialized = base.replace(JAVASCRIPT_SOURCES, js).replace(PYTHON_SOURCES, dependencies).replace(COMPILATION_SOURCES, compilers)
-    postgres = None
-    if has_postgresql(env):
-        version, address = project_postgresql(env, options)
-        provenance = ('Les variables PostgreSQL sont chargées depuis project.env.'
-                      if env.get('PG_HOST') else 'Paramètres PostgreSQL de test absents dans project.env.')
-        postgres = postgres_section(version, address, provenance)
-        specialized = re.sub(r'^## PostgreSQL Serveur\n.*?(?=^#|\Z)', lambda _: postgres + '\n',
-                             specialized, count=1, flags=re.MULTILINE | re.DOTALL)
+    postgres_headings = (
+        r'^## (?:PostgreSQL Client|PostgreSQL Serveur|Bases PostgreSQL disponibles pour DevOps)\n.*?(?=^#|\Z)'
+    )
+    if not has_postgresql(env):
+        specialized = re.sub(postgres_headings, '', specialized, flags=re.MULTILINE | re.DOTALL)
+    else:
+        provenance = re.compile(r'^  \* (Les variables PostgreSQL .+) sont à renseigner dans project\.env\.\n'
+                                r'  \* (PG_HOST_\S+ .+)$', re.MULTILINE)
+        specialized = provenance.sub(
+            lambda match: (f'  * {match[1]} sont chargées depuis project.env.\n  * {match[2]}'
+                           if all(key in env for key in match[2].split()) else match[0]),
+            specialized,
+        )
     defaults = settings()['values']
     if all(env.get(key) for key in LXC_KEYS):
         if all(env[key] == defaults.get(key) for key in LXC_KEYS):

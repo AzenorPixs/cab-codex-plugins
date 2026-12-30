@@ -419,12 +419,38 @@ def validate_identifier(value, diagnostic):
         raise InstanceError(diagnostic)
 
 
+def database_credential_name(major, instance, identifier):
+    key = sha256(f"{identity(major, instance)}/{identifier}".encode()).hexdigest()
+    return 'cab-database-' + key[:32]
+
+
 def encrypted_password(cluster, identifier, password):
     from .forge_settings import crypt_credential
 
-    key = sha256(f"{identity(cluster['major'], cluster['name'])}/{identifier}".encode()).hexdigest()
-    return crypt_credential('cab-database-' + key[:32], password.encode('utf-8'),
+    return crypt_credential(database_credential_name(cluster['major'], cluster['name'], identifier),
+                            password.encode('utf-8'),
                             failure='database-instance-password-storage-unavailable').decode('ascii')
+
+
+def devops_credentials(entry):
+    from .forge_settings import crypt_credential
+
+    data = DatabaseInstance.objects.filter(pk=identity(entry.major, entry.instance)).values_list(
+        'data', flat=True).first() or {}
+    oid = str(entry.oid)
+    record = data.get('created_databases', {}).get(oid, {})
+    if (data.get('devops_databases', {}).get(oid) != entry.database
+            or record.get('name') != entry.database):
+        return '', ''
+    identifier, ciphertext = record.get('identifier'), record.get('ciphertext')
+    if not identifier or not ciphertext:
+        return '', ''
+    password = crypt_credential(database_credential_name(entry.major, entry.instance, identifier),
+                                ciphertext.encode('ascii'), decrypt=True,
+                                failure='database-instance-password-storage-unavailable').decode('utf-8')
+    if any(char in password for char in '\r\n\0'):
+        raise InstanceError('database-instance-password-invalid-for-project-env')
+    return identifier, password
 
 
 PASSWORD_SQL_SETTINGS = """
@@ -524,7 +550,19 @@ def create_database(major: str, name: str, database: str, identifier: str, passw
     return {'name': database, 'oid': oid, 'devops': enabled, 'protect_deletion': protect_deletion}
 
 
+def devops_host(addresses):
+    from .devops_settings import valid_endpoint
+
+    hosts = [address.strip() for address in addresses.split(',')]
+    for wildcard, loopback in (('*', '127.0.0.1'), ('0.0.0.0', '127.0.0.1'), ('::', '::1')):
+        if wildcard in hosts:
+            return loopback
+    return next((host for host in hosts if valid_endpoint(host)), '/var/run/postgresql')
+
+
 def devops_inventory():
+    from .devops_settings import DevopsDatabase, database_variable_groups
+
     metadata = {row.name: row.data.get('devops_databases', {})
                 for row in DatabaseInstance.objects.all() if row.data.get('devops_databases')}
     if not metadata:
@@ -534,13 +572,18 @@ def devops_inventory():
         marked = metadata.get(identity(cluster['major'], cluster['name']))
         if not marked or not cluster['status'].startswith('online'):
             continue
-        rows = query(cluster, """
-            SELECT coalesce(json_agg(json_build_object('oid', oid::bigint, 'name', datname)
-                ORDER BY datname), '[]'::json)
+        observed = query(cluster, """
+            SELECT json_build_object('version', current_setting('server_version'),
+                'addresses', current_setting('listen_addresses'),
+                'databases', coalesce(json_agg(json_build_object(
+                    'oid', oid::bigint, 'name', datname) ORDER BY datname), '[]'::json))
             FROM pg_database WHERE NOT datistemplate AND datallowconn AND datname <> 'postgres'
         """)
-        entries.extend((cluster['major'], cluster['name'], str(cluster['port']), row['name'])
-                       for row in rows if marked.get(str(row['oid'])) == row['name'])
+        host = devops_host(observed['addresses'])
+        entries.extend(DevopsDatabase(cluster['major'], cluster['name'], str(cluster['port']),
+                                     row['name'], observed['version'], host, row['oid'])
+                       for row in observed['databases'] if marked.get(str(row['oid'])) == row['name'])
+    database_variable_groups(entries)
     return entries
 
 

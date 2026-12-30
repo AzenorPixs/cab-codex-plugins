@@ -7,7 +7,7 @@ import subprocess
 import uuid
 
 from .paths import RUNTIME, atomic_json, read_json
-from .devops_settings import LXC_KEYS, PG_KEYS, valid_setting
+from .devops_settings import LXC_KEYS, valid_setting
 
 DEFAULT_IMAGE = 'debian:stable-slim'
 DOCKER_SOCKET = '/var/run/docker.sock'
@@ -104,22 +104,3 @@ def lxc_observation(values, options):
     version = next((line for line in result.stdout.splitlines()
                     if re.fullmatch(r'Debian [0-9]+(?:\.[0-9]+)*', line)), 'Environnement Debian non vérifié')
     return version, tpm_status(result)
-
-
-def project_postgresql(values, options):
-    host, port = values.get('PG_HOST'), values.get('PG_PORT') or '5432'
-    if not host or not all(valid_setting(key, values.get(key, '')) for key in PG_KEYS) or not valid_setting('PG_PORT', port):
-        return 'Non vérifiable', 'Adresse PostgreSQL non configurée'
-    env = {key: values[key] for key in ('PG_HOST', 'PG_DATABASE', 'PG_PASSWORD') if values.get(key)}
-    # Libpq attend les noms sans séparateur après PG.
-    env = {key.replace('_', '', 1): value for key, value in env.items()}
-    env.update(PGPORT=port, PGCONNECT_TIMEOUT='5', PGOPTIONS='-c statement_timeout=5000',
-               HOME=options['home'])
-    if values.get('PG_USERNAME'):
-        env['PGUSER'] = values['PG_USERNAME']
-    result = execute(('/usr/bin/psql', '-X', '-w', '-Atq', '-c', 'SHOW server_version'), seconds=10,
-                     env=env, account=options['account'])
-    reported = result.stdout.strip() if result is not None and result.returncode == 0 else ''
-    address = f'[{host}]:{port}' if ':' in host else f'{host}:{port}'
-    return (reported if re.fullmatch(r'[0-9][A-Za-z0-9 .()+_-]{0,120}', reported) else 'Non vérifiable',
-            address)

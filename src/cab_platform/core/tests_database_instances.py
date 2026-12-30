@@ -332,7 +332,7 @@ class DatabaseInstanceCreationTests(TestCase):
                 self.assertEqual(metadata['created_databases'][str(result['oid'])]['ciphertext'],
                                  'encrypted-fixture')
                 self.assertNotIn(password, str(metadata))
-                self.assertEqual(engine.devops_inventory(), [('17', 'main', '5433', name)])
+                self.assertEqual([entry[:4] for entry in engine.devops_inventory()], [('17', 'main', '5433', name)])
                 rights = {entry['identifier']: entry['direct']
                           for entry in engine.database_roles('17', 'main', name)['roles']}
                 self.assertEqual(rights[role], ['CONNECT', 'CREATE', 'TEMPORARY'])
@@ -370,7 +370,7 @@ class DatabaseInstanceCreationTests(TestCase):
                         engine.create_database('17', 'main', name + '_failed', role + '_failed',
                                                password, ['CONNECT'], True)
                 self.assertIsNone(engine.catalogue_database(CLUSTER, name + '_failed'))
-                self.assertEqual(engine.devops_inventory(), [('17', 'main', '5433', name)])
+                self.assertEqual([entry[:4] for entry in engine.devops_inventory()], [('17', 'main', '5433', name)])
                 staged = maintenance.execute("SELECT datname FROM pg_database WHERE starts_with(datname, %s)",
                                              (engine.STAGING_PREFIX,)).fetchall()
                 self.assertEqual(staged, [])
@@ -378,7 +378,7 @@ class DatabaseInstanceCreationTests(TestCase):
                                                    password, ['CONNECT'], False)
                 self.assertFalse(unmarked['devops'])
                 self.assertFalse(unmarked['protect_deletion'])
-                self.assertEqual(engine.devops_inventory(), [('17', 'main', '5433', name)])
+                self.assertEqual([entry[:4] for entry in engine.devops_inventory()], [('17', 'main', '5433', name)])
                 self.assertEqual(engine.change_deletion_protection('17', 'main', name, oid, False),
                                  {'protect_deletion': False})
                 self.assertEqual(engine.delete_database('17', 'main', name, oid), {'deleted': True})
@@ -394,10 +394,10 @@ class DatabaseInstanceCreationTests(TestCase):
 
     def test_changed_inventory_publishes_general_model_before_project_refresh(self):
         from cab_platform import devops_template, project_template_sync, project_templates
-        from cab_platform.paths import atomic_json
+        from cab_platform.devops_settings import DevopsDatabase
 
         now = datetime.now(timezone.utc)
-        inventory = [('17', 'cab', '5432', 'cab_fixture_database')]
+        inventory = [DevopsDatabase('17', 'cab', '5432', 'cab_fixture_database', '17.12', '127.0.0.1')]
         with (TemporaryDirectory() as root,
               patch.object(project_templates, 'STATE', Path(root)),
               patch.object(engine, 'devops_inventory', return_value=[]) as collect,
@@ -407,12 +407,10 @@ class DatabaseInstanceCreationTests(TestCase):
               patch.object(project_templates, 'publish_catalogue') as publish,
               patch.object(devops_template, 'render', side_effect=lambda *args, database_inventory:
                            '# DEVOPS.md\nVersion : 0.9\n\n' +
-                           devops_template.database_inventory_section(database_inventory))):
+                           (devops_template.postgresql_section(database_inventory) if database_inventory else ''))):
             template_path = project_templates.generated_devops_path()
-            template_path.parent.mkdir(parents=True)
-            template_path.write_text('# DEVOPS.md\nVersion : 0.9\n')
-            atomic_json(template_path.with_name('devops-generation.json'),
-                        {'next': (now + timedelta(hours=12)).isoformat()})
+            devops_template.regenerate(now, automatic=True)
+            publish.reset_mock()
             self.assertIsNone(devops_template.regenerate(now, automatic=True))
             publish.assert_not_called()
             collect.return_value = inventory

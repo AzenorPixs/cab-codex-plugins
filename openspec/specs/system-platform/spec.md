@@ -5351,6 +5351,14 @@ CAB MUST générer le modèle DEVOPS.md version 0.9 dans son dossier de modèles
 - **AND** la publication du modèle général déclenche ensuite la régénération du DEVOPS.md de chaque projet admissible avec la nouvelle référence
 - **AND** une base créée sans la case cochée ne déclenche pas cette régénération
 
+#### Scenario: Présenter les bases déclarées par instance PostgreSQL
+
+- **WHEN** CAB génère le modèle général
+- **THEN** la section PostgreSQL Serveur présente les bases connectables dont le drapeau Devops est actif et dont l’instance est en ligne
+- **AND** elle indique la version et l’adresse observées ainsi que les cinq noms de variables par base
+- **AND** elle regroupe les bases par instance et insère une ligne vide entre les groupes de deux instances
+- **AND** la section est omise lorsque l’inventaire est vide
+
 ### Requirement: Copies documentaires des projets
 
 CAB MUST reconstruire DEVOPS.md sous l’identité du projet, en prenant le modèle général courant puis en l’enrichissant avec les données propres au projet. La génération n’ajoute ni Notes locales, ni historique, ni sauvegarde. Les squelettes BUILD.md, DEVELOPMENT_MAP.md, PROJECT.md, README.md et TECHNICAL.md MUST rester sans version de modèle. Une écriture prise en charge par CAB de ces squelettes édités MUST inscrire PROJECT_VERSION lorsqu’il est disponible.
@@ -5408,18 +5416,38 @@ CAB MUST reconstruire DEVOPS.md sous l’identité du projet, en prenant le mod�
 - **THEN** CAB construit et publie un document neuf avec le même générateur que la reprise automatique
 - **AND** CAB rejette une demande fondée sur une empreinte dépassée
 
+#### Scenario: Spécialiser les sections PostgreSQL pour le projet
+
+- **WHEN** CAB reconstruit un DEVOPS.md de projet
+- **THEN** il reprend la section PostgreSQL Client et le rendu des serveurs Devops seulement si la liste PROJECT_DB contient PostgreSQL
+- **AND** il conserve la provenance des variables du projet dans la section PostgreSQL Serveur
+- **AND** il retire les sections PostgreSQL Client et PostgreSQL Serveur quand PostgreSQL est absent de PROJECT_DB
+
 ### Requirement: Paramètres DevOps des bancs et des bases de test
 
-CAB MUST proposer aux administrateurs les paramètres LXC et PostgreSQL de test dans Administration → DevOps. CAB MUST protéger les secrets et ajouter les seules affectations manquantes aux projets admissibles sous leur identité.
+CAB MUST proposer aux administrateurs les paramètres LXC de test dans Administration → DevOps et les déclarations de bases dans DevOps → Base de données. CAB MUST protéger les secrets et effectuer les mises à jour de project.env sous l’identité du projet.
 
 #### Scenario: Appliquer les valeurs configurées
+
 - **WHEN** un projet est créé, rattaché ou réconcilié
-- **THEN** CAB MUST ajouter les paramètres LXC configurés et les paramètres PostgreSQL configurés lorsque PROJECT_DB déclare PostgreSQL
-- **AND** CAB MUST préserver les valeurs existantes et refuser un conflit d’écriture ou de destination de secret
+- **THEN** CAB ajoute les paramètres LXC configurés et manquants
+- **AND** CAB ajoute les variables de chaque base déclarée Devops uniquement si PROJECT_DB contient PostgreSQL
+- **AND** les noms suivent les familles PG_HOST, PG_PORT, PG_DATABASE, PG_USERNAME et PG_PASSWORD avec le suffixe `_<INSTANCE>_<BASE>` en majuscules compatible avec une affectation
+- **AND** CAB crée l’en-tête `# PostgreSQL de tests` à la suite d’une ligne vide avant les nouvelles variables ou réutilise cet en-tête quand il existe
+- **AND** CAB regroupe les variables de cette destination sous cet en-tête, y compris les clés déjà présentes ailleurs dans le fichier
+- **AND** CAB conserve les anciennes clés génériques et les autres affectations, même si elles identifient une destination différente
+
+#### Scenario: Renseigner les accès à une base déclarée Devops
+
+- **WHEN** CAB possède un identifiant et un mot de passe enregistrés pour l’OID et le nom de la base déclarée Devops
+- **THEN** CAB renseigne les champs d’authentification manquants ou vides de cette destination dans le project.env privé du projet
+- **AND** CAB conserve les valeurs non vides et empêche la copie d’un accès vers un hôte, un port, une base ou un utilisateur différent
+- **AND** si aucun accès n’est enregistré, les champs d’authentification manquants de la destination restent vides
 
 #### Scenario: Décrire les provenances
+
 - **WHEN** un modèle ou un relevé de projet décrit un banc ou une connexion
-- **THEN** CAB MUST afficher la provenance et les noms de variables applicables et garder les valeurs d’authentification hors du document et des projections publiques
+- **THEN** CAB affiche la provenance et les noms de variables applicables et garde les valeurs d’authentification hors du document et des projections publiques
 
 ### Requirement: Catalogue vivant des modèles locaux d’un projet
 

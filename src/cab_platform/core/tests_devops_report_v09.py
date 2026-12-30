@@ -1,5 +1,6 @@
 """Contrôles du modèle DEVOPS 0.9 et de la provenance par projet."""
 
+import base64
 from contextlib import nullcontext
 from hashlib import sha256
 import os
@@ -42,22 +43,149 @@ class DevopsReportTests(unittest.TestCase):
             self.assertEqual(probes.environment(SimpleNamespace(stdout=raw,stderr='',returncode=0)),expected)
         self.assertEqual(probes.environment(None), 'Non vérifiable')
 
-    def test_no_secret_is_returned_by_admin_or_added_to_a_foreign_destination(self):
-        values={'PG_HOST':'database.example','PG_PORT':'5432','PG_DATABASE':'testing',
-                'PG_USERNAME':'cab_test','PG_PASSWORD':'fixture-only','LXC_IP':'192.0.2.3',
-                'LXC_USER':'test','LXC_PASSWORD':'other-fixture'}
+    def test_administration_keeps_lxc_secrets_masked_and_removes_generic_pg_fields(self):
+        values = {'LXC_IP': '192.0.2.3', 'LXC_USER': 'test', 'LXC_PASSWORD': 'fixture-only'}
         with patch.object(administration, 'configuration_lock', side_effect=nullcontext):
-            view=defaults.save_settings('initial',values)
-        self.assertEqual(view['configuration']['PG_PASSWORD'],defaults.MASK)
-        self.assertEqual(view['configuration']['LXC_PASSWORD'],defaults.MASK)
-        existing=defaults.project_env_values(b'PROJECT_DB=SQLite, PostgreSQL\nPG_HOST=elsewhere.example\n')
-        additions=defaults.missing_defaults(existing, values)
-        self.assertNotIn('PG_PASSWORD',additions)
-        self.assertEqual(additions['LXC_IP'],'192.0.2.3')
-        self.assertEqual(defaults.missing_defaults({'PROJECT_DB':'PostgreSQL'},values)['PG_PASSWORD'],'fixture-only')
-        self.assertNotIn('PG_HOST',defaults.missing_defaults({'PROJECT_DB':'SQLite'},values))
+            view = defaults.save_settings('initial', values)
+            with self.assertRaises(Refused):
+                defaults.save_settings(view['revision'], {'PG_HOST': 'database.example'})
+        self.assertEqual(view['configuration']['LXC_PASSWORD'], defaults.MASK)
+        legacy = {'revision': 'initial', 'values': {**values, 'PG_PASSWORD': 'legacy-fixture'}}
+        with patch.object(defaults, 'settings', return_value=legacy):
+            self.assertNotIn('PG_PASSWORD', defaults.settings_view()['configuration'])
+        self.assertEqual(defaults.missing_defaults({'LXC_IP': 'elsewhere.example'}, values),
+                         {'LXC_USER': 'test'})
         with self.assertRaises(ValueError):
             defaults.project_env_values(b'LXC_IP=a.example\nLXC_IP=b.example\n')
+
+    def test_project_env_adds_a_separate_section_and_keeps_legacy_values(self):
+        entry = defaults.DevopsDatabase('17', 'cab', '5433', 'devops', '17.12', '127.0.0.1', 42)
+        legacy = (b'PROJECT_DB=SQLite, PostgreSQL\nPG_HOST=127.0.0.1\nPG_PORT=5432\n'
+                  b'PG_DATABASE=test\nPG_USERNAME=legacy-user\n'
+                  b'export PG_PASSWORD="literal fixture" # conserve\nPROJECT_TYPE=Application\n')
+        result = {}
+
+        def handle(project, payload):
+            if payload['op'] == 'env-read':
+                return {'digest': 'fixture-revision',
+                        'content': base64.b64encode(result.get('content', legacy)).decode()}
+            result['content'] = base64.b64decode(payload['content'])
+            return {'saved': True}
+
+        with patch('cab_platform.database_instances.devops_inventory', return_value=[entry]), \
+                patch('cab_platform.database_instances.devops_credentials',
+                      return_value=('cab_test', 'fixture ! password')) as access, \
+                patch('cab_platform.forge_settings.file_operation', side_effect=handle) as operation:
+            values = defaults.project_test_settings(self.project, {})
+            self.assertEqual(values['PG_DATABASE_CAB_DEVOPS'], 'devops')
+            self.assertEqual(values['PG_USERNAME_CAB_DEVOPS'], 'cab_test')
+            self.assertEqual(values['PG_PASSWORD_CAB_DEVOPS'], 'fixture ! password')
+            self.assertTrue(result['content'].startswith(legacy + b'\n# PostgreSQL de tests\n'))
+            self.assertEqual(defaults.project_test_settings(self.project, {}), values)
+            access.assert_called_once_with(entry)
+            self.assertEqual([call.args[1]['op'] for call in operation.call_args_list],
+                             ['env-read', 'env-write', 'env-read'])
+
+    def test_project_env_fills_blank_credentials_under_an_existing_header(self):
+        entry = defaults.DevopsDatabase('17', 'cab', '5433', 'devops', '17.12', '127.0.0.1', 42)
+        raw = (b'PROJECT_DB=PostgreSQL\n# PostgreSQL\nPG_USERNAME_CAB_DEVOPS=cab_test\n'
+               b'PG_PASSWORD_CAB_DEVOPS=\n# Other\nOTHER=1\n')
+        with patch('cab_platform.database_instances.devops_inventory', return_value=[entry]), \
+                patch('cab_platform.database_instances.devops_credentials',
+                      return_value=('cab_test', 'fixture password')), \
+                patch('cab_platform.forge_settings.file_operation', return_value={
+                    'digest': 'fixture-revision', 'content': base64.b64encode(raw).decode(),
+                }) as operation:
+            values = defaults.project_test_settings(self.project, {})
+        updated = base64.b64decode(operation.call_args.args[1]['content'])
+        self.assertEqual(updated.count(b'# PostgreSQL de tests\n'), 1)
+        self.assertIn(b'PROJECT_DB=PostgreSQL\n\n# PostgreSQL de tests\n', updated)
+        self.assertNotIn(b'# PostgreSQL\n', updated)
+        self.assertIn(b"PG_USERNAME_CAB_DEVOPS=cab_test\nPG_PASSWORD_CAB_DEVOPS='fixture password'\n", updated)
+        self.assertTrue(updated.endswith(b'# Other\nOTHER=1\n'))
+        self.assertEqual(values['PG_PASSWORD_CAB_DEVOPS'], 'fixture password')
+
+    def test_project_env_groups_preexisting_keys_below_the_heading(self):
+        raw = (b'PG_HOST=127.0.0.1\nPG_HOST_CAB_DEVOPS=localhost\n'
+               b'PG_PASSWORD_CAB_DEVOPS="fixture # value"\n\n# PostgreSQL de tests\n\n# Other\nOTHER=1\n')
+        keys = {'PG_HOST_CAB_DEVOPS', 'PG_PASSWORD_CAB_DEVOPS'}
+        updated = defaults.postgresql_section(raw, keys, {})
+        self.assertIn(b'PG_HOST=127.0.0.1\n\n# PostgreSQL de tests\nPG_HOST_CAB_DEVOPS=localhost\n', updated)
+        self.assertIn(b'PG_PASSWORD_CAB_DEVOPS="fixture # value"\n\n# Other\nOTHER=1\n', updated)
+        self.assertEqual(defaults.postgresql_section(updated, keys, {}), updated)
+
+    def test_project_env_never_reuses_cab_credentials_for_a_different_endpoint(self):
+        entry = defaults.DevopsDatabase('17', 'cab', '5433', 'devops', '17.12', '127.0.0.1', 42)
+        with patch('cab_platform.database_instances.devops_credentials') as access:
+            values = defaults.postgresql_updates({'PG_HOST_CAB_DEVOPS': 'elsewhere.example'},
+                                                defaults.database_variable_groups([entry]))
+        access.assert_not_called()
+        self.assertNotIn('PG_PASSWORD_CAB_DEVOPS', values)
+
+    def test_devops_credentials_decrypt_the_record_for_the_same_oid_and_base(self):
+        from cab_platform import database_instances
+
+        entry = defaults.DevopsDatabase('17', 'cab', '5433', 'devops', '17.12', '127.0.0.1', 42)
+        data = {'devops_databases': {'42': 'devops'},
+                'created_databases': {'42': {'name': 'devops', 'identifier': 'cab_test', 'ciphertext': 'sealed'}}}
+        with patch.object(database_instances.DatabaseInstance.objects, 'filter') as find, \
+                patch('cab_platform.forge_settings.crypt_credential', return_value=b'fixture') as decrypt:
+            find.return_value.values_list.return_value.first.return_value = data
+            self.assertEqual(database_instances.devops_credentials(entry), ('cab_test', 'fixture'))
+            self.assertEqual(database_instances.devops_credentials(entry._replace(oid=43)), ('', ''))
+        find.assert_called_with(pk='postgresql-17/cab')
+        decrypt.assert_called_once_with(database_instances.database_credential_name('17', 'cab', 'cab_test'),
+                                        b'sealed', decrypt=True,
+                                        failure='database-instance-password-storage-unavailable')
+
+    def test_project_env_is_gated_by_project_db(self):
+        entry = defaults.DevopsDatabase('17', 'cab', '5433', 'devops', '17.12', '127.0.0.1')
+        for project_db in (b'SQLite', b'SQLite, postgresql'):
+            with self.subTest(project_db=project_db), \
+                    patch('cab_platform.database_instances.devops_inventory', return_value=[entry]) as inventory, \
+                    patch('cab_platform.database_instances.devops_credentials', return_value=('', '')), \
+                    patch('cab_platform.forge_settings.file_operation', return_value={
+                        'digest': 'fixture-revision',
+                        'content': base64.b64encode(b'PROJECT_DB=' + project_db + b'\n').decode(),
+                    }) as operation:
+                values = defaults.project_test_settings(self.project, {})
+                if project_db == b'SQLite':
+                    operation.assert_called_once()
+                    inventory.assert_not_called()
+                    self.assertNotIn('PG_HOST_CAB_DEVOPS', values)
+                else:
+                    inventory.assert_called_once()
+                    self.assertEqual(operation.call_count, 2)
+                    self.assertEqual(values['PG_HOST_CAB_DEVOPS'], '127.0.0.1')
+                    self.assertEqual(values['PG_PASSWORD_CAB_DEVOPS'], '')
+
+    def test_section_groups_bases_and_separates_instances(self):
+        first = defaults.DevopsDatabase('17', 'cab', '5433', 'devops', '17.12 (Debian 17.12-0+deb13u1)', '127.0.0.1')
+        second = first._replace(database='tests')
+        third = defaults.DevopsDatabase('18', 'other', '5434', 'devops', '18.2', '::1')
+        content = report.postgresql_section([first, second, third])
+        self.assertEqual(content.count('127.0.0.1:5433'), 1)
+        self.assertIn('PG_PASSWORD_CAB_TESTS\n\n  * 18.2\n  * [::1]:5434', content)
+        self.assertIn('PG_HOST_OTHER_DEVOPS', content)
+        with self.assertRaisesRegex(ValueError, 'variable-collision'):
+            defaults.database_variable_groups([first, first._replace(major='18')])
+
+    def test_project_sections_follow_project_db_and_show_only_variable_names(self):
+        entry = defaults.DevopsDatabase('17', 'cab', '5433', 'devops', '17.12', '127.0.0.1')
+        base = '## PostgreSQL Client\n\n  * psql\n\n' + report.postgresql_section([entry]) + '\n# Langages\n'
+        settings = {'development_tools_root': str(self.root)}
+        with patch('cab_platform.paths.config', return_value=settings), \
+                patch('cab_platform.projects.project_values', return_value=settings), \
+                patch.object(report, 'collect_inventories', return_value=('', '', '')):
+            no_pg = report.project_inventory(self.project, base, {'PROJECT_DB': 'SQLite'})
+            values = {**dict.fromkeys(entry.keys, ''), 'PROJECT_DB': 'SQLite, PostgreSQL',
+                      'PG_PASSWORD_CAB_DEVOPS': 'credential-fixture'}
+            pg = report.project_inventory(self.project, base, values)
+        self.assertEqual(no_pg, '# Langages\n')
+        self.assertIn('## PostgreSQL Client', pg)
+        self.assertIn('## PostgreSQL Serveur', pg)
+        self.assertIn('la base devops sont chargées depuis project.env.', pg)
+        self.assertNotIn('credential-fixture', pg)
 
     def test_generic_report_hierarchy_and_provenance(self):
         user=SimpleNamespace(pw_uid=os.geteuid(),pw_name='devops',pw_dir=str(self.root))
@@ -65,7 +193,6 @@ class DevopsReportTests(unittest.TestCase):
         values={'development_tools_root':str(self.root),'projects_root':str(self.root)}
         with patch.object(report,'host_binary',side_effect=lambda *names: '/usr/bin/docker' if names==('docker',) else None), patch.object(report,'probe',return_value=''), \
                 patch.object(report,'compose_binary',return_value=None), patch.object(report,'tpm_section',return_value='# Matériels\n'), \
-                patch.object(report,'postgresql_server',return_value=('17.12','127.0.0.1:5432')), \
                 patch.object(defaults,'settings',return_value={'values':{'LXC_IP':'192.0.2.3','LXC_USER':'test','LXC_PASSWORD':'test-only'}}), \
                 patch.object(probes,'lxc_observation',return_value=('Debian 13','OK')), \
                 patch.object(probes,'docker_tpm',return_value='NOK'), \
@@ -82,7 +209,8 @@ class DevopsReportTests(unittest.TestCase):
         self.assertIn('### Gestionnaire de paquets',python)
         self.assertIn('### Dépendances du projet',python)
         self.assertIn('### Outils de compilation',python)
-        self.assertIn('## PostgreSQL Serveur\n\n  * 17.12\n  * 127.0.0.1:5432',content)
+        self.assertIn('## PostgreSQL Client', content)
+        self.assertNotIn('## PostgreSQL Serveur', content)
 
     def test_no_docker_or_lxc_section_without_a_detected_or_declared_context(self):
         values={'development_tools_root':str(self.root),'projects_root':str(self.root)}
@@ -90,7 +218,6 @@ class DevopsReportTests(unittest.TestCase):
         group=SimpleNamespace(gr_gid=os.getegid(),gr_name='devops')
         with patch.object(report,'host_binary',return_value=None), patch.object(report,'compose_binary',return_value=None), \
                 patch.object(report,'tpm_section',return_value='# Matériels\n'), \
-                patch.object(report,'postgresql_server',return_value=('17','Socket Unix')), \
                 patch.object(probes,'docker_tpm') as docker, patch.object(probes,'lxc_observation') as lxc:
             content=report.render(values,user,group)
         self.assertNotIn('## Conteneur Docker',content)
