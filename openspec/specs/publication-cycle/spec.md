@@ -1846,6 +1846,18 @@ Avant qualification, CAB MUST pouvoir reprendre la réservation des écritures e
 - **WHEN** le contenu, le mode, la branche, l’index, une réservation étrangère ou un effet non réconcilié empêche de prouver cette fusion
 - **THEN** CAB MUST garder la reprise protégée et conserver les preuves antérieures.
 
+#### Scenario: Consommer la preuve d’une réconciliation déjà effectuée
+
+- **WHEN** la réconciliation générale du worktree privé est déjà attestée après l’expiration des baux d’écriture du même RUN en attente
+- **THEN** CAB MUST lier la reprise au reçu exact de l’avance, conserver les observations historiques et proposer une nouvelle tentative sur le même RUN
+- **AND** CAB MUST vérifier que les chemins expirés, leur index partagé et l’identité du worktree concordent avant d’admettre les écritures
+- **AND** CAB MUST refuser une avance non attestée, un chemin modifié ou un effet non réconcilié sans refaire la réconciliation.
+
+#### Scenario: Réconciliation générale demandée pendant une reprise de bail
+
+- **WHEN** le worktree doit avancer alors qu’une reprise spécialisée est requise pour des écritures expirées
+- **THEN** CAB MUST refuser le parcours général avant de déplacer le worktree ou de modifier son index.
+
 ### Requirement: Reprise d’une release Debian GitHub incertaine sur preuve d’absence
 
 CAB MUST conserver l’effet Git et le paquet acquis lors d’une interruption de la seule release Debian GitHub. Il MUST vérifier la provenance et l’état du reçu avant sa continuation.

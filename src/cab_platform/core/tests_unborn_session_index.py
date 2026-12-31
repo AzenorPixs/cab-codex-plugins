@@ -17,6 +17,72 @@ from cab_platform.git_commit_remove import context
 from cab_platform.session_git import _written_fingerprint
 
 
+class ReconciledExpiredWorktreeTests(SimpleTestCase):
+    def setUp(self):
+        from cab_platform import stage_reservations as recovery
+
+        self.recovery = recovery
+        self.run = SimpleNamespace(project=SimpleNamespace(root='/project'))
+        self.source = SimpleNamespace(root='/worktree')
+        self.entry = {'attempt': 3, 'stage': 6}
+        self.index = SimpleNamespace(base_head='reconciled', state='PENDING')
+        self.observed = {'src/example.py': {'base_head': 'old', 'head': 'current'}}
+        self.branch = 'refs/heads/main'
+        self.workspace = {'state': 'PREPARED', 'target': self.branch, 'base': 'reconciled', 'branch': 'cab/change/id'}
+
+    def prove(self, *, reconciled=True, unchanged=True):
+        receipt = Mock(pk=12, data={'request_id': 'reconcile'}) if reconciled else None
+        expired = Mock()
+        expired.order_by.return_value.first.return_value = Mock(pk=10)
+        applied = Mock()
+        applied.order_by.return_value.first.return_value = receipt
+        with (patch('cab_platform.git_workspaces.view', return_value=self.workspace),
+              patch('cab_platform.core.models.GitDelivery.objects.filter') as deliveries,
+              patch('cab_platform.session_delivery._head', return_value=('refs/heads/cab/change/id', 'reconciled')),
+              patch('cab_platform.session_delivery._git', side_effect=[Mock(returncode=0)] * 3
+                    + [Mock(returncode=int(not unchanged))]),
+              patch.object(self.recovery.Event.objects, 'filter', side_effect=[expired, applied]) as events):
+            deliveries.return_value.exists.return_value = False
+            result = self.recovery.reconciled_expired_worktree(
+                self.run, self.entry, self.index, self.source, {}, {}, self.branch, 'current', self.observed,
+            )
+            self.assertEqual(events.call_args.kwargs['pk__gt'], 10)
+        return result
+
+    def test_existing_reconciliation_supplies_the_exact_receipt(self):
+        self.assertEqual(self.prove(), {'event': 12, 'request_id': 'reconcile',
+                                       'receipt': {'state': 'RECONCILED', 'previous': 'old', 'target': 'reconciled'}})
+
+    def test_unchanged_base_keeps_the_existing_recovery(self):
+        self.index.base_head = 'old'
+        self.assertIsNone(self.recovery.reconciled_expired_worktree(
+            self.run, self.entry, self.index, self.source, {}, {}, self.branch, 'current', self.observed,
+        ))
+
+    def test_new_base_without_a_receipt_or_with_touched_paths_is_refused(self):
+        with self.assertRaisesRegex(Refused, 'stage-write-recovery-receipt-missing'):
+            self.prove(reconciled=False)
+        with self.assertRaisesRegex(Refused, 'stage-write-recovery-upstream-conflict'):
+            self.prove(unchanged=False)
+
+    def test_general_reconciliation_refuses_before_refresh(self):
+        from cab_platform import git_workspaces
+
+        self.run.stage = 6
+        with (patch('cab_platform.preexisting_git.git_guard', return_value=nullcontext()),
+              patch.object(git_workspaces.transaction, 'atomic', return_value=nullcontext()),
+              patch.object(git_workspaces, 'reconcile_open_index', return_value=None),
+              patch.object(git_workspaces.c, 'run_scope', return_value=self.run),
+              patch.object(git_workspaces.c, 'working'),
+              patch.object(git_workspaces, 'view', return_value=self.workspace),
+              patch.object(self.recovery, 'current', return_value=self.entry),
+              patch.object(self.recovery, 'recovery_status', return_value={'state': 'RETRY_REQUIRED'}),
+              patch.object(git_workspaces, 'refresh_baseline') as refresh):
+            with self.assertRaisesRegex(Refused, 'stage-write-recovery-required'):
+                git_workspaces.reconcile(None, {'project_id': 'project', 'run_id': 'run'}, preview=True)
+        refresh.assert_not_called()
+
+
 class FirstCommitRecoveryTests(SimpleTestCase):
     def setUp(self):
         temporary = TemporaryDirectory()

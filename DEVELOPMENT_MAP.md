@@ -2,7 +2,7 @@
 
 [allow-amending-run-browser-resources](openspec/changes/archive/2026-12-28-allow-amending-run-browser-resources/), code non attribué. Correctif CCAB du cadrage des navigateurs d’un RUN existant. Onze tests PostgreSQL réussis et OpenSpec strict contrôlé. Livraison, activation et retour via l’incident CCAB.
 
-Version : 4.31.10
+Version : 4.31.11
 
 ## Reprise d’un worktree après remplacement au prévol
 
@@ -149,6 +149,8 @@ les reçus CICDF et CABU.
 Écriture et vérification des rapports depuis la source privée attestée. Incident CCAB-CAB-BLOCKED-WORKTREE-PATH-20261221.
 
 ## Réconciliation des worktrees avant Vérifications
+
+[preserve-expired-write-recovery-after-worktree-reconciliation](openspec/changes/archive/2026-12-31-preserve-expired-write-recovery-after-worktree-reconciliation/), code non attribué. Reprise des baux après une réconciliation CAB attestée. Incident `CAB-RECONCILE-EXPIRED-BAIL-20261231`. Tests ciblés et OpenSpec strict réussis en atelier CAB, activation à vérifier.
 
 [`fix-publication-closure-projection-call`](openspec/changes/archive/2026-12-16-fix-publication-closure-projection-call/),
 code non attribué. L’ouverture et le scellement de la clôture utilisent le contrôle de projection

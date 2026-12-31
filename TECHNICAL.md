@@ -1,6 +1,6 @@
 # TECHNICAL.md — Codex Approval Bridge (CAB)
 
-Version : 4.31.9
+Version : 4.31.11
 
 ## Catalogue des modèles de projet
 
@@ -3049,6 +3049,13 @@ privé du RUN. Il conserve le chemin relatif, l’identité et les empreintes
 dans le reçu de clôture. L’écriture sous l’identité du projet vérifie ses
 préimages et conserve les rapports existants. La clôture privée ne publie
 aucun rapport ni commit dans le dépôt canonique.
+
+### Reprise après une réconciliation déjà attestée
+
+CAB rapproche le reçu d’avance du même RUN avec les observations des baux
+expirés, la tête Git et les préimages. Les chemins expirés doivent également
+être inchangés entre les deux bases. CAB refuse le parcours général avant une
+nouvelle avance si le passage requiert déjà le parcours de reprise dédié.
 
 ### Réconciliation des écritures expirées dans un worktree
 

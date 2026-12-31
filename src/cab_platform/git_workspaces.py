@@ -1260,6 +1260,10 @@ def reconcile(actor, data, *, preview):
         c.working(run)
         c.require(run.stage is not None and run.stage <= 6 and view(run)['state'] == 'PREPARED',
                   'git-worktree-reconciliation-stage-invalid')
+        from .stage_reservations import current, recovery_status
+
+        recovery = recovery_status(run, current(run))
+        c.require(not recovery, 'stage-write-recovery-required', details=recovery)
         receipt = refresh_baseline(run, preview=preview, resolutions=resolutions,
                                    expected_digest=data.get('digest'))
         if not preview:

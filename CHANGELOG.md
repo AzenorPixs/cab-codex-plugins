@@ -1,5 +1,11 @@
 # Historique des versions
 
+## 4.31.12 - 2026-12-31-01-28 - Publié
+
+    - 2026-12-31-01-28 - preserve-expired-write-recovery-after-worktree-reconciliation
+        * Reprendre les réservations expirées d’un worktree déjà réconcilié en vérifiant le reçu et les préimages.
+        * Orienter la réconciliation générale vers la reprise dédiée avant toute avance protégée.
+
 ## 4.31.11 - 2026-12-31-00-49 - Publié
 
     - 2026-12-31-00-49 - reconcile-ted-candidate-browser-stage-leases

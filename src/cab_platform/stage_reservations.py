@@ -374,6 +374,42 @@ def reported_ted_review(run, entry):
                                      data__digest=c.digest(record)).exists())
 
 
+def reconciled_expired_worktree(run, entry, index, source, options, env, branch, head, observed):
+    """Lie une avance déjà effectuée aux observations historiques du même passage."""
+    from .core.models import GitDelivery
+    from .git_workspaces import view
+    from .session_delivery import _git, _head
+
+    bases = {snapshot['base_head'] for snapshot in observed.values()}
+    if bases == {index.base_head}:
+        return None
+    workspace = view(run)
+    c.require(len(bases) == 1 and index.state == 'PENDING' and entry['stage'] <= 6
+              and workspace.get('state') == 'PREPARED' and workspace['target'] == branch
+              and workspace['base'] == index.base_head
+              and source.root != run.project.root and not GitDelivery.objects.filter(run=run).exists(),
+              'stage-write-recovery-source-divergent')
+    previous, = bases
+    base = index.base_head
+    private_branch = 'refs/heads/' + workspace['branch']
+    c.require(bool(previous) and _head(source, options, env) == (private_branch, base)
+              and _git(run.project, options, env, 'merge-base', '--is-ancestor', previous, base).returncode == 0
+              and _git(run.project, options, env, 'merge-base', '--is-ancestor', base, head).returncode == 0,
+              'stage-write-recovery-worktree-divergent')
+    expiry = Event.objects.filter(run=run, kind=EXPIRED_WRITE,
+                                  data__attempt=entry['attempt']).order_by('-pk').first()
+    c.require(expiry is not None, 'stage-write-recovery-receipt-missing')
+    receipt = {'state': 'RECONCILED', 'previous': previous, 'target': base}
+    applied = Event.objects.filter(run=run, kind='git-worktree-reconciliation-applied', pk__gt=expiry.pk,
+                                    data__receipt=receipt).order_by('-pk').first()
+    c.require(applied is not None, 'stage-write-recovery-receipt-missing')
+    for start, end in ((previous, base), (base, head)):
+        unchanged = _git(run.project, options, env, 'diff', '--quiet', '--no-ext-diff',
+                         start, end, '--', *sorted(observed))
+        c.require(unchanged.returncode == 0, 'stage-write-recovery-upstream-conflict')
+    return {'event': applied.pk, 'receipt': receipt, 'request_id': applied.data['request_id']}
+
+
 def expired_advance_proof(run, entry, *, resolutions=None):
     """Observe une avance de branche compatible avec les écritures expirées."""
     from hashlib import sha256
@@ -412,17 +448,21 @@ def expired_advance_proof(run, entry, *, resolutions=None):
     snapshots = {}
     shared = None
     source = source_project(run)
+    reconciled = reconciled_expired_worktree(run, entry, index, source, options, env, branch, head, observed)
     worktree_changes = set()
     for path in paths:
         before = observed[path]
         now = write_snapshot(run, index, path)
         local_journal = path == PATH and entry['stage'] == 11 and source.root == run.project.root
-        stable = ('branch', 'index_id', 'base_head', 'index_sha256')
+        stable = ('branch', 'index_id', 'index_sha256')
+        if reconciled is None:
+            stable += ('base_head',)
         if not local_journal:
             stable += ('file',)
         c.require(all(before[key] == now[key] for key in stable),
                   'stage-write-recovery-source-divergent', details={'path': path})
-        c.require(before['head'] != head and now['head'] == head and now['branch'] == branch
+        c.require(now['head'] == head and now['branch'] == branch
+                  and (reconciled is not None or before['head'] != head)
                   and _git(run.project, options, env, 'merge-base', '--is-ancestor',
                            before['head'], head).returncode == 0,
                   'stage-write-recovery-head-divergent', details={'path': path})
@@ -435,7 +475,7 @@ def expired_advance_proof(run, entry, *, resolutions=None):
             from .shared_delivery_recovery import prove_local_advance
 
             shared = prove_local_advance(run, entry, before, now, options, env, head, index)
-        elif (changed.returncode == 1 and path != PATH and source.root != run.project.root
+        elif (changed.returncode == 1 and reconciled is None and path != PATH and source.root != run.project.root
               and index.state == 'PENDING'
               and (entry['stage'] <= 6 or reported_ted_review(run, entry))):
             c.require(shared_entry_matches(run.project, options, env, path, commit=head),
@@ -471,7 +511,8 @@ def expired_advance_proof(run, entry, *, resolutions=None):
             'draft_change': entry.get('changelog', {}).get('change'),
             'previous_publication': entry['cab'].get('before_effect_reconciliation'),
             **({'shared_delivery': shared} if shared else {}),
-            **({'worktree_merge': merge} if merge else {})}
+            **({'worktree_merge': merge} if merge else {}),
+            **({'reconciled_worktree': reconciled} if reconciled else {})}
 
 
 def approved_expired_advance(run, previous, stage, plan):
