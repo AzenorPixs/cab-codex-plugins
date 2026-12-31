@@ -1,6 +1,6 @@
 # TECHNICAL.md — Codex Approval Bridge (CAB)
 
-Version : 4.31.11
+Version : 4.31.12
 
 ## Catalogue des modèles de projet
 
@@ -3056,6 +3056,14 @@ CAB rapproche le reçu d’avance du même RUN avec les observations des baux
 expirés, la tête Git et les préimages. Les chemins expirés doivent également
 être inchangés entre les deux bases. CAB refuse le parcours général avant une
 nouvelle avance si le passage requiert déjà le parcours de reprise dédié.
+
+### Reprise de la rétention Debian GitHub
+
+Le parcours administratif distingue une release absente d’une release déjà
+confirmée dont la rétention a échoué. Sur le même reçu, CAB vérifie les
+références, les paquets et l’inventaire. La reprise n’émet que les suppressions
+du différentiel vérifié et conserve la preuve d’origine avant de poursuivre
+les contrôles de livraison en attente.
 
 ### Réconciliation des écritures expirées dans un worktree
 

@@ -148,6 +148,10 @@ les reçus CICDF et CABU.
 [close-blocked-private-worktree-runs](openspec/changes/archive/2026-12-21-close-blocked-private-worktree-runs/), code non attribué.
 Écriture et vérification des rapports depuis la source privée attestée. Incident CCAB-CAB-BLOCKED-WORKTREE-PATH-20261221.
 
+## Reprise de la rétention GitHub après publication
+
+[reconcile-confirmed-github-debian-retention](openspec/changes/archive/2026-12-31-reconcile-confirmed-github-debian-retention/), code non attribué. Reprise ciblée d’une rétention Debian sur un reçu dont la release est attestée. Incident `CAB-GITHUB-DEBIAN-RETENTION-646`. Contrôles ciblés et OpenSpec strict réussis en atelier CAB. Activation et retour sur 646 attendus.
+
 ## Réconciliation des worktrees avant Vérifications
 
 [preserve-expired-write-recovery-after-worktree-reconciliation](openspec/changes/archive/2026-12-31-preserve-expired-write-recovery-after-worktree-reconciliation/), code non attribué. Reprise des baux après une réconciliation CAB attestée. Incident `CAB-RECONCILE-EXPIRED-BAIL-20261231`. Tests ciblés et OpenSpec strict réussis en atelier CAB, activation à vérifier.

@@ -1,5 +1,11 @@
 # Historique des versions
 
+## 4.31.13 - 2026-12-31-10-52 - Publié
+
+    - 2026-12-31-10-52 - reconcile-confirmed-github-debian-retention
+        * Reprendre le nettoyage des pièces jointes Debian GitHub après preuve de la publication acquise.
+        * Vérifier les actifs à conserver et le différentiel des seuls retraits restants, puis reprendre les contrôles du reçu d’origine.
+
     - 2026-12-31-11-24 - register-container-tools-in-devops-catalogues
         * Inscrire les paquets Docker et NVIDIA dans les catalogues APT avec le lien Debian uidmap.
         * Inscrire Dive et Docker Compose dans le catalogue GitHub et vérifier les commandes Compose installées en protégeant les chemins tiers.

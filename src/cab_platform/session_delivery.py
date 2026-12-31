@@ -2305,9 +2305,12 @@ def _delivery_worker(delivery_id):
         _retry_initial_delivery_transaction(_publish_delivery, delivery_id)
         plan=delivery.plan;version=delivery.version;project=delivery.project;run=delivery.run
         if plan.get('debian_release_recovery'):
-            from .core.debian_release_recovery import KEY, worker_input
+            from .core.debian_release_recovery import KEY, continue_retention, worker_input
 
             publication_plan = worker_input(delivery)
+            if 'retention_recovery' in publication_plan:
+                continue_retention(delivery, publication_plan['retention_recovery'])
+                return
             receipt = delivery.steps.get(key='commit', state='COMPLETED').receipt
             _finish_after_artifacts(delivery, receipt, publication_plan, only_release=KEY)
             return

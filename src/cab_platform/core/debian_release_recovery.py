@@ -16,23 +16,31 @@ from ..publication_identity import checked_asset, download_asset
 from . import commands as c
 from .models import Event, GitDelivery, GitDeliveryReservation, GitSessionEffect, Maintenance, Operation, Project
 
-ACTIONS = ('inspect_uncertain_debian_release', 'resume_uncertain_debian_release')
+RELEASE_ACTIONS = ('inspect_uncertain_debian_release', 'resume_uncertain_debian_release')
+RETENTION_ACTIONS = ('inspect_uncertain_debian_retention', 'resume_uncertain_debian_retention')
+ACTIONS = RELEASE_ACTIONS + RETENTION_ACTIONS
 ADMISSION = 'delivery-uncertain-debian-release-resumed'
 KEY = 'release:GITHUB'
 PLAN_KEY = 'debian_release_recovery'
 
 
-def validate_steps(steps):
+def validate_steps(steps, *, retention=False):
     """Photographie des états acquis, sans assimiler une émission à son résultat."""
     state, receipt = steps[KEY]
     progress = receipt.get('progress', {})
-    phases = {item['key']: item['state'] for item in progress.get('steps', ())}
+    phases = {item['key']: item for item in progress.get('steps', ())}
+    release_state = phases.get('debian-release', {}).get('state')
+    retention_phase = phases.get('debian-retention', {})
+    if retention:
+        valid = (receipt.get('error') == 'artifact-forge-debian-cleanup-unconfirmed'
+                 and release_state == 'COMPLETED' and retention_phase.get('state') == 'FAILED'
+                 and retention_phase.get('details', {}).get('publication_confirmed') is True)
+    else:
+        valid = (receipt.get('error') == 'session-delivery-artifact-publication-unconfirmed'
+                 and release_state == 'FAILED' and retention_phase.get('state') == 'PENDING')
     c.require(state == 'UNKNOWN' and receipt.get('executed') is True
               and receipt.get('publisher') == 'cab'
-              and receipt.get('error') == 'session-delivery-artifact-publication-unconfirmed'
-              and progress.get('kinds') == ['debian']
-              and phases.get('debian-release') == 'FAILED'
-              and phases.get('debian-retention') == 'PENDING',
+              and progress.get('kinds') == ['debian'] and valid,
               'debian-release-recovery-issue-unproven')
     for key, (state, metadata) in steps.items():
         if key == KEY:
@@ -62,8 +70,9 @@ def require_absence(client, root, version):
     raise c.Refused('debian-release-recovery-inventory-incomplete')
 
 
-def observed_releases(row, plan, values, packages):
-    from ..forge_publish_artifacts import existing, release_assets
+def observed_releases(row, plan, values, packages, *, retention=False, inventory=True):
+    from ..forge_publish_artifacts import existing, prune_debian, release_assets
+    from ..project_metadata import DEBIAN_RETENTION, artifact_retention
 
     verified = {}
     try:
@@ -72,7 +81,7 @@ def observed_releases(row, plan, values, packages):
             c.require(forge_identity(row.project, values, forge) == target['signature'],
                       'debian-release-recovery-forge-divergent')
             with remote(row.project, values, forge) as (client, base, _api, root, *_):
-                if forge == 'GITHUB':
+                if forge == 'GITHUB' and not retention:
                     require_absence(client, root, row.version)
                     verified[forge] = {'release': 'absent'}
                     continue
@@ -89,6 +98,10 @@ def observed_releases(row, plan, values, packages):
                     digests.append(checked_asset(package, matching[0], lambda asset, size:
                                                    download_asset(client, base, forge, asset, size)))
                 verified[forge] = {'assets': digests}
+                if forge == 'GITHUB' and inventory:
+                    policy = artifact_retention(values.get(DEBIAN_RETENTION, ''))
+                    verified[forge]['retention'] = prune_debian(client, root, forge, packages, None, policy,
+                                                               preview=True)
     except PUBLICATION_ERRORS as error:
         if isinstance(error, c.Refused):
             raise
@@ -96,7 +109,7 @@ def observed_releases(row, plan, values, packages):
     return verified
 
 
-def snapshot(row, *, previous=None):
+def snapshot(row, *, previous=None, retention=False):
     run = row.run
     c.working(run)
     plan = row.plan if previous is None else previous['plan']
@@ -128,7 +141,7 @@ def snapshot(row, *, previous=None):
     if previous is not None:
         c.require(steps[KEY] == ('PENDING', {}), 'debian-release-recovery-steps-divergent')
         steps[KEY] = ('UNKNOWN', previous['receipt'])
-    validate_steps(steps)
+    validate_steps(steps, retention=retention)
     commit = steps['commit'][1]
     effect = GitSessionEffect.objects.filter(
         run=run, git_index=row.git_index, state='COMPLETED', request_id=f'delivery-{row.pk}-commit', receipt=commit,
@@ -163,7 +176,7 @@ def snapshot(row, *, previous=None):
     references = [delivery.verify_version(row.project, item['name'], row.version, row.commit_oid, row.tag_oid,
                                           item['signature'], item['branch'], readonly_metadata=values)
                   for item in plan['forges']]
-    observed = observed_releases(row, plan, values, packages)
+    observed = observed_releases(row, plan, values, packages, retention=retention)
     return {
         'delivery_id': row.pk, 'run_id': run.run_id, 'attempt': entry['attempt'], 'version': row.version,
         'commit': row.commit_oid, 'tag_oid': row.tag_oid, 'commit_effect': effect.pk, 'index_digest': index_digest,
@@ -174,7 +187,8 @@ def snapshot(row, *, previous=None):
 
 def dispatch(actor, data):
     admin(actor)
-    inspect = data['action'] == ACTIONS[0]
+    inspect = data['action'] in (RELEASE_ACTIONS[0], RETENTION_ACTIONS[0])
+    retention = data['action'] in RETENTION_ACTIONS
     fields = {'action', 'project_id', 'run_id', 'delivery_id'}
     if not inspect:
         fields |= {'request_id', 'expected_digest', 'authorization'}
@@ -185,7 +199,7 @@ def dispatch(actor, data):
     if inspect:
         row = rows.first()
         c.require(row is not None, 'debian-release-recovery-not-found', 404)
-        proof = snapshot(row)
+        proof = snapshot(row, retention=retention)
         return {'proof': proof, 'expected_digest': c.digest(proof), 'effects_issued': False}
 
     request = c.identifier(data['request_id'])
@@ -202,14 +216,14 @@ def dispatch(actor, data):
         if prior is not None:
             c.require(prior.data['fingerprint'] == fingerprint, 'debian-release-recovery-request-conflict')
             return {'receipt': prior.data['proof'], 'delivery': delivery._delivery_view(row)}
-        proof = snapshot(row)
+        proof = snapshot(row, retention=retention)
         c.require(c.digest(proof) == data['expected_digest'], 'debian-release-recovery-preview-stale')
         executor = identity(os.getpid())
         c.require(executor is not None, 'debian-release-recovery-worker-unavailable')
         step = row.steps.select_for_update().get(key=KEY, state='UNKNOWN')
         recorded = Event.objects.create(project_id=row.project_id, run=run, kind=ADMISSION, data={
             'request_id': request, 'fingerprint': fingerprint, 'authorization': reason, 'authority': actor.pk,
-            'proof': proof, 'previous': {'plan': row.plan, 'receipt': step.receipt},
+            'proof': proof, 'previous': {'plan': row.plan, 'receipt': step.receipt, 'retention': retention},
         })
         from ..stage_substeps import phase
 
@@ -233,9 +247,69 @@ def worker_input(row):
     reference = 'publication-debian-release-' + c.digest(recorded.data['request_id'])[:32]
     c.require(row.plan == {**original, PLAN_KEY: recorded.pk, 'recovery_publication_ref': reference},
               'debian-release-recovery-plan-divergent')
-    proof = snapshot(row, previous=previous)
+    retention = previous.get('retention', False)
+    proof = snapshot(row, previous=previous, retention=retention)
     c.require(proof == recorded.data['proof'], 'debian-release-recovery-preview-stale')
-    return {**row.plan, 'env_sha256': proof['source_digest'], 'preserve_debian_assets': True}
+    return {**row.plan, 'env_sha256': proof['source_digest'], 'preserve_debian_assets': True,
+            **({'retention_recovery': proof} if retention else {})}
+
+
+def continue_retention(row, proof):
+    """Exécute le seul différentiel GitHub admis, puis poursuit les vérifications."""
+    from ..forge_publish_artifacts import diagnostic, prune_debian, require_active_forge
+    from ..project_metadata import DEBIAN_RETENTION, artifact_retention
+
+    plan = row.plan
+    source = delivery.artifact_source(row.project, row.version, worktree_env_digest=proof['source_digest'],
+                                     config_digest=plan.get('artifact_config_digest'),
+                                     expected_source_digest=proof['source_digest'])
+    values = source['values']
+    target = next(item for item in plan['forges'] if item['name'] == 'GITHUB')
+    c.require(forge_identity(row.project, values, 'GITHUB') == target['signature'],
+              'debian-release-recovery-forge-divergent')
+    packages = local_plan(row.project, values, version=row.version,
+                          delivery_id=row.pk if plan.get('isolated_artifacts') else None).get('debian', [])
+    c.require(artifact_identity('debian', packages) == proof['artifact'], 'debian-release-recovery-package-divergent')
+    expected = proof['releases']['GITHUB']['retention']
+    c.require(isinstance(expected, dict), 'debian-retention-recovery-inventory-unconfirmed')
+    recorded = Event.objects.get(pk=plan[PLAN_KEY], run=row.run, kind=ADMISSION)
+    original = recorded.data['previous']['receipt']
+    receipt = {key: value for key, value in original.items() if key != 'error'}
+    receipt['retention_reconciliation'] = {'admission': recorded.pk, 'expected': expected}
+    if not delivery._start_reserved_step(row, KEY):
+        return
+
+    def mark():
+        require_active_forge(row.project, 'GITHUB', values)
+        delivery._update_step_receipt(row.pk, KEY, receipt)
+
+    try:
+        with remote(row.project, values, 'GITHUB') as (client, _base, _api, root, *_):
+            prune_debian(client, root, 'GITHUB', packages, mark,
+                         artifact_retention(values.get(DEBIAN_RETENTION, '')), expected=expected)
+        observed = observed_releases(row, plan, values, packages, retention=True, inventory=False)
+        c.require(all(item['assets'] == proof['releases'][forge]['assets'] for forge, item in observed.items()),
+                  'debian-release-recovery-acquired-asset-divergent')
+    except PUBLICATION_ERRORS as error:
+        code, details = diagnostic(error)
+        receipt['retention_reconciliation']['error'] = code
+        receipt['retention_reconciliation']['details'] = details
+        # Même feuille de reprise, avec conservation du diagnostic original et de cette tentative.
+        delivery._set_step(row.pk, KEY, 'UNKNOWN', {**receipt, 'error': original['error']})
+        delivery._set_delivery_state(row.pk, 'UNKNOWN')
+        return
+    receipt['retention_reconciliation']['verified'] = True
+    receipt['progress'] = {**original['progress'], 'steps': [
+        {'key': step['key'], 'state': 'COMPLETED', 'details': {'reconciled': True}}
+        if step['key'] == 'debian-retention' else step for step in original['progress']['steps']
+    ]}
+    c.event(row.run, 'delivery-debian-retention-reconciled', {
+        'delivery_id': row.pk, 'request_id': recorded.data['request_id'],
+        'original_receipt': original, 'retention': receipt['retention_reconciliation'],
+    })
+    delivery._set_step(row.pk, KEY, 'COMPLETED', {**receipt, 'exit_code': 0})
+    commit = row.steps.get(key='commit', state='COMPLETED').receipt
+    delivery._finish_after_artifacts(row, commit, plan)
 
 
 def recover_pending():

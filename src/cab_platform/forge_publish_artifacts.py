@@ -281,7 +281,11 @@ def obsolete_versions(versions, policy, now, rank):
     ]
 
 
-def prune_debian(client,root,forge,packages,mark,policy):
+def debian_asset_witness(asset):
+    return {key: asset.get(key) for key in ('id', 'name', 'size', 'digest', 'state')}
+
+
+def prune_debian(client,root,forge,packages,mark,policy,*,preview=False,expected=None):
     current={}
     for package in packages:
         tag=canonical_version(package['version'])
@@ -321,19 +325,49 @@ def prune_debian(client,root,forge,packages,mark,policy):
     details={'phase':'debian-cleanup','publication_confirmed':True}
     try:
         obsolete={}
-        for series,versions in candidates().items():
+        inventory = candidates()
+        for series,versions in inventory.items():
             count, days = policy
             dates = {tag: date for tag,(date,_) in versions.items()}
             for tag in obsolete_versions(dates, (count-len(current[series]), days), now, tag_rank):
                 obsolete[series,tag]=[debian_asset_url(root,forge,release,asset)
                                       for release,asset in versions[tag][1]]
+
+        def retained(rows):
+            return {debian_asset_url(root,forge,release,asset): debian_asset_witness(asset)
+                    for series, versions in rows.items() for tag, (_, assets) in versions.items()
+                    if (series, tag) not in obsolete for release, asset in assets}
+
+        if preview or expected is not None:
+            require(forge == 'GITHUB', 'debian-retention-recovery-forge-divergent', 409)
+            targets = {debian_asset_url(root, forge, release, asset): debian_asset_witness(asset)
+                       for (series, tag) in obsolete for release, asset in inventory[series][tag][1]}
+            proof = {'retained': retained(inventory), 'obsolete': targets}
+            if preview:
+                return proof
+            require(proof == expected, 'debian-retention-recovery-inventory-changed', 409, details=details)
         for urls in obsolete.values():
             for url in urls:
+                if expected is not None:
+                    try:
+                        current_asset, _ = get_json(client, url)
+                    except httpx.HTTPStatusError as error:
+                        if error.response.status_code == 404:
+                            continue
+                        raise
+                    require(isinstance(current_asset, dict)
+                            and debian_asset_witness(current_asset) == expected['obsolete'][url],
+                            'debian-retention-recovery-inventory-changed', 409, details=details)
                 remove(client,url,mark)
-        if obsolete:
+        if obsolete or expected is not None:
             remaining=candidates()
             require(not any(tag in remaining[series] for series,tag in obsolete),
                     'artifact-forge-debian-cleanup-unconfirmed',409,details=details)
+            if expected is not None:
+                require(retained(remaining) == expected['retained'],
+                        'debian-retention-recovery-inventory-changed', 409, details=details)
+                return expected
+
     except (httpx.HTTPError,ValueError,OSError) as error:
         if isinstance(error,httpx.HTTPStatusError):
             details['http_status']=error.response.status_code

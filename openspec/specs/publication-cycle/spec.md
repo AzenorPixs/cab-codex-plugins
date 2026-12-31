@@ -1878,6 +1878,19 @@ CAB MUST conserver l’effet Git et le paquet acquis lors d’une interruption d
 - **WHEN** une demande reçue de nouveau correspond à la même admission durable
 - **THEN** CAB MUST restituer cette admission et son reçu.
 
+#### Scenario: Release Debian publiée et nettoyage GitHub indéterminé
+
+- **WHEN** la release GitHub et les paquets sont attestés, et que seul le nettoyage GitHub est indéterminé
+- **THEN** CAB MUST relire l’inventaire et lier au reçu d’origine les actifs à conserver et les suppressions encore admissibles selon la politique vérifiée
+- **AND** CAB MUST limiter les effets aux assets obsolètes encore présents dont l’identité concorde
+- **AND** CAB MUST conserver le commit, le tag, les envois, les builds, les releases et les reçus déjà acquis.
+
+#### Scenario: Vérifier une rétention reprise
+
+- **WHEN** les actifs à conserver sont présents et le nouvel inventaire confirme la rétention attendue
+- **THEN** CAB MUST conserver la preuve de réconciliation et poursuivre les seules vérifications en attente de la livraison d’origine
+- **AND** CAB MUST protéger l’effet si une observation diverge ou reste indéterminée.
+
 ### Requirement: Résolution explicite d’un conflit sur une écriture expirée
 
 CAB MUST accepter une résolution vérifiée pour un chemin expiré en conflit
