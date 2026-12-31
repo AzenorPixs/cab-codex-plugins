@@ -3,6 +3,7 @@ from django.db import transaction
 
 from .core import commands as c
 from .core.models import Event, Operation
+from .core.run_closure import TED_PROBE_CLOSURE, close_ted_probe, ted_probe_closure_preview
 from .core.run_replacement import WORKTREE_ACCESS, resume_verification_access, verification_access_plan
 from .postcommit_delivery_recovery import FINAL_RETIREMENT
 from .git_workspaces import SOURCE_PROJECTION
@@ -58,6 +59,12 @@ def choices(run, operation=None):
     if run.state not in ('WORKING', 'FINALIZATION_PENDING') or run.suspension:
         return offered
     if operation is None:
+        try:
+            proof = ted_probe_closure_preview(run)
+        except c.Refused:
+            pass
+        else:
+            offered.append(proof)
         try:
             proof = expired_advance_proof(run, current)
         except c.Refused:
@@ -307,7 +314,9 @@ def candidate_continuation(run, proof):
 
 
 def preview(run, data, operation=None):
-    if data['recovery'] == WORKTREE_ACCESS:
+    if data['recovery'] == TED_PROBE_CLOSURE:
+        offered = [ted_probe_closure_preview(run)]
+    elif data['recovery'] == WORKTREE_ACCESS:
         offered = [{'action': WORKTREE_ACCESS, **verification_access_plan(run)}]
     elif data['recovery'] == SOURCE_PROJECTION:
         from .git_workspaces import published_projection_proof
@@ -432,7 +441,7 @@ def apply(actor, data):
 
     key = c.identifier(data['request_id'])
     fingerprint = c.digest(data)
-    if data['recovery'] == WORKTREE_ACCESS:
+    if data['recovery'] in (WORKTREE_ACCESS, TED_PROBE_CLOSURE):
         from .resource_reservations import resource_guard
         resource_guard()
     operation = None
@@ -458,6 +467,9 @@ def apply(actor, data):
         outcome = {'operation_state': operation.state, 'operation_receipt': operation.receipt_digest}
     elif data['recovery'] == WORKTREE_ACCESS:
         outcome = resume_verification_access(run, plan['proof'], key)
+    elif data['recovery'] == TED_PROBE_CLOSURE:
+        c.require(actor.pk == run.actor_id, 'run-recovery-authority-required', 403)
+        outcome = close_ted_probe(run, plan['proof'], key)
     elif data['recovery'] == local_browser_recovery.ACTION:
         outcome = local_browser_recovery.apply(run, plan['proof'], key)
     elif data['recovery'] == SOURCE_PROJECTION:

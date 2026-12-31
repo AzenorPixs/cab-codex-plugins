@@ -6458,6 +6458,14 @@ CAB MUST ordonner les candidats prêts sur une même cible et exiger les réserv
 - **AND** CAB MUST préserver le candidat en cas d’écart ou de conflit et réutiliser le même RUN
 - **AND** CAB MUST conserver les preuves du candidat précédent et demander une nouvelle qualification du candidat rapproché avant bascule
 
+#### Scenario: Clôturer une sonde au refus d’exclusivité attendu
+
+- **GIVEN** un RUN direct cadré pour vérifier le refus de prévol TED exclusif se termine à l’étape de prévol avec le refus attendu attesté
+- **WHEN** son propriétaire natif demande explicitement une clôture sur preuve
+- **THEN** CAB MUST vérifier le reçu d’origine, l’identité du RUN et l’absence de change source, de réservation et d’effet métier
+- **AND** CAB MUST enregistrer un reçu terminal typé sur le même RUN, préserver l’événement de prévol et laisser la sonde sans rejeu
+- **AND** CAB MUST retourner le même reçu à demande identique et refuser un motif différent, une preuve périmée ou un effet non réconcilié
+
 ### Requirement: Protection de la clôture d’une recette TED privée
 
 CAB MUST contrôler que le profil de recette privée ne peut ni publier, ni agir sur le déploiement actif, y compris après une tentative de changement de mandat. La décision d’archivage MUST vérifier le sceau de recette et l’empreinte du rapport du RUN.

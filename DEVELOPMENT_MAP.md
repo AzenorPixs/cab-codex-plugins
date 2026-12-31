@@ -46,6 +46,8 @@ Version : 4.31.14
 
 [requalify-concurrent-ted-candidate-on-changed-base](openspec/changes/archive/2026-12-31-requalify-concurrent-ted-candidate-on-changed-base/), code non attribué. Correctif CCAB de l’admission d’un candidat sur une base actualisée, avec fusion contrôlée et nouvelle qualification avant bascule.
 
+[close-expected-exclusive-ted-preflight-refusals](openspec/changes/archive/2026-12-31-close-expected-exclusive-ted-preflight-refusals/), code non attribué. Correctif CCAB de clôture sur preuve d’une sonde TED au refus attendu, avec reçu d’origine conservé et sans rejeu.
+
 `enable-concurrent-ted-candidates`, code non attribué. Préparation privée de révisions TED pour une même cible, admission ordonnée et bascule exclusive sous schéma PostgreSQL stable. Les reçus du RUN distinguent la qualification, la livraison CICDF et l’activation CABU. Voir le [contrat TED](openspec/specs/coding-session-autonomy/spec.md).
 
 [requalify-ted-after-attested-source-advance](openspec/changes/archive/2026-12-22-requalify-ted-after-attested-source-advance/), code non attribué. Reprise d’une base de paquet attestée par des reports TED successifs et de sources fusionnées via CAB. Le retour déclarant suit le RUN d’origine après CABU.

@@ -1,5 +1,6 @@
 """Régressions de la préparation privée et de la bascule exclusive TED."""
 
+from contextlib import ExitStack
 from copy import deepcopy
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -240,3 +241,114 @@ class ConcurrentTedCandidatesTests(unittest.TestCase):
     def test_client_cannot_mark_an_operation_as_private(self):
         with self.assertRaisesRegex(Refused, 'ted-environment-server-only'):
             host.route_operation(self.run, {'kind': 'local', 'ted_candidate': True})
+
+
+class ExpectedTedProbeClosureTests(unittest.TestCase):
+    def setUp(self):
+        from cab_platform.core import models, run_closure
+
+        self.closure = run_closure
+        self.root = Path(self.enterContext(TemporaryDirectory()))
+        self.source = self.root / 'openspec/changes/probe'
+        self.record = {'state': 'REFUSED', 'reason': run_closure.TED_EXCLUSIVE_REFUSAL,
+                       'web_preflight_intent': 'a' * 64}
+        self.run = SimpleNamespace(
+            pk=42, project_id='project', run_id='exclusive-probe', session_id='session', generation=1,
+            change='probe', cycle_steps=12,
+            actor_id='owner', actor=SimpleNamespace(pk='owner'), state='WORKING', mode='direct',
+            suspension='', stage=1, review={}, configuration={'ted': self.record}, save=Mock(),
+            mandate={'mandates': ['TED', 'NV'], 'native_source': {'source_file': 'native'},
+                     'framing_digest': 'frame',
+                     'criteria': ['Refus attendu ted-deployment-reserved']},
+            operation_set=Mock(), finalization_evidence=Mock(),
+        )
+        self.run.operation_set.exists.return_value = False
+        self.run.operation_set.filter.return_value.order_by.return_value = []
+        self.run.finalization_evidence.exists.return_value = False
+        self.native = SimpleNamespace(pk=11, data={
+            'state': 'REFUSED', 'reason': self.record['reason'], 'actor': self.run.actor_id,
+            'digest': commands.digest(self.record),
+        })
+        context = self.enterContext(ExitStack())
+        context.enter_context(patch('cab_platform.core.run_lifecycle.guard'))
+        context.enter_context(patch('cab_platform.core.run_lifecycle.active_change', return_value=self.source))
+        context.enter_context(patch('cab_platform.stage_reservations.current', return_value={
+            'stage': 1, 'attempt': 1, 'validated': False,
+        }))
+        self.rows = {}
+        for model in (models.FinalizationPlan, models.GitDelivery, models.GitFileReservation,
+                      models.GitSessionEffect, models.GitSessionIndex, models.ResourceReservation,
+                      models.SessionArchive, models.TerminalGitCommit, models.Workshop, models.Lease):
+            rows = context.enter_context(patch.object(model.objects, 'filter')).return_value
+            rows.exists.return_value = False
+            rows.exclude.return_value.exists.return_value = False
+            self.rows[model] = rows
+        self.applied = {}
+        self.events = []
+        context.enter_context(patch.object(models.Event.objects, 'filter', side_effect=self.event_query))
+        context.enter_context(patch.object(commands, 'event', side_effect=self.event))
+
+    def event_query(self, **filters):
+        result = Mock()
+        kind = filters.get('kind')
+        if kind == 'ted-preflight':
+            result.order_by.return_value.first.return_value = self.native
+        elif kind == 'run-recovery-applied':
+            result.first.return_value = self.applied.get(filters.get('data__request_id'))
+        return result
+
+    def event(self, run, kind, data):
+        self.assertIs(run, self.run)
+        self.events.append((kind, data))
+        if kind == 'run-recovery-applied':
+            self.applied[data['request_id']] = SimpleNamespace(data=data)
+
+    def test_same_run_is_closed_and_same_request_reads_original_receipt(self):
+        from cab_platform import run_recovery
+
+        scope = {'project_id': 'project', 'run_id': self.run.run_id, 'recovery': self.closure.TED_PROBE_CLOSURE}
+        with (patch.object(commands, 'run_scope', return_value=self.run),
+              patch('cab_platform.stage_protocol.authority', return_value=True),
+              patch('cab_platform.resource_reservations.resource_guard')):
+            proof = run_recovery.preview(self.run, scope)
+            self.assertFalse(proof['effects_issued'])
+            packet = {**scope, 'request_id': 'close-probe', 'digest': proof['digest']}
+            receipt = run_recovery.apply.__wrapped__(self.run.actor, packet)
+            self.assertEqual(receipt, run_recovery.apply.__wrapped__(self.run.actor, packet))
+            with self.assertRaisesRegex(Refused, 'run-recovery-request-conflict'):
+                run_recovery.apply.__wrapped__(self.run.actor, {**packet, 'digest': 'stale'})
+        self.assertEqual(self.run.state, 'CLOSED')
+        self.assertEqual(self.run.stage, 1)
+        self.assertEqual(self.run.configuration['ted'], self.record)
+        self.assertEqual([kind for kind, _ in self.events], ['run-closed', 'run-recovery-applied'])
+        terminal = receipt['result']['receipt']
+        self.assertEqual(terminal['refusal']['event'], self.native.pk)
+        self.assertEqual(terminal['run_id'], self.run.run_id)
+        self.assertFalse(terminal['effects_issued'])
+        self.closure.verify_ted_probe_closure(self.run, terminal)
+
+    def test_unexpected_or_divergent_refusal_is_protected(self):
+        self.record['reason'] = 'ted-rights-unavailable'
+        with self.assertRaisesRegex(Refused, 'ted-probe-refusal-unproven'):
+            self.closure.ted_probe_closure_preview(self.run)
+        self.record['reason'] = self.closure.TED_EXCLUSIVE_REFUSAL
+        self.native.data['digest'] = 'divergent'
+        with self.assertRaisesRegex(Refused, 'ted-probe-refusal-unproven'):
+            self.closure.ted_probe_closure_preview(self.run)
+        self.assertEqual(self.run.state, 'WORKING')
+
+    def test_active_change_or_resource_effect_does_not_close_the_run(self):
+        from cab_platform.core.models import Lease
+
+        self.rows[Lease].exists.return_value = True
+        with self.assertRaisesRegex(Refused, 'ted-probe-effects-protected'):
+            self.closure.ted_probe_closure_preview(self.run)
+        self.rows[Lease].exists.return_value = False
+        self.run.operation_set.exists.return_value = True
+        with self.assertRaisesRegex(Refused, 'ted-probe-effects-protected'):
+            self.closure.ted_probe_closure_preview(self.run)
+        self.run.operation_set.exists.return_value = False
+        self.source.mkdir(parents=True)
+        with self.assertRaisesRegex(Refused, 'ted-probe-source-change-present'):
+            self.closure.ted_probe_closure_preview(self.run)
+        self.assertEqual(self.run.state, 'WORKING')

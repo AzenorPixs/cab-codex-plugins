@@ -111,6 +111,10 @@ def terminal_proof(run):
     closure=run.review.get('closure')
     c.require(isinstance(closure,dict) and closure.get('branch') in ('TERMINÉ','HISTORIQUE'),'terminal-receipt-missing')
     c.require(Event.objects.filter(run=run,kind='run-closed',data=closure).exists(),'terminal-audit-missing')
+    from .run_closure import TED_PROBE_RECEIPT, verify_ted_probe_closure
+    if closure.get('kind') == TED_PROBE_RECEIPT:
+        verify_ted_probe_closure(run, closure)
+        return {'kind': TED_PROBE_RECEIPT, 'receipt': closure}
     return {'kind':'historical' if closure.get('kind')=='historical' else 'normal','receipt':closure}
 
 
@@ -195,6 +199,10 @@ def evaluate(run, *, lock_archive_index=False):
             issue=closed_change_issue(run)
             c.require(issue is None,issue)
         if SessionArchive.objects.filter(run=run).exists():result['action']='archived';return result
+        from .run_closure import TED_PROBE_RECEIPT
+        if run.state == 'CLOSED' and run.review.get('closure', {}).get('kind') == TED_PROBE_RECEIPT:
+            result.update(action='closed', terminal=terminal_proof(run), tasks_applicable=False)
+            return {**result, 'evaluation_digest': c.digest(result)}
         if run.state in ('CLOSED', 'BLOCKED'):
             from cab_platform.session_stage_progress import require_complete_archive
             require_complete_archive(run)
