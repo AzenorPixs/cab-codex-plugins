@@ -1,5 +1,11 @@
 # Historique des versions
 
+## 4.31.11 - 2026-12-31-00-49 - Publié
+
+    - 2026-12-31-00-49 - reconcile-ted-candidate-browser-stage-leases
+        * Restituer les baux Chromium et Firefox après une recette locale TED candidate attestée.
+        * Vérifier l’empreinte de candidature et conserver la protection des reçus non réconciliés.
+
 ## 4.31.10 - 2026-12-31-00-08 - Publié
 
     - 2026-12-31-00-08 - transfer-intact-worktree-after-preflight-replacement

@@ -2,7 +2,7 @@
 
 [allow-amending-run-browser-resources](openspec/changes/archive/2026-12-28-allow-amending-run-browser-resources/), code non attribué. Correctif CCAB du cadrage des navigateurs d’un RUN existant. Onze tests PostgreSQL réussis et OpenSpec strict contrôlé. Livraison, activation et retour via l’incident CCAB.
 
-Version : 4.31.9
+Version : 4.31.10
 
 ## Reprise d’un worktree après remplacement au prévol
 
@@ -1176,6 +1176,8 @@ rapport individuel validés. CI/CD, correctif DIU et CABU à vérifier séparém
 [rebase-active-ted-with-applied-migration-after-cabu](openspec/changes/archive/2026-12-23-rebase-active-ted-with-applied-migration-after-cabu/), code non attribué. Change archivé. Dix-huit tests dont la conservation d’une migration et des données sur PostgreSQL isolé. CABU et retour restent à vérifier.
 
 [rebase-active-ted-after-attested-cabu](openspec/changes/archive/2026-12-23-rebase-active-ted-after-attested-cabu/), code non attribué. Change archivé. Le delta et quinze contrôles d’atelier ont réussi. L’activation et la recette du RUN déclarant suivent les reçus CCAB.
+
+[reconcile-ted-candidate-browser-stage-leases](openspec/changes/archive/2026-12-31-reconcile-ted-candidate-browser-stage-leases/), code non attribué. Correctif CCAB de restitution des baux navigateur à partir de la preuve native TED candidate, avec arrêt et propreté de l’atelier vérifiés.
 
 [reconcile-local-browser-stage-leases](openspec/changes/archive/2026-12-23-reconcile-local-browser-stage-leases/), code non attribué. Change archivé. Le delta OpenSpec et les cinq contrôles d’atelier ont réussi. L’activation et la recette du RUN déclarant suivent les reçus CCAB.
 

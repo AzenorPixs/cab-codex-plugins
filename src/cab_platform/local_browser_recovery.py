@@ -27,6 +27,15 @@ def process_stopped(executor, uid):
     return (executor['boot'], executor['start']) != (observed['boot'], observed['start'])
 
 
+def isolated_environment(request, receipt):
+    environment = receipt.get('execution_environment')
+    if environment != 'ted-candidate':
+        return environment in ('sandbox', 'ted-host')
+    candidate = request.get('ted_environment')
+    return (request.get('ted_candidate') is True and isinstance(candidate, str)
+            and candidate != '' and receipt.get('ted_environment') == candidate)
+
+
 def local_receipts(run, lease):
     rows = bank_activity(run.pk, lease.resource_id, lease.created).select_related('operation').order_by('pk')
     receipts = []
@@ -41,7 +50,7 @@ def local_receipts(run, lease):
                 and request.get('generation') == run.generation
                 and request.get('session_id') == run.session_id
                 and lease.resource_id in request.get('resources', [])
-                and receipt.get('execution_environment') in ('sandbox', 'ted-host')
+                and isolated_environment(request, receipt)
                 and receipt.get('request_id') == op.request_id
                 and receipt.get('input_digest') == op.input_digest
                 and op.receipt_digest == c.digest(receipt)

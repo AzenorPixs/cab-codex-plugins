@@ -68,6 +68,36 @@ class LocalBrowserRecoveryTests(unittest.TestCase):
         self.assertEqual(proof['attempt'], 3)
         self.assertTrue(all(lease.state == 'HELD' for lease in (self.chromium, self.firefox)))
 
+    def mark_candidate(self, operation):
+        candidate = 'a' * 64
+        operation.request.update(ted_candidate=True, ted_environment=candidate)
+        operation.receipt.update(execution_environment='ted-candidate', ted_environment=candidate)
+        operation.receipt_digest = c.digest(operation.receipt)
+
+    def test_ted_candidate_receipt_can_reconcile_its_browser(self):
+        operation = self.operations['browser:chromium']
+        self.mark_candidate(operation)
+        proof = recovery._preview(self.run, self.current)
+        self.assertEqual(proof['leases'][0]['operations'], [
+            {'request_id': operation.request_id, 'sha256': operation.receipt_digest},
+        ])
+        self.stopped.return_value = False
+        self.assertIsNone(recovery._preview(self.run, self.current))
+
+    def test_ted_candidate_refuses_missing_marker_or_divergent_fingerprint(self):
+        for field in ('ted_candidate', 'ted_environment'):
+            with self.subTest(field=field):
+                operation = self.operations['browser:chromium']
+                self.mark_candidate(operation)
+                operation.request.pop(field)
+                proof = recovery._preview(self.run, self.current)
+                self.assertEqual([lease['resource'] for lease in proof['leases']], ['browser:firefox'])
+        self.mark_candidate(operation)
+        operation.receipt['ted_environment'] = 'b' * 64
+        operation.receipt_digest = c.digest(operation.receipt)
+        proof = recovery._preview(self.run, self.current)
+        self.assertEqual([lease['resource'] for lease in proof['leases']], ['browser:firefox'])
+
     def test_profile_or_unknown_effect_excludes_only_its_lease(self):
         (self.workshop / 'firefox-profile-recipe').mkdir()
         proof = recovery._preview(self.run, self.current)

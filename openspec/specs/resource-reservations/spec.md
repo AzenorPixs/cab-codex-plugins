@@ -131,6 +131,12 @@ CAB MUST permettre la restitution d’un bail navigateur local si les reçus du 
 - **WHEN** une opération est active ou indéterminée, ou une identité observée diverge
 - **THEN** CAB conserve le bail et les reçus existants
 
+#### Scenario: Restituer les navigateurs d’une recette TED concurrente
+
+- **WHEN** la recette locale atteste la même empreinte de candidat TED que la requête native du RUN et les preuves d’arrêt, d’identité et de propreté habituelles restent vérifiables
+- **THEN** CAB MUST restituer les seuls baux corrélés à cette opération et conserver le reçu de reprise
+- **AND** CAB MUST refuser une empreinte manquante ou divergente
+
 ### Requirement: Restitution d’un bail navigateur sur preuve du banc Docker
 
 CAB MUST identifier chaque bail navigateur déclaré dans la recette Docker autorisée par le banc, le RUN, le passage, l’opération et son fencing. Il MUST restituer uniquement sur preuve de nettoyage et de vérification corrélée, ou sur un refus attesté avant effet.
