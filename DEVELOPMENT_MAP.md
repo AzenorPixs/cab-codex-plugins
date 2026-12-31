@@ -4,6 +4,10 @@
 
 Version : 4.31.9
 
+## Reprise d’un worktree après remplacement au prévol
+
+[transfer-intact-worktree-after-preflight-replacement](openspec/changes/archive/2026-12-31-transfer-intact-worktree-after-preflight-replacement/), code non attribué. Correctif CCAB du transfert au successeur, sous vérification de l’annulation, de l’identité Git et des protections actives. La recette en atelier et la reprise du déclarant après activation ont leurs preuves propres.
+
 ## Identité PostgreSQL unique de CAB
 
 [unify-cab-postgresql-account](openspec/changes/archive/2026-12-28-unify-cab-postgresql-account/), code non attribué. Le reçu CAB 3641 qualifie sur PostgreSQL 17 isolé l’installation, la conversion des rôles, les sauvegardes, le repli et la reprise Electric. La revue et l’archive sont consignées dans le RUN d’origine. La livraison et l’activation suivent les reçus CAB.

@@ -60,6 +60,7 @@ def require_preflight_only(run, *, cancelled=False):
     c.require(private['state'] == 'absent' or private['state'] == 'eligible'
               and private['tip'] == run.configuration.get('git_worktree', {}).get('base'),
               'run-replacement-preflight-worktree-protected')
+    return private
 
 
 def cancelled(run, successor, actor, request, *, preflight=False):
@@ -95,6 +96,27 @@ def cancelled(run, successor, actor, request, *, preflight=False):
     return proof
 
 
+def preflight_predecessor(successor, pending):
+    """Retrouve uniquement le prédécesseur dont l’annulation est attestée."""
+    predecessor = Run.objects.select_for_update().filter(
+        pk=pending['predecessor_pk'], run_id=pending['predecessor_id'],
+        project_id=successor.project_id, actor_id=successor.actor_id,
+        session_id=successor.session_id, coding_session_id=successor.coding_session_id,
+        change=successor.change, mode='direct',
+    ).first()
+    c.require(predecessor is not None, 'run-replacement-predecessor-missing')
+    proof = pending['cancellation']
+    c.require(proof.get('run_id') == successor.run_id
+              and proof.get('project_id') == successor.project_id
+              and proof.get('state') == CANCELLED and proof.get('executed') is False
+              and predecessor.configuration.get('replacement') == proof
+              and Event.objects.filter(run=predecessor, kind='run-cancelled-before-start', data=proof).exists()
+              and SessionArchive.objects.filter(run=predecessor, request_id=proof['request_id'],
+                                                evidence={'replacement': proof}).exists(),
+              'run-replacement-proof-divergent')
+    return predecessor
+
+
 def retire_replaced_preflight(successor):
     from cab_platform.preexisting_git import git_guard
     from cab_platform.resource_reservations import resource_guard
@@ -118,22 +140,9 @@ def retire_replaced_preflight(successor):
                       plan__source_revision=closure.get('source_revision')).exists(),
                   'run-replacement-not-delivered')
         require_closed_change(successor)
-        predecessor = Run.objects.select_for_update().filter(
-            pk=pending['predecessor_pk'], run_id=pending['predecessor_id'],
-            project_id=successor.project_id, actor_id=successor.actor_id,
-            session_id=successor.session_id, coding_session_id=successor.coding_session_id,
-            change=successor.change, mode='direct',
-        ).first()
+        predecessor = preflight_predecessor(successor, pending)
         key = f'AUTO-RETIRE-PREFLIGHT-{successor.pk}'
-        scope = {'run_id': pending['predecessor_id'], 'project_id': successor.project_id}
-        c.require(predecessor is not None, 'run-replacement-predecessor-missing')
-        proof = pending['cancellation']
-        c.require(proof['run_id'] == successor.run_id
-                  and predecessor.configuration.get('replacement') == proof
-                  and Event.objects.filter(run=predecessor, kind='run-cancelled-before-start', data=proof).exists()
-                  and SessionArchive.objects.filter(run=predecessor, request_id=proof['request_id'],
-                                                    evidence={'replacement': proof}).exists(),
-                  'run-replacement-proof-divergent')
+        scope = {'run_id': predecessor.run_id, 'project_id': successor.project_id}
         require_preflight_only(predecessor, cancelled=True)
         preview = deletion_preview(successor.actor, scope)
         c.require(preview['allowed_without_closure']

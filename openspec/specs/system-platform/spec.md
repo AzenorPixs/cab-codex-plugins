@@ -3007,6 +3007,14 @@ jusqu’au retrait autorisé.
 - **WHEN** un nouveau cadrage autorisé désigne son prédécesseur sans activité
 - **THEN** CAB archive son annulation et admet le successeur en une transaction.
 
+#### Scenario: Reprendre une copie Git intacte après remplacement au prévol
+
+- **GIVEN** un RUN direct annulé avant exécution au prévol possède une copie Git privée intacte
+- **WHEN** son successeur explicitement lié prépare son worktree
+- **THEN** CAB MUST vérifier les preuves d’annulation et de liaison, l’identité et le commit de référence de la copie Git, sa propreté et l’absence de bail, de partage ou d’effet protégé
+- **AND** CAB MUST transférer la propriété en une transaction, conserver les octets et le reçu d’annulation et rendre la même copie lors d’une demande répétée
+- **AND** CAB MUST refuser un transfert divergent ou non attesté et conserver la protection de la copie et des RUN
+
 #### Scenario: Historique du successeur livré
 - **WHEN** une régularisation autorisée désigne le successeur clôturé et livré
 - **THEN** CAB vérifie son archive et relie l’annulation du premier cadrage au successeur.

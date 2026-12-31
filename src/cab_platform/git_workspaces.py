@@ -211,13 +211,13 @@ def bind_pending_index_source(run, index, proof):
 
 @transaction.atomic
 def prepare(actor, data):
-    from django.db import connection
     from .git_commit_remove import context, run as git
+    from .resource_reservations import git_guard, resource_guard
     from .session_delivery import _head
     from .session_git import _written_fingerprint
 
-    with connection.cursor() as cursor:
-        cursor.execute('SELECT pg_advisory_xact_lock(%s,%s)', [7348501, 7348502])
+    git_guard()
+    resource_guard()
     run = c.run_scope(actor, data['run_id'], data['project_id'], lock=True)
     c.working(run)
     c.require(set(data) == {'project_id', 'run_id'}, 'git-worktree-fields-invalid', 400)
@@ -240,7 +240,7 @@ def prepare(actor, data):
         session_id=run.coding_session_id,
     ).first()
     if index is None:
-        adopted = adopt_blocked_worktree(run)
+        adopted = adopt_predecessor_worktree(run)
         if adopted:
             return adopted
     project = run.project
@@ -383,8 +383,11 @@ def retire_publication_workspace(project, options, env, workspace, target):
               and root not in _worktrees(project, options, env), 'publication-worktree-removal-unconfirmed')
 
 
-def adopt_blocked_worktree(run):
+def adopt_predecessor_worktree(run):
     from .core.models import Run
+    from .core.run_replacement import (
+        CANCELLED, PREFLIGHT_REPLACEMENT, preflight_predecessor, require_preflight_only,
+    )
 
     related = Run.objects.select_for_update().filter(
         project_id=run.project_id, change_record_id=run.change_record_id,
@@ -396,9 +399,18 @@ def adopt_blocked_worktree(run):
         return None
     c.require(len(candidates) == 1, 'git-worktree-ownership-ambiguous')
     previous = candidates[0]
-    c.require(previous.actor_id == run.actor_id and previous.state == 'BLOCKED'
-              and not previous.suspension and c.no_pending(previous), 'git-worktree-owner-active')
     workspace = previous.configuration[KEY]
+    if previous.state == CANCELLED:
+        pending = run.configuration.get(PREFLIGHT_REPLACEMENT, {})
+        c.require(pending.get('state') == 'WAITING_DELIVERY'
+                  and pending.get('predecessor_pk') == previous.pk, 'git-worktree-owner-active')
+        preflight_predecessor(run, pending)
+        intact = require_preflight_only(previous, cancelled=True)
+        c.require(intact['state'] == 'eligible' and not initial_files(run),
+                  'run-replacement-preflight-worktree-protected')
+    else:
+        c.require(previous.actor_id == run.actor_id and previous.state == 'BLOCKED'
+                  and not previous.suspension and c.no_pending(previous), 'git-worktree-owner-active')
     c.require(identity(run, workspace['root']) == workspace['identity'],
               'git-worktree-identity-changed')
     inherited = {**workspace, 'run_id': run.run_id}

@@ -1,5 +1,11 @@
 # Historique des versions
 
+## 4.31.10 - 2026-12-31-00-08 - Publié
+
+    - 2026-12-31-00-08 - transfer-intact-worktree-after-preflight-replacement
+        * Transférer le worktree intact au successeur attesté d’un RUN annulé au prévol.
+        * Vérifier les preuves Git et les protections avant le transfert, puis reprendre la même copie lors d’une demande répétée.
+
     - 2026-12-30-23-52 - declare-postgresql-devops-databases
         * Décrire les seules bases PostgreSQL Devops dans le modèle général et séparer les instances par une ligne vide.
         * Adapter les rubriques du DEVOPS.md et les variables au choix PostgreSQL de chaque projet.
