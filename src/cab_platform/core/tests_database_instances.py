@@ -87,6 +87,57 @@ class DatabaseInstanceHostTests(SimpleTestCase):
 
 
 class DatabaseInstancePersistenceTests(TestCase):
+    def test_service_lifecycle_is_per_cluster_and_idempotent(self):
+        state = dict(CLUSTER)
+
+        def service(_, action):
+            state['status'] = 'online' if action == 'start' else 'down'
+
+        with (patch.object(engine, 'resolve', side_effect=lambda *args: dict(state)),
+              patch.object(engine, 'uses_cab', return_value=False),
+              patch.object(engine, 'occupied', return_value=False),
+              patch.object(engine, 'observe', side_effect=lambda row: row),
+              patch.object(engine, 'control', side_effect=service) as control):
+            self.assertEqual(engine.set_instance_active('17', 'main', False)['status'], 'down')
+            self.assertEqual(engine.set_instance_active('17', 'main', False)['status'], 'down')
+            self.assertEqual(engine.set_instance_active('17', 'main', True)['status'], 'online')
+        self.assertEqual([entry.args[1] for entry in control.call_args_list], ['stop', 'start'])
+
+    def test_service_protection_precedes_systemd(self):
+        with (patch.object(engine, 'resolve', return_value=CLUSTER),
+              patch.object(engine, 'uses_cab', return_value=True),
+              patch.object(engine, 'control') as control):
+            with self.assertRaisesRegex(engine.InstanceError, 'database-instance-protected'):
+                engine.set_instance_active('17', 'main', False)
+        control.assert_not_called()
+
+    def test_creates_the_requested_named_cluster(self):
+        requested = {'name': 'recette', 'server': '127.0.0.1', 'port': 5438}
+        cluster = {**CLUSTER, 'name': 'recette', 'port': '5438'}
+        observed = {'server': '127.0.0.1', 'port': 5438}
+        with (patch.object(engine, 'clusters', return_value=[]),
+              patch.object(engine, 'occupied', return_value=False) as port,
+              patch.object(engine, 'resolve', return_value=cluster),
+              patch.object(engine, 'command') as command,
+              patch.object(engine, 'control') as control,
+              patch.object(engine, 'observe', return_value={'observed': observed})):
+            self.assertEqual(engine.create_named_instance('17', requested)['observed'], observed)
+        port.assert_called_once_with(5438, skip=None)
+        command.assert_called_once_with('/usr/bin/pg_createcluster', '--port', '5438',
+                                        '--start-conf', 'auto', '--pgoption', 'listen_addresses=127.0.0.1',
+                                        '17', 'recette', timeout=120)
+        control.assert_called_once_with(cluster, 'start')
+
+    def test_creation_rejects_duplicate_name_and_occupied_port(self):
+        with (patch.object(engine, 'clusters', return_value=[CLUSTER]),
+              patch.object(engine, 'occupied', return_value=True),
+              patch.object(engine, 'command') as command):
+            with self.assertRaisesRegex(engine.InstanceError, 'database-instance-name-exists'):
+                engine.create_named_instance('17', {'name': 'main', 'server': '127.0.0.1', 'port': 5436})
+            with self.assertRaisesRegex(engine.InstanceError, 'database-instance-port-occupied'):
+                engine.create_named_instance('17', {'name': 'test', 'server': '127.0.0.1', 'port': 5433})
+        command.assert_not_called()
+
     def test_cab_cluster_rejects_settings_and_role_mutations_before_side_effects(self):
         for operation, arguments in (
             (engine.update, ('17', 'main', '127.0.0.1', 5434, '127.0.0.1', 5433)),

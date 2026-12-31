@@ -2,7 +2,7 @@
 
 [allow-amending-run-browser-resources](openspec/changes/archive/2026-12-28-allow-amending-run-browser-resources/), code non attribué. Correctif CCAB du cadrage des navigateurs d’un RUN existant. Onze tests PostgreSQL réussis et OpenSpec strict contrôlé. Livraison, activation et retour via l’incident CCAB.
 
-Version : 4.31.13
+Version : 4.31.14
 
 ## Reprise d’un worktree après remplacement au prévol
 
@@ -345,6 +345,8 @@ La publication Git à version constante suit son reçu CAB.
 [polish-devops-database-instance-cards](openspec/changes/archive/2026-12-29-polish-devops-database-instance-cards/), code non attribué. Présentation du bloc cab vérifiée sous Chromium et Firefox à 390 et 1440 px. OpenSpec strict, TypeScript et report du portail actif attestés. Publication Git suivie par CAB.
 
 [fix-devops-database-instance-navigation-and-protection](openspec/changes/archive/2026-12-28-fix-devops-database-instance-navigation-and-protection/), code non attribué. Navigation par nom et protection du cluster de CAB. Chromium et Firefox, 33 tests PostgreSQL, OpenSpec strict et report TED attestés. La publication Git suit son reçu CAB.
+
+[manage-devops-postgresql-instance-lifecycle](openspec/changes/archive/2026-12-31-manage-devops-postgresql-instance-lifecycle/), code non attribué. Cycle systemd par cluster, création nommée via APT et édition de la provenance avec protection de la majeure CAB. Les preuves navigateur, moteur et TED suivent leurs reçus.
 
 [manage-devops-database-instances](openspec/changes/archive/2026-12-28-manage-devops-database-instances/), code non attribué. Vues Instances et Base de données, métadonnées des clusters PostgreSQL, réglages d’écoute protégés et édition des droits et rôles. OpenSpec strict, 32 tests PostgreSQL et APT, Chromium et Firefox à 390 et 1 440 px et report TED attestés. La publication Git à version constante suit son reçu CAB.
 

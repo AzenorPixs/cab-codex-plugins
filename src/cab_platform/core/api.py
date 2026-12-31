@@ -1946,9 +1946,23 @@ class AptSourceInput(Schema):
     fingerprint: str = ''
 
 
+class AptInstanceInput(Schema):
+    name: str = Field(min_length=1, max_length=63)
+    server: str = Field(min_length=1, max_length=64)
+    port: int = Field(strict=True, ge=1, le=65535)
+
+
 class AptPlanInput(Schema):
     action: str
     source: AptSourceInput | None = None
+    instance: AptInstanceInput | None = None
+
+    def operation_values(self):
+        if self.action == 'create-instance':
+            commands.require(self.instance is not None and self.source is None, 'apt-instance-fields-required', 400)
+            return self.instance.model_dump()
+        commands.require(self.instance is None, 'apt-action-invalid', 400)
+        return self.source.model_dump() if self.source else None
 
 
 class AptOperationInput(AptPlanInput):
@@ -2047,6 +2061,26 @@ def list_database_instances(request):
 
     principal(request)
     return database_instance_result(inventory)
+
+
+@api.get('/devops/database-instances/defaults')
+def database_instance_defaults(request):
+    from cab_platform.database_instances import instance_defaults
+
+    principal(request, admin=True)
+    return database_instance_result(instance_defaults)
+
+
+class DatabaseInstanceActivation(Schema):
+    active: StrictBool
+
+
+@api.post('/devops/database-instances/{major}/{cluster}/service')
+def change_database_instance_service(request, major: str, cluster: str, body: DatabaseInstanceActivation):
+    from cab_platform.database_instances import set_instance_active
+
+    principal(request, admin=True)
+    return database_instance_result(set_instance_active, major, cluster, bool(body.active))
 
 
 @api.get('/devops/database-instances/{major}')
@@ -2193,7 +2227,8 @@ def plan_apt_operation(request, kind: str, name: str, body: AptPlanInput):
     from cab_platform.apt_packages import plan
     principal(request, admin=True)
     commands.require(kind in {'package', 'source', 'postgresql'}, 'apt-action-invalid', 400)
-    return apt_result(plan, kind, name, body.action, body.source.model_dump() if body.source else None)
+    commands.require(body.action != 'create-instance' or kind == 'postgresql', 'apt-action-invalid', 400)
+    return apt_result(plan, kind, name, body.action, body.operation_values())
 
 
 @api.post('/devops/apt-actions/{kind}/{name}/operations')
@@ -2201,8 +2236,9 @@ def queue_apt_operation(request, kind: str, name: str, body: AptOperationInput):
     from cab_platform.apt_packages import queue
     principal(request, admin=True)
     commands.require(kind in {'package', 'source', 'postgresql'}, 'apt-action-invalid', 400)
+    commands.require(body.action != 'create-instance' or kind == 'postgresql', 'apt-action-invalid', 400)
     return apt_result(queue, kind, name, body.action, body.request_id, body.confirmed, body.digest,
-                      body.source.model_dump() if body.source else None)
+                      body.operation_values())
 
 
 class CatalogUpdateConfirmation(Schema):

@@ -42,14 +42,18 @@ export function DatabaseInstanceLink({instance,instances,distinguishHomonyms=fal
       params={{instance:instance.name}} activeOptions={{exact:true}} className={className} style={style}>{label}</Link>
 }
 
-function instanceUrl(major:string,name:string){
+export function instanceUrl(major:string,name:string){
   return instancesEndpoint+'/'+encodeURIComponent(major)+'/'+encodeURIComponent(name)
 }
 
-function diagnostic(error:unknown){
+export function diagnostic(error:unknown){
   const messages:Record<string,string>={
     'database-instance-port-occupied':'Ce port est déjà utilisé sur l’hôte.',
     'database-instance-port-invalid':'Le port doit être compris entre 1 et 65535.',
+    'database-instance-name-invalid':'Saisissez un nom de cluster valide, sans espace ni tiret.',
+    'database-instance-name-exists':'Un cluster de cette majeure porte déjà ce nom.',
+    'database-instance-no-available-port':'Aucun port libre à partir de 5432.',
+    'database-instance-service-unverified':'L’état du service PostgreSQL n’a pas pu être confirmé.',
     'database-instance-server-invalid':'Saisissez une adresse IP locale valide.',
     'database-instance-server-unavailable':'Cette adresse ne peut pas être utilisée sur l’hôte.',
     'database-instance-settings-changed':'Les réglages ont changé. Rouvrez l’éditeur.',
@@ -99,24 +103,39 @@ export function DatabaseEditButton({label,disabled=false,open}:{
   </button>
 }
 
-export function InstanceEditor({instance,close}:{instance:Instance;close:()=>void}){
+type InstanceSources={
+  options:{id:string;label:string}[];current:string;disabled:boolean;select:(id:string)=>void
+}
+
+export function InstanceEditor({instance,close,sources}:{
+  instance:Instance;close:()=>void;sources?:InstanceSources
+}){
   const initial=instance.settings??(instance.protected?instance.observed:null)
   const [server,setServer]=useState(initial?.server??'')
   const [port,setPort]=useState(String(initial?.port??''))
+  const [source,setSource]=useState(sources?.current??'')
+  const changeSource=Boolean(sources&&!sources.disabled&&source&&source!==sources.current)
+  const changeSettings=Boolean(initial&&(initial.server!==server||initial.port!==Number(port)))
   const client=useQueryClient()
+  function finish(){
+    if(changeSource&&sources) sources.select(source)
+    else close()
+  }
   const mutation=useMutation({
     mutationFn:()=>api(instanceUrl(instance.major,instance.name)+'/settings',{
       server,port:Number(port),expected_server:initial?.server,expected_port:initial?.port,
     }),
     onSuccess:async()=>{
       await client.invalidateQueries({queryKey:[instancesEndpoint]})
-      close()
+      finish()
     },
   })
-  const canSave=Boolean(initial)&&!instance.protected&&!mutation.isPending
+  const canSave=!instance.protected&&!mutation.isPending&&(changeSettings||changeSource)
   function submit(event:FormEvent<HTMLFormElement>){
     event.preventDefault()
-    if(canSave) mutation.mutate()
+    if(!canSave)return
+    if(changeSettings)mutation.mutate()
+    else finish()
   }
   return <Dialog title={'Éditer l’instance '+instance.name} close={close} saving={mutation.isPending}>
     <form onSubmit={submit}>
@@ -125,6 +144,11 @@ export function InstanceEditor({instance,close}:{instance:Instance;close:()=>voi
       <label>Port<input required type="number" min={1} max={65535} value={port}
         readOnly={instance.protected} disabled={mutation.isPending}
         onChange={event=>setPort(event.target.value)}/></label>
+      {sources&&<label>Source<select value={source} disabled={sources.disabled||mutation.isPending}
+        onChange={event=>setSource(event.target.value)}>
+        {!sources.current&&<option value="">Provenance indéterminée</option>}
+        {sources.options.map(option=><option key={option.id} value={option.id}>{option.label}</option>)}
+      </select></label>}
       {mutation.isError&&<p role="alert">{diagnostic(mutation.error)}</p>}
       <button type="submit" disabled={!canSave}>Enregistrer</button>
     </form>

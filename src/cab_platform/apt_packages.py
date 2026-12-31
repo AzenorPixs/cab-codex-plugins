@@ -52,7 +52,7 @@ FLATPAK_KINDS = {'flatpak-engine', 'flatpak-remote'}
 DPKG_STATE = Path('/var/lib/dpkg')
 PROTECTED = {'pending', 'running', 'unknown'}
 PACKAGE_ACTIONS = {'install', 'update', 'uninstall', 'refresh-package'}
-POSTGRES_ACTIONS = PACKAGE_ACTIONS | {'prepare-source', 'switch-source', 'downgrade-source'}
+POSTGRES_ACTIONS = PACKAGE_ACTIONS | {'prepare-source', 'switch-source', 'downgrade-source', 'create-instance'}
 POSTGRES_MAJORS = ('16', '17', '18', '19')
 POSTGRES_PACKAGE = re.compile(r'postgresql-([1-9][0-9]*(?:\.[0-9]+)?)')
 POSTGRES_PREFERENCE = source.APT / 'preferences.d' / 'cab-postgresql-17.pref'
@@ -604,14 +604,17 @@ def postgres_plan(name, action, data):
         return {'action': action, 'targets': targets, 'changes': changes, 'desired': {},
                 'before': previous, 'clusters': clusters,
                 'kept': {link: 'already-installed' for link in config['links'] if link in local}}
-    if action not in {'install', 'update', 'switch-source', 'downgrade-source'}:
+    creating = action == 'create-instance'
+    if action not in {'install', 'update', 'switch-source', 'downgrade-source', 'create-instance'}:
         raise AptError('apt-action-invalid')
+    if action in {'switch-source', 'downgrade-source'} and cab_postgres_majors(clusters):
+        raise AptError('apt-postgresql-used-by-cab')
     if not repository['active']:
         raise AptError('apt-source-inactive')
-    if (action == 'install') == bool(previous):
+    if not creating and (action == 'install') == bool(previous):
         raise AptError('apt-state-changed')
     family = postgres_local_source(package, previous, repositories)
-    if action == 'update' and family != config['family']:
+    if (action == 'update' or creating and previous) and family != config['family']:
         raise AptError('apt-postgresql-source-changed')
     if action in {'switch-source', 'downgrade-source'}:
         if family == config['family']:
@@ -621,6 +624,9 @@ def postgres_plan(name, action, data):
             raise AptError('apt-postgresql-extensions-unverified')
     desired, origins = {}, {}
     for target in (package, *config['links']):
+        if creating and target in local:
+            desired[target] = local[target]
+            continue
         identity, version = postgres_candidate(target, config, repositories)
         if not version or not VERSION.fullmatch(version):
             raise AptError('apt-package-source-unavailable')
@@ -644,6 +650,12 @@ def postgres_plan(name, action, data):
     if any(change['action'] != 'Inst' for change in changes):
         raise AptError('apt-package-removal-outside-plan')
     keep = {'postgresql-17', 'postgresql-client-17'}
+    if creating:
+        protected = cab_postgres_majors(postgres_clusters())
+        keep.update(f'{prefix}-{major}' for major in protected for prefix in ('postgresql', 'postgresql-client'))
+        if any(normalized(change['package']) in keep and normalized(change['package']) in local
+               for change in changes):
+            raise AptError('apt-postgresql-used-by-cab')
     if config['major'] != '17' and any(normalized(change['package']) in keep for change in changes):
         raise AptError('apt-postgresql-other-major')
     return {'action': action, 'targets': targets, 'changes': changes, 'desired': desired,
@@ -668,9 +680,89 @@ def postgres_pin(family):
         source.atomic_write(path, content)
 
 
+def postgres_creation_plan(name, values, data):
+    from .database_instances import InstanceError, validate_new_instance
+
+    repositories = source.scan()
+    config = postgres_config(name, data, repositories)
+    try:
+        instance = validate_new_instance(config['major'], values)
+    except InstanceError as error:
+        raise AptError(str(error)) from error
+    preparation = postgres_plan(name, 'prepare-source', data)
+    local = preparation['local']
+    if local and postgres_local_source(config['package'], local, repositories) != config['family']:
+        raise AptError('apt-postgresql-source-changed')
+    packages = (None if preparation['activation']
+                else postgres_plan(name, 'create-instance', data))
+    return {'instance': instance, 'packages': packages, 'preparation': preparation,
+            'major': config['major'], 'server_package': config['package'], 'links': list(config['links']),
+            'allow_package_cluster': not local and not postgres_clusters()}
+
+
+def activate_postgres_source(candidate):
+    activation = candidate['activation']
+    if activation:
+        repositories = source.scan()
+        row = repositories[candidate['repository']]
+        local = installed().get('postgresql-17')
+        family = postgres_local_source('postgresql-17', local, repositories)
+        if local and family is None:
+            raise AptError('apt-postgresql-source-unknown')
+        postgres_pin(family)
+        source.write_source('activate', row, activation['values'])
+
+
+def perform_postgres_creation(record, data):
+    from .database_instances import InstanceError, create_named_instance
+
+    intent, request = record['intent'], record['id']
+    name, values = intent['name'], intent['values']
+    creation = postgres_creation_plan(name, values, data)
+    if hash_data(creation) != intent['digest']:
+        raise AptError('apt-state-changed')
+    preparation = creation['preparation']
+    if preparation['activation']:
+        progress(request, 'running')
+        activate_postgres_source(preparation)
+    update_indexes()
+    active = postgres_creation_plan(name, values, data)
+    candidate = active['packages']
+    if (candidate is None or creation['packages'] not in (None, candidate)
+            or active['allow_package_cluster'] != creation['allow_package_cluster']):
+        raise AptError('apt-state-changed')
+    expected = expected_package_state(candidate)
+    if not expected:
+        raise AptError('apt-state-changed')
+    if candidate['changes']:
+        check_downloads(candidate['targets'], candidate['origins'], action=candidate['action'])
+    progress(request, 'running', expected_installed=expected,
+             expected_instance={'major': candidate['major'], **creation['instance']})
+    if candidate['changes']:
+        execute_package(candidate)
+    after = installed()
+    if any(after.get(package) != version for package, version in expected.items()):
+        raise AptError('apt-operation-unconfirmed')
+    if candidate['major'] == '17':
+        postgres_pin(candidate['family'])
+    try:
+        create_named_instance(candidate['major'], creation['instance'],
+                              allow_package_cluster=creation['allow_package_cluster'])
+    except InstanceError as error:
+        raise AptError(str(error)) from error
+    online = {(row['major'], row['name']) for row in postgres_clusters() if row['status'].startswith('online')}
+    if any(row['status'].startswith('online') and (row['major'], row['name']) not in online
+           for row in candidate['clusters']):
+        raise AptError('apt-postgresql-cluster-unavailable')
+    progress(request, 'completed')
+
+
 def perform_postgres(record, data):
     intent, request = record['intent'], record['id']
     name, action = intent['name'], intent['action']
+    if action == 'create-instance':
+        perform_postgres_creation(record, data)
+        return
     if action == 'refresh-package':
         update_indexes()
         if not refresh():
@@ -681,16 +773,9 @@ def perform_postgres(record, data):
     if hash_data(candidate) != intent['digest']:
         raise AptError('apt-state-changed')
     if action == 'prepare-source':
-        activation = candidate['activation']
-        if activation:
-            row = source.scan()[candidate['repository']]
-            local = installed().get('postgresql-17')
-            family = postgres_local_source('postgresql-17', local, source.scan())
-            if local and family is None:
-                raise AptError('apt-postgresql-source-unknown')
+        if candidate['activation']:
             progress(request, 'running')
-            postgres_pin(family)
-            source.write_source('activate', row, activation['values'])
+            activate_postgres_source(candidate)
         try:
             update_indexes()
         except AptError as error:
@@ -918,7 +1003,8 @@ def flatpak_remote_plan(name, values):
 def plan(kind, name, action, source_data=None):
     data = catalog().data
     candidate = {'package': lambda: package_plan(name, action, data),
-                 'postgresql': lambda: postgres_plan(name, action, data),
+                 'postgresql': lambda: (postgres_creation_plan(name, source_data or {}, data)
+                                        if action == 'create-instance' else postgres_plan(name, action, data)),
                  'source': lambda: source_plan(name, action, source_data or {}, data),
                  'flatpak-engine': lambda: flatpak_engine_plan(action, data),
                  'flatpak-remote': lambda: flatpak_remote_plan(name, source_data or {})[0]}[kind]()
@@ -975,7 +1061,8 @@ def receipts(data, kind, name):
 
 
 @transaction.atomic
-def progress(request, state, *, error=None, target=None, owned=None, expected_installed=None, expected_remote=None):
+def progress(request, state, *, error=None, target=None, owned=None, expected_installed=None,
+             expected_remote=None, expected_instance=None):
     row = catalog(lock=True)
     for operation in row.data['operations']:
         if operation['id'] == request:
@@ -986,6 +1073,8 @@ def progress(request, state, *, error=None, target=None, owned=None, expected_in
                 operation['expected_installed'] = expected_installed
             if expected_remote is not None:
                 operation['expected_remote'] = expected_remote
+            if expected_instance is not None:
+                operation['expected_instance'] = expected_instance
             if owned is not None:
                 row.data['packages'][operation['intent']['name']]['owned_links'] = owned
             break
@@ -1203,7 +1292,7 @@ def public_postgres(data, repositories, admin, busy):
                 actions.append('prepare-source')
             elif not local:
                 actions.append('install')
-            elif major == '17':
+            elif major == '17' and not protected_names:
                 targets = [(observed['candidate'], local), *[
                     (item['candidate'], item['local']) for item in observed['links'].values()]]
                 actions.append('downgrade-source' if any(newer(current, target)
@@ -1265,11 +1354,13 @@ def public_catalog(admin):
 
 
 def reconcile_package(operation):
-    if not operation or operation['state'] != 'unknown' or operation['intent']['kind'] not in (
-            {'package', 'catalog'} | FLATPAK_KINDS):
+    if not operation or operation['state'] != 'unknown':
+        return
+    intent = operation['intent']
+    creates_instance = intent['kind'] == 'postgresql' and intent['action'] == 'create-instance'
+    if not creates_instance and intent['kind'] not in ({'package', 'catalog'} | FLATPAK_KINDS):
         return
     expected = operation.get('expected_installed')
-    intent = operation['intent']
     if intent['kind'] == 'flatpak-engine':
         state, remotes = flatpak.engine_state()
         if intent['action'] == 'uninstall' and state == 'absent':
@@ -1304,7 +1395,10 @@ def reconcile_package(operation):
                 return
             local = installed()
             if all(local.get(name) == version for name, version in expected.items()):
-                if intent['kind'] == 'flatpak-engine':
+                if creates_instance:
+                    if observed_created_instance(operation.get('expected_instance')):
+                        progress(operation['id'], 'completed')
+                elif intent['kind'] == 'flatpak-engine':
                     if flatpak.engine_state()[0] == 'active':
                         progress(operation['id'], 'completed')
                     elif flatpak.engine_state()[0] == 'incomplete':
@@ -1313,6 +1407,18 @@ def reconcile_package(operation):
                     complete_observed_package(operation, expected)
     except (AptError, OSError, ValueError):
         return
+
+
+def observed_created_instance(expected):
+    from .database_instances import InstanceError, observe, resolve
+
+    if not expected:
+        return False
+    try:
+        cluster = resolve(expected['major'], expected['name'])
+        return observe(cluster)['observed'] == {'server': expected['server'], 'port': expected['port']}
+    except InstanceError:
+        return False
 
 
 @transaction.atomic

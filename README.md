@@ -310,13 +310,24 @@ README présente l’utilisation courante du projet.
 
 Sous **Instances**, **DevOps → Base de données** affiche les onglets Docker,
 MariaDB et PostgreSQL dans cet ordre. PostgreSQL s’ouvre par défaut et présente
-l’inventaire et le catalogue. Docker et MariaDB indiquent « Inventaire non disponible ».
+les clusters PostgreSQL installés. Docker et MariaDB indiquent « Inventaire non disponible ».
 Maison ramène à la liste depuis chaque fiche. Le menu présente les clusters en
 ligne. La ligne Instance(s) affiche le nom cliquable du cluster. Le lien cab
 ouvre /devops/database/cab. Le bouton Éditer du bloc cab ouvre ses réglages
 en lecture seule, avec Enregistrer grisé.
-L’interrupteur 0/1 de l’instance qui héberge CAB est grisé sur 1.
-Le moteur APT refuse le retrait du paquet serveur de sa majeure PostgreSQL.
+L’interrupteur 0/1 démarre ou arrête le service de chaque cluster. Une
+instance arrêtée reste visible pour pouvoir être redémarrée. Sur le cluster
+qui héberge CAB, l’interrupteur ouvre un Overview qui explique sa protection.
+Le moteur protège aussi sa majeure PostgreSQL contre une désinstallation ou
+un changement de dépôt. Pour une instance modifiable publiée par plusieurs
+dépôts, le sélecteur Source dans Éditer ouvre le parcours de confirmation APT.
+
+**Ajouter une instance de base de donnée** propose PostgreSQL 16 à 19 via APT.
+La majeure détermine le paquet et la liste de sources. Saisissez le nom du
+cluster. CAB propose 127.0.0.1 et le premier port libre depuis 5432, puis
+revérifie les paramètres lors de l’ajout. Le moteur APT active le dépôt
+sélectionné si nécessaire, installe le paquet avec ses recommandations et
+ses paquets liés dans le catalogue, puis CAB démarre le cluster nommé.
 
 Chaque fiche présente les bases dans un tableau avec leur nom, leurs
 utilisateurs, leurs chemins, leur taille et leur disponibilité pour les tests

@@ -210,6 +210,74 @@ class AptPackageTests(unittest.TestCase):
             with self.assertRaisesRegex(engine.AptError, 'apt-request-conflict'):
                 engine.queue('postgresql', 'postgresql-17--pgdg', 'switch-source', 'pg-switch', True, fingerprint)
 
+    def test_creating_postgresql_instance_activates_and_installs_with_links(self):
+        from cab_platform import database_instances
+
+        name = 'postgresql-18--pgdg'
+        requested = {'name': 'recette', 'server': '127.0.0.1', 'port': 5432}
+        repository = {'id': 'pgdg', 'name': 'PostgreSQL PGDG', 'suite': 'trixie-pgdg',
+                      'active': False, 'uri': 'https://apt.postgresql.org/pub/repos/apt'}
+        version = '18.2-1.pgdg13+1'
+        packages = {'postgresql-18': version, 'postgresql-client-18': version}
+        installed = {}
+        events = []
+        cluster = {'major': '18', 'name': 'recette', 'status': 'online'}
+        clusters = []
+
+        def activate(action, row, values):
+            events.append(action)
+            row['active'] = True
+
+        def install(candidate):
+            events.append('install')
+            self.assertEqual(candidate['desired'], packages)
+            self.assertIn('--install-recommends', engine.command_args(candidate['action'], candidate['targets']))
+            installed.update(candidate['desired'])
+
+        def create(major, settings, *, allow_package_cluster):
+            self.assertEqual((major, settings, allow_package_cluster), ('18', requested, True))
+            events.append('create')
+            clusters.append(cluster)
+
+        changes = [{'action': 'Inst', 'package': package, 'version': version} for package in packages]
+        with (patch.object(source, 'scan', return_value={'pgdg': repository}),
+              patch.object(source, 'debian_codename', return_value='trixie'),
+              patch.object(engine, 'installed', side_effect=lambda: dict(installed)),
+              patch.object(engine, 'postgres_clusters', side_effect=lambda: list(clusters)),
+              patch.object(engine, 'versions', return_value={'pgdg': version}),
+              patch.object(engine, 'source_plan', return_value={'values': {}}),
+              patch.object(source, 'write_source', side_effect=activate),
+              patch.object(engine, 'update_indexes', side_effect=lambda: events.append('indexes')),
+              patch.object(engine, 'simulate', return_value=changes),
+              patch.object(engine, 'check_downloads'),
+              patch.object(engine, 'execute_package', side_effect=install),
+              patch.object(database_instances, 'validate_new_instance', return_value=requested),
+              patch.object(database_instances, 'create_named_instance', side_effect=create)):
+            plan = engine.plan('postgresql', name, 'create-instance', requested)
+            self.assertIsNone(plan['plan']['packages'])
+            receipt = engine.queue('postgresql', name, 'create-instance', 'instance-create', True,
+                                   plan['digest'], requested)
+            self.assertEqual(engine.queue('postgresql', name, 'create-instance', 'instance-create', True,
+                                          plan['digest'], requested), receipt)
+            data = engine.catalog().data
+            engine.perform_postgres(data['operations'][0], data)
+            self.assertEqual(engine.catalog().data['operations'][0]['state'], 'completed')
+        self.assertEqual(events, ['activate', 'indexes', 'install', 'create'])
+
+    def test_protected_major_cannot_switch_source(self):
+        repos = {'pgdg': {'id': 'pgdg', 'name': 'PostgreSQL PGDG', 'suite': 'trixie-pgdg',
+                         'active': True, 'uri': 'https://apt.postgresql.org/pub/repos/apt'}}
+        with (patch.object(source, 'scan', return_value=repos),
+              patch.object(source, 'debian_codename', return_value='trixie'),
+              patch.object(engine, 'installed', return_value={'postgresql-17': '17.12-0+deb13u1'}),
+              patch.object(engine, 'postgres_clusters', return_value=[]),
+              patch.object(engine, 'cab_postgres_majors', return_value={'17'}),
+              patch.object(engine, 'simulate') as simulate):
+            for action in ('switch-source', 'downgrade-source'):
+                with self.assertRaisesRegex(engine.AptError, 'apt-postgresql-used-by-cab'):
+                    engine.postgres_plan('postgresql-17--pgdg', action, {})
+        simulate.assert_not_called()
+
     def test_postgresql_removal_preserves_clients_and_protects_the_cab_cluster(self):
         from django.conf import settings
         from cab_platform import database_instances

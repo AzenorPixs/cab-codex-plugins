@@ -18,6 +18,12 @@ const apt = ['16','17','18'].map(major => ({
     supported:true, binary:'/usr/lib/postgresql/'+major+'/bin/postgres', clusters:[],
     protected_clusters:major==='17'?['cab']:[], checked_links:{}},
 }))
+apt.push(...['17','18'].map(major=>{
+  const original=apt.find(row=>row.package==='postgresql-'+major)
+  return {...original,id:original.package+'--pgdg',repository_name:'PGDG',
+    actions:['switch-source'],postgresql:{...original.postgresql,source:'pgdg'}}
+}))
+const independent={...modifiable,major:'18',name:'independante',id:'postgresql-18/independante'}
 
 async function assertPage(instanceDirectory, switchesOnly) {
   const iframe = document.createElement('iframe')
@@ -79,18 +85,50 @@ async function assertPage(instanceDirectory, switchesOnly) {
       'Maison de la liste')
     check(menu.querySelector('a[href="/devops/database/cab"]').textContent === 'cab', 'Onglet cab')
     const card = active.closest('article')
-    const presence = card.querySelector('button[role="switch"][aria-label$=" installé"]')
-    check(presence?.disabled && presence.getAttribute('aria-checked') === 'true',
-      'Le cluster CAB affiche son interrupteur grisé sur 1')
+    const presence = card.querySelector('button[role="switch"]')
+    check(!presence.disabled && presence.getAttribute('aria-checked') === 'true','Service CAB en ligne')
+    presence.click()
+    const serviceProtection=await wait('Overview de protection du service',()=>doc.querySelector('dialog[open]'))
+    check(serviceProtection.textContent.includes('héberge la base applicative de CAB'),'Motif du service protégé')
+    serviceProtection.querySelector('button').click()
+    await wait('Fermeture de la protection du service',()=>!serviceProtection.isConnected)
     const shared = doc.querySelector('article a[href="/devops/database/recette"]')?.closest('article')
-    check(shared?.querySelector('button[role="switch"][aria-label$=" installé"]')?.disabled,
-      'La même majeure ne peut pas être retirée depuis un autre bloc')
-    const independent = doc.querySelector('button[role="switch"][aria-label="PostgreSQL 18 installé"]')
-    check(independent && !independent.disabled, 'Une majeure indépendante reste désinstallable')
+    const switchService=shared?.querySelector('button[role="switch"]')
+    check(switchService&&!switchService.disabled,'Une instance ordinaire partageant la majeure reste pilotable')
+    switchService.click()
+    await wait('Cluster arrêté et conservé',()=>switchService.getAttribute('aria-checked')==='false'&&
+      doc.contains(shared))
+    switchService.click()
+    await wait('Cluster redémarré',()=>switchService.getAttribute('aria-checked')==='true')
     if (switchesOnly) continue
-    const absent = [...doc.querySelectorAll('article')].find(item => item.matches('.forge-card-disabled'))
-    check(absent?.textContent.includes('PostgreSQL 16'), 'Bloc non installé')
-    check(iframe.contentWindow.getComputedStyle(absent).filter === 'grayscale(1)', 'Rendu Forges')
+    check(![...doc.querySelectorAll('article')].some(item=>item.textContent.includes('PostgreSQL 16')),
+      'Paquet sans instance masqué')
+    check(card.querySelectorAll('[role="switch"]').length===1,'Bascule de source absente de la carte')
+    const add=[...doc.querySelectorAll('button')].find(button=>button.textContent==='Ajouter une instance de base de donnée')
+    check(add,'Commande d’ajout')
+    add.click()
+    const addDialog=await wait('Overview d’ajout',()=>doc.querySelector('dialog[open]'))
+    const selectors=[...addDialog.querySelectorAll('select')]
+    check([...selectors[0].options].map(option=>option.textContent).join(',')===
+      'PostgreSQL 16,PostgreSQL 17,PostgreSQL 18,PostgreSQL 19','Liste des majeures')
+    check(selectors[1].value==='APT'&&selectors[2].options.length===2,'Type et choix de la source')
+    const formField=label=>[...addDialog.querySelectorAll('label')].find(node=>node.firstChild.textContent===label)
+      ?.querySelector('input')
+    check(formField('Paquet').value==='postgresql-17'&&formField('Serveur').value==='127.0.0.1','Paquet et IP')
+    await wait('Port libre proposé',()=>formField('Port').value==='5434')
+    const inputSetter=Object.getOwnPropertyDescriptor(iframe.contentWindow.HTMLInputElement.prototype,'value').set
+    const nameField=formField('Nom')
+    inputSetter.call(nameField,'nouvelle_'+width)
+    nameField.dispatchEvent(new iframe.contentWindow.Event('input',{bubbles:true}))
+    addDialog.querySelector('button[type="submit"]').click()
+    const confirmAdd=await wait('Confirmation du plan',()=>[...addDialog.querySelectorAll('button')]
+      .find(button=>button.textContent==='Confirmer l’ajout'))
+    check(addDialog.textContent.includes('dépôt sera activé'),'Dépôt automatique annoncé')
+    confirmAdd.click()
+    await wait('Fin de la création',()=>addDialog.textContent.includes('Instance créée et démarrée.'))
+    ;[...addDialog.querySelectorAll('button')].find(button=>button.textContent==='Fermer').click()
+    await wait('Fermeture de la création',()=>!addDialog.isConnected)
+
     const fields = [...card.querySelectorAll('dt')].map(item=>item.textContent)
     check(fields.at(-1) === 'Instance(s)' && !fields.includes('Serveur') && !fields.includes('Port'),
       'Ligne Instance(s) seule')
@@ -99,7 +137,6 @@ async function assertPage(instanceDirectory, switchesOnly) {
       'Lien du logo')
     const edit = card.querySelector('button[aria-label^="Éditer l’instance"]')
     check(edit && !edit.disabled, 'Éditer est disponible sur cab')
-    check(absent.querySelector('button[aria-label^="Éditer l’instance"]')?.disabled, 'Éditer est grisé sans instance')
     check(!card.textContent.includes('Instance protégée'), 'Libellé de protection absent du bloc')
     const licence = [...card.querySelectorAll('dt')].find(field=>field.textContent==='Licence')
       ?.nextElementSibling?.querySelector('button')
@@ -116,10 +153,24 @@ async function assertPage(instanceDirectory, switchesOnly) {
     const save = overview.querySelector('button[type="submit"]')
     check(server?.value === '127.0.0.1' && port?.value === '5433', 'Réglages de cab affichés')
     check(server.readOnly && port.readOnly, 'Champs de cab en lecture seule')
+    check(overview.querySelector('select')?.disabled,'Source de CAB grisée')
     check(save?.textContent === 'Enregistrer' && save.disabled, 'Enregistrer grisé')
     overview.querySelector('form').dispatchEvent(new iframe.contentWindow.Event('submit',{bubbles:true,cancelable:true}))
     overview.querySelector('button[type="button"]').click()
     await wait('Fermeture de l’Overview', () => !overview.isConnected)
+    const ordinary=doc.querySelector('article a[href="/devops/database/independante"]').closest('article')
+    ordinary.querySelector('button[aria-label^="Éditer l’instance"]').click()
+    const editor18=await wait('Édition de la source',()=>doc.querySelector('dialog[open]'))
+    const source18=editor18.querySelector('select')
+    check(source18&&!source18.disabled,'Source indépendante éditable')
+    source18.value='postgresql-18--pgdg'
+    source18.dispatchEvent(new iframe.contentWindow.Event('change',{bubbles:true}))
+    editor18.querySelector('button[type="submit"]').click()
+    const sourceDialog=await wait('Parcours APT',()=>doc.querySelector('dialog[open][aria-label$="PGDG"]'))
+    ;[...sourceDialog.querySelectorAll('button')].find(button=>button.textContent==='Préparer · Changer de source').click()
+    await wait('Plan de changement de source',()=>sourceDialog.textContent.includes('Confirmer · Changer de source'))
+    ;[...sourceDialog.querySelectorAll('button')].find(button=>button.textContent==='Fermer').click()
+    await wait('Fermeture du changement de source',()=>!sourceDialog.isConnected)
     active.click()
     const details = await wait('Base de données', () => {
       const current = iframe.contentDocument
@@ -316,6 +367,8 @@ const cases = {
 for (const binary of ['/usr/bin/chromium','/usr/bin/firefox']) {
   let finish
   let protectedSettingsRequests=0
+  let serviceState='online'
+  const creationReceipts=[]
   let cabGranted=false
   const createdDatabases=[]
   const cabRoles=()=>({owner:'postgres',roles:[{identifier:'nouveau',protected:false,direct:cabGranted?['CONNECT']:[],effective:['CONNECT']}]})
@@ -340,7 +393,46 @@ for (const binary of ['/usr/bin/chromium','/usr/bin/firefox']) {
         send('text/html','<!doctype html><meta charset="utf-8"><script defer src="/verify.js"></script>')
       }else if(path==='/verify.js'){
         send('text/javascript','('+assertPage.toString()+')('+JSON.stringify(fixture.directory)+','+switchesOnly+').then(()=>({ok:true}),error=>({error:error.message})).then(value=>fetch("/result",{method:"POST",body:JSON.stringify(value)}))')
-      }else if(path==='/api/v1/devops/database-instances/17/cab/settings'&&req.method==='POST'){
+      }else if(path==='/api/v1/devops/database-instances'){
+        send('application/json',JSON.stringify([{...modifiable,status:serviceState},fixture,independent]))
+      }else if(path==='/api/v1/devops/database-instances/defaults'){
+        send('application/json',JSON.stringify({server:'127.0.0.1',port:5434}))
+      }else if(path==='/api/v1/devops/apt-packages'){
+        send('application/json',JSON.stringify({...cases[path],packages:apt.map(row=>({...row,operations:[
+          ...row.operations,...creationReceipts.filter(item=>item.variant===row.id)]}))}))
+      }else if(path==='/api/v1/devops/database-instances/17/recette/service'){
+        let body=''
+        for await(const chunk of req) body+=chunk
+        const {active}=JSON.parse(body)
+        assert.equal(typeof active,'boolean')
+        serviceState=active?'online':'down'
+        send('application/json',JSON.stringify({...modifiable,status:serviceState}))
+      }else if(path==='/api/v1/devops/apt-actions/postgresql/postgresql-17--debian/plan'||
+        path==='/api/v1/devops/apt-actions/postgresql/postgresql-17--debian/operations'){
+        let body=''
+        for await(const chunk of req) body+=chunk
+        const input=JSON.parse(body)
+        assert.equal(input.action,'create-instance')
+        assert.match(input.instance.name,/^nouvelle_(390|1440)$/)
+        assert.deepEqual(input.instance,{name:input.instance.name,server:'127.0.0.1',port:5434})
+        if(path.endsWith('/plan')){
+          send('application/json',JSON.stringify({digest:'plan-creation',plan:{
+            instance:input.instance,server_package:'postgresql-17',links:['postgresql-client-17'],
+            packages:null,preparation:{activation:{}}}}))
+        }else{
+          assert.equal(input.digest,'plan-creation')
+          assert.equal(input.confirmed,true)
+          const receipt={id:input.request_id,variant:'postgresql-17--debian',action:'create-instance',
+            error:null,at:'2026-12-31T00:00:00Z',state:'completed'}
+          creationReceipts.push(receipt)
+          send('application/json',JSON.stringify(receipt))
+        }
+      }else if(path==='/api/v1/devops/apt-actions/postgresql/postgresql-18--pgdg/plan'){
+        let body=''
+        for await(const chunk of req) body+=chunk
+        assert.equal(JSON.parse(body).action,'switch-source')
+        send('application/json',JSON.stringify({digest:'plan-source',plan:{before:'18.12',changes:[]}}))
+      }else if(['/api/v1/devops/database-instances/17/cab/settings','/api/v1/devops/database-instances/17/cab/service'].includes(path)&&req.method==='POST'){
         protectedSettingsRequests++
         res.writeHead(409).end()
       }else if(path==='/api/v1/devops/database-instances/17'&&url.searchParams.get('cluster')==='recette'){

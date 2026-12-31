@@ -250,6 +250,76 @@ def update(major, name, server, port, expected_server, expected_port):
     return switch(cluster, server, port)
 
 
+def instance_defaults():
+    return {'server': '127.0.0.1', 'port': available_port()}
+
+
+@transaction.atomic
+def set_instance_active(major, name, active):
+    lock_host()
+    cluster = resolve(major, name)
+    require_editable(cluster)
+    online = cluster['status'].startswith('online')
+    if online != active:
+        if active and occupied(int(cluster['port']), skip=(major, name)):
+            raise InstanceError('database-instance-port-occupied')
+        control(cluster, 'start' if active else 'stop')
+    current = resolve(major, name)
+    if current['status'].startswith('online') != active:
+        raise InstanceError('database-instance-service-unverified')
+    return observe(current)
+
+
+def validate_new_instance(major, values, *, skip=None):
+    name, server, port = (values.get(key) for key in ('name', 'server', 'port'))
+    if not isinstance(name, str) or not re.fullmatch(r'[A-Za-z0-9_][A-Za-z0-9_.]{0,62}', name):
+        raise InstanceError('database-instance-name-invalid')
+    if not isinstance(server, str):
+        raise InstanceError('database-instance-server-invalid')
+    ip = address(server)
+    if type(port) is not int or not 1 <= port <= 65535:
+        raise InstanceError('database-instance-port-invalid')
+    if skip != (major, name) and any(row['major'] == major and row['name'] == name for row in clusters()):
+        raise InstanceError('database-instance-name-exists')
+    if occupied(port, skip=skip):
+        raise InstanceError('database-instance-port-occupied')
+    with socket.socket(socket.AF_INET6 if ip.version == 6 else socket.AF_INET) as probe:
+        try:
+            probe.bind((str(ip), 0))
+        except OSError as error:
+            raise InstanceError('database-instance-server-unavailable') from error
+    return {'name': name, 'server': str(ip), 'port': port}
+
+
+@transaction.atomic
+def create_named_instance(major, values, *, allow_package_cluster=False):
+    lock_host()
+    found = clusters()
+    starter = (found[0] if allow_package_cluster and len(found) == 1
+               and (found[0]['major'], found[0]['name']) == (major, 'main') else None)
+    skip = (major, 'main') if starter else None
+    target = validate_new_instance(major, values, skip=skip)
+    name, server, port = target['name'], target['server'], target['port']
+    if starter:
+        require_editable(starter)
+        if starter['status'].startswith('online'):
+            control(starter, 'stop')
+        if name != 'main':
+            command('/usr/bin/pg_renamecluster', major, 'main', name, timeout=60)
+        cluster = resolve(major, name)
+        configure(cluster, 'listen_addresses', server)
+        configure(cluster, 'port', port)
+    else:
+        command('/usr/bin/pg_createcluster', '--port', str(port), '--start-conf', 'auto',
+                '--pgoption', f'listen_addresses={server}', major, name, timeout=120)
+    cluster = resolve(major, name)
+    control(cluster, 'start')
+    result = observe(resolve(major, name))
+    if result['observed'] != {'server': server, 'port': port}:
+        raise InstanceError('database-instance-create-unverified')
+    return result
+
+
 @transaction.atomic
 def installed_cluster(major, before):
     lock_host()

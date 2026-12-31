@@ -1,5 +1,10 @@
 # Historique des versions
 
+    - 2026-12-31-17-54 - manage-devops-postgresql-instance-lifecycle
+        * Afficher les clusters PostgreSQL installés et piloter le service de chaque instance depuis DevOps.
+        * Ajouter un cluster nommé via APT, avec port libre proposé et activation du dépôt si nécessaire.
+        * Éditer la provenance depuis les réglages et expliquer la protection du cluster qui héberge CAB.
+
 ## 4.31.14 - 2026-12-31-17-27 - Publié
 
     - 2026-12-31-17-27 - requalify-concurrent-ted-candidate-on-changed-base

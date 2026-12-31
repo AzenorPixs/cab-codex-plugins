@@ -6136,7 +6136,7 @@ Sur Debian 13, CAB MUST gérer uniquement les serveurs PostgreSQL 16, 17, 18 et 
 #### Scenario: Consulter les informations d’un bloc
 
 - **WHEN** l’utilisateur consulte un bloc PostgreSQL
-- **THEN** CAB présente sa source, le paquet APT, le binaire, la version complète, la licence et la ligne Instance(s) dans cet ordre. Instance(s) MUST afficher uniquement le nom cliquable du cluster, ou un tiret si le bloc ne correspond à aucun cluster. Les blocs MUST NOT afficher de lignes Serveur et Port
+- **THEN** CAB présente sa source, le paquet APT, le binaire, la version complète, la licence et la ligne Instance(s) dans cet ordre. Instance(s) MUST afficher uniquement le nom cliquable du cluster. Les blocs MUST NOT afficher de lignes Serveur et Port
 - **AND** le nom cliquable reprend la typographie et la couleur du lien Licence dans le même bloc
 - **AND** APT ouvre le catalogue du moteur, la source ouvre son Overview et la licence ouvre la fiche PostgreSQL de CAB
 - **AND** le bloc présente une colonne de libellés et une colonne de valeurs rapprochée. Le chemin du binaire reste sur une ligne
@@ -6149,16 +6149,15 @@ Sur Debian 13, CAB MUST gérer uniquement les serveurs PostgreSQL 16, 17, 18 et 
 #### Scenario: Consulter PostgreSQL 17
 
 - **WHEN** Debian et PGDG fournissent PostgreSQL 17
-- **THEN** CAB affiche un bloc unique avec une bascule Debian/PGDG à côté de l’interrupteur de présence
-- **AND** les deux entrées du catalogue APT désignent leurs dépôts respectifs et chacune lie le paquet qui fournit le client psql versionné
-- **AND** la bascule est initialisée à Debian à l’état absent et reflète la provenance observée après installation, avec un état explicite si celle-ci est indéterminée
+- **THEN** les deux entrées du catalogue APT désignent leurs dépôts respectifs et chacune lie le paquet qui fournit le client psql versionné
+- **AND** l’éditeur expose les sources disponibles et reflète la provenance observée, avec un état explicite si celle-ci est indéterminée
 
 #### Scenario: Confirmer une installation
 
-- **WHEN** un administrateur confirme l’installation depuis le bloc
-- **THEN** CAB active le dépôt sélectionné si nécessaire, actualise les index signés et installe le paquet cible et les liens avec leurs recommandations
-- **AND** CAB demande confirmation du nouveau plan si les effets diffèrent du plan confirmé
-- **AND** l’interrupteur converge vers l’état dpkg vérifié
+- **WHEN** un administrateur confirme l’ajout d’un cluster nommé
+- **THEN** CAB MUST activer son dépôt si nécessaire, actualiser les index signés et installer via le moteur le paquet serveur, ses recommandations APT et ses paquets liés dans le catalogue
+- **AND** CAB MUST vérifier le plan APT et demander une nouvelle confirmation si un plan déjà confirmé a changé
+- **AND** CAB MUST créer et démarrer le cluster demandé et vérifier son identité et ses paramètres effectifs
 
 #### Scenario: Changer la source de PostgreSQL 17
 
@@ -6178,8 +6177,9 @@ Sur Debian 13, CAB MUST gérer uniquement les serveurs PostgreSQL 16, 17, 18 et 
 
 - **GIVEN** une instance locale dessert le serveur et le port PostgreSQL configurés dans Administration / Base de données
 - **WHEN** l’inventaire et le catalogue des paquets sont consultés
-- **THEN** le bloc de cette instance affiche son interrupteur 0/1 grisé sur 1 et le catalogue ne propose pas de désinstaller le paquet serveur de sa majeure
+- **THEN** l’interrupteur de l’instance protège le service et ouvre un Overview indiquant que ce cluster héberge la base applicative CAB. Le catalogue ne propose pas de désinstaller le paquet serveur de sa majeure
 - **AND** CAB MUST refuser le retrait de ce paquet avant tout effet, y compris depuis une autre entrée APT de la même majeure
+- **AND** CAB MUST refuser l’arrêt de l’instance protégée et tout changement de source du paquet de sa majeure avant effet, y compris depuis un autre cluster de cette majeure
 - **AND** le retrait d’une majeure indépendante reste soumis aux contrôles ordinaires
 
 #### Scenario: Retirer le paquet serveur
@@ -6312,13 +6312,13 @@ CAB MUST utiliser `cab` comme unique rôle de connexion PostgreSQL pour son serv
 
 ### Requirement: Métadonnées des instances PostgreSQL dans DevOps
 
-Le titre Instances MUST reprendre l’espace sous le menu horizontal des pages Projets. Les blocs non installés MUST reprendre le rendu noir et blanc des blocs Forges. CAB MUST stocker en base les réglages et les observations par cluster. Le menu de cette rubrique et de ses fiches MUST proposer Maison vers /devops/database et un lien par cluster en ligne. Les liens MUST ouvrir les fiches par nom et distinguer les homonymes par leur majeure.
+Le titre Instances MUST reprendre l’espace sous le menu horizontal des pages Projets. Les cartes MUST représenter les clusters installés. Un cluster arrêté MUST rester affiché pour pouvoir être redémarré. CAB MUST stocker en base les réglages et les observations par cluster. Le menu de cette rubrique et de ses fiches MUST proposer Maison vers /devops/database et un lien par cluster en ligne. Les liens MUST ouvrir les fiches par nom et distinguer les homonymes par leur majeure.
 
 #### Scenario: Sélectionner une catégorie d’instances
 
 - **WHEN** l’utilisateur ouvre ou recharge /devops/database
 - **THEN** CAB MUST afficher sous le titre Instances les onglets Docker, MariaDB et PostgreSQL dans cet ordre, avec PostgreSQL sélectionné
-- **AND** le panneau PostgreSQL MUST présenter le catalogue et les blocs existants, avec leurs liens et leurs actions
+- **AND** le panneau PostgreSQL MUST présenter les blocs des clusters existants, avec leurs liens et leurs actions
 - **WHEN** l’utilisateur sélectionne Docker ou MariaDB à la souris ou au clavier
 - **THEN** CAB MUST afficher « Inventaire non disponible » dans le panneau correspondant
 
@@ -6330,8 +6330,10 @@ Le titre Instances MUST reprendre l’espace sous le menu horizontal des pages P
 
 #### Scenario: Installer avec des ports occupés
 
-- **WHEN** l’administrateur installe une instance PostgreSQL
-- **THEN** CAB utilise 127.0.0.1 et le premier port disponible sur l’hôte à partir de 5432, par incréments de un
+- **WHEN** un administrateur sélectionne Ajouter une instance de base de donnée
+- **THEN** CAB MUST ouvrir un Overview proposant PostgreSQL 16, 17, 18 et 19, le type APT, le paquet déduit de la majeure, ses sources disponibles et le nom du cluster
+- **AND** CAB MUST proposer 127.0.0.1 et le premier port disponible sur l’hôte à partir de 5432, par incréments de un
+- **AND** le moteur MUST vérifier de nouveau le nom, l’adresse et la disponibilité du port avant l’effet
 
 #### Scenario: Éditer l’adresse et le port
 
@@ -6340,8 +6342,10 @@ Le titre Instances MUST reprendre l’espace sous le menu horizontal des pages P
 - **AND** CAB vérifie le serveur et le port effectifs avant de confirmer l’application et rétablit les réglages précédents si le redémarrage échoue
 #### Scenario: Afficher la commande Éditer sur les blocs d’instances
 
-- **WHEN** un utilisateur consulte les blocs d’instances
-- **THEN** chaque bloc MUST afficher le bouton Éditer. Le bouton MUST être grisé pour un bloc sans instance disponible
+- **WHEN** un administrateur actionne l’interrupteur 0/1 d’une instance modifiable
+- **THEN** CAB MUST démarrer ou arrêter le service systemd du cluster en conservant ses données et ses paquets
+- **AND** chaque bloc MUST afficher Éditer. L’éditeur d’un paquet proposé par plusieurs dépôts MUST proposer un sélecteur Source avec les champs Serveur et Port
+- **AND** un changement de Source MUST reprendre le parcours APT de changement de provenance. Le sélecteur MUST être grisé pour l’instance protégée et lorsque sa majeure ne peut pas changer de source
 
 #### Scenario: Présenter le cluster utilisé par CAB dans la liste
 

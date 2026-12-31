@@ -1,12 +1,13 @@
 import {useMutation,useQuery,useQueryClient} from '@tanstack/react-query'
 import {Link} from '@tanstack/react-router'
-import {useState,type ReactNode} from 'react'
+import {useEffect,useState,type ReactNode} from 'react'
 import {ActionIcon} from './Actions'
-import {api} from './api'
+import {api,ApiError} from './api'
 import {Confirmation,Dialog,Receipts,RepositoryDetails,RepositoryLogo,endpoint,message,
   type Action,type Catalog,type Package} from './DevOpsAptPackages'
 import {LicenseOverview} from './Templates'
-import {DatabaseEditButton,DatabaseInstanceLink,InstanceEditor,useDatabaseInstances,type Instance} from './DevOpsDatabaseDetails'
+import {DatabaseEditButton,DatabaseInstanceLink,InstanceEditor,diagnostic,instanceUrl,instancesEndpoint,
+  useDatabaseInstances,type Instance} from './DevOpsDatabaseDetails'
 
 type Variant=Package & {id:string;postgresql:NonNullable<Package['postgresql']> & {protected_clusters?:string[]}}
 type Family=Variant['postgresql']['source']
@@ -27,20 +28,26 @@ function compareMajors(a:string,b:string){
   return a.localeCompare(b,'fr',{numeric:true})
 }
 function Card({variants,catalog,instance,instances,groupSize,packageActions}:{
-  variants:Variant[];catalog:Catalog;instance?:Instance;instances:Instance[];groupSize:number;packageActions:boolean
+  variants:Variant[];catalog:Catalog;instance:Instance;instances:Instance[];groupSize:number;packageActions:boolean
 }){
   const first=variants[0]
   const {major,local_source:localSource,binary,observed,supported}=first.postgresql
   const local=first.local
-  const title='PostgreSQL '+major+(instance&&groupSize>1?' · '+instance.name:'')
-  const titleId='pg-title-'+major+(instance?'-'+instance.name:'')
+  const title='PostgreSQL '+major+(groupSize>1?' · '+instance.name:'')
+  const titleId='pg-title-'+major+'-'+instance.name
   const [editing,setEditing]=useState(false)
-  const [preferred,setPreferred]=useState<Family>('debian')
+  const [showProtection,setShowProtection]=useState(false)
   const [dialog,setDialog]=useState<{target:string;action?:Action}|null>(null)
   const [showRepository,setShowRepository]=useState(false)
   const [showLicence,setShowLicence]=useState(false)
   const client=useQueryClient()
-  const variant=variants.find(row=>row.postgresql.source===(local?localSource:preferred))??first
+  const currentSource=variants.find(row=>row.postgresql.source===localSource)
+  const variant=currentSource??first
+  const online=instance.status.startsWith('online')
+  const service=useMutation({
+    mutationFn:()=>api(instanceUrl(instance.major,instance.name)+'/service',{active:!online}),
+    onSettled:()=>client.invalidateQueries({queryKey:[instancesEndpoint]}),
+  })
   const repository=catalog.repositories.find(row=>row.id===variant.repository)
   const target=variants.find(row=>row.id===dialog?.target)
   const selectedAction=dialog?.action&&target?.actions.includes(dialog.action)?dialog.action:target?.actions.find(
@@ -55,21 +62,19 @@ function Card({variants,catalog,instance,instances,groupSize,packageActions}:{
   const refreshing=refresh.isPending||(currentReceipt?.action==='refresh-package'&&
     ['pending','running'].includes(currentReceipt.state))
   const blocked=!catalog.admin||catalog.busy||!observed
-  const hasSwitch=variants.length>1
-  const alternate=variants.find(row=>row.id!==variant.id)
-  const changeSource=(next:Variant)=>{
-    if(!local) setPreferred(next.postgresql.source)
-    else setDialog({target:next.id})
-  }
-  const installAction=variant.actions.includes('install')?'install':'prepare-source'
-  const protectedClusters=first.postgresql.protected_clusters
-  const protectedInstance=instance&&(protectedClusters?.includes(instance.name)??instance.protected)
-  const protectedPackage=protectedClusters?protectedClusters.length>0:instances.some(cluster=>cluster.major===major&&cluster.protected)
-  const canToggle=!protectedPackage&&(local?variant.actions.includes('uninstall'):variant.actions.includes(installAction))
+  const protectedInstance=instance.protected||Boolean(first.postgresql.protected_clusters?.includes(instance.name))
+  const protectedPackage=Boolean(first.postgresql.protected_clusters?.length)||
+    instances.some(cluster=>cluster.major===major&&cluster.protected)
   const unknown=Boolean(local&&!localSource)
+  const sources=variants.length>1?{
+    options:variants.map(row=>({id:row.id,label:row.repository_name??familyName[row.postgresql.source]})),
+    current:currentSource?.id??'',
+    disabled:blocked||protectedPackage||unknown,
+    select:(id:string)=>{setEditing(false);setDialog({target:id})},
+  }:undefined
   const titleContent=<span style={local?{background:'color-mix(in srgb,var(--accent-text) 18%,var(--surface))',
     color:'var(--accent-text)',borderRadius:4,paddingInline:5}:undefined}>{title}</span>
-  return <article className={'agent-card forge-card devops-system-card'+(local?'':' forge-card-disabled')}
+  return <article className="agent-card forge-card devops-system-card"
     aria-labelledby={titleId}
     style={variant.outdated?{borderColor:'var(--accent-text)',background:'color-mix(in srgb,var(--accent-text) 12%,var(--surface))'}:undefined}>
     <div className="forge-heading" style={{flexWrap:'wrap'}}>
@@ -89,21 +94,18 @@ function Card({variants,catalog,instance,instances,groupSize,packageActions}:{
           disabled={blocked||refreshing||!variant.actions.includes('refresh-package')}
           title={'Actualiser '+title} aria-label={'Actualiser '+title} aria-busy={refreshing}
           onClick={()=>refresh.mutate()}><ActionIcon path={refreshIcon}/></button>}
-        {(packageActions||protectedInstance)&&<button type="button" className="forge-activation-switch" role="switch" aria-checked={Boolean(local||protectedPackage)}
-          aria-label={title+' installé'} disabled={blocked||!canToggle}
-          onClick={()=>setDialog({target:variant.id,action:local?'uninstall':installAction})}><span>0</span><span>1</span></button>}
-        {packageActions&&hasSwitch&&<button type="button" className="forge-activation-switch" role="switch"
-          aria-checked={variant.postgresql.source==='pgdg'} aria-label="Source PostgreSQL 17 · Debian ou PGDG"
-          aria-describedby={unknown?'pg-source-unknown':undefined} disabled={blocked||!alternate||unknown}
-          style={{gridTemplateColumns:'repeat(2,minmax(3.75rem,auto))'}}
-          onClick={()=>{if(alternate) changeSource(alternate)}}><span>Debian</span><span>PGDG</span></button>}
+        <button type="button" className="forge-activation-switch" role="switch" aria-checked={online}
+          aria-label={'Service PostgreSQL '+major+' · '+instance.name}
+          disabled={!protectedInstance&&(!catalog.admin||catalog.busy||service.isPending)}
+          onClick={()=>protectedInstance?setShowProtection(true):service.mutate()}><span>0</span><span>1</span></button>
         <DatabaseEditButton label={'Éditer l’instance '+title}
-          disabled={!instance||(!instance.protected&&(!catalog.admin||!instance.settings))}
+          disabled={!protectedInstance&&(!catalog.admin||!instance.settings)}
           open={()=>setEditing(true)}/>
       </div>
     </div>
     {packageActions&&unknown&&<p id={major==='17'?'pg-source-unknown':undefined} role="status">Provenance locale indéterminée</p>}
     {refresh.isError&&<p role="alert">{message(refresh.error)}</p>}
+    {service.isError&&<p role="alert">{diagnostic(service.error)}</p>}
     {currentReceipt?.error&&<p role="status">{message(currentReceipt.error)}</p>}
     <div className="forge-card-content">
       <dl className="project-configuration-values">
@@ -115,24 +117,28 @@ function Card({variants,catalog,instance,instances,groupSize,packageActions}:{
         <Field label="Version">{local??variant.candidate??'—'}</Field>
         <Field label="Licence"><button type="button" className="text-button" style={cardLinkStyle}
           onClick={()=>setShowLicence(true)}>PostgreSQL</button></Field>
-        <Field label="Instance(s)">{instance
-          ?<DatabaseInstanceLink instance={instance} instances={instances} className="text-button" style={cardLinkStyle}/>
-          :'—'}</Field>
+        <Field label="Instance(s)"><DatabaseInstanceLink instance={instance} instances={instances}
+          className="text-button" style={cardLinkStyle}/></Field>
       </dl>
     </div>
-    {editing&&instance&&<InstanceEditor instance={instance} close={()=>setEditing(false)}/>}
+    {editing&&<InstanceEditor instance={{...instance,protected:protectedInstance}}
+      sources={sources} close={()=>setEditing(false)}/>}
+    {showProtection&&<Dialog title="Instance PostgreSQL protégée" close={()=>setShowProtection(false)}>
+      <p>L’instance {instance.name} héberge la base applicative de CAB.
+        Son service et sa source APT sont protégés pour garder CAB disponible.</p>
+    </Dialog>}
     {showLicence&&<LicenseOverview name="PostgreSQL" onClose={()=>setShowLicence(false)}/>}
     {showRepository&&repository&&<Dialog title={repository.name} close={()=>setShowRepository(false)}>
       <RepositoryDetails repository={repository}/>
     </Dialog>}
     {dialog&&target&&<Dialog title={title+' · '+familyName[target.postgresql.source]} close={()=>setDialog(null)}>
-      {dialog.action!=='uninstall'&&<>
+      <>
         <p>Source sélectionnée · {target.repository_name??familyName[target.postgresql.source]}</p>
         <p>Version disponible · {target.candidate??'Index en attente'}</p>
         {Object.entries(target.postgresql.checked_links).map(([name,value])=>
           <p key={name}>psql · {name} · {value.local??'—'} → {value.candidate??'—'}</p>)}
-      </>}
-      <Receipts items={target.operations}/>
+      </>
+      <Receipts items={target.operations.filter(operation=>String(operation.action)!=='create-instance')}/>
       {selectedAction&&catalog.admin&&<Confirmation key={target.id+selectedAction}
         busy={catalog.busy} selection={{kind:'postgresql',name:target.id,action:selectedAction}}/>}
     </Dialog>}
@@ -182,6 +188,7 @@ function PostgreSQLInstances(){
     return result
   },refetchInterval:5000})
   const instances=useDatabaseInstances()
+  const [adding,setAdding]=useState(false)
   if(query.isPending||instances.isPending) return <p role="status">Lecture des instances PostgreSQL…</p>
   if(query.isError) return <p role="alert">Impossible de lire le catalogue APT.</p>
   const variants=new Map<string,Variant[]>()
@@ -189,18 +196,106 @@ function PostgreSQLInstances(){
     const major=entry.postgresql.major
     variants.set(major,[...(variants.get(major)??[]),entry])
   }
+  const inventory=instances.data??[]
+  const groups=[...variants.keys()].sort(compareMajors).map(major=>({
+    variants:variants.get(major)??[],clusters:inventory.filter(instance=>instance.major===major),
+  }))
   return <>
+    {query.data.admin&&<div style={{display:'flex',justifyContent:'flex-end',marginBlockEnd:12}}>
+      <button type="button" onClick={()=>setAdding(true)}>Ajouter une instance de base de donnée</button>
+    </div>}
     {query.data.error&&<p role="alert">{message(query.data.error)}</p>}
     {instances.isError&&<p role="alert">Inventaire des instances indisponible.</p>}
-    {variants.size===0&&<p>Aucune version PostgreSQL disponible.</p>}
+    {!instances.isError&&groups.every(group=>!group.clusters.length)&&<p>Aucune instance PostgreSQL installée.</p>}
     <div className="agent-administration-grid">
-      {[...variants.keys()].sort(compareMajors).flatMap(major=>{
-        const group=(instances.data??[]).filter(instance=>instance.major===major)
-        const clusters=group.length?group:[undefined]
-        return clusters.map((instance,index)=><Card key={instance?.id??major}
-          variants={variants.get(major)??[]} catalog={query.data} instance={instance} instances={instances.data??[]}
-          groupSize={group.length} packageActions={index===0}/>)
-      })}
+      {groups.flatMap(({variants:available,clusters})=>clusters.map((instance,index)=>
+        <Card key={instance.id} variants={available} catalog={query.data} instance={instance}
+          instances={inventory} groupSize={clusters.length} packageActions={index===0}/>))}
     </div>
+    {adding&&<AddInstance catalog={query.data} variants={variants} close={()=>setAdding(false)}/>}
   </>
+}
+
+type CreationPlan={digest:string;plan:{
+  server_package:string;links:string[];instance:{name:string;server:string;port:number}
+  packages:{changes:{action:string;package:string;version:string|null}[]}|null
+  preparation:{activation:unknown}
+}}
+type CreationReceipt={id:string;state:string;error:string|null}
+
+function createDiagnostic(error:unknown){
+  const code=error instanceof ApiError?error.code:typeof error==='string'?error:''
+  return code.startsWith('database-instance-')?diagnostic(new Error(code)):message(error)
+}
+
+function AddInstance({catalog,variants,close}:{
+  catalog:Catalog;variants:Map<string,Variant[]>;close:()=>void
+}){
+  const [major,setMajor]=useState('17')
+  const [selected,setSelected]=useState('')
+  const [name,setName]=useState('')
+  const [server,setServer]=useState('127.0.0.1')
+  const [port,setPort]=useState<string>()
+  const [requestId,setRequestId]=useState('')
+  const client=useQueryClient()
+  const defaults=useQuery({queryKey:[instancesEndpoint,'defaults'],
+    queryFn:()=>api<{server:string;port:number}>(instancesEndpoint+'/defaults')})
+  const choices=variants.get(major)??[]
+  const target=choices.find(row=>row.id===selected)??choices.find(row=>row.postgresql.source===row.postgresql.local_source)??choices[0]
+  const path='devops/apt-actions/postgresql/'+encodeURIComponent(target?.id??'')
+  const fields={name,server,port:Number(port??defaults.data?.port)}
+  const preview=useMutation({
+    mutationFn:()=>api<CreationPlan>(path+'/plan',{action:'create-instance',instance:fields}),
+    onSuccess:()=>setRequestId(crypto.randomUUID()),
+  })
+  const addition=useMutation({
+    mutationFn:()=>api<CreationReceipt>(path+'/operations',{action:'create-instance',instance:fields,
+      confirmed:true,digest:preview.data?.digest,request_id:requestId}),
+    onSettled:()=>client.invalidateQueries({queryKey:[endpoint]}),
+  })
+  const receipt=target?.operations.find(operation=>operation.id===requestId)??addition.data
+  const completed=receipt?.state==='completed'
+  useEffect(()=>{
+    if(completed)void client.invalidateQueries({queryKey:[instancesEndpoint]})
+  },[client,completed])
+  const plan=preview.data?.plan
+  const locked=Boolean(plan)||preview.isPending||addition.isPending
+  return <Dialog title="Ajouter une instance de base de donnée" close={close} saving={addition.isPending}>
+    <form onSubmit={event=>{event.preventDefault();if(!locked&&target&&!catalog.busy)preview.mutate()}}>
+      <label>Instance<select value={major} disabled={locked} onChange={event=>{setMajor(event.target.value);setSelected('')}}>
+        {['16','17','18','19'].map(version=><option key={version} value={version}>PostgreSQL {version}</option>)}
+      </select></label>
+      <label>Type<select value="APT" disabled={locked} onChange={()=>{}}><option value="APT">APT</option></select></label>
+      <label>Paquet<input readOnly value={target?.package??'postgresql-'+major}/></label>
+      {choices.length>1
+        ?<label>Source<select value={target?.id??''} disabled={locked} onChange={event=>setSelected(event.target.value)}>
+          {choices.map(row=><option key={row.id} value={row.id}>{row.repository_name??familyName[row.postgresql.source]}</option>)}
+        </select></label>
+        :<label>Source<input readOnly value={target?(target.repository_name??familyName[target.postgresql.source]):'Indisponible'}/></label>}
+      <label>Nom<input required maxLength={63} pattern="[A-Za-z0-9_][A-Za-z0-9_.]*" value={name}
+        disabled={locked} onChange={event=>setName(event.target.value)}/></label>
+      <label>Serveur<input required value={server} disabled={locked} onChange={event=>setServer(event.target.value)}/></label>
+      <label>Port<input required type="number" min={1} max={65535} value={port??defaults.data?.port??''}
+        disabled={locked} onChange={event=>setPort(event.target.value)}/></label>
+      {defaults.isError&&port===undefined&&<p role="alert">{createDiagnostic(defaults.error)}</p>}
+      {!target&&<p role="status">Aucune source APT disponible pour cette majeure.</p>}
+      {!plan&&<button type="submit" disabled={!target||catalog.busy||preview.isPending}>Préparer l’ajout</button>}
+    </form>
+    {preview.isError&&<p role="alert">{createDiagnostic(preview.error)}</p>}
+    {plan&&<section aria-label="Plan d’ajout de l’instance">
+      <p>Paquet {plan.server_package}{plan.links.length?' · Liés '+plan.links.join(', '):''}</p>
+      {Boolean(plan.preparation.activation)&&<p>Le dépôt sera activé et ses index signés seront actualisés.</p>}
+      {!!plan.packages?.changes.length&&<ul>{plan.packages.changes.map(change=>
+        <li key={change.package}>{change.package} {change.version}</li>)}</ul>}
+      {!receipt&&<>
+        <button type="button" disabled={catalog.busy||addition.isPending} onClick={()=>addition.mutate()}>Confirmer l’ajout</button>
+        <button type="button" disabled={addition.isPending} onClick={()=>{addition.reset();preview.reset()}}>Modifier</button>
+      </>}
+      {receipt&&<p role="status">{completed?'Instance créée et démarrée.':
+        receipt.state==='failed'?'Ajout en échec.':
+        receipt.state==='unknown'?'Effet à vérifier.':'Installation et création en cours.'} Reçu {receipt.id}</p>}
+      {receipt?.error&&<p role="alert">{createDiagnostic(receipt.error)}</p>}
+      {addition.isError&&<p role="alert">{createDiagnostic(addition.error)}</p>}
+    </section>}
+  </Dialog>
 }
