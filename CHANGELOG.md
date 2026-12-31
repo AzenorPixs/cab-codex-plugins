@@ -1,5 +1,11 @@
 # Historique des versions
 
+## 4.31.14 - 2026-12-31-17-27 - Publié
+
+    - 2026-12-31-17-27 - requalify-concurrent-ted-candidate-on-changed-base
+        * Requalifier un candidat TED concurrent sur une nouvelle base et conserver les résultats précédents.
+        * Fusionner les préimages compatibles et refuser les conflits avant toute bascule.
+
 ## 4.31.13 - 2026-12-31-10-52 - Publié
 
     - 2026-12-31-10-52 - reconcile-confirmed-github-debian-retention

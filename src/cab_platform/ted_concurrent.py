@@ -3,12 +3,15 @@
 import hashlib
 import os
 from pathlib import Path
+import re
+import subprocess
 import tempfile
 import uuid
 
 from . import ted_host as host
 from .core import commands as c
 from .core.models import Event
+from .paths import atomic_json, read_json
 
 
 QUEUED = 'ted-candidate-queued'
@@ -107,6 +110,9 @@ def verify_runtime_base(record):
     try:
         for path, expected in CabAdapter.runtime_files().items():
             relative = host.ted_web.public_input(path.removeprefix('python/'))
+            if (re.fullmatch(r'cab_platform/core/tests_[a-z0-9_]+\.py', relative.as_posix())
+                    and 'src/' + relative.as_posix() not in record['files']):
+                continue
             source = candidate / relative
             c.require(source.is_file() and host.ted_package.digest(source, trusted=False) == expected,
                       'ted-concurrent-runtime-baseline-divergent')
@@ -114,8 +120,45 @@ def verify_runtime_base(record):
         raise c.Refused('ted-concurrent-runtime-baseline-divergent') from error
 
 
+def baseline_copy(run, path, digest):
+    c.require(isinstance(digest, str) and re.fullmatch(r'[0-9a-f]{64}', digest),
+              'ted-source-drift:' + path)
+    original = host.backup_path(run, path)
+    return original.with_name(original.stem + '-' + digest + original.suffix)
+
+
+def merge_candidate_text(ours, base, current, directory, path):
+    with tempfile.TemporaryDirectory(prefix='.ted-merge-', dir=directory) as scratch:
+        inputs = [Path(scratch) / name for name in ('candidate', 'previous', 'current')]
+        for file, content in zip(inputs, (ours, base, current), strict=True):
+            file.write_text(content, encoding='utf-8')
+        try:
+            merged = subprocess.run(['/usr/bin/diff3', '-m', *inputs], capture_output=True,
+                                    encoding='utf-8', timeout=15, check=False,
+                                    env={'LANG': 'C.UTF-8', 'LC_ALL': 'C.UTF-8'})
+        except (OSError, UnicodeError, subprocess.SubprocessError) as error:
+            raise c.Refused('ted-source-drift:' + path) from error
+        c.require(merged.returncode == 0, 'ted-source-drift:' + path)
+        return merged.stdout
+
+
+def merge_candidate_file(run, path, before, fresh, ours, directory):
+    saved = baseline_copy(run, path, before)
+    if not saved.exists():
+        saved = host.backup_path(run, path)
+    try:
+        host.ted_web.trusted(saved, directory=False)
+        original = read_json(saved).get('text')
+    except (OSError, ValueError, AttributeError, host.ted_web.WebDeploymentError) as error:
+        raise c.Refused('ted-source-drift:' + path) from error
+    c.require(isinstance(original, str) and hashlib.sha256(original.encode()).hexdigest() == before,
+              'ted-source-drift:' + path)
+    merged = merge_candidate_text(ours, original, fresh['text'], directory, path)
+    return merged
+
+
 def admit(run, record):
-    """Reprend les seules éditions dont la préimage reste identique."""
+    """Requalifie les éditions préservées ou fusionnées avec leurs nouvelles préimages."""
     from .stage_reservations import deployment_keys, require_uses
 
     require_uses(run, resources=deployment_keys(record))
@@ -129,14 +172,24 @@ def admit(run, record):
     updated = host.qualify_web(run, request(record), candidate_path=candidate, activation=True)
     c.require(updated['web_adapter'] == record['web_adapter'], 'ted-web-adapter-changed')
     verify_runtime_base(updated)
+    merged_bases = {}
     for path, edit in edits.items():
         item = updated['files'][path]
-        c.require(item['baseline'] == record['files'][path]['baseline'], 'ted-source-drift:' + path)
-        copied = host.deployment_file(run, updated, item['deployed'], expected=item['baseline'], content=edit['text'])
-        c.require(copied['digest'] == record['files'][path]['current'], 'ted-deployment-drift:' + path)
+        previous = record['files'][path]
+        content, expected = edit['text'], previous['current']
+        if item['baseline'] != previous['baseline']:
+            fresh = host.deployment_file(run, updated, item['deployed'])
+            c.require(fresh['digest'] == item['baseline'], 'ted-source-drift:' + path)
+            content = merge_candidate_file(run, path, previous['baseline'], fresh, content, candidate.parent)
+            expected = hashlib.sha256(content.encode()).hexdigest()
+            atomic_json(baseline_copy(run, path, item['baseline']), {'text': fresh['text']})
+            merged_bases[path] = {'previous': previous['baseline'], 'baseline': item['baseline'],
+                                  'candidate': previous['current'], 'merged': expected}
+        copied = host.deployment_file(run, updated, item['deployed'], expected=item['baseline'], content=content)
+        c.require(copied['digest'] == expected, 'ted-deployment-drift:' + path)
         item['current'] = copied['digest']
 
-    same = (source_digest(updated) == record['candidate_build']['source']
+    same = (not merged_bases and source_digest(updated) == record['candidate_build']['source']
             and updated['version'] == record['version'] and updated['marker_digest'] == record['marker_digest']
             and updated['web_baseline'] == record['web_baseline'])
     if same:
@@ -147,5 +200,5 @@ def admit(run, record):
         updated.pop('stateful_current', None)
         updated['candidate_requalification_required'] = True
     c.event(run, 'ted-candidate-admission', {'previous': record['queue_revision'], 'requalify': not same,
-                                            'baseline': updated['web_baseline']})
+                                            'baseline': updated['web_baseline'], 'merged_bases': merged_bases})
     return updated

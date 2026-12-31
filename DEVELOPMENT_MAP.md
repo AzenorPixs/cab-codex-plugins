@@ -2,7 +2,7 @@
 
 [allow-amending-run-browser-resources](openspec/changes/archive/2026-12-28-allow-amending-run-browser-resources/), code non attribué. Correctif CCAB du cadrage des navigateurs d’un RUN existant. Onze tests PostgreSQL réussis et OpenSpec strict contrôlé. Livraison, activation et retour via l’incident CCAB.
 
-Version : 4.31.12
+Version : 4.31.13
 
 ## Reprise d’un worktree après remplacement au prévol
 
@@ -43,6 +43,8 @@ Version : 4.31.12
 `close-private-ted-recipe-runs`, code non attribué. Clôture et archivage d’une recette privée sur les preuves du candidat, avec rapport canonique du RUN et restitution de l’atelier. L’activation et la recette installée suivent leurs reçus CAB.
 
 `fix-private-ted-test-reservations`, code non attribué. Correctif du contrôle de réservation à l’admission et au lancement des tests d’un candidat TED privé. La recette sur le service installé suit le reçu CABU.
+
+[requalify-concurrent-ted-candidate-on-changed-base](openspec/changes/archive/2026-12-31-requalify-concurrent-ted-candidate-on-changed-base/), code non attribué. Correctif CCAB de l’admission d’un candidat sur une base actualisée, avec fusion contrôlée et nouvelle qualification avant bascule.
 
 `enable-concurrent-ted-candidates`, code non attribué. Préparation privée de révisions TED pour une même cible, admission ordonnée et bascule exclusive sous schéma PostgreSQL stable. Les reçus du RUN distinguent la qualification, la livraison CICDF et l’activation CABU. Voir le [contrat TED](openspec/specs/coding-session-autonomy/spec.md).
 

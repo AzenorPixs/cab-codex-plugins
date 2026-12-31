@@ -6446,6 +6446,14 @@ CAB MUST ordonner les candidats prêts sur une même cible et exiger les réserv
 - **WHEN** CAB ne peut pas confirmer le résultat d’une émission de bascule ou de restauration
 - **THEN** CAB MUST conserver la protection de la cible et réconcilier la même opération avant d’admettre une autre bascule
 
+#### Scenario: Requalifier un candidat sur une nouvelle base
+
+- **WHEN** la base a évolué avant la bascule d’un candidat privé
+- **THEN** CAB MUST continuer de vérifier les modules de production installés et les fichiers cadrés, indépendamment des différences de modules de test non cadrés
+- **AND** CAB MUST réconcilier une modification de préimage seulement si les trois copies ont été vérifiées et que leur fusion est sans conflit
+- **AND** CAB MUST préserver le candidat en cas d’écart ou de conflit et réutiliser le même RUN
+- **AND** CAB MUST conserver les preuves du candidat précédent et demander une nouvelle qualification du candidat rapproché avant bascule
+
 ### Requirement: Protection de la clôture d’une recette TED privée
 
 CAB MUST contrôler que le profil de recette privée ne peut ni publier, ni agir sur le déploiement actif, y compris après une tentative de changement de mandat. La décision d’archivage MUST vérifier le sceau de recette et l’empreinte du rapport du RUN.

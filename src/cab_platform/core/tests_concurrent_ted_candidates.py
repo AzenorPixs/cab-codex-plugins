@@ -110,6 +110,78 @@ class ConcurrentTedCandidatesTests(unittest.TestCase):
         self.assertTrue(result['candidate_only'])
         self.assertTrue(result['candidate_requalification_required'])
 
+    def test_disjoint_edits_in_the_same_source_are_merged(self):
+        base = 'debut\nligne 2\nligne 3\nligne 4\nligne 5\nfin\n'
+        ours = base.replace('debut', 'edition du candidat')
+        fresh = base.replace('fin', 'edition publiee')
+        self.assertEqual(concurrent.merge_candidate_text(ours, base, fresh, self.root, 'page.js'),
+                         fresh.replace('debut', 'edition du candidat'))
+
+    def test_overlapping_edits_have_no_automatic_resolution(self):
+        with self.assertRaisesRegex(Refused, 'ted-source-drift:page.js'):
+            concurrent.merge_candidate_text('candidat\n', 'origine\n', 'publie\n', self.root, 'page.js')
+
+    def test_runtime_base_ignores_only_unselected_test_modules(self):
+        root = self.root / 'src' / 'cab_platform' / 'core'
+        root.mkdir(parents=True)
+        production = root / 'api.py'
+        production.write_text('runtime', encoding='utf-8')
+        test = root / 'tests_api.py'
+        test.write_text('test worktree', encoding='utf-8')
+        with patch('cab_platform.ted_stateful_cab.CabAdapter.runtime_files', return_value={
+            'python/cab_platform/core/api.py': concurrent.hashlib.sha256(b'runtime').hexdigest(),
+            'python/cab_platform/core/tests_api.py': 'installed-test',
+        }):
+            record = {**self.record, 'stateful_baseline': {}, 'web_source': str(self.root)}
+            concurrent.verify_runtime_base(record)
+            record['files'] = {'src/cab_platform/core/tests_api.py': {}}
+            with self.assertRaisesRegex(Refused, 'ted-concurrent-runtime-baseline-divergent'):
+                concurrent.verify_runtime_base(record)
+            record['files'] = {}
+            production.write_text('runtime divergent', encoding='utf-8')
+            with self.assertRaisesRegex(Refused, 'ted-concurrent-runtime-baseline-divergent'):
+                concurrent.verify_runtime_base(record)
+
+    def test_merged_candidate_requires_new_proof_on_the_same_run(self):
+        old = 'a' * 64
+        fresh = 'b' * 64
+        merged = 'edits from both candidates'
+        digest = concurrent.hashlib.sha256(merged.encode()).hexdigest()
+        self.record['files']['page.js']['baseline'] = old
+        next_base = deepcopy(self.record)
+        next_base['candidate_only'] = False
+        next_base['files']['page.js']['baseline'] = fresh
+        next_base.pop('candidate_build')
+        next_base.pop('queue_revision')
+        next_base.pop('queue_ticket')
+        with (patch.object(stage_reservations, 'require_uses'),
+              patch.object(concurrent, 'first_in_queue', return_value=True),
+              patch.object(concurrent, 'prepared_revision', return_value='tested'),
+              patch.object(concurrent, 'edited_files', return_value={'page.js': {'text': 'new'}}),
+              patch.object(concurrent, 'merge_candidate_file', return_value=merged),
+              patch.object(concurrent, 'baseline_copy', return_value=self.root / 'baseline.json'),
+              patch.object(concurrent, 'atomic_json') as backup,
+              patch.object(host, 'renewed_web_candidate', return_value=self.root / 'new'),
+              patch.object(host, 'web_slot', return_value=self.root / 'slot'),
+              patch.object(host, 'qualify_web', return_value=next_base),
+              patch.object(host, 'deployment_file', side_effect=[
+                  {'digest': fresh, 'text': 'fresh base'}, {'digest': digest},
+              ]),
+              patch.object(host.c, 'event') as event):
+            result = concurrent.admit(self.run, self.record)
+        self.assertTrue(result['candidate_only'])
+        self.assertTrue(result['candidate_requalification_required'])
+        self.assertNotIn('candidate_build', result)
+        self.assertEqual(self.record['queue_revision'], 'tested')
+        self.assertEqual(result['files']['page.js']['current'], digest)
+        backup.assert_called_once_with(self.root / 'baseline.json', {'text': 'fresh base'})
+        owner, kind, receipt = event.call_args.args
+        self.assertIs(owner, self.run)
+        self.assertEqual(kind, 'ted-candidate-admission')
+        self.assertEqual(receipt['merged_bases']['page.js'], {
+            'previous': old, 'baseline': fresh, 'candidate': 'new', 'merged': digest,
+        })
+
     def test_same_file_conflict_blocks_admission(self):
         self.admit(conflict=True)
 
