@@ -18,6 +18,72 @@ from cab_platform import apt_packages as engine
 from cab_platform import apt_sources as source
 
 
+class ContainerCatalogueDefaultsTests(unittest.TestCase):
+    def test_candidate_from_flat_container_toolkit_is_kept_distinct_from_cuda(self):
+        nvidia = 'https://nvidia.github.io/libnvidia-container/stable/deb/amd64'
+        cuda = 'https://developer.download.nvidia.com/compute/cuda/repos/debian13/x86_64'
+        debian = 'http://deb.debian.org/debian'
+        repositories = {
+            'toolkit': {'uri': nvidia, 'suite': '/', 'active': True},
+            'cuda': {'uri': cuda, 'suite': '/', 'active': True},
+            'debian': {'uri': debian, 'suite': 'trixie', 'active': True},
+            'ineligible': {'uri': nvidia, 'suite': 'trixie', 'active': True},
+        }
+        policy = f"""nvidia-container-toolkit:
+ *** 1.20.3-1 500
+     500 {nvidia}  Packages
+     100 /var/lib/dpkg/status
+     1.20.2-1 500
+     500 {cuda}  Packages
+     1.20.1-1 500
+     500 {debian} trixie/main amd64 Packages
+"""
+        with patch.object(engine.source, 'run', return_value=policy):
+            self.assertEqual(engine.versions('nvidia-container-toolkit', repositories),
+                             {'toolkit': '1.20.3-1', 'cuda': '1.20.2-1', 'debian': '1.20.1-1'})
+
+    def test_seed_does_not_depend_on_an_unrelated_unknown_operation(self):
+        def operation(state, kind, name):
+            return {'state': state, 'intent': {'kind': kind, 'name': name}}
+
+        self.assertFalse(engine.container_catalog_protected([operation('unknown', 'package', 'chatgpt')]))
+        self.assertTrue(engine.container_catalog_protected([operation('unknown', 'package', 'docker-ce')]))
+        self.assertTrue(engine.container_catalog_protected([operation('unknown', 'catalog', 'all')]))
+        batch = operation('unknown', 'catalog', 'all')
+        self.assertFalse(engine.container_catalog_protected([{**batch, 'expected_installed': {'chatgpt': '1'}}]))
+        self.assertTrue(engine.container_catalog_protected([{**batch, 'expected_installed': {'docker-ce:amd64': '1'}}]))
+        self.assertTrue(engine.container_catalog_protected([operation('pending', 'package', 'chatgpt')]))
+
+    def test_seed_preserves_existing_entries_and_links_uidmap(self):
+        docker_ce = {'name': 'Docker personnalisé', 'repository': 'docker', 'links': {'git': 'debian'},
+                     'owned_links': ['git'], 'metadata_revision': 4}
+        toolkit = {'name': 'Toolkit existant', 'repository': 'existing', 'links': {}}
+        packages = {'docker-ce': docker_ce, 'nvidia-container-toolkit': toolkit}
+        repositories = {
+            'docker': {'id': 'docker', 'name': 'Docker', 'uri': 'https://download.docker.com/linux/debian'},
+            'nvidia': {'id': 'nvidia', 'name': 'NVIDIA Container Toolkit',
+                       'uri': 'https://nvidia.github.io/libnvidia-container/stable/deb/amd64'},
+            'debian': {'id': 'debian', 'name': 'Debian', 'uri': 'http://deb.debian.org/debian'},
+            'security': {'id': 'security', 'name': 'Debian Security',
+                         'uri': 'http://security.debian.org/debian-security'},
+        }
+        with patch.object(engine, 'versions', return_value={'security': '1:4.17.5-0+deb13u1'}):
+            engine.seed_container_packages(packages, repositories)
+            engine.seed_container_packages(packages, repositories)
+        self.assertEqual(len(packages), 7)
+        self.assertEqual(packages['docker-ce'], {**docker_ce, 'links': {'git': 'debian', 'uidmap': 'security'},
+                                                'metadata_revision': 5})
+        self.assertIs(packages['nvidia-container-toolkit'], toolkit)
+        for package in ('containerd.io', 'docker-ce-cli', 'docker-buildx-plugin',
+                        'docker-compose-plugin', 'docker-ce-rootless-extras'):
+            self.assertEqual(packages[package]['repository'], 'docker')
+        fresh = {}
+        with patch.object(engine, 'versions', return_value={}):
+            engine.seed_container_packages(fresh, repositories)
+        self.assertEqual(fresh['docker-ce']['links'], {'uidmap': 'debian'})
+        self.assertEqual(fresh['nvidia-container-toolkit']['repository'], 'nvidia')
+
+
 class AptPackageTests(unittest.TestCase):
     def setUp(self):
         migration = import_module('cab_platform.core.migrations.0098_apt_packages').Migration

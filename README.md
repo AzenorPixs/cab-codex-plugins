@@ -1,6 +1,6 @@
 # Codex Approval Bridge — CAB
 
-Version : 4.31.9
+Version : 4.31.10
 
 ## Composants
 
@@ -144,6 +144,10 @@ Debian conserve les applications, leurs données et les dépôts. Lorsque le
 moteur est indisponible, le catalogue reste consultable en lecture seule.
 
 
+Le catalogue APT suit les composants Docker du dépôt Docker et le toolkit du
+dépôt NVIDIA Container Toolkit. La fiche Docker CE associe `uidmap` à sa
+source Debian. Dive et Docker Compose figurent dans le catalogue GitHub.
+
 L’onglet Github conserve ses métadonnées et ses reçus dans la table
 `devops_github_packages`. Un administrateur ajoute un dépôt par son URL et
 choisit un artefact de release stable dont Github fournit le SHA-256. CAB
@@ -158,6 +162,11 @@ Pour relever une version, CAB demande la dernière release publiée et vérifie
 ses métadonnées. Si elle ne correspond pas au canal ou à l’artefact, CAB
 consulte les tags distants puis les releases ciblées. Le téléchargement de
 l’artefact intervient au cours d’une installation ou d’une mise à jour confirmée.
+
+Pour Docker Compose installé via GitHub, CAB crée le lien système
+`/usr/bin/docker-compose` vers `/usr/local/bin/docker-compose`, qui
+désigne sa copie gérée. CAB vérifie ensuite `docker-compose --version`
+et signale tout conflit avec une commande tierce déjà présente.
 
 ### Changelog des sources
 

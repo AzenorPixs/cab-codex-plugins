@@ -32,6 +32,9 @@ from .paths import STATE
 log = logging.getLogger(__name__)
 ROOT = STATE / 'github-packages'
 INSTALLATIONS = Path('/usr/local/lib/cab-github-packages')
+COMPOSE_REPOSITORY = 'docker/compose'
+COMPOSE_LOCAL = Path('/usr/local/bin/docker-compose')
+COMPOSE_SYSTEM = Path('/usr/bin/docker-compose')
 MIGRATION_FILE = 'src/cab_platform/core/migrations/0096_github_packages.py'
 REPOSITORY = re.compile(r'https://github\.com/([A-Za-z0-9][A-Za-z0-9-]{0,38})/([A-Za-z0-9_.-]{1,100})/?')
 TAG = re.compile(r'(?:[A-Za-z][A-Za-z0-9._-]{0,40}-)?v?([0-9]{1,8})\.([0-9]{1,8})\.([0-9]{1,8})')
@@ -51,6 +54,15 @@ DEFAULTS = {
                     'companions': ['codex-path/rg']},
     'anomalyco/opencode': {'name': 'OpenCode CLI', 'binary': 'opencode', 'major': 2,
                            'asset': 'opencode-linux-{github_arch}.tar.gz', 'member': 'opencode'},
+    'wagoodman/dive': {'name': 'Dive', 'binary': 'dive', 'major': None,
+                      'asset': 'dive_{version}_linux_{debian_arch}.tar.gz', 'member': 'dive'},
+    COMPOSE_REPOSITORY: {'name': 'Docker Compose', 'binary': 'docker-compose', 'major': None,
+                       'asset': 'docker-compose-linux-{arch}', 'member': 'docker-compose'},
+}
+# SHA-256 values from the upstream v0.13.1 release's dive_0.13.1_checksums.txt.
+DIVE_0131_DIGESTS = {
+    'dive_0.13.1_linux_amd64.tar.gz': '0970549eb4a306f8825a84145a2534153badb4d7dcf3febd1967c706367c3d0e',
+    'dive_0.13.1_linux_arm64.tar.gz': '2fcd2cf20f634ccdb41efac44048b204bfc867c115641f37a7420693ed480a18',
 }
 
 
@@ -146,7 +158,7 @@ def eligible_releases(repository, major=None):
             yield release
 
 
-def release_options(releases, major=None):
+def release_options(releases, major=None, *, repository=None):
     if major is not None and not 0 <= major <= 99999999:
         raise GithubPackageError('github-package-major-invalid')
     options = []
@@ -164,6 +176,10 @@ def release_options(releases, major=None):
                 continue
             name = asset.get('name')
             digest = asset.get('digest')
+            if digest is None and repository == 'wagoodman/dive' and tag == 'v0.13.1' and isinstance(name, str):
+                checksum = DIVE_0131_DIGESTS.get(name)
+                if checksum:
+                    digest = 'sha256:' + checksum
             size = asset.get('size')
             if (not isinstance(name, str) or not ASSET.fullmatch(name) or name in {'.', '..'}
                     or not isinstance(digest, str) or not re.fullmatch('sha256:[0-9a-f]{64}', digest)
@@ -177,7 +193,7 @@ def release_options(releases, major=None):
 def discover(url, major=None):
     repo = repository_key(url)
     for release in eligible_releases(repo, major):
-        options = release_options([release], major)
+        options = release_options([release], major, repository=repo)
         if options:
             return {'repository': repo, 'assets': options[:100]}
     return {'repository': repo, 'assets': []}
@@ -187,18 +203,20 @@ def asset_name(template, release):
     arch = ARCHITECTURES.get(platform.machine())
     if arch is None:
         raise GithubPackageError('github-package-platform-unsupported')
+    debian_arch = 'amd64' if arch[0] == 'x86_64' else arch[1]
     name = template.replace('{arch}', arch[0]).replace('{github_arch}', arch[1])
+    name = name.replace('{debian_arch}', debian_arch)
     return name.replace('{version}', release['version']).replace('{tag}', release['tag'])
 
 
-def selected_release(config, releases):
-    return next((asset for asset in release_options(releases, config.get('major'))
+def selected_release(config, releases, *, repository=None):
+    return next((asset for asset in release_options(releases, config.get('major'), repository=repository)
                  if asset['name'] == asset_name(config['asset'], asset)), None)
 
 
 def remote_release(repository, config):
     for release in eligible_releases(repository, config.get('major')):
-        selected = selected_release(config, [release])
+        selected = selected_release(config, [release], repository=repository)
         if selected is not None:
             return selected
     return None
@@ -229,6 +247,8 @@ def local_state(row):
     if default is None:
         return None
     binary = Path('/usr/local/bin') / default['binary']
+    if row.repository == 'wagoodman/dive' and not binary.is_file():
+        binary = Path('/usr/bin/dive')
     if not binary.is_file():
         return None
     try:
@@ -500,12 +520,93 @@ def installation_dirs(root):
     return releases
 
 
+def switch_release(root, destination):
+    with tempfile.TemporaryDirectory(dir=root) as scratch:
+        link = Path(scratch) / 'current'
+        link.symlink_to(destination)
+        os.replace(link, root / 'current')
+
+
+def link_points_to(link, destination):
+    return link.is_symlink() and os.readlink(link) == str(destination)
+
+
+def compose_links(binary):
+    return ((COMPOSE_LOCAL, binary), (COMPOSE_SYSTEM, COMPOSE_LOCAL))
+
+
+def check_compose_paths(links):
+    local, system = links
+    for link, destination in links:
+        if os.path.lexists(link) and not link_points_to(link, destination):
+            raise GithubPackageError('github-package-compose-command-conflict')
+    if os.path.lexists(system[0]) and not link_points_to(*local):
+        raise GithubPackageError('github-package-compose-command-conflict')
+
+
+def verify_compose_version(version):
+    identity = {}
+    if os.geteuid() == 0:
+        user = pwd.getpwnam('nobody')
+        identity = {'user': user.pw_uid, 'group': user.pw_gid, 'extra_groups': []}
+    try:
+        with tempfile.TemporaryDirectory(prefix='cab-compose-probe-') as scratch:
+            if identity:
+                os.chown(scratch, identity['user'], identity['group'])
+            result = subprocess.run(
+                [str(COMPOSE_SYSTEM), '--version'], check=True, timeout=5, capture_output=True,
+                text=True, cwd=scratch, env={'LANG': 'C.UTF-8', 'PATH': '/usr/bin:/bin',
+                                             'HOME': scratch, 'TMPDIR': scratch}, **identity,
+            )
+    except (OSError, ValueError, subprocess.SubprocessError) as error:
+        raise GithubPackageError('github-package-compose-version-unverified') from error
+    words = result.stdout.split()
+    if not words or stable_version(words[-1]) != stable_version(version):
+        raise GithubPackageError('github-package-compose-version-unverified')
+
+
+def activate_compose(root, destination, member, version):
+    current = root / 'current'
+    links = compose_links(current / member)
+    check_compose_paths(links)
+    previous = os.readlink(current) if current.is_symlink() else None
+    if previous is None and current.exists():
+        raise GithubPackageError('github-package-installation-invalid')
+    created = []
+    switch_release(root, destination)
+    try:
+        for link, target in links:
+            if not link_points_to(link, target):
+                link.symlink_to(target)
+                created.append((link, target))
+        verify_compose_version(version)
+    except (OSError, ValueError):
+        for link, target in reversed(created):
+            if link_points_to(link, target):
+                link.unlink()
+        if previous is None:
+            current.unlink()
+        else:
+            switch_release(root, previous)
+        raise
+
+
+def remove_compose_links(binary):
+    local, system = compose_links(binary)
+    if link_points_to(*local):
+        if link_points_to(*system):
+            COMPOSE_SYSTEM.unlink()
+        COMPOSE_LOCAL.unlink()
+
+
 def install_release(row, operation):
     repo, identifier, asset = row.repository, operation['id'], operation['release']
     root = origin(row)
     config = row.data['config']
     member = config.get('member') or 'bin/' + config.get('binary', 'application')
     members = [require_member(value) for value in [member, *config.get('companions', [])]]
+    if repo == COMPOSE_REPOSITORY:
+        check_compose_paths(compose_links(root / 'current' / member))
     releases = installation_dirs(root)
     target = releases / asset['sha256']
     if not target.exists():
@@ -534,10 +635,11 @@ def install_release(row, operation):
         if metadata['member'] != member:
             raise GithubPackageError('github-package-cached-member-conflict')
     progress(repo, identifier, 'installing')
-    with tempfile.TemporaryDirectory(dir=root) as scratch:
-        link = Path(scratch) / 'current'
-        link.symlink_to(target.relative_to(root))
-        os.replace(link, root / 'current')
+    destination = target.relative_to(root)
+    if repo == COMPOSE_REPOSITORY:
+        activate_compose(root, destination, member, asset['version'])
+    else:
+        switch_release(root, destination)
     return local_state(row)
 
 
@@ -549,6 +651,9 @@ def perform(row, operation):
             link = origin(row) / 'current'
             if not link.is_symlink() and link.exists():
                 raise GithubPackageError('github-package-installation-invalid')
+            if repo == COMPOSE_REPOSITORY and link.is_symlink():
+                installed = local_state(row)
+                remove_compose_links(Path(installed['path']))
             link.unlink(missing_ok=True)
             local = local_state(row)
         else:
@@ -573,6 +678,11 @@ def reconcile_catalog_install(row, operation):
         local = local_state(row)
         link = origin(row) / 'current'
         if local and local['managed'] and os.readlink(link) == 'releases/' + operation['release']['sha256']:
+            if row.repository == COMPOSE_REPOSITORY:
+                links = compose_links(Path(local['path']))
+                if not all(link_points_to(*entry) for entry in links):
+                    raise GithubPackageError('github-package-compose-command-conflict')
+                verify_compose_version(operation['release']['version'])
             progress(row.repository, identifier, 'completed', local=local)
             return
     except (GithubPackageError, OSError, ValueError, KeyError):

@@ -14,6 +14,70 @@ from cab_platform import github_packages as engine
 from .models import GithubPackage
 
 
+class ContainerCatalogueDefaultsTests(unittest.TestCase):
+    def test_dive_checksum_fallback_is_bound_to_the_upstream_release(self):
+        asset = {'name': 'dive_0.13.1_linux_amd64.tar.gz', 'digest': None, 'size': 25}
+        release = {'tag_name': 'v0.13.1', 'assets': [asset]}
+        config = engine.DEFAULTS['wagoodman/dive']
+        with patch.object(engine.platform, 'machine', return_value='x86_64'):
+            selected = engine.selected_release(config, [release], repository='wagoodman/dive')
+            self.assertEqual(selected['name'], asset['name'])
+            self.assertEqual(selected['sha256'], engine.DIVE_0131_DIGESTS[asset['name']])
+            self.assertIsNone(engine.selected_release(config, [release], repository='another/dive'))
+            self.assertEqual(engine.release_options([{**release, 'tag_name': 'v0.13.2'}],
+                                                    repository='wagoodman/dive'), [])
+
+    def test_compose_selects_linux_raw_binary_for_each_architecture(self):
+        config = engine.DEFAULTS['docker/compose']
+        assets = [{'name': f'docker-compose-linux-{arch}', 'digest': 'sha256:' + 'a' * 64, 'size': 25}
+                  for arch in ('x86_64', 'aarch64')]
+        for arch in ('x86_64', 'aarch64'):
+            with self.subTest(arch=arch), patch.object(engine.platform, 'machine', return_value=arch):
+                selected = engine.selected_release(config, [{'tag_name': 'v5.8.1', 'assets': assets}],
+                                                   repository='docker/compose')
+                self.assertEqual(selected['name'], f'docker-compose-linux-{arch}')
+                self.assertEqual(config['member'], 'docker-compose')
+
+
+    def test_compose_publishes_command_and_rolls_back_a_failed_upgrade(self):
+        with tempfile.TemporaryDirectory() as scratch:
+            root = Path(scratch)
+            local, system = root / 'local-bin', root / 'system-bin'
+            first, second = root / 'first', root / 'second'
+            first.mkdir()
+            second.mkdir()
+            for release, version in ((first, '5.8.1'), (second, '5.8.0')):
+                executable = release / 'docker-compose'
+                executable.write_text(f'#!/bin/sh\nprintf "Docker Compose version v{version}\\n"\n', encoding='utf-8')
+                executable.chmod(0o755)
+            with patch.object(engine, 'COMPOSE_LOCAL', local), patch.object(engine, 'COMPOSE_SYSTEM', system):
+                engine.activate_compose(root, Path('first'), 'docker-compose', '5.8.1')
+                self.assertEqual(local.readlink(), root / 'current/docker-compose')
+                self.assertEqual(system.readlink(), local)
+                with self.assertRaisesRegex(engine.GithubPackageError, 'compose-version-unverified'):
+                    engine.activate_compose(root, Path('second'), 'docker-compose', '5.8.2')
+                self.assertEqual((root / 'current').readlink(), Path('first'))
+                engine.verify_compose_version('5.8.1')
+                system.unlink()
+                system.write_text('fichier tiers', encoding='utf-8')
+                engine.remove_compose_links(root / 'current/docker-compose')
+                self.assertFalse(local.is_symlink())
+                self.assertEqual(system.read_text(encoding='utf-8'), 'fichier tiers')
+
+    def test_compose_preserves_diu_or_other_existing_commands(self):
+        with tempfile.TemporaryDirectory() as scratch:
+            root = Path(scratch)
+            local, system = root / 'local-bin', root / 'system-bin'
+            local.write_text('copie DIU', encoding='utf-8')
+            system.symlink_to(local)
+            with patch.object(engine, 'COMPOSE_LOCAL', local), patch.object(engine, 'COMPOSE_SYSTEM', system):
+                with self.assertRaisesRegex(engine.GithubPackageError, 'compose-command-conflict'):
+                    engine.activate_compose(root, Path('new-release'), 'docker-compose', '5.8.1')
+                self.assertFalse((root / 'current').exists())
+                self.assertEqual(local.read_text(encoding='utf-8'), 'copie DIU')
+                self.assertEqual(system.readlink(), local)
+
+
 class GithubPackageTests(unittest.TestCase):
     def fixtures(self, *tags):
         return [{'tag_name': tag, 'draft': False, 'prerelease': False, 'assets': [{

@@ -1,5 +1,10 @@
 # Historique des versions
 
+    - 2026-12-31-11-24 - register-container-tools-in-devops-catalogues
+        * Inscrire les paquets Docker et NVIDIA dans les catalogues APT avec le lien Debian uidmap.
+        * Inscrire Dive et Docker Compose dans le catalogue GitHub et vérifier les commandes Compose installées en protégeant les chemins tiers.
+        * Lire la version candidate des dépôts APT plats et préserver les opérations déjà enregistrées.
+
 ## 4.31.12 - 2026-12-31-01-28 - Publié
 
     - 2026-12-31-01-28 - preserve-expired-write-recovery-after-worktree-reconciliation

@@ -3133,3 +3133,15 @@ modèles DIU et utilise un trousseau dédié lors d'un ajout. Un index signé
 est validé dans un état isolé avant la mise en service d’une déclaration.
 Les opérations APT exigeant une confirmation ne sont pas déclenchées par
 la migration du catalogue.
+
+Le relevé des catalogues complète les composants Docker et NVIDIA du catalogue
+APT ainsi que les entrées Dive et Docker Compose du catalogue GitHub. Les
+entrées déjà configurées priment. Le lien Debian `uidmap` est complété sur
+la fiche Docker CE du dépôt Docker si nécessaire. Pour les deux archives
+Linux de Dive v0.13.1, CAB utilise les sommes du manifeste officiel si
+l’API GitHub ne fournit pas de digest. Le contrôle avant installation reste
+obligatoire.
+
+Le gestionnaire GitHub publie les liens Compose sans remplacer un chemin
+tiers. Un échec du contrôle de version rétablit le lien courant précédent
+et retire les seuls liens créés pendant l’opération.

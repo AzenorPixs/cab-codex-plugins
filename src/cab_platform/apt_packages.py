@@ -107,7 +107,7 @@ def versions(package, repositories):
         if release and VERSION.fullmatch(release[1]):
             version = release[1]
             continue
-        entry = re.fullmatch(r'\s*\d+\s+(\S+)\s+(\S+)\s+(?:\S+\s+)?Packages\s*', line)
+        entry = re.fullmatch(r'\s*\d+\s+(\S+)(?:\s+(\S+)(?:\s+\S+)?)?\s+Packages\s*', line)
         if not version or not entry:
             continue
         uri, path = entry.groups()
@@ -117,7 +117,7 @@ def versions(package, repositories):
             continue
         for identity, repository in active.items():
             suite = repository['suite'].rstrip('/')
-            listed = path.rstrip('/')
+            listed = (path or '').rstrip('/')
             if repository['uri'] == uri and (listed == suite or listed.startswith(suite + '/')):
                 origins.setdefault(identity, version)
     return origins
@@ -802,6 +802,50 @@ def flatpak_busy(data):
                for item in data.get('operations', []))
 
 
+DOCKER_CATALOG_PACKAGES = ('containerd.io', 'docker-ce', 'docker-ce-cli', 'docker-buildx-plugin',
+                           'docker-compose-plugin', 'docker-ce-rootless-extras')
+
+
+def container_catalog_protected(operations):
+    affected = {*DOCKER_CATALOG_PACKAGES, 'uidmap', 'nvidia-container-toolkit'}
+    for item in operations:
+        if item['state'] in {'pending', 'running'}:
+            return True
+        if item['state'] != 'unknown':
+            continue
+        intent = item['intent']
+        if intent['kind'] == 'catalog':
+            expected = item.get('expected_installed')
+            if not expected or any(normalized(name) in affected for name in expected):
+                return True
+        elif intent['kind'] == 'package' and normalized(intent['name']) in affected:
+            return True
+    return False
+
+
+def seed_container_packages(packages, repositories):
+    docker = next((row['id'] for row in repositories.values()
+                   if row.get('uri') == 'https://download.docker.com/linux/debian'
+                   and row['name'] == 'Docker'), None)
+    if docker:
+        for package in DOCKER_CATALOG_PACKAGES:
+            packages.setdefault(package, {'name': package, 'repository': docker, 'links': {}})
+        config = packages['docker-ce']
+        links = config.get('links', {})
+        if config['repository'] == docker and 'uidmap' not in links:
+            uidmap = flatpak_origin('uidmap', repositories)
+            if uidmap is None:
+                uidmap = next((row['id'] for row in repositories.values() if row['name'] == 'Debian'), None)
+            if uidmap:
+                packages['docker-ce'] = {**config, 'links': {**links, 'uidmap': uidmap},
+                                         'metadata_revision': config.get('metadata_revision', 0) + 1}
+    nvidia = next((row['id'] for row in repositories.values() if row.get('uri') ==
+                   'https://nvidia.github.io/libnvidia-container/stable/deb/amd64'), None)
+    if nvidia:
+        package = 'nvidia-container-toolkit'
+        packages.setdefault(package, {'name': package, 'repository': nvidia, 'links': {}})
+
+
 def flatpak_origin(package, repositories):
     debian = {key: row for key, row in repositories.items()
               if source.release_family(row.get('uri', '')) == 'debian'}
@@ -1306,6 +1350,8 @@ def refresh():
         repositories = source.scan()
         local_all = installed()
         packages = current.data['packages'].copy()
+        if not container_catalog_protected(current.data.get('operations', [])):
+            seed_container_packages(packages, repositories)
         if FLATPAK_PACKAGE not in packages:
             try:
                 packages[FLATPAK_PACKAGE] = flatpak_config(repositories)
@@ -1343,7 +1389,9 @@ def refresh():
     with transaction.atomic():
         row = catalog(lock=True)
         if (row.data['packages'] != current.data['packages']
-                or row.data.get('postgresql_metadata') != current.data.get('postgresql_metadata')):
+                or row.data.get('postgresql_metadata') != current.data.get('postgresql_metadata')
+                or observation is not None and packages != current.data['packages']
+                and row.data.get('operations') != current.data.get('operations')):
             return
         if observation is not None:
             row.data['packages'] = packages
