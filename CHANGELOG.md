@@ -1,5 +1,11 @@
 # Historique des versions
 
+## 4.31.16 - 2027-01-01-03-57 - Publié
+
+    - 2027-01-01-03-57 - complete-attested-ted-probe-cycle
+        * Compléter le cycle d’une sonde TED clôturée sur le même RUN, en conservant le refus natif et la clôture d’origine.
+        * Vérifier les reçus et les protections, puis afficher les étapes attestées et celles dispensées.
+
 ## 4.31.15 - 2026-12-31-18-34 - Publié
 
     - 2026-12-31-18-34 - close-expected-exclusive-ted-preflight-refusals

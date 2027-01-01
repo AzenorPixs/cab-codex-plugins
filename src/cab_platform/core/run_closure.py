@@ -8,6 +8,8 @@ from .models import Lease
 
 TED_PROBE_CLOSURE = 'close-ted-exclusive-preflight-probe'
 TED_PROBE_RECEIPT = 'ted-preflight-probe'
+TED_PROBE_COMPLETION = 'complete-ted-preflight-probe-cycle'
+TED_PROBE_COMPLETED = 'ted-preflight-probe-cycle-completed'
 TED_EXCLUSIVE_REFUSAL = 'ted-deployment-reserved'
 
 
@@ -32,14 +34,8 @@ def ted_probe_refusal(run):
 
 
 def ted_probe_closure_preview(run):
-    from cab_platform.git_workspaces import KEY as WORKTREE
     from cab_platform.stage_actions import mandates_for
     from cab_platform.stage_reservations import current
-    from .models import (
-        FinalizationPlan, GitDelivery, GitFileReservation, GitSessionEffect, GitSessionIndex,
-        ResourceReservation, SessionArchive, TerminalGitCommit, Workshop,
-    )
-    from .run_lifecycle import active_change, guard
 
     passage = current(run)
     criteria = run.mandate.get('criteria', [])
@@ -49,6 +45,19 @@ def ted_probe_closure_preview(run):
                      and len(criteria) == 1 and TED_EXCLUSIVE_REFUSAL in criteria[0]
                      and run.mandate.get('native_source') and not run.mandate.get('native_frozen_at')
                      and not run.mandate.get('legacy_snapshot_id'), 'ted-probe-closure-inadmissible')
+    guard_ted_probe_effects(run)
+    return {'action': TED_PROBE_CLOSURE, 'stage': run.stage, 'attempt': passage['attempt'],
+            'refusal': ted_probe_refusal(run)}
+
+
+def guard_ted_probe_effects(run, *, allow_session_archive=False):
+    from cab_platform.git_workspaces import KEY as WORKTREE
+    from .models import (
+        FinalizationPlan, GitDelivery, GitFileReservation, GitSessionEffect, GitSessionIndex,
+        ResourceReservation, SessionArchive, TerminalGitCommit, Workshop,
+    )
+    from .run_lifecycle import active_change, guard
+
     guard(run)
     active = active_change(run)
     commands.require(not active.exists()
@@ -65,10 +74,8 @@ def ted_probe_closure_preview(run):
                      and not ResourceReservation.objects.filter(run=run).exists()
                      and not Lease.objects.filter(run=run).exists()
                      and not Workshop.objects.filter(run=run).exists()
-                     and not SessionArchive.objects.filter(run=run).exists(),
+                     and (allow_session_archive or not SessionArchive.objects.filter(run=run).exists()),
                      'ted-probe-effects-protected')
-    return {'action': TED_PROBE_CLOSURE, 'stage': run.stage, 'attempt': passage['attempt'],
-            'refusal': ted_probe_refusal(run)}
 
 
 def close_ted_probe(run, proof, request_id):
@@ -91,6 +98,51 @@ def verify_ted_probe_closure(run, receipt):
                      and ted_probe_refusal(run) == receipt.get('refusal')
                      and receipt.get('effects_issued') is False
                      and receipt.get('delivered') is False, 'ted-probe-closure-proof-divergent')
+
+
+def ted_probe_completion_preview(run):
+    from cab_platform.change_stage_metrics import keys_for
+    from cab_platform.stage_reservations import current
+    from .models import Event
+
+    closure = run.review.get('closure', {})
+    commands.require(run.mode == 'direct' and run.state == 'CLOSED' and not run.suspension
+                     and closure.get('kind') == TED_PROBE_RECEIPT
+                     and closure.get('branch') == 'TERMINÉ'
+                     and run.mandate.get('native_source') and not run.mandate.get('legacy_snapshot_id'),
+                     'ted-probe-completion-inadmissible')
+    commands.require(not Event.objects.filter(run=run, kind=TED_PROBE_COMPLETED).exists(),
+                     'ted-probe-cycle-already-complete')
+    verify_ted_probe_closure(run, closure)
+    passage = current(run)
+    terminal = Event.objects.filter(run=run, kind='run-closed').order_by('-pk').first()
+    commands.require(terminal is not None and terminal.data == closure
+                     and closure.get('receipt_id') and passage.get('stage') == 1
+                     and closure.get('attempt') == passage.get('attempt')
+                     and not Event.objects.filter(run=run, kind='stage-agent-validated',
+                                                  data__result__validated=True).exists(),
+                     'ted-probe-closure-proof-divergent')
+    guard_ted_probe_effects(run, allow_session_archive=True)
+    attained = {
+        'initialization': 'native-preflight',
+        'preflight': 'native-preflight',
+        'verification': 'verified-original-receipts-and-no-effects',
+        'closure': 'original-closure',
+    }
+    dispositions = [
+        {'stage': number, 'key': key, 'status': 'ATTESTED' if key in attained else 'WAIVED',
+         'reason': attained.get(key, 'outside-preflight-only-scope')}
+        for number, key in enumerate(keys_for(run), 1)
+    ]
+    return {'action': TED_PROBE_COMPLETION, 'closure_event': terminal.pk,
+            'closure_receipt': closure['receipt_id'], 'closure_digest': commands.digest(closure),
+            'refusal': closure['refusal'], 'dispositions': dispositions}
+
+
+def complete_ted_probe_cycle(run, proof, request_id):
+    receipt = {'receipt_id': request_id, 'proof': proof, 'effects_issued': False}
+    commands.event(run, TED_PROBE_COMPLETED, receipt)
+    return {'state': run.state, 'receipt': receipt}
 
 
 def blocker_document(run,dependencies):

@@ -1,15 +1,19 @@
 """Régressions de la préparation privée et de la bascule exclusive TED."""
 
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack
 from copy import deepcopy
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from threading import Barrier
 from types import SimpleNamespace
 import unittest
 from unittest.mock import MagicMock, Mock, patch
 
 import django
 from django.conf import settings
+from django.db import connections
+from django.test import TransactionTestCase
 
 if not settings.configured:
     settings.configure(INSTALLED_APPS=['cab_platform.core'])
@@ -352,3 +356,136 @@ class ExpectedTedProbeClosureTests(unittest.TestCase):
         with self.assertRaisesRegex(Refused, 'ted-probe-source-change-present'):
             self.closure.ted_probe_closure_preview(self.run)
         self.assertEqual(self.run.state, 'WORKING')
+
+
+class TedProbeCycleCompletionTests(TransactionTestCase):
+    # Les projections Electric hors ORM portent aussi des clés étrangères.
+    available_apps = ['cab_platform.core']
+
+    def setUp(self):
+        from cab_platform.core.models import Actor, Project
+
+        self.root = Path(self.enterContext(TemporaryDirectory()))
+        self.project = Project.objects.create(id='probe-project', root=str(self.root), owner_uid=1000)
+        self.actor = Actor.objects.create(id='probe-owner', uid=1000, agent='codex', token_hash='11' * 32)
+        self.actor.projects.add(self.project)
+
+    def closed_probe(self, name, *, profile=True):
+        from cab_platform.change_stage_metrics import PROFILE
+        from cab_platform.core.models import Event, Run
+        from cab_platform.core.run_closure import TED_EXCLUSIVE_REFUSAL, close_ted_probe, ted_probe_closure_preview
+
+        record = {'state': 'REFUSED', 'reason': TED_EXCLUSIVE_REFUSAL, 'web_preflight_intent': 'a' * 64}
+        run = Run.objects.create(
+            project=self.project, run_id=name, session_id='session-' + name, change='change-' + name,
+            stage=1, cycle_steps=12 if profile else 11, mode='direct', actor=self.actor,
+            configuration={'ted': record, 'cycle_profile': PROFILE if profile else '',
+                           'stage_protocol': {'current': {'stage': 1, 'attempt': 1}}},
+            mandate={'native_source': {'source_file': 'native-' + name}, 'framing_digest': 'frame-' + name,
+                     'mandates': ['TED'], 'criteria': [TED_EXCLUSIVE_REFUSAL]},
+        )
+        native = Event.objects.create(
+            project=self.project, run=run, kind='ted-preflight',
+            data={'state': 'REFUSED', 'reason': TED_EXCLUSIVE_REFUSAL, 'actor': self.actor.pk,
+                  'digest': commands.digest(record)},
+        )
+        receipt = close_ted_probe(run, ted_probe_closure_preview(run), 'original-' + name)['receipt']
+        return run, native, receipt
+
+    def packet(self, run, key='probe-complete'):
+        from cab_platform.core.run_closure import TED_PROBE_COMPLETION
+        from cab_platform.run_recovery import preview
+
+        packet = {'project_id': run.project_id, 'run_id': run.run_id, 'recovery': TED_PROBE_COMPLETION}
+        return {**packet, 'request_id': key, 'digest': preview(run, packet)['digest']}
+
+    def test_same_request_concurrent_and_lost_response_preserve_the_original_receipts(self):
+        from cab_platform.core.models import Event, SessionProjection
+        from cab_platform.core.run_closure import TED_PROBE_COMPLETED
+        from cab_platform.run_recovery import apply, command
+        from cab_platform.session_stage_progress import refresh_progress
+
+        run, native, original = self.closed_probe('current')
+        packet = self.packet(run)
+        before = native.data.copy()
+        ready = Barrier(2, timeout=10)
+
+        def compete():
+            try:
+                ready.wait()
+                return apply(self.actor, packet)
+            finally:
+                connections.close_all()
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            receipts = [pool.submit(compete) for _ in range(2)]
+            first, second = [receipt.result(timeout=20) for receipt in receipts]
+        self.assertEqual(first, second)
+        self.assertEqual(first, command(self.actor, 'status', {key: packet[key]
+                         for key in ('project_id', 'run_id', 'request_id')}))
+        with self.assertRaisesRegex(Refused, 'run-recovery-request-conflict'):
+            apply(self.actor, {**packet, 'digest': 'different'})
+        with self.assertRaisesRegex(Refused, 'ted-probe-cycle-already-complete'):
+            apply(self.actor, {**packet, 'request_id': 'other-request'})
+
+        run.refresh_from_db()
+        native.refresh_from_db()
+        self.assertEqual(run.state, 'CLOSED')
+        self.assertEqual(run.stage, 1)
+        self.assertEqual(run.review['closure'], original)
+        self.assertEqual(native.data, before)
+        self.assertEqual(first['result']['receipt']['proof']['refusal']['event'], native.pk)
+        self.assertFalse(first['result']['receipt']['effects_issued'])
+        self.assertEqual(Event.objects.filter(run=run, kind='run-closed').count(), 1)
+        self.assertEqual(Event.objects.filter(run=run, kind=TED_PROBE_COMPLETED).count(), 1)
+        progress = refresh_progress(run)
+        self.assertEqual(SessionProjection.objects.get(binding=run).stage_progress, progress)
+        self.assertEqual((progress['completed'], progress['total']), (12, 12))
+        self.assertEqual(progress['validated_without_action'], [2, 3, 4, 5, 6, 8, 9, 10, 11])
+
+    def test_historical_profile_and_interruption_before_recovery_receipt_commit(self):
+        from cab_platform.core.models import Event
+        from cab_platform.core.run_closure import TED_PROBE_COMPLETED
+        from cab_platform.run_recovery import APPLIED, apply
+        from cab_platform.session_stage_progress import refresh_progress
+
+        run, _, original = self.closed_probe('legacy', profile=False)
+        packet = self.packet(run)
+        emit = commands.event
+
+        def interrupted(target, kind, data):
+            if kind == APPLIED:
+                raise RuntimeError('interrupted-before-commit')
+            return emit(target, kind, data)
+
+        with patch.object(commands, 'event', side_effect=interrupted):
+            with self.assertRaisesRegex(RuntimeError, 'interrupted-before-commit'):
+                apply(self.actor, packet)
+        self.assertFalse(Event.objects.filter(run=run, kind=TED_PROBE_COMPLETED).exists())
+        self.assertNotIn('ted_probe_cycle', refresh_progress(run))
+        result = apply(self.actor, packet)
+        progress = refresh_progress(run)
+        self.assertEqual((progress['completed'], progress['total']), (11, 11))
+        self.assertEqual(result['result']['receipt']['proof']['closure_receipt'], original['receipt_id'])
+        self.assertNotIn(2, progress['validated_without_action'])
+
+    def test_unknown_effect_and_divergent_native_receipt_are_protected(self):
+        from cab_platform.core.models import Operation
+        from cab_platform.run_recovery import apply
+
+        run, native, original = self.closed_probe('protected')
+        packet = self.packet(run)
+        uncertain = Operation.objects.create(run=run, request_id='uncertain', state='UNKNOWN')
+        with self.assertRaisesRegex(Refused, 'closure-effects-protected'):
+            apply(self.actor, packet)
+        uncertain.refresh_from_db()
+        self.assertEqual(uncertain.state, 'UNKNOWN')
+        other, divergent, _ = self.closed_probe('divergent')
+        other_packet = self.packet(other)
+        divergent.data['digest'] = 'mismatched'
+        divergent.save(update_fields=['data'])
+        with self.assertRaisesRegex(Refused, 'ted-probe-refusal-unproven'):
+            apply(self.actor, other_packet)
+        run.refresh_from_db()
+        self.assertEqual(run.review['closure'], original)
+        self.assertEqual(native.pk, original['refusal']['event'])

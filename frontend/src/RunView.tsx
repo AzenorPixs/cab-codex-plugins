@@ -22,7 +22,14 @@ const tabs = [
   {id:'cycle',label:'Étapes du cycle'},
   {id:'change',label:'Change'},
 ] as const
-type RunData={closed_recovery?:ClosedRecovery|null;mode?:string;cycle_summary?:CycleSummary;stage_progress?:{validated_without_action?:number[]};replacement?:RunReplacement|null;run_id:string;session_id:string;change:string;state:string;suspension:string;monitor:{stage_protocol?:{current:{stage:number;attempt:number;validated:boolean}|null;reports:{stage:number;attempt:number;state:string;error?:string}[]}|null;last_reminder?:{message:string;state:string;at:string}|null;stage:number|null;cycle_steps?:number;stages?:string[];phase:string|null;pending_requests:number|null;native_activity:{source:string;observed_at:string}|null;current_mandate:{id:string;paths:string[];criteria:string[]}|null;terminal_gate:Record<string,unknown>|null;last_proven_milestone:{label:string;at:string}|null;waiting_cause:string|null;blocking_runs:string[];change_record:{identifier:string;source_path:string;source_state:string;tasks:Task[];tasks_done:number|null;tasks_total:number|null;tasks_sha256:string;observed_at:string|null;source_kind?:'project'|'worktree'|'published';source_commit?:string}|null}}
+type ProbeDisposition={stage:number;status:'ATTESTED'|'WAIVED';reason:string}
+const probeDispositionLabels:Record<string,string>={
+  'native-preflight':'Attestée par le reçu du prévol',
+  'verified-original-receipts-and-no-effects':'Reçus d’origine et absence d’effets vérifiés',
+  'original-closure':'Attestée par le reçu de clôture',
+  'outside-preflight-only-scope':'Dispensée pour cette sonde de prévol',
+}
+type RunData={closed_recovery?:ClosedRecovery|null;mode?:string;cycle_summary?:CycleSummary;stage_progress?:{validated_without_action?:number[];ted_probe_cycle?:{receipt_id:string;dispositions:ProbeDisposition[]}};replacement?:RunReplacement|null;run_id:string;session_id:string;change:string;state:string;suspension:string;monitor:{stage_protocol?:{current:{stage:number;attempt:number;validated:boolean}|null;reports:{stage:number;attempt:number;state:string;error?:string}[]}|null;last_reminder?:{message:string;state:string;at:string}|null;stage:number|null;cycle_steps?:number;stages?:string[];phase:string|null;pending_requests:number|null;native_activity:{source:string;observed_at:string}|null;current_mandate:{id:string;paths:string[];criteria:string[]}|null;terminal_gate:Record<string,unknown>|null;last_proven_milestone:{label:string;at:string}|null;waiting_cause:string|null;blocking_runs:string[];change_record:{identifier:string;source_path:string;source_state:string;tasks:Task[];tasks_done:number|null;tasks_total:number|null;tasks_sha256:string;observed_at:string|null;source_kind?:'project'|'worktree'|'published';source_commit?:string}|null}}
 export function RunView({projectId,runId,routeId}:{projectId:string;runId:string;routeId?:string}){
   const live=useRunElectric(projectId,runId)
   const [selectedStage,setSelectedStage]=useState(0)
@@ -57,6 +64,11 @@ export function RunView({projectId,runId,routeId}:{projectId:string;runId:string
   function openStage(number:number){
     setSelectedStage(number)
     cycleRef.current?.querySelectorAll<HTMLButtonElement>('[role=tab]')[number]?.focus()
+  }
+  const probeCycle=run.stage_progress?.ted_probe_cycle
+  const probeLabel=(stage:number)=>{
+    const disposition=probeCycle?.dispositions.find(item=>item.stage===stage)
+    return disposition&&probeDispositionLabels[disposition.reason]
   }
   const panels=[
     <>
@@ -108,21 +120,23 @@ export function RunView({projectId,runId,routeId}:{projectId:string;runId:string
             <div className="run-cycle-heading"><h2>Les {steps} étapes du cycle</h2>
               <p className="cycle-token-summary cycle-total"><span><strong>Totale de tous les cycles</strong> : Durée : {duration(summary?.duration_seconds,summary?.duration_complete)}</span><TokenSummary tokens={metrics.data?.cycle_cost_summary?.tokens??cycleTokens} piloted={piloted} withCosts costs={metrics.data?.cycle_cost_summary?.token_costs} totalCost={metrics.data?.cycle_cost_summary?.total_cost}/></p>
             </div>
+            {probeCycle&&<p>Cycle de sonde complet · Reçu <code>{probeCycle.receipt_id}</code></p>}
             <ol>{labels.map((label,index)=><li key={index} className={monitor.stage===index+1?'current-stage':''}
               aria-current={monitor.stage===index+1?'step':undefined}>
               <button type="button" className="action-link" onClick={()=>openStage(index+1)}>
                 <span>{index+1}/{steps}</span> {label}
               </button>{' '}
-              <StageCumulativeSummary stage={metrics.data?.stages[index]} piloted={piloted}/>
+              {probeCycle?<span>{probeLabel(index+1)}</span>:
+                <StageCumulativeSummary stage={metrics.data?.stages[index]} piloted={piloted}/>}
             </li>)}</ol>
-            <p className="configuration-help">Le cycle accepte les retours vers une étape antérieure. La position ne valide ni les étapes précédentes, ni le gate terminal.</p>
+            {!probeCycle&&<p className="configuration-help">Le cycle accepte les retours vers une étape antérieure. La position ne valide ni les étapes précédentes, ni le gate terminal.</p>}
           </section>
           {metrics.data?.cycles&&<CycleIterations cycles={metrics.data.cycles} piloted={piloted} showAllRows withCostsAndAgents/>}
         </>:<>
           {metrics.isPending&&<p role="status">Chargement de l’étape…</p>}
           {metrics.error&&<p role="alert">Détail de l’étape indisponible.</p>}
-          <StageOverview stage={metrics.data?.stages[number-1]} title={labels[number-1]} piloted={piloted}
-            validatedWithoutAction={run.stage_progress?.validated_without_action?.includes(number)} expanded showAllRows/>
+          {probeCycle?<section><h2>{labels[number-1]}</h2><p>{probeLabel(number)}</p></section>:<StageOverview stage={metrics.data?.stages[number-1]} title={labels[number-1]} piloted={piloted}
+            validatedWithoutAction={run.stage_progress?.validated_without_action?.includes(number)} expanded showAllRows/>}
         </>)}
       </div>)}
     </>,

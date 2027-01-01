@@ -4,9 +4,10 @@ from django.db import transaction
 
 from .change_stage_metrics import _restore_stage_passages, keys_for, labels_for
 from .core.models import ChangeStageIteration, Event
+from .core.run_closure import TED_PROBE_COMPLETED
 
 BOUNDARY_EVENTS = ('review-requested', 'review-decided', 'closure-started',
-                   'finalization-started', 'run-closed')
+                   'finalization-started', 'run-closed', TED_PROBE_COMPLETED)
 STARTED = 'stage-agent-started'
 VALIDATED = 'stage-agent-validated'
 UNFINISHED_REASONS = frozenset({
@@ -45,9 +46,30 @@ def _validated_without_action(skipped, events, active):
     return without_action
 
 
+def _ted_probe_progress(run, events, keys, labels):
+    if run.state != 'CLOSED':
+        return None
+    receipt = next((event['data'] for event in events if event['kind'] == TED_PROBE_COMPLETED), None)
+    if receipt is None:
+        return None
+    dispositions = receipt['proof']['dispositions']
+    if tuple(item['key'] for item in dispositions) != keys:
+        return None
+    return {
+        'total': len(keys),
+        'completed': len(keys),
+        'last_stage': labels['closure'],
+        'validated_without_action': [item['stage'] for item in dispositions if item['status'] == 'WAIVED'],
+        'ted_probe_cycle': {'receipt_id': receipt['receipt_id'], 'dispositions': dispositions},
+    }
+
+
 def build_progress(run, passages, events, *, reconcile_dispensations=True):
     keys = keys_for(run)
     labels = labels_for(run)
+    events = tuple(events)
+    if probe_progress := _ted_probe_progress(run, events, keys, labels):
+        return probe_progress
     played = []
     skipped = set()
     completed = set()
@@ -64,7 +86,6 @@ def build_progress(run, passages, events, *, reconcile_dispensations=True):
                 and reason not in UNFINISHED_REASONS and (reason != 'CLOSED' or key == 'closure')):
             completed.add(key)
 
-    events = tuple(events)
     skipped_numbers = {number for number, key in enumerate(keys, 1) if key in skipped}
     protocol = run.configuration.get('stage_protocol', {})
     active = protocol.get('active', {}) if reconcile_dispensations else {}
