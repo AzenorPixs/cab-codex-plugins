@@ -1000,12 +1000,19 @@ def flatpak_remote_plan(name, values):
     return flatpak.remote_descriptor(name, values.get('descriptor', ''))
 
 
+def docker_engine_plan(action, values, data):
+    from .docker_engine import plan as docker_plan
+
+    return docker_plan(action, values, data)
+
+
 def plan(kind, name, action, source_data=None):
     data = catalog().data
     candidate = {'package': lambda: package_plan(name, action, data),
                  'postgresql': lambda: (postgres_creation_plan(name, source_data or {}, data)
                                         if action == 'create-instance' else postgres_plan(name, action, data)),
                  'source': lambda: source_plan(name, action, source_data or {}, data),
+                 'docker-engine': lambda: docker_engine_plan(action, source_data or {}, data),
                  'flatpak-engine': lambda: flatpak_engine_plan(action, data),
                  'flatpak-remote': lambda: flatpak_remote_plan(name, source_data or {})[0]}[kind]()
     return {'plan': candidate, 'digest': hash_data(candidate)}
@@ -1015,6 +1022,7 @@ def plan(kind, name, action, source_data=None):
 def queue(kind, name, action, request, confirmed, expected, source_data=None):
     allowed = {'catalog': {'update'}, 'package': PACKAGE_ACTIONS,
                'postgresql': POSTGRES_ACTIONS, 'source': SOURCE_ACTIONS,
+               'docker-engine': {'install', 'uninstall', 'configure'},
                'flatpak-engine': {'install', 'uninstall'}, 'flatpak-remote': {'add'}}[kind]
     if action not in allowed:
         raise AptError('apt-action-invalid')
@@ -1509,6 +1517,12 @@ def refresh():
     return observation is not None
 
 
+def perform_docker_engine(operation, data):
+    from .docker_engine import perform
+
+    perform(operation, data)
+
+
 def run_catalog(*, refresh_all=False):
     row = catalog()
     data = row.data
@@ -1520,6 +1534,7 @@ def run_catalog(*, refresh_all=False):
         try:
             dispatch = {'package': perform_package, 'source': perform_source,
                         'catalog': perform_catalog_update, 'postgresql': perform_postgres,
+                        'docker-engine': perform_docker_engine,
                         'flatpak-engine': perform_flatpak, 'flatpak-remote': perform_flatpak
                         }[operation['intent']['kind']]
             dispatch(operation, data)
@@ -1529,7 +1544,7 @@ def run_catalog(*, refresh_all=False):
                 operation['intent']['kind'] in {'package', 'catalog', 'postgresql'}
                 or isinstance(error, flatpak.FlatpakOperationUnknown)
                 or (operation['intent']['kind'] == 'flatpak-engine' and str(error) == 'apt-command-failed')
-                or str(error) in {'apt-timeout', 'apt-operation-unconfirmed'}
+                or str(error) in {'apt-timeout', 'apt-operation-unconfirmed', 'docker-config-restore-unconfirmed'}
             )
             progress(operation['id'], 'unknown' if unknown else 'failed',
                      error=str(error) if isinstance(error, (AptError, flatpak.FlatpakPackageError)) else 'apt-operation-failed')

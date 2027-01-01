@@ -1,0 +1,138 @@
+import assert from 'node:assert/strict'
+import {spawn} from 'node:child_process'
+import {once} from 'node:events'
+import {mkdtemp,readFile,rm,writeFile} from 'node:fs/promises'
+import {createServer} from 'node:http'
+import {tmpdir} from 'node:os'
+import {join,resolve} from 'node:path'
+
+const bundle=resolve(process.argv[2]??'/usr/lib/cab/web')
+const index=await readFile(join(bundle,'index.html'))
+const packages=['containerd.io','docker-ce','docker-ce-cli','docker-buildx-plugin','docker-compose-plugin']
+  .map(name=>({name,version:'1.2.3'}))
+
+async function browserAssertions(){
+  const check=(condition,label)=>{if(!condition)throw Error(label)}
+  const wait=async (label,read)=>{
+    for(let i=0;i<300;i++){
+      const value=read()
+      if(value)return value
+      await new Promise(resolve=>setTimeout(resolve,50))
+    }
+    throw Error('Élément attendu indisponible · '+label)
+  }
+  async function page(path,width){
+    const frame=document.createElement('iframe')
+    frame.style.width=width+'px'
+    frame.style.height='800px'
+    frame.src=path
+    document.body.append(frame)
+    await wait('titre '+path,()=>frame.contentDocument?.querySelector('h1'))
+    return frame
+  }
+  const gap=frame=>{
+    const doc=frame.contentDocument
+    return doc.querySelector('h1').getBoundingClientRect().top-
+      doc.querySelector('.project-content .project-tabs').getBoundingClientRect().bottom
+  }
+  for(const width of [390,1440]){
+    const docker=await page('/devops/docker',width)
+    const database=await page('/devops/database',width)
+    const doc=docker.contentDocument
+    const engine=await wait('bloc Docker',()=>doc.querySelector('article[aria-labelledby="docker-engine-title"]'))
+    const activation=await wait('interrupteur',()=>engine.querySelector('[role="switch"][aria-checked="true"]'))
+    check(Math.abs(gap(docker)-gap(database))<1,'Espacement du titre à '+width+' px')
+    check(activation.previousElementSibling?.textContent==='Éditer','Ordre Éditer puis switch')
+    check(engine.textContent.includes('docker-compose-plugin')&&engine.textContent.includes('1.2.3'),
+      'Paquets et versions')
+    const nvidia=[...engine.querySelectorAll('button')].find(item=>item.textContent==='Oui')
+    nvidia.click()
+    const detail=await wait('overview NVIDIA',()=>doc.querySelector('dialog[open][aria-label="Drivers Nvidia"]'))
+    check(detail.textContent.includes('nvidia-driver')&&detail.textContent.includes('620.1'),'Inventaire NVIDIA')
+    detail.querySelector('button').click()
+    activation.previousElementSibling.click()
+    const editor=await wait('éditeur',()=>doc.querySelector('dialog[open][aria-label="Éditer Docker"]'))
+    check(editor.querySelector('textarea').value==='registry.example.test:5000','Configuration existante reprise')
+    editor.querySelector('button[type="button"]').click()
+    activation.click()
+    const dialog=await wait('confirmation',()=>doc.querySelector('dialog[open][aria-label="Désinstaller Docker"]'))
+    await wait('plan de retrait',()=>dialog.textContent.includes('Compose autonome sont conservés'))
+    const cancel=[...dialog.querySelectorAll('button')].find(button=>button.textContent==='Annuler')
+    cancel.click()
+    await wait('fermeture du plan',()=>!dialog.isConnected)
+    check(activation.getAttribute('aria-checked')==='true','Annuler laisse le moteur installé')
+    docker.remove()
+    database.remove()
+  }
+}
+
+for(const binary of ['/usr/bin/chromium','/usr/bin/firefox']){
+  const profile=await mkdtemp(join(tmpdir(),'cab-docker-browser-'))
+  let settle
+  const report=new Promise(resolve=>{settle=resolve})
+  let mutations=0
+  const server=createServer(async(req,res)=>{
+    const path=new URL(req.url,'http://127.0.0.1').pathname
+    const send=(type,body)=>{res.setHeader('content-type',type);res.end(body)}
+    const json=value=>send('application/json',JSON.stringify(value))
+    if(path==='/result'){
+      let value=''
+      for await(const part of req)value+=part
+      res.end()
+      settle(value)
+    }else if(path==='/'){
+      send('text/html','<!doctype html><meta charset="utf-8"><body><script>('+browserAssertions.toString()+
+        ')().then(()=>fetch("/result",{method:"POST",body:"ok"}),error=>fetch("/result",{method:"POST",body:String(error)}))</script>')
+    }else if(path==='/api/v1/health'){
+      json({state:'READY',initialized:true,csrf_token:'docker-fixture'})
+    }else if(path==='/api/v1/devops/docker'){
+      json({admin:true,installed:true,busy:false,packages,service:'active',toolkit:'1.20',
+        compose:{version:'5.8.1',path:'/usr/local/bin/docker-compose',managed:false,receipt:null},
+        nvidia:{present:true,active_version:'620.1',packages:[{name:'nvidia-driver',architecture:'amd64',version:'620.1'}]},
+        settings:{log_driver:'syslog',insecure_registries:['registry.example.test:5000']},operations:[]})
+    }else if(path==='/api/v1/devops/docker/plan'){
+      json({digest:'fixture',plan:{packages:packages.map(row=>row.name),repositories:[],containers:[],changes:[],
+        daemon:null,compose:null}})
+    }else if(path==='/api/v1/devops/docker/operations'){
+      mutations++
+      json({id:'fixture',state:'pending'})
+    }else if(path==='/api/v1/devops/database-instances'){
+      json([])
+    }else if(path==='/api/v1/interface/preferences'){
+      json({font_scale:100,component_style:{}})
+    }else if(path==='/api/v1/devops/apt-packages'){
+      json({admin:true,busy:false,repositories:[],packages:[]})
+    }else if(path.startsWith('/api/')){
+      json({})
+    }else if(path.startsWith('/assets/')&&!path.includes('..')){
+      const type=path.endsWith('.css')?'text/css':'text/javascript'
+      try{send(type,await readFile(join(bundle,path)))}catch{res.writeHead(404);res.end()}
+    }else{
+      send('text/html',index)
+    }
+  })
+  server.listen(0,'127.0.0.1')
+  await once(server,'listening')
+  if(binary.endsWith('firefox'))await writeFile(join(profile,'user.js'),
+    'user_pref("network.manage-offline-status", false);\n')
+  const args=binary.endsWith('chromium')
+    ?['--headless','--no-sandbox','--disable-dev-shm-usage','--user-data-dir='+profile]
+    :['--headless','--no-remote','--profile',profile]
+  const child=spawn(binary,[...args,'http://127.0.0.1:'+server.address().port],{stdio:'ignore',detached:true})
+  const timeout=setTimeout(()=>settle('Délai de recette dépassé'),70000)
+  child.once('error',error=>settle(error.message))
+  try{
+    assert.equal(await report,'ok',binary)
+    assert.equal(mutations,0,'Annulation sans écriture système')
+    console.log(binary+': titres, inventaire NVIDIA, édition et annulation vérifiés à 390 et 1440 px')
+  }finally{
+    clearTimeout(timeout)
+    if(child.pid){
+      try{process.kill(-child.pid,'SIGKILL')}catch(error){if(error.code!=='ESRCH')throw error}
+      if(child.exitCode===null&&child.signalCode===null)await once(child,'exit')
+    }
+    server.closeAllConnections()
+    await new Promise(resolve=>server.close(resolve))
+    await rm(profile,{recursive:true,force:true})
+  }
+}

@@ -1,6 +1,6 @@
 # Codex Approval Bridge — CAB
 
-Version : 4.31.10
+Version : 4.31.17
 
 ## Composants
 
@@ -305,6 +305,21 @@ séparément.
 Le [CHANGELOG](CHANGELOG.md) contient l’historique des versions.
 Les procédures détaillées restent dans les références du protocole ; ce
 README présente l’utilisation courante du projet.
+
+### Moteur Docker de l’hôte
+
+**DevOps → Docker** relève les cinq paquets du moteur, Docker Compose autonome,
+le service Docker et les pilotes NVIDIA. Le switch 0/1 reflète la présence des
+cinq paquets et ouvre une confirmation d’installation ou de retrait. Le retrait
+conserve les données, Compose autonome, les comptes et les dépôts. **Éditer**
+ouvre les réglages du daemon et le parcours GitHub de Compose autonome.
+
+Sur une configuration neuve, CAB reprend la journalisation syslog, le tag
+Docker et le mode non bloquant du DIU. Une installation neuve conserve le
+comportement Docker par défaut pour les registres. Sur une installation
+existante, CAB reprend la liste observée. Lorsque les pilotes NVIDIA sont présents, le provisionnement vérifie
+le toolkit NVIDIA et configure son runtime. Le lien **Oui** donne le détail
+des versions APT liées aux pilotes.
 
 ### Instances PostgreSQL de l’hôte
 

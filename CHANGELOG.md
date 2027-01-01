@@ -1,5 +1,9 @@
 # Historique des versions
 
+    - 2027-01-01-11-43 - manage-devops-docker-engine
+        * Afficher les versions Docker, Compose et NVIDIA et gérer l’installation via les catalogues CAB.
+        * Reprendre la liste des registres observée, permettre son ajustement et valider la configuration du daemon de façon idempotente.
+
 ## 4.31.17 - 2027-01-01-10-01 - Publié
 
     - 2027-01-01-10-01 - archive-attested-ted-probe-tasks

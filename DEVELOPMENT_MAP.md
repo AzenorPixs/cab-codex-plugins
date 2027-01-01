@@ -2,7 +2,7 @@
 
 [allow-amending-run-browser-resources](openspec/changes/archive/2026-12-28-allow-amending-run-browser-resources/), code non attribué. Correctif CCAB du cadrage des navigateurs d’un RUN existant. Onze tests PostgreSQL réussis et OpenSpec strict contrôlé. Livraison, activation et retour via l’incident CCAB.
 
-Version : 4.31.14
+Version : 4.31.17
 
 ## Reprise d’un worktree après remplacement au prévol
 
@@ -382,6 +382,8 @@ La publication Git à version constante suit son reçu CAB.
 [align-devops-package-pages-with-cab](openspec/changes/archive/2026-12-22-align-devops-package-pages-with-cab/), code non attribué. Les cinq titres suivent Incidents, les onglets et clés APT ainsi que les blocs et états des moteurs sont alignés. Portail actif vérifié à 390 et 1 440 px dans le RUN `SCM-DEVOPS-PACKAGE-PAGES-20261222`. Publication Git à version constante.
 
 [manage-apt-packages-and-repositories-from-devops](openspec/changes/archive/2026-12-22-manage-apt-packages-and-repositories-from-devops/), code non attribué. Catalogue APT, Codex, dépôts et cycle des paquets liés. Le RUN `SCM-DEVOPS-APT-PACKAGES-20261222` qualifie le moteur APT et PostgreSQL en atelier, ainsi que Chromium et Firefox. La livraison et l’activation suivent les reçus CAB.
+
+[manage-devops-docker-engine](openspec/changes/archive/2027-01-01-manage-devops-docker-engine/), code non attribué. Inventaire Docker et NVIDIA, gestion APT et GitHub, configuration du daemon. Le RUN `SCM-DEVOPS-DOCKER-ENGINE-20270101` atteste le report TED de la page active et les reçus 4038 à 4040. La publication suit les reçus du RUN.
 
 [register-container-tools-in-devops-catalogues](openspec/changes/archive/2026-12-31-register-container-tools-in-devops-catalogues/), code non attribué. Entrées APT Docker et NVIDIA, lien Debian uidmap, entrées GitHub Dive et Docker Compose. Contrôles OpenSpec et Catalogue réussis. Les neuf fiches sont vérifiées sous TED 4.31.12, notamment la candidate NVIDIA.
 

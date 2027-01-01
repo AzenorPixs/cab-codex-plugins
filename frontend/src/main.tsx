@@ -1,4 +1,5 @@
 import {DevOpsDatabaseDetails} from './DevOpsDatabaseDetails'
+import {DevOpsDocker} from './DevOpsDocker'
 import {TemplatesLayout, TemplatesHome, TemplatePage, ProjectTemplates, TemplateLicenses, LicenseCatalogueLayout, licenseCategories} from './Templates'
 import {ActionsPage, ExportActions} from './Actions'
 import {DevOpsLayout,DevOpsLanguages,DevOpsSection,DevOpsDatabaseSection,DevOpsDatabasePage,DevOpsSystem,DevOpsPackagesLayout,DevOpsPackagesHome,DevOpsPackage,devOpsSections,devOpsLanguages} from './DevOps'
@@ -238,7 +239,8 @@ const indexRoute=createRoute({getParentRoute:()=>rootRoute,path:'/',component:Ho
 const devOpsRoute=createRoute({getParentRoute:()=>rootRoute,path:'/devops',component:()=> <Gate><DevOpsLayout/></Gate>})
 const devOpsHomeRoute=createRoute({getParentRoute:()=>devOpsRoute,path:'/',component:DevOpsSection})
 const devOpsSectionRoutes=devOpsSections.filter(([path])=>path!=='database').map(([path,label])=>createRoute({
-  getParentRoute:()=>devOpsRoute,path,component:()=> <DevOpsSection title={label}/>,
+  getParentRoute:()=>devOpsRoute,path,component:()=> path==='docker'
+    ? <DevOpsSection title={label} aligned><DevOpsDocker/></DevOpsSection> : <DevOpsSection title={label}/>,
 }))
 const devOpsDatabaseRoute=createRoute({
   getParentRoute:()=>devOpsRoute,path:'database',component:DevOpsDatabaseSection,

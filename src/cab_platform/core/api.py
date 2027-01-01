@@ -2241,6 +2241,51 @@ def queue_apt_operation(request, kind: str, name: str, body: AptOperationInput):
                       body.operation_values())
 
 
+class DockerPlanInput(Schema):
+    action: Literal['install', 'uninstall', 'configure']
+    compose: StrictBool | None = None
+    log_driver: str | None = Field(default=None, max_length=64)
+    insecure_registries: list[str] | None = Field(default=None, max_length=64)
+
+    def options(self):
+        return self.model_dump(include={'compose', 'log_driver', 'insecure_registries'}, exclude_none=True)
+
+
+class DockerOperationInput(DockerPlanInput):
+    request_id: Annotated[str, Field(pattern=r'^[A-Za-z0-9_-]{1,60}$')]
+    confirmed: StrictBool
+    digest: Annotated[str, Field(pattern=r'^[a-f0-9]{64}$')]
+
+
+@api.get('/devops/docker')
+def docker_engine_observation(request):
+    from cab_platform.docker_engine import observation
+
+    actor = principal(request)
+    return apt_result(observation, actor.role == 'admin')
+
+
+@api.post('/devops/docker/plan')
+def docker_engine_plan(request, body: DockerPlanInput):
+    from cab_platform.apt_packages import plan
+    from cab_platform.github_packages import writes_allowed
+
+    principal(request, admin=True)
+    commands.require(writes_allowed(), 'github-package-qualification-active', 409)
+    return apt_result(plan, 'docker-engine', 'docker', body.action, body.options())
+
+
+@api.post('/devops/docker/operations')
+def queue_docker_engine_operation(request, body: DockerOperationInput):
+    from cab_platform.apt_packages import queue
+    from cab_platform.github_packages import writes_allowed
+
+    principal(request, admin=True)
+    commands.require(writes_allowed(), 'github-package-qualification-active', 409)
+    return apt_result(queue, 'docker-engine', 'docker', body.action, body.request_id,
+                      body.confirmed, body.digest, body.options())
+
+
 class CatalogUpdateConfirmation(Schema):
     request_id: Annotated[str, Field(pattern=r'^[A-Za-z0-9_-]{1,60}$')]
     digest: Annotated[str, Field(pattern=r'^[a-f0-9]{64}$')]

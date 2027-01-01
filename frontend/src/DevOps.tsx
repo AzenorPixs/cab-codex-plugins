@@ -69,10 +69,10 @@ export function DevOpsLanguages(){
   </>
 }
 
-export function DevOpsSection({title,children}:{title?:string;children?:ReactNode}){
+export function DevOpsSection({title,children,aligned=false}:{title?:string;children?:ReactNode;aligned?:boolean}){
   return <>
     <nav className="project-tabs" aria-label="Navigation DevOps"><DevOpsHomeLink/></nav>
-    {title&&<h1>{title}</h1>}
+    {title&&(aligned?<DevOpsPageHeading title={title}/>:<h1>{title}</h1>)}
     {children}
   </>
 }
