@@ -1,5 +1,9 @@
 # Historique des versions
 
+    - 2027-01-01-20-39 - align-devops-docker-card-with-projects
+        * Aligner les versions Docker sur la typographie des blocs Projet et afficher le logo Docker avant le titre.
+        * Masquer le reçu du moteur après une opération réussie et conserver les états en cours ou en échec.
+
     - 2027-01-01-11-43 - manage-devops-docker-engine
         * Afficher les versions Docker, Compose et NVIDIA et gérer l’installation via les catalogues CAB.
         * Reprendre la liste des registres observée, permettre son ajustement et valider la configuration du daemon de façon idempotente.

@@ -6585,7 +6585,7 @@ CAB SHALL permettre au propriétaire natif d’une sonde TED clôturée et compl
 
 ### Requirement: Observation du moteur Docker sur l’hôte CAB
 
-CAB MUST présenter sur la page DevOps Docker un titre aligné sur DevOps Base de données et un bloc de style Projet, avec Éditer suivi de l’interrupteur 0/1.
+CAB MUST présenter sur la page DevOps Docker un titre aligné sur DevOps Base de données et un bloc de style Projet, avec Éditer suivi de l’interrupteur 0/1. Le bloc MUST afficher le logo Docker avant son titre et utiliser les libellés et valeurs des blocs Projet pour les versions.
 
 #### Scenario: Inventaire complet ou partiel
 
@@ -6597,6 +6597,12 @@ CAB MUST présenter sur la page DevOps Docker un titre aligné sur DevOps Base d
 
 - **WHEN** CAB ne peut pas déterminer les paquets installés
 - **THEN** CAB MUST afficher l’indisponibilité et suspendre les actions dépendant de cet état.
+
+#### Scenario: Suivi d’une opération Docker
+
+- **WHEN** la dernière opération du moteur se termine avec succès
+- **THEN** la carte Docker MUST masquer ce reçu et son identifiant
+- **AND** CAB MUST continuer à afficher les opérations en cours et les échecs, et conserver les reçus dans son registre.
 
 ### Requirement: Opérations confirmées sur Docker et Compose
 

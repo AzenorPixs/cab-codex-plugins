@@ -43,8 +43,20 @@ async function browserAssertions(){
     const activation=await wait('interrupteur',()=>engine.querySelector('[role="switch"][aria-checked="true"]'))
     check(Math.abs(gap(docker)-gap(database))<1,'Espacement du titre à '+width+' px')
     check(activation.previousElementSibling?.textContent==='Éditer','Ordre Éditer puis switch')
-    check(engine.textContent.includes('docker-compose-plugin')&&engine.textContent.includes('1.2.3'),
-      'Paquets et versions')
+    const heading=engine.querySelector('h2')
+    const logo=heading.firstElementChild
+    check(logo?.matches('svg.apt-repository-logo-icon')&&logo.querySelector('title')?.textContent==='Docker',
+      'Logo Docker devant le titre')
+    const row=[...engine.querySelectorAll('.project-configuration-values dt')]
+      .find(label=>label.textContent==='docker-compose-plugin')
+    const service=[...engine.querySelectorAll('.project-configuration-values dt')]
+      .find(label=>label.textContent==='Service Docker')
+    const css=node=>docker.contentWindow.getComputedStyle(node)
+    check(row?.nextElementSibling?.textContent==='1.2.3', 'Version dans une ligne Projet')
+    check(css(row).fontSize===css(service).fontSize&&css(row.nextElementSibling).fontSize===
+      css(service.nextElementSibling).fontSize, 'Typographie des versions alignée sur les valeurs Projet')
+    check(!engine.textContent.includes('Opération Docker · Terminé')&&!engine.textContent.includes('docker-fixture-receipt'),
+      'Reçu du moteur terminé masqué')
     const nvidia=[...engine.querySelectorAll('button')].find(item=>item.textContent==='Oui')
     nvidia.click()
     const detail=await wait('overview NVIDIA',()=>doc.querySelector('dialog[open][aria-label="Drivers Nvidia"]'))
@@ -64,6 +76,14 @@ async function browserAssertions(){
     docker.remove()
     database.remove()
   }
+  for(const [state,title] of [['running','En cours'],['failed','Échec']]){
+    await fetch('/fixture/motor/'+state,{method:'POST'})
+    const docker=await page('/devops/docker',390)
+    const receipt=await wait('reçu '+title,()=>[...docker.contentDocument.querySelectorAll('summary')]
+      .find(item=>item.textContent==='Opération Docker · '+title))
+    check(receipt.parentElement.textContent.includes('docker-fixture-receipt'),'Reçu accessible pendant '+state)
+    docker.remove()
+  }
 }
 
 for(const binary of ['/usr/bin/chromium','/usr/bin/firefox']){
@@ -71,6 +91,7 @@ for(const binary of ['/usr/bin/chromium','/usr/bin/firefox']){
   let settle
   const report=new Promise(resolve=>{settle=resolve})
   let mutations=0
+  let motorState='completed'
   const server=createServer(async(req,res)=>{
     const path=new URL(req.url,'http://127.0.0.1').pathname
     const send=(type,body)=>{res.setHeader('content-type',type);res.end(body)}
@@ -85,11 +106,15 @@ for(const binary of ['/usr/bin/chromium','/usr/bin/firefox']){
         ')().then(()=>fetch("/result",{method:"POST",body:"ok"}),error=>fetch("/result",{method:"POST",body:String(error)}))</script>')
     }else if(path==='/api/v1/health'){
       json({state:'READY',initialized:true,csrf_token:'docker-fixture'})
+    }else if(path.startsWith('/fixture/motor/')&&req.method==='POST'){
+      motorState=path.split('/').at(-1)
+      json({state:motorState})
     }else if(path==='/api/v1/devops/docker'){
       json({admin:true,installed:true,busy:false,packages,service:'active',toolkit:'1.20',
         compose:{version:'5.8.1',path:'/usr/local/bin/docker-compose',managed:false,receipt:null},
         nvidia:{present:true,active_version:'620.1',packages:[{name:'nvidia-driver',architecture:'amd64',version:'620.1'}]},
-        settings:{log_driver:'syslog',insecure_registries:['registry.example.test:5000']},operations:[]})
+        settings:{log_driver:'syslog',insecure_registries:['registry.example.test:5000']},
+        operations:[{id:'docker-fixture-receipt',state:motorState,error:motorState==='failed'?'Erreur APT':null}]})
     }else if(path==='/api/v1/devops/docker/plan'){
       json({digest:'fixture',plan:{packages:packages.map(row=>row.name),repositories:[],containers:[],changes:[],
         daemon:null,compose:null}})
@@ -124,7 +149,7 @@ for(const binary of ['/usr/bin/chromium','/usr/bin/firefox']){
   try{
     assert.equal(await report,'ok',binary)
     assert.equal(mutations,0,'Annulation sans écriture système')
-    console.log(binary+': titres, inventaire NVIDIA, édition et annulation vérifiés à 390 et 1440 px')
+    console.log(binary+': typographie, logo, reçus, inventaire NVIDIA, édition et annulation vérifiés à 390 et 1440 px')
   }finally{
     clearTimeout(timeout)
     if(child.pid){

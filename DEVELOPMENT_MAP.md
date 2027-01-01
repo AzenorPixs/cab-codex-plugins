@@ -383,6 +383,8 @@ La publication Git à version constante suit son reçu CAB.
 
 [manage-apt-packages-and-repositories-from-devops](openspec/changes/archive/2026-12-22-manage-apt-packages-and-repositories-from-devops/), code non attribué. Catalogue APT, Codex, dépôts et cycle des paquets liés. Le RUN `SCM-DEVOPS-APT-PACKAGES-20261222` qualifie le moteur APT et PostgreSQL en atelier, ainsi que Chromium et Firefox. La livraison et l’activation suivent les reçus CAB.
 
+[align-devops-docker-card-with-projects](openspec/changes/archive/2027-01-01-align-devops-docker-card-with-projects/), code non attribué. Typographie des blocs Projet, logo Docker et retrait du reçu moteur terminé de la carte. Portail TED et recettes Chromium/Firefox qualifiés.
+
 [manage-devops-docker-engine](openspec/changes/archive/2027-01-01-manage-devops-docker-engine/), code non attribué. Inventaire Docker et NVIDIA, gestion APT et GitHub, configuration du daemon. Le RUN `SCM-DEVOPS-DOCKER-ENGINE-20270101` atteste le report TED de la page active et les reçus 4038 à 4040. La publication suit les reçus du RUN.
 
 [register-container-tools-in-devops-catalogues](openspec/changes/archive/2026-12-31-register-container-tools-in-devops-catalogues/), code non attribué. Entrées APT Docker et NVIDIA, lien Debian uidmap, entrées GitHub Dive et Docker Compose. Contrôles OpenSpec et Catalogue réussis. Les neuf fiches sont vérifiées sous TED 4.31.12, notamment la candidate NVIDIA.

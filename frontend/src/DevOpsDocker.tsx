@@ -1,7 +1,7 @@
 import {useMutation,useQuery,useQueryClient} from '@tanstack/react-query'
 import {useState,type FormEvent,type ReactNode} from 'react'
 import {api} from './api'
-import {Dialog,message} from './DevOpsAptPackages'
+import {Dialog,message,RepositoryLogo} from './DevOpsAptPackages'
 
 const endpoint='devops/docker'
 type Action='install'|'uninstall'|'configure'
@@ -146,6 +146,7 @@ export function DevOpsDocker(){
   const [showDrivers,setShowDrivers]=useState(false)
   const [confirmation,setConfirmation]=useState<Request|null>(null)
   const observed=query.data
+  const operation=observed?.operations[0]
   const allowed=Boolean(observed?.admin&&!observed.busy&&!query.isError)
   function edit(value:Settings){
     setEditing(false)
@@ -164,9 +165,9 @@ export function DevOpsDocker(){
     setConfirmation(null)
     void cache.invalidateQueries({queryKey:[endpoint]})
   }
-  return <article className="agent-card forge-card devops-system-card" aria-labelledby="docker-engine-title">
+  return <article className="agent-card forge-card project-configuration-card" aria-labelledby="docker-engine-title">
     <div className="forge-heading">
-      <h2 id="docker-engine-title">Docker</h2>
+      <h2 id="docker-engine-title"><RepositoryLogo name="Docker"/>Docker</h2>
       <div className="catalog-provider-actions">
         <button type="button" className="forge-edit" disabled={!allowed||!observed?.settings}
           onClick={()=>setEditing(true)}>Éditer</button>
@@ -184,9 +185,9 @@ export function DevOpsDocker(){
           <Field label="Drivers Nvidia">{observed.nvidia.present
             ?<button className="text-button" type="button" onClick={()=>setShowDrivers(true)}>Oui</button>
             :'Non'}</Field>
+          {observed.packages.map(item=><Field key={item.name} label={item.name}>{item.version??'Absent'}</Field>)}
         </dl>
-        <Versions packages={observed.packages}/>
-        {observed.operations[0]&&<Receipt title="Opération Docker" operation={observed.operations[0]}/>}
+        {operation&&operation.state!=='completed'&&<Receipt title="Opération Docker" operation={operation}/>}
         {observed.compose.receipt&&<Receipt title="Docker Compose · GitHub" operation={observed.compose.receipt}/>}
       </>}
     </div>
