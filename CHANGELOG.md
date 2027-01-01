@@ -1,5 +1,11 @@
 # Historique des versions
 
+## 4.31.17 - 2027-01-01-10-01 - Publié
+
+    - 2027-01-01-10-01 - archive-attested-ted-probe-tasks
+        * Vérifier les tâches OpenSpec et archiver une sonde TED clôturée sur son RUN d’origine.
+        * Archiver la session sur preuves, avec conservation du refus, de la clôture et des reçus complémentaires.
+
 ## 4.31.16 - 2027-01-01-03-57 - Publié
 
     - 2027-01-01-03-57 - complete-attested-ted-probe-cycle

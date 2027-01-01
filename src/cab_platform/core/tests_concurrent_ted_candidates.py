@@ -489,3 +489,96 @@ class TedProbeCycleCompletionTests(TransactionTestCase):
         run.refresh_from_db()
         self.assertEqual(run.review['closure'], original)
         self.assertEqual(native.pk, original['refusal']['event'])
+
+    def probe_archive_packet(self, name, *, profile=True):
+        from cab_platform import probe_task_archive, run_recovery
+
+        run, native, terminal = self.closed_probe(name, profile=profile)
+        run_recovery.apply(self.actor, self.packet(run, key='completed-' + name))
+        (self.root / 'openspec' / 'changes' / 'archive').mkdir(parents=True, exist_ok=True)
+        packet = {'project_id': run.project_id, 'run_id': run.run_id, 'recovery': probe_task_archive.ACTION}
+        digest = run_recovery.preview(run, packet)['digest']
+        return run, native, terminal, {**packet, 'digest': digest, 'request_id': 'archive-' + name}
+
+    def test_open_spec_tasks_and_session_archive_preserve_the_same_run(self):
+        from cab_platform import run_recovery
+        from cab_platform.core.models import Event, SessionArchive, SessionProjection
+        from cab_platform.core.run_lifecycle import archive_session, evaluate
+
+        run, native, terminal, packet = self.probe_archive_packet('projected')
+        self.assertFalse(evaluate(run)['archive_allowed'])
+        ready = Barrier(2, timeout=10)
+
+        def compete():
+            try:
+                ready.wait()
+                return run_recovery.command(self.actor, 'apply', packet)
+            finally:
+                connections.close_all()
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            receipts = [pool.submit(compete) for _ in range(2)]
+            first, second = [receipt.result(timeout=20) for receipt in receipts]
+        self.assertEqual(first, second)
+        self.assertEqual(first['result']['receipt']['tasks_done'], 3)
+        run.refresh_from_db()
+        self.assertEqual(run.state, 'CLOSED')
+        self.assertEqual(run.review['closure'], terminal)
+        self.assertEqual(run.review['closure']['refusal']['event'], native.pk)
+        self.assertEqual(Event.objects.filter(run=run, kind='ted-preflight').count(), 1)
+        projection = SessionProjection.objects.get(binding=run)
+        self.assertEqual((projection.tasks_done, projection.tasks_total), (3, 3))
+        evaluation = evaluate(run)
+        self.assertTrue(evaluation['archive_allowed'])
+        self.assertTrue(evaluation['tasks_applicable'])
+        archived = archive_session(self.actor, {'project_id': run.project_id, 'run_id': run.run_id,
+                                   'request_id': 'archive-session-probe',
+                                   'evaluation_digest': evaluation['evaluation_digest']})
+        self.assertTrue(archived['archived'])
+        self.assertTrue(SessionArchive.objects.filter(run=run).exists())
+        self.assertEqual(evaluate(run)['action'], 'archived')
+
+    def test_legacy_archive_reuses_the_bundle_after_rollback_and_detects_drift(self):
+        from cab_platform import probe_task_archive, run_recovery
+        from cab_platform.core.models import Event
+        from cab_platform.core.run_lifecycle import evaluate
+
+        run, _, _, packet = self.probe_archive_packet('old', profile=False)
+        emit = commands.event
+
+        def interrupted(target, kind, value):
+            if kind == run_recovery.APPLIED:
+                raise RuntimeError('interrupted-after-archive')
+            return emit(target, kind, value)
+
+        with patch.object(commands, 'event', side_effect=interrupted):
+            with self.assertRaisesRegex(RuntimeError, 'interrupted-after-archive'):
+                run_recovery.command(self.actor, 'apply', packet)
+        self.assertFalse(Event.objects.filter(run=run, kind=probe_task_archive.ARCHIVED).exists())
+        archive = next((self.root / 'openspec/changes/archive').iterdir())
+        inode = archive.stat().st_ino
+        success = run_recovery.command(self.actor, 'apply', packet)
+        self.assertEqual(success['result']['receipt']['tasks_done'], 3)
+        self.assertEqual(archive.stat().st_ino, inode)
+        self.assertTrue(evaluate(run)['archive_allowed'])
+        (archive / 'tasks.md').write_text('- [x] Modified\n')
+        self.assertFalse(evaluate(run)['archive_allowed'])
+
+    def test_task_archive_refuses_an_unknown_effect_or_divergent_original_receipt(self):
+        from cab_platform import run_recovery
+        from cab_platform.core.models import Operation
+
+        run, native, terminal, packet = self.probe_archive_packet('protected-archive')
+        uncertain = Operation.objects.create(run=run, request_id='protected-effect', state='UNKNOWN')
+        with self.assertRaisesRegex(Refused, 'closure-effects-protected'):
+            run_recovery.command(self.actor, 'apply', packet)
+        uncertain.refresh_from_db()
+        self.assertEqual(uncertain.state, 'UNKNOWN')
+        other, divergent, _, other_packet = self.probe_archive_packet('divergent-archive')
+        divergent.data['digest'] = 'mismatched'
+        divergent.save(update_fields=['data'])
+        with self.assertRaisesRegex(Refused, 'ted-probe-refusal-unproven'):
+            run_recovery.command(self.actor, 'apply', other_packet)
+        run.refresh_from_db()
+        self.assertEqual(run.review['closure'], terminal)
+        self.assertEqual(run.review['closure']['refusal']['event'], native.pk)

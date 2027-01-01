@@ -10,7 +10,7 @@ from .core.run_closure import (
 from .core.run_replacement import WORKTREE_ACCESS, resume_verification_access, verification_access_plan
 from .postcommit_delivery_recovery import FINAL_RETIREMENT
 from .git_workspaces import SOURCE_PROJECTION
-from . import local_browser_recovery
+from . import local_browser_recovery, probe_task_archive
 
 
 CONFIRM_JOURNAL = 'confirm-published-journal'
@@ -49,6 +49,10 @@ def choices(run, operation=None):
         offered = []
         try:
             offered.append(ted_probe_completion_preview(run))
+        except c.Refused:
+            pass
+        try:
+            offered.append(probe_task_archive.task_preview(run))
         except c.Refused:
             pass
         try:
@@ -326,6 +330,8 @@ def preview(run, data, operation=None):
         offered = [ted_probe_closure_preview(run)]
     elif data['recovery'] == TED_PROBE_COMPLETION:
         offered = [ted_probe_completion_preview(run)]
+    elif data['recovery'] == probe_task_archive.ACTION:
+        offered = [probe_task_archive.task_preview(run)]
     elif data['recovery'] == WORKTREE_ACCESS:
         offered = [{'action': WORKTREE_ACCESS, **verification_access_plan(run)}]
     elif data['recovery'] == SOURCE_PROJECTION:
@@ -438,7 +444,7 @@ def command(actor, action, data):
                                        data__request_id=c.identifier(data['request_id'])).first()
         c.require(receipt is not None, 'run-recovery-receipt-not-found', 404)
         return receipt.data['receipt']
-    if data['recovery'] in (CONFIRM_JOURNAL, CONTINUE_FORGES, RECONCILE_EXPIRED_WRITE, REFRESH_SHARED_DELIVERY, RELEASE_CLOSED_INDEX, PREVIEW_CICDF, FINAL_RETIREMENT, SOURCE_PROJECTION, WORKTREE_ACCESS):
+    if data['recovery'] in (CONFIRM_JOURNAL, CONTINUE_FORGES, RECONCILE_EXPIRED_WRITE, REFRESH_SHARED_DELIVERY, RELEASE_CLOSED_INDEX, PREVIEW_CICDF, FINAL_RETIREMENT, SOURCE_PROJECTION, WORKTREE_ACCESS, probe_task_archive.ACTION):
         from .preexisting_git import git_guard
         with git_guard():
             return apply(actor, data)
@@ -451,7 +457,7 @@ def apply(actor, data):
 
     key = c.identifier(data['request_id'])
     fingerprint = c.digest(data)
-    if data['recovery'] in (WORKTREE_ACCESS, TED_PROBE_CLOSURE, TED_PROBE_COMPLETION):
+    if data['recovery'] in (WORKTREE_ACCESS, TED_PROBE_CLOSURE, TED_PROBE_COMPLETION, probe_task_archive.ACTION):
         from .resource_reservations import resource_guard
         resource_guard()
     operation = None
@@ -483,6 +489,9 @@ def apply(actor, data):
     elif data['recovery'] == TED_PROBE_COMPLETION:
         c.require(actor.pk == run.actor_id, 'run-recovery-authority-required', 403)
         outcome = complete_ted_probe_cycle(run, plan['proof'], key)
+    elif data['recovery'] == probe_task_archive.ACTION:
+        c.require(actor.pk == run.actor_id, 'run-recovery-authority-required', 403)
+        outcome = probe_task_archive.execute(run, plan['proof'], key)
     elif data['recovery'] == local_browser_recovery.ACTION:
         outcome = local_browser_recovery.apply(run, plan['proof'], key)
     elif data['recovery'] == SOURCE_PROJECTION:

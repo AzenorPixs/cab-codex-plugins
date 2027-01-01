@@ -50,7 +50,7 @@ def ted_probe_closure_preview(run):
             'refusal': ted_probe_refusal(run)}
 
 
-def guard_ted_probe_effects(run, *, allow_session_archive=False):
+def guard_ted_probe_effects(run, *, allow_session_archive=False, allow_archived_source=False):
     from cab_platform.git_workspaces import KEY as WORKTREE
     from .models import (
         FinalizationPlan, GitDelivery, GitFileReservation, GitSessionEffect, GitSessionIndex,
@@ -61,7 +61,7 @@ def guard_ted_probe_effects(run, *, allow_session_archive=False):
     guard(run)
     active = active_change(run)
     commands.require(not active.exists()
-                     and not any((active.parent / 'archive').glob('????-??-??-' + run.change)),
+                     and (allow_archived_source or not any((active.parent / 'archive').glob('????-??-??-' + run.change))),
                      'ted-probe-source-change-present')
     commands.require(WORKTREE not in run.configuration and not run.operation_set.exists()
                      and not run.finalization_evidence.exists()

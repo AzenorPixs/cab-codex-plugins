@@ -201,7 +201,17 @@ def evaluate(run, *, lock_archive_index=False):
         if SessionArchive.objects.filter(run=run).exists():result['action']='archived';return result
         from .run_closure import TED_PROBE_RECEIPT
         if run.state == 'CLOSED' and run.review.get('closure', {}).get('kind') == TED_PROBE_RECEIPT:
-            result.update(action='closed', terminal=terminal_proof(run), tasks_applicable=False)
+            from cab_platform.probe_task_archive import archive_proof
+
+            proof = terminal_proof(run)
+            result.update(action='closed', terminal=proof, tasks_applicable=False)
+            try:
+                dossier = archive_proof(run, proof['receipt'])
+            except (c.Refused, OSError, ValueError) as error:
+                result['reasons'] = [getattr(error, 'code', 'ted-probe-task-archive-divergent')]
+            else:
+                result.update(archive_allowed=True, archive_path=dossier['archive'],
+                              probe_archive=dossier['receipt_id'], tasks_applicable=True)
             return {**result, 'evaluation_digest': c.digest(result)}
         if run.state in ('CLOSED', 'BLOCKED'):
             from cab_platform.session_stage_progress import require_complete_archive
@@ -311,7 +321,7 @@ def archive_session(actor,data):
     if ARCHIVE_WORKTREE_PENDING in evaluation['reasons']:
         raise c.Refused(ARCHIVE_WORKTREE_PENDING, details=evaluation['archive_worktree'])
     from cab_platform.session_stage_progress import require_complete_archive
-    if run.state in ('CLOSED', 'BLOCKED'):
+    if run.state in ('CLOSED', 'BLOCKED') and not evaluation.get('probe_archive'):
         require_complete_archive(run)
     c.require(run.state in ('CLOSED', 'BLOCKED') and evaluation['archive_allowed'],'session-not-archivable')
     c.require(data.get('evaluation_digest')==evaluation['evaluation_digest'],'closure-evaluation-stale')

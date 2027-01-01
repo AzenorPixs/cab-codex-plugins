@@ -3098,6 +3098,7 @@ def command(request,body:Command):
         from cab_platform.run_recovery import (
             RELEASE_CLOSED_INDEX, TED_PROBE_CLOSURE, TED_PROBE_COMPLETION, WORKTREE_ACCESS,
         )
+        from cab_platform.probe_task_archive import ACTION as PROBE_TASK_ARCHIVE
         from cab_platform.run_recovery import command as run_recovery
         action = name.removeprefix('run.recovery.')
         if action == 'apply':
@@ -3109,7 +3110,7 @@ def command(request,body:Command):
                                    project_id=target.project_id, run_id=target.run_id,
                                    read_only=access_recovery,
                                    allow_closed=data.get('recovery') in (
-                                       RELEASE_CLOSED_INDEX, TED_PROBE_CLOSURE, TED_PROBE_COMPLETION,
+                                       RELEASE_CLOSED_INDEX, TED_PROBE_CLOSURE, TED_PROBE_COMPLETION, PROBE_TASK_ARCHIVE,
                                    ))
                 if access_recovery:
                     source = commands.resolve_native(actor, target.project, target.session_id,
