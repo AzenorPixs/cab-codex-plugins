@@ -1,5 +1,9 @@
 # Historique des versions
 
+    - 2027-01-01-23-51 - align-devops-docker-card-width
+        * Appliquer au bloc Docker la grille standard des blocs Projet et la même gouttière de défilement.
+        * Vérifier l’égalité exacte des largeurs des deux blocs à 390, 1 280 et 1 440 pixels CSS.
+
     - 2027-01-01-20-39 - align-devops-docker-card-with-projects
         * Aligner les versions Docker sur la typographie des blocs Projet et afficher le logo Docker avant le titre.
         * Masquer le reçu du moteur après une opération réussie et conserver les états en cours ou en échec.

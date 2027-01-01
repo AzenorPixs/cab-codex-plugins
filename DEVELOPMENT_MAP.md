@@ -383,6 +383,8 @@ La publication Git à version constante suit son reçu CAB.
 
 [manage-apt-packages-and-repositories-from-devops](openspec/changes/archive/2026-12-22-manage-apt-packages-and-repositories-from-devops/), code non attribué. Catalogue APT, Codex, dépôts et cycle des paquets liés. Le RUN `SCM-DEVOPS-APT-PACKAGES-20261222` qualifie le moteur APT et PostgreSQL en atelier, ainsi que Chromium et Firefox. La livraison et l’activation suivent les reçus CAB.
 
+[align-devops-docker-card-width](openspec/changes/archive/2027-01-02-align-devops-docker-card-width/), code non attribué. Grille Projet partagée et gouttière stable. Parité exacte Docker / Configuration observée sur le portail CAB aux fenêtres de 390, 1 280 et 1 440 px. Reçus TED 4061 et 4062.
+
 [align-devops-docker-card-with-projects](openspec/changes/archive/2027-01-01-align-devops-docker-card-with-projects/), code non attribué. Typographie des blocs Projet, logo Docker et retrait du reçu moteur terminé de la carte. Portail TED et recettes Chromium/Firefox qualifiés.
 
 [manage-devops-docker-engine](openspec/changes/archive/2027-01-01-manage-devops-docker-engine/), code non attribué. Inventaire Docker et NVIDIA, gestion APT et GitHub, configuration du daemon. Le RUN `SCM-DEVOPS-DOCKER-ENGINE-20270101` atteste le report TED de la page active et les reçus 4038 à 4040. La publication suit les reçus du RUN.

@@ -21,10 +21,11 @@ async function browserAssertions(){
     }
     throw Error('Élément attendu indisponible · '+label)
   }
+  const widths=[]
   async function page(path,width){
     const frame=document.createElement('iframe')
     frame.style.width=width+'px'
-    frame.style.height='800px'
+    frame.style.height='1600px'
     frame.src=path
     document.body.append(frame)
     await wait('titre '+path,()=>frame.contentDocument?.querySelector('h1'))
@@ -35,12 +36,28 @@ async function browserAssertions(){
     return doc.querySelector('h1').getBoundingClientRect().top-
       doc.querySelector('.project-content .project-tabs').getBoundingClientRect().bottom
   }
-  for(const width of [390,1440]){
+  for(const width of [390,1280,1440]){
     const docker=await page('/devops/docker',width)
     const database=await page('/devops/database',width)
+    const project=await page('/projects/cab',width)
     const doc=docker.contentDocument
     const engine=await wait('bloc Docker',()=>doc.querySelector('article[aria-labelledby="docker-engine-title"]'))
     const activation=await wait('interrupteur',()=>engine.querySelector('[role="switch"][aria-checked="true"]'))
+    const configuration=await wait('bloc Configuration',
+      ()=>project.contentDocument.querySelector('.project-home .project-configuration-card'))
+    project.contentDocument.body.style.minHeight='200vh'
+    const projectRoot=project.contentDocument.documentElement
+    const dockerRoot=docker.contentDocument.documentElement
+    await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))
+    check(projectRoot.scrollHeight>projectRoot.clientHeight&&dockerRoot.scrollHeight===dockerRoot.clientHeight,
+      'Défilement vertical asymétrique à '+width+' px')
+    check(docker.contentWindow.innerWidth===width&&project.contentWindow.innerWidth===width,
+      'Fenêtres comparables à '+width+' px')
+    const dockerWidth=engine.getBoundingClientRect().width
+    const projectWidth=configuration.getBoundingClientRect().width
+    check(dockerWidth===projectWidth,
+      'Largeur à '+width+' px · Docker '+dockerWidth+' px · Projet '+projectWidth+' px')
+    widths.push({viewport:width,docker:dockerWidth,project:projectWidth})
     check(Math.abs(gap(docker)-gap(database))<1,'Espacement du titre à '+width+' px')
     check(activation.previousElementSibling?.textContent==='Éditer','Ordre Éditer puis switch')
     const heading=engine.querySelector('h2')
@@ -75,6 +92,7 @@ async function browserAssertions(){
     check(activation.getAttribute('aria-checked')==='true','Annuler laisse le moteur installé')
     docker.remove()
     database.remove()
+    project.remove()
   }
   for(const [state,title] of [['running','En cours'],['failed','Échec']]){
     await fetch('/fixture/motor/'+state,{method:'POST'})
@@ -84,6 +102,7 @@ async function browserAssertions(){
     check(receipt.parentElement.textContent.includes('docker-fixture-receipt'),'Reçu accessible pendant '+state)
     docker.remove()
   }
+  return widths
 }
 
 for(const binary of ['/usr/bin/chromium','/usr/bin/firefox']){
@@ -103,12 +122,17 @@ for(const binary of ['/usr/bin/chromium','/usr/bin/firefox']){
       settle(value)
     }else if(path==='/'){
       send('text/html','<!doctype html><meta charset="utf-8"><body><script>('+browserAssertions.toString()+
-        ')().then(()=>fetch("/result",{method:"POST",body:"ok"}),error=>fetch("/result",{method:"POST",body:String(error)}))</script>')
+        ')().then(widths=>fetch("/result",{method:"POST",body:JSON.stringify(widths)}),error=>fetch("/result",{method:"POST",body:String(error)}))</script>')
     }else if(path==='/api/v1/health'){
       json({state:'READY',initialized:true,csrf_token:'docker-fixture'})
     }else if(path.startsWith('/fixture/motor/')&&req.method==='POST'){
       motorState=path.split('/').at(-1)
       json({state:motorState})
+    }else if(path==='/api/v1/projects'){
+      json({projects:[{id:'docker-card-fixture',identifier:'cab',name:'CAB',root:'/fixture/cab',
+        creation_state:'READY',public_metadata:{state:'ready',revision:1,values:{PROJECT_NAME:'CAB'}}}]})
+    }else if(path==='/api/v1/projects/docker-card-fixture/change-stage-metrics'){
+      json({changes:[],has_more:false})
     }else if(path==='/api/v1/devops/docker'){
       json({admin:true,installed:true,busy:false,packages,service:'active',toolkit:'1.20',
         compose:{version:'5.8.1',path:'/usr/local/bin/docker-compose',managed:false,receipt:null},
@@ -147,9 +171,13 @@ for(const binary of ['/usr/bin/chromium','/usr/bin/firefox']){
   const timeout=setTimeout(()=>settle('Délai de recette dépassé'),70000)
   child.once('error',error=>settle(error.message))
   try{
-    assert.equal(await report,'ok',binary)
+    const outcome=await report
+    assert.ok(outcome.startsWith('['),binary+' · '+outcome)
+    const widths=JSON.parse(outcome)
+    assert.deepEqual(widths.map(item=>item.viewport),[390,1280,1440])
+    for(const entry of widths)assert.equal(entry.docker,entry.project,binary+' · '+entry.viewport+' px')
     assert.equal(mutations,0,'Annulation sans écriture système')
-    console.log(binary+': typographie, logo, reçus, inventaire NVIDIA, édition et annulation vérifiés à 390 et 1440 px')
+    console.log(binary+' · '+JSON.stringify(widths))
   }finally{
     clearTimeout(timeout)
     if(child.pid){

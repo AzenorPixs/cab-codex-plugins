@@ -6604,6 +6604,12 @@ CAB MUST présenter sur la page DevOps Docker un titre aligné sur DevOps Base d
 - **THEN** la carte Docker MUST masquer ce reçu et son identifiant
 - **AND** CAB MUST continuer à afficher les opérations en cours et les échecs, et conserver les reçus dans son registre.
 
+#### Scenario: Largeur du bloc à taille de fenêtre égale
+
+- **WHEN** la fenêtre et les préférences de présentation sont identiques pour les pages Docker et Projet
+- **THEN** la boîte extérieure du bloc Docker MUST avoir exactement la largeur du bloc Configuration de Projet en utilisant la même grille responsive
+- **AND** CAB MUST réserver la même gouttière verticale dans les deux dispositions pour que la présence de la barre de défilement ne change pas cette égalité.
+
 ### Requirement: Opérations confirmées sur Docker et Compose
 
 CAB MUST faire confirmer l’installation ou la désinstallation Docker dans un Overview et employer les moteurs APT et GitHub de CAB pour leurs opérations respectives.

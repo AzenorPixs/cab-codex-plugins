@@ -165,41 +165,43 @@ export function DevOpsDocker(){
     setConfirmation(null)
     void cache.invalidateQueries({queryKey:[endpoint]})
   }
-  return <article className="agent-card forge-card project-configuration-card" aria-labelledby="docker-engine-title">
-    <div className="forge-heading">
-      <h2 id="docker-engine-title"><RepositoryLogo name="Docker"/>Docker</h2>
-      <div className="catalog-provider-actions">
-        <button type="button" className="forge-edit" disabled={!allowed||!observed?.settings}
-          onClick={()=>setEditing(true)}>Éditer</button>
-        <button type="button" className="forge-activation-switch" role="switch"
-          aria-checked={Boolean(observed?.installed)} aria-label="Installation Docker" disabled={!allowed}
-          onClick={toggle}><span>0</span><span>1</span></button>
+  return <div className="agents-grid project-forges docker-project-grid">
+    <article className="agent-card forge-card project-configuration-card" aria-labelledby="docker-engine-title">
+      <div className="forge-heading">
+        <h2 id="docker-engine-title"><RepositoryLogo name="Docker"/>Docker</h2>
+        <div className="catalog-provider-actions">
+          <button type="button" className="forge-edit" disabled={!allowed||!observed?.settings}
+            onClick={()=>setEditing(true)}>Éditer</button>
+          <button type="button" className="forge-activation-switch" role="switch"
+            aria-checked={Boolean(observed?.installed)} aria-label="Installation Docker" disabled={!allowed}
+            onClick={toggle}><span>0</span><span>1</span></button>
+        </div>
       </div>
-    </div>
-    <div className="forge-card-content">
-      {(query.isError||!observed)&&<p role="status">{query.isError?'État Docker indisponible':'Lecture de l’hôte…'}</p>}
-      {observed&&!query.isError&&<>
+      <div className="forge-card-content">
+        {(query.isError||!observed)&&<p role="status">{query.isError?'État Docker indisponible':'Lecture de l’hôte…'}</p>}
+        {observed&&!query.isError&&<>
+          <dl className="project-configuration-values">
+            <Field label="Service Docker">{services[observed.service]??'Indisponible'}</Field>
+            <Field label="Docker Compose autonome">{observed.compose.version??(observed.compose.path?'Version indisponible':'Absent')}</Field>
+            <Field label="Drivers Nvidia">{observed.nvidia.present
+              ?<button className="text-button" type="button" onClick={()=>setShowDrivers(true)}>Oui</button>
+              :'Non'}</Field>
+            {observed.packages.map(item=><Field key={item.name} label={item.name}>{item.version??'Absent'}</Field>)}
+          </dl>
+          {operation&&operation.state!=='completed'&&<Receipt title="Opération Docker" operation={operation}/>}
+          {observed.compose.receipt&&<Receipt title="Docker Compose · GitHub" operation={observed.compose.receipt}/>}
+        </>}
+      </div>
+      {observed&&editing&&<Editor observation={observed} close={()=>setEditing(false)} submit={edit}/>}
+      {observed&&showDrivers&&<Dialog title="Drivers Nvidia" close={()=>setShowDrivers(false)}>
         <dl className="project-configuration-values">
-          <Field label="Service Docker">{services[observed.service]??'Indisponible'}</Field>
-          <Field label="Docker Compose autonome">{observed.compose.version??(observed.compose.path?'Version indisponible':'Absent')}</Field>
-          <Field label="Drivers Nvidia">{observed.nvidia.present
-            ?<button className="text-button" type="button" onClick={()=>setShowDrivers(true)}>Oui</button>
-            :'Non'}</Field>
-          {observed.packages.map(item=><Field key={item.name} label={item.name}>{item.version??'Absent'}</Field>)}
+          <Field label="Pilote actif">{observed.nvidia.active_version??'Non détecté'}</Field>
+          <Field label="NVIDIA Container Toolkit">{observed.toolkit??'Absent'}</Field>
         </dl>
-        {operation&&operation.state!=='completed'&&<Receipt title="Opération Docker" operation={operation}/>}
-        {observed.compose.receipt&&<Receipt title="Docker Compose · GitHub" operation={observed.compose.receipt}/>}
-      </>}
-    </div>
-    {observed&&editing&&<Editor observation={observed} close={()=>setEditing(false)} submit={edit}/>}
-    {observed&&showDrivers&&<Dialog title="Drivers Nvidia" close={()=>setShowDrivers(false)}>
-      <dl className="project-configuration-values">
-        <Field label="Pilote actif">{observed.nvidia.active_version??'Non détecté'}</Field>
-        <Field label="NVIDIA Container Toolkit">{observed.toolkit??'Absent'}</Field>
-      </dl>
-      <Versions packages={observed.nvidia.packages}/>
-    </Dialog>}
-    {confirmation&&<Confirmation request={confirmation}
-      close={()=>setConfirmation(null)} sent={sent}/>}
-  </article>
+        <Versions packages={observed.nvidia.packages}/>
+      </Dialog>}
+      {confirmation&&<Confirmation request={confirmation}
+        close={()=>setConfirmation(null)} sent={sent}/>}
+    </article>
+  </div>
 }
