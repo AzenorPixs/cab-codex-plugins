@@ -303,6 +303,11 @@ def begin_run(actor,data,*,stage_protocol=False):
     prior=Run.objects.filter(project=project,run_id=run_id).first()
     if prior:
         require(prior.actor_id==actor.pk and prior.session_id==sid and prior.mandate.get('framing_digest')==framing_digest,'run-identity-conflict');return prior
+    from cab_platform.transports.sandbox import AtelierError, validate_runtime_roots
+    try:
+        validate_runtime_roots(data.get('runtime_roots', []))
+    except AtelierError as error:
+        raise Refused(str(error), 400) from error
     require(not any(mandate.casefold()=='cabu' for mandate in data.get('mandates',[])),
             'host-update-outside-change-cycle',400)
     change=identifier(data['change'])
@@ -401,6 +406,54 @@ def begin_run(actor,data,*,stage_protocol=False):
         from .run_replacement import cancelled
         cancelled(replaced,r,actor,'REPLACE-'+r.run_id,preflight=replace_preflight)
     return r
+
+
+@transaction.atomic
+def repair_runtime_roots(actor, data):
+    """Répare les alias déjà déclarés tant que l’atelier n’a rien émis."""
+    from cab_platform.transports.sandbox import AtelierError, canonical_runtime_roots
+    from .models import GitDelivery
+    from .run_lifecycle import guard
+
+    require(set(data) == {'project_id', 'run_id', 'request_id', 'expected_framing_digest', 'runtime_roots'},
+            'atelier-runtime-root-repair-fields-invalid', 400)
+    run = run_scope(actor, data['run_id'], data['project_id'], lock=True)
+    key, fingerprint = identifier(data['request_id']), digest(data)
+    kind = 'atelier-runtime-roots-repaired'
+    previous = Event.objects.filter(run=run, kind=kind, data__request_id=key).first()
+    if previous:
+        require(previous.data['fingerprint'] == fingerprint, 'atelier-runtime-root-repair-conflict')
+        return previous.data['receipt']
+    working(run)
+    guard(run, allow_measurement=True, allow_held_resources=True)
+    require(run.stage <= 7 and not run.review and not run.mandate.get('native_frozen_at')
+            and not run.mandate.get('legacy_snapshot_id') and not run.finalization_evidence.exists()
+            and not run.git_effects.exists() and not GitDelivery.objects.filter(run=run).exists(),
+            'atelier-runtime-root-repair-protected')
+    old_digest = run.mandate.get('framing_digest')
+    require(old_digest == data['expected_framing_digest'], 'atelier-runtime-root-repair-stale')
+    operations = run.operation_set.exclude(request__kind='native')
+    require(not operations.exclude(state='FAILED_TO_START', receipt__dispatched=False,
+                                   receipt__error='atelier-runtime-root-invalid').exists(),
+            'atelier-runtime-root-repair-effects-protected')
+    roots = run.mandate.get('runtime_roots', [])
+    try:
+        canonical = canonical_runtime_roots(roots)
+    except AtelierError as error:
+        raise Refused(str(error), 400) from error
+    require(roots != canonical and data['runtime_roots'] == canonical,
+            'atelier-runtime-root-repair-divergent', 400)
+    run.mandate = {**run.mandate, 'runtime_roots': canonical}
+    new_digest = digest({name: value for name, value in run.mandate.items() if name not in (
+        'framing_digest', 'native_source', 'native_frozen_at', 'native_source_home', 'native_source_history')})
+    run.mandate['framing_digest'] = new_digest
+    run.save(update_fields=['mandate', 'updated'])
+    receipt = {'run_id': run.run_id, 'generation': run.generation, 'request_id': key,
+               'framing_digest': new_digest, 'runtime_roots': canonical, 'effects_issued': False}
+    event(run, kind, {'request_id': key, 'fingerprint': fingerprint, 'receipt': receipt,
+                      'previous_framing_digest': old_digest, 'previous_runtime_roots': roots})
+    return receipt
+
 
 def validate_revalidation_mandates(mandates):
     require(all(item in ('CAB','NV') for item in mandates),'revalidation-mandate-invalid',400)

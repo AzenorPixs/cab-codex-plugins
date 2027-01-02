@@ -3169,6 +3169,11 @@ def command(request,body:Command):
     if name in ('run.worktree.reconcile_preview', 'run.worktree.reconcile_apply'):
         from cab_platform.git_workspaces import reconcile
         return reconcile(actor, data, preview=name.endswith('_preview'))
+    if name == 'run.runtime_roots.repair':
+        from .connectors import current_worker_run
+        current_worker_run(actor, getattr(request, 'cab_peer', None), native_thread=native_thread,
+                           project_id=data.get('project_id'), run_id=data.get('run_id'))
+        return commands.repair_runtime_roots(actor, data)
     if name in ('run.worktree.inspect', 'run.worktree.prepare'):
         from cab_platform.git_workspaces import prepare, view
         if name.endswith('.prepare'):

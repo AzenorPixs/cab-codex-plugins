@@ -142,7 +142,7 @@ def materialization_options(project, root, options):
     return {**options, 'umask': 0o007 if shared else 0o077}
 
 
-def pending_index_writes(run, index, base, imported):
+def pending_index_writes(run, index, base, imported, *, in_worktree=False):
     """Vérifie les écritures d’un RUN bloqué avant de les reporter au worktree."""
     from .core.models import GitDelivery
     from .stage_actions import mandates_for
@@ -156,7 +156,7 @@ def pending_index_writes(run, index, base, imported):
               and previous.change_record_id == run.change_record_id
               and previous.state == 'BLOCKED' and not previous.suspension
               and previous.review.get('closure', {}).get('branch') == 'BLOQUÉ'
-              and KEY not in previous.configuration and c.no_pending(previous),
+              and (KEY in previous.configuration) == in_worktree and c.no_pending(previous),
               'git-worktree-already-started')
     c.require(index.state == 'PENDING' and bool(base) and index.base_head == base
               and not (index.index_path or index.keep_ref or index.keep_oid)
@@ -243,6 +243,8 @@ def prepare(actor, data):
         adopted = adopt_predecessor_worktree(run)
         if adopted:
             return adopted
+    elif index.initial_run is not None and KEY in index.initial_run.configuration:
+        return adopt_pending_worktree(run, index)
     project = run.project
     options, env = context(project)
     target, base = _head(project, options, env)
@@ -304,6 +306,66 @@ def prepare(actor, data):
         c.event(run, 'git-worktree-pending-index-adopted', proof)
     c.event(run, 'git-worktree-prepared', workspace)
     return {'state': 'PREPARED', **workspace}
+
+
+
+def adopt_pending_worktree(run, index):
+    """Transfère ensemble le worktree attesté et son index non publié."""
+    from .core.models import Run
+    from .core.run_lifecycle import guard
+    from .git_commit_remove import context
+    from .session_delivery import _head
+    from .session_git import _git_content, _written_fingerprint, git_snapshot
+
+    previous = Run.objects.select_for_update().get(pk=index.initial_run_id)
+    index.initial_run = previous
+    workspace = view(previous)
+    closure = previous.review.get('closure', {})
+    c.require(workspace.get('state') == 'PREPARED'
+              and closure.get('source') == {'root': workspace['root'], 'identity': workspace['identity']}
+              and closure.get('terminal_git') is None,
+              'git-worktree-pending-index-protected')
+    guard(previous)
+    isolated = source_project(previous)
+    options, env = context(isolated)
+    branch, head = _head(isolated, options, env)
+    c.require(branch == 'refs/heads/' + workspace['branch'] and head == workspace['base'],
+              'git-worktree-pending-index-protected')
+
+    recorded = index.origin.get('finished_writes', {})
+    observed = {path: _written_fingerprint(isolated, path) for path in recorded}
+    writes = pending_index_writes(run, index, head, observed, in_worktree=True)
+    attested = set(writes)
+    prefix = 'openspec/changes/' + run.change + '/'
+    for report, reference in (
+            ('STATISTICS.md', {'path': closure.get('report'), 'sha256': closure.get('sha256')}),
+            ('BLOCKERS.md', closure.get('blockers', {}))):
+        path = prefix + report
+        fingerprint = _written_fingerprint(isolated, path)
+        c.require(reference.get('path') == path and fingerprint
+                  and fingerprint['sha256'] == reference.get('sha256'),
+                  'git-worktree-pending-index-source-divergent', details={'path': path})
+        attested.add(path)
+    imported = workspace.get('initial_files', {})
+    for path in imported.keys() - writes.keys():
+        c.require(_git_content(_written_fingerprint(isolated, path)) == _git_content(imported[path]),
+                  'git-worktree-pending-index-source-divergent', details={'path': path})
+        attested.add(path)
+    snapshot = git_snapshot(isolated)
+    c.require(snapshot['available'] and not snapshot.get('protected_count')
+              and all(entry['path'] in attested and not entry.get('previous')
+                      and entry['status'] in ('.M', ' M', '.D', ' D', '??')
+                      for entry in snapshot['entries']),
+              'git-worktree-pending-index-source-divergent')
+
+    proof = {'index_id': index.pk, 'previous_run': previous.run_id, 'base': head,
+             'original_writes': writes, 'worktree_writes': observed}
+    adopted = adopt_predecessor_worktree(run)
+    c.require(adopted is not None and adopted['identity'] == workspace['identity']
+              and adopted['root'] == workspace['root'], 'git-worktree-identity-changed')
+    bind_pending_index_source(run, index, proof)
+    c.event(run, 'git-worktree-pending-index-adopted', proof)
+    return adopted
 
 
 def publication_workspace(project, options, env, delivery_id, commit, tree):

@@ -194,6 +194,22 @@ def validate_args(args):
     if type(timeout) is not int or not 1<=timeout<=2147483647:raise AtelierError("atelier-timeout-invalid")
 
 
+def canonical_runtime_roots(paths):
+    if not isinstance(paths, list):
+        raise AtelierError('atelier-runtime-root-invalid')
+    try:
+        if any(not isinstance(path, str) or '\0' in path or not Path(path).is_absolute() for path in paths):
+            raise AtelierError('atelier-runtime-root-invalid')
+        return [str(Path(path).resolve()) for path in paths]
+    except (OSError, RuntimeError) as error:
+        raise AtelierError('atelier-runtime-root-invalid') from error
+
+
+def validate_runtime_roots(paths):
+    if canonical_runtime_roots(paths) != paths:
+        raise AtelierError('atelier-runtime-root-invalid')
+
+
 def sandbox_command(args,grant):
     validate_args(args)
     workspace=Path(args["directory"])
@@ -235,7 +251,7 @@ def sandbox_command(args,grant):
     if Path('/etc/ld.so.cache').is_file():command += ["--ro-bind","/etc/ld.so.cache","/etc/ld.so.cache"]
     if Path('/etc/alternatives').is_dir():command += ['--ro-bind','/etc/alternatives','/etc/alternatives']
     runtime_roots=grant["runtimeRoots"]
-    if not isinstance(runtime_roots,list) or any(not isinstance(v,str) or not Path(v).is_absolute() or Path(v).resolve()!=Path(v) for v in runtime_roots):raise AtelierError("atelier-runtime-root-invalid")
+    validate_runtime_roots(runtime_roots)
     for source in runtime_roots:
         if not os.access(source,os.R_OK|os.X_OK):raise AtelierError("atelier-runtime-root-unavailable")
         command += ["--ro-bind",source,source]

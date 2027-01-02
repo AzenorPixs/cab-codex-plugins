@@ -1,4 +1,4 @@
-Version : 4.31.7
+Version : 4.31.17
 
 La migration `0039_ccab_incident_table` renomme la table des incidents en `ccab`. Elle conserve les identifiants, relations, preuves, claims et résolutions. Sauvegarder avant migration et vérifier l’empreinte canonique complète du registre avant/après à une frontière coordonnée.
 
@@ -91,6 +91,49 @@ copie source, le répertoire de sortie et le projet monté en lecture seule.
 Le témoin renvoie `consumer`, `incarnation`, `deployment_root` et `digest`.
 L’empreinte est le SHA-256 de la table JSON triée des fichiers publics et de
 leurs SHA-256. CAB la recoupe avec les réponses observées pour `routes`.
+
+### Reprise d’une racine d’atelier
+
+Le RUN déclare les chemins canoniques de `runtime_roots`. Si un RUN
+déjà admis conserve un alias et que l’atelier s’est arrêté avant le
+dispatch, sa connexion native peut appeler `run.runtime_roots.repair`
+avec `request_id`, `expected_framing_digest` et la liste canonique
+correspondante. CAB vérifie la demande et conserve le même RUN, la même
+génération, les écritures et les reçus. La vérification reprend dans une
+nouvelle tentative du passage concerné.
+
+Quand le dossier d’un RUN bloqué contient déjà les écritures de son
+index PENDING, la préparation du RUN de reprise vérifie le reçu de
+clôture et les empreintes, puis rattache le worktree et l’index ensemble.
+La base et les effets préexistants restent protégés.
+
+### Recette TED Web partagée
+
+Pour préparer une recette commune sur CAB, les RUNs concernés demandent
+`active-web` avec `concurrent=true` et `shared=true`. Chaque RUN édite les
+fichiers Web cadrés sous `frontend/src/`, vérifie son candidat privé, puis
+appelle `queue_candidate`. Le premier RUN prêt appelle `prepare_shared`
+avec `runs`, la liste des RUNs consentants du même projet qui commence
+par lui-même. CAB construit la génération composée avant la réservation
+du portail. Un conflit de chemins, une base divergente ou un échec du
+build laisse les candidats en attente.
+
+Le premier RUN réserve le déploiement et appelle `activate_shared`
+avec `batch`, l’identifiant restitué dans `shared_build.id`. Les autres
+RUNs utilisent leurs passages habituels de vérification et de revue,
+sans réserver chacun le déploiement. Chaque RUN vérifie la même génération
+servie via `live_check`, exécute ses tests et décide de sa contribution.
+Après les revues, chaque report prend ses propres réservations source.
+CAB conserve le point de restauration jusqu’au dernier report.
+
+Si un contrôle actif échoue ou qu’une revue rejette sa contribution,
+le premier RUN appelle `restore_shared` avec le même identifiant de lot,
+une fois les opérations du lot terminées. CAB restaure la base attestée.
+Les RUNs retenus préparent un lot révisé et qualifient à nouveau le
+portail actif avant de reporter. En cas de retour perdu, relire le lot
+et reprendre la même action avec le même identifiant. Le journal de
+bascule et le témoin HTTP gardent la cible protégée tant que l’effet ne
+peut pas être réconcilié.
 
 ### Accès aux sources du paquet actif TED
 

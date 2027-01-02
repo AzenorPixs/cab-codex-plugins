@@ -1,5 +1,12 @@
 # Historique des versions
 
+## 4.32.0 - 2027-01-02-10-36 - Publié
+
+    - 2027-01-02-10-36 - enable-shared-ted-web-generations
+        * Qualifier plusieurs contributions TED sur une génération Web commune avec des preuves et des reports propres à chaque RUN.
+        * Reprendre un worktree et son index PENDING sur le RUN déjà admis en vérifiant les écritures et le reçu du prédécesseur.
+        * Corriger une racine d’atelier non canonique dans le même RUN après un refus sans dispatch.
+
     - 2027-01-02-09-55 - adopt-local-compose-and-dive
         * Permettre la mise à jour et le retrait des copies reconnues de Docker Compose et Dive, avec respect de la propriété Debian de Dive.
         * Afficher Docker Compose puis Drivers Nvidia en dernière position dans la carte Docker.

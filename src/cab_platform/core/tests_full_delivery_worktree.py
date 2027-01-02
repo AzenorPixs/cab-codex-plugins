@@ -10,8 +10,9 @@ from unittest.mock import Mock, patch
 
 from django.test import SimpleTestCase
 
-from cab_platform.core.commands import Refused
+from cab_platform.core.commands import Refused, repair_runtime_roots
 from cab_platform.git_workspaces import (
+    adopt_pending_worktree,
     bind_pending_index_source,
     materialize_publication_workspace,
     pending_index_writes,
@@ -72,6 +73,113 @@ class PendingIndexWorktreeTests(SimpleTestCase):
         self.index.initial_run.coding_session_id = 'other'
         with self.assertRaisesRegex(Refused, 'git-worktree-already-started'):
             pending_index_writes(self.run, self.index, 'base', self.writes)
+
+
+    def prepare_existing_worktree(self):
+        previous = self.index.initial_run
+        previous.run_id = 'blocked'
+        self.index.initial_run_id = previous.pk
+        self.index.pk = 3
+        self.run.change = 'example'
+        directory = '/project/worktree'
+        identity = {'device': 1, 'inode': 2}
+        workspace = {'state': 'PREPARED', 'branch': 'cab/change/private', 'base': 'base',
+                     'root': directory, 'identity': identity}
+        previous.configuration = {'git_worktree': workspace}
+        prefix = 'openspec/changes/example/'
+        previous.review['closure'].update(source={'root': directory, 'identity': identity},
+            report=prefix + 'STATISTICS.md', sha256='stats',
+            blockers={'path': prefix + 'BLOCKERS.md', 'sha256': 'block'})
+        files = {**self.writes, prefix + 'STATISTICS.md': {'sha256': 'stats'},
+                 prefix + 'BLOCKERS.md': {'sha256': 'block'}}
+        query = self.enterContext(patch('cab_platform.core.models.Run.objects.select_for_update'))
+        query.return_value.get.return_value = previous
+        self.enterContext(patch('cab_platform.core.run_lifecycle.guard'))
+        self.enterContext(patch('cab_platform.git_workspaces.view', return_value=workspace))
+        self.enterContext(patch('cab_platform.git_workspaces.source_project', return_value=self.run))
+        self.enterContext(patch('cab_platform.git_commit_remove.context', return_value=({}, {})))
+        self.enterContext(patch('cab_platform.session_delivery._head',
+                                return_value=('refs/heads/cab/change/private', 'base')))
+        self.enterContext(patch('cab_platform.session_git._written_fingerprint',
+                                side_effect=lambda _project, path: files.get(path)))
+        self.enterContext(patch('cab_platform.core.commands.event'))
+        transfer = self.enterContext(patch('cab_platform.git_workspaces.adopt_predecessor_worktree',
+                                           return_value=workspace))
+        bind = self.enterContext(patch('cab_platform.git_workspaces.bind_pending_index_source'))
+        snapshot = self.enterContext(patch('cab_platform.session_git.git_snapshot', return_value={
+            'available': True, 'entries': [{'path': 'src/module.py', 'status': '.M'}]}))
+        return workspace, transfer, bind, snapshot
+
+    def test_transfers_existing_worktree_and_pending_index_together(self):
+        workspace, transfer, bind, _ = self.prepare_existing_worktree()
+        self.assertEqual(adopt_pending_worktree(self.run, self.index), workspace)
+        transfer.assert_called_once_with(self.run)
+        self.assertEqual(bind.call_args.args[2]['worktree_writes'], self.writes)
+        self.assertEqual(bind.call_args.args[2]['previous_run'], 'blocked')
+
+    def test_existing_worktree_with_unwitnessed_changes_is_preserved(self):
+        _, transfer, bind, snapshot = self.prepare_existing_worktree()
+        snapshot.return_value['entries'].append({'path': 'other.py', 'status': '.M'})
+        with self.assertRaisesRegex(Refused, 'git-worktree-pending-index-source-divergent'):
+            adopt_pending_worktree(self.run, self.index)
+        transfer.assert_not_called()
+        bind.assert_not_called()
+
+
+class RuntimeRootsRepairTests(SimpleTestCase):
+    def setUp(self):
+        root = Path(self.enterContext(TemporaryDirectory()))
+        self.target = root / 'runtime'
+        self.target.mkdir()
+        self.alias = root / 'current'
+        self.alias.symlink_to(self.target, target_is_directory=True)
+        self.run = SimpleNamespace(run_id='same-run', generation=3, stage=6, save=Mock(),
+                                   review={}, finalization_evidence=Mock(), git_effects=Mock(),
+                                   operation_set=Mock(),
+                                   mandate={'framing_digest': 'before', 'runtime_roots': [str(self.alias)]})
+        self.run.finalization_evidence.exists.return_value = False
+        self.run.git_effects.exists.return_value = False
+        self.run.operation_set.exclude.return_value.exclude.return_value.exists.return_value = False
+        self.data = {'project_id': 'project', 'run_id': self.run.run_id, 'request_id': 'repair',
+                     'expected_framing_digest': 'before', 'runtime_roots': [str(self.target)]}
+        self.enterContext(patch('cab_platform.core.commands.run_scope', return_value=self.run))
+        self.enterContext(patch('cab_platform.core.commands.working'))
+        self.enterContext(patch('cab_platform.core.run_lifecycle.guard'))
+        self.enterContext(patch('cab_platform.core.models.GitDelivery.objects.filter',
+                                return_value=Mock(**{'exists.return_value': False})))
+        self.events = self.enterContext(patch('cab_platform.core.commands.Event.objects.filter'))
+        self.events.return_value.first.return_value = None
+        self.event = self.enterContext(patch('cab_platform.core.commands.event'))
+
+    def repair(self):
+        return repair_runtime_roots.__wrapped__(object(), self.data)
+
+    def test_admission_rejects_an_alias_and_accepts_its_canonical_equivalent(self):
+        from cab_platform.transports.sandbox import AtelierError, validate_runtime_roots
+
+        with self.assertRaisesRegex(AtelierError, 'atelier-runtime-root-invalid'):
+            validate_runtime_roots([str(self.alias)])
+        validate_runtime_roots([str(self.target)])
+
+    def test_repairs_the_same_run_and_returns_the_same_receipt_on_retry(self):
+        result = self.repair()
+        self.assertEqual(result['run_id'], self.run.run_id)
+        self.assertEqual(result['generation'], 3)
+        self.assertEqual(result['runtime_roots'], [str(self.target)])
+        self.assertEqual(self.event.call_args.args[2]['previous_runtime_roots'], [str(self.alias)])
+        self.events.return_value.first.return_value = SimpleNamespace(data=self.event.call_args.args[2])
+        self.assertEqual(self.repair(), result)
+        self.run.save.assert_called_once()
+
+    def test_rejects_different_target_and_unreconciled_effect(self):
+        self.data['runtime_roots'] = ['/other']
+        with self.assertRaisesRegex(Refused, 'atelier-runtime-root-repair-divergent'):
+            self.repair()
+        self.data['runtime_roots'] = [str(self.target)]
+        self.run.operation_set.exclude.return_value.exclude.return_value.exists.return_value = True
+        with self.assertRaisesRegex(Refused, 'atelier-runtime-root-repair-effects-protected'):
+            self.repair()
+        self.run.save.assert_not_called()
 
 
 class FullDeliveryWorktreeTests(SimpleTestCase):

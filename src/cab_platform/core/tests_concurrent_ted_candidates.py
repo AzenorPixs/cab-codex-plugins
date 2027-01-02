@@ -3,9 +3,11 @@
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack
 from copy import deepcopy
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from threading import Barrier
+from threading import Barrier, Thread
 from types import SimpleNamespace
 import unittest
 from unittest.mock import MagicMock, Mock, patch
@@ -245,6 +247,141 @@ class ConcurrentTedCandidatesTests(unittest.TestCase):
     def test_client_cannot_mark_an_operation_as_private(self):
         with self.assertRaisesRegex(Refused, 'ted-environment-server-only'):
             host.route_operation(self.run, {'kind': 'local', 'ted_candidate': True})
+
+
+    def test_shared_files_requires_distinct_frontend_paths_and_one_base(self):
+        peer = SimpleNamespace(run_id='peer')
+        first, second = 'frontend/src/First.tsx', 'frontend/src/Second.tsx'
+        records = [
+            (self.run, {**self.record, 'files': {first: {'deployed': 'src/First.tsx', 'current': 'a'}}}),
+            (peer, {**self.record, 'files': {second: {'deployed': 'src/Second.tsx', 'current': 'b'}}}),
+        ]
+        changes = [{first: {'digest': 'a', 'text': 'first'}}, {second: {'digest': 'b', 'text': 'second'}}]
+        with patch.object(concurrent, 'edited_files', side_effect=changes):
+            self.assertEqual(list(concurrent.shared_files(self.record, records)), [first, second])
+        records[1][1]['files'] = records[0][1]['files']
+        with patch.object(concurrent, 'edited_files', side_effect=[changes[0]] * 2):
+            with self.assertRaisesRegex(Refused, 'ted-shared-overlapping-path'):
+                concurrent.shared_files(self.record, records)
+        records[1][1]['web_baseline'] = 'another-generation'
+        with patch.object(concurrent, 'edited_files', side_effect=changes):
+            with self.assertRaisesRegex(Refused, 'ted-shared-base-divergent'):
+                concurrent.shared_files(self.record, records)
+        with self.assertRaisesRegex(Refused, 'ted-shared-web-files-required'):
+            concurrent.shared_web_paths(['src/cab_platform/core/api.py'])
+
+    def test_shared_activation_and_restore_use_one_atomic_web_generation(self):
+        active = self.root / 'web'
+        built = self.root / 'built'
+        slot = self.root / 'slot'
+        active.mkdir(mode=0o755)
+        built.mkdir()
+        (active / 'index.html').write_text('baseline')
+        (active / 'index.html').chmod(0o644)
+        (built / 'index.html').write_text('contribution A and contribution B')
+        baseline = host.ted_web.revision(active)
+        candidate = host.ted_package.payload_digest(host.ted_web.inventory(built, owner=self.run.actor.uid))
+        components = {'runtime': 'original-runtime', 'schema': 'original-schema'}
+        member_ids = [{'run': self.run.run_id, 'session': 'A', 'generation': 1},
+                      {'run': 'peer', 'session': 'B', 'generation': 1}]
+        build = {'id': 'batch', 'members': member_ids, 'base': baseline, 'web': candidate,
+                 'source': str(self.root), 'inputs': 'inputs', 'output': str(built),
+                 'components': components}
+        descriptor = {'routes': {'/': 'index.html'}}
+        class Consumer(BaseHTTPRequestHandler):
+            def do_GET(handler):
+                if handler.path == '/witness':
+                    body = json.dumps({'consumer': 'cab', 'incarnation': 'atelier',
+                                       'deployment_root': str(active),
+                                       'digest': host.ted_web.revision(active)}).encode()
+                else:
+                    body = (active / 'index.html').read_bytes()
+                handler.send_response(200)
+                handler.send_header('Content-Length', str(len(body)))
+                handler.end_headers()
+                handler.wfile.write(body)
+
+            def log_message(handler, format, *args):
+                pass
+
+        server = self.enterContext(ThreadingHTTPServer(('127.0.0.1', 0), Consumer))
+        worker = Thread(target=server.serve_forever, daemon=True)
+        worker.start()
+        self.addCleanup(worker.join)
+        self.addCleanup(server.shutdown)
+        reader = {'name': 'cab', 'origin': f'http://127.0.0.1:{server.server_port}',
+                  'witness_path': '/witness', 'deployment_root': str(active)}
+        base = {**self.record, 'shared': True, 'root': str(active), 'web_baseline': baseline,
+                'web_active': baseline, 'web_adapter': descriptor, 'consumer': reader}
+        self.run.session_id = 'A'
+        self.run.configuration = {'ted': {**base, 'shared_build': build}}
+        peer = SimpleNamespace(pk=12, run_id='peer', session_id='B', configuration={'ted': base})
+        initial = host.state(self.run)
+
+        def save(run, record):
+            run.configuration['ted'] = record
+
+        activate = host.ted_web.activate
+        lost = True
+
+        def activate_with_lost_reply(root, saved, journal):
+            nonlocal lost
+            activate(root, saved, journal)
+            if lost:
+                lost = False
+                raise Refused('response-lost')
+
+        with (patch.object(concurrent, 'shared_members', return_value=[self.run, peer]),
+              patch.object(concurrent, 'shared_snapshot', side_effect=member_ids * 2),
+              patch.object(concurrent, 'first_in_queue', return_value=True),
+              patch.object(concurrent, 'source_digest', return_value='inputs'),
+              patch.object(concurrent, 'runtime_and_schema', return_value=components),
+              patch.object(stage_reservations, 'require_uses'),
+              patch.object(host, 'require_matching_versions'),
+              patch.object(host, 'web_slot', return_value=slot),
+              patch.object(host.ted_web, 'activate', side_effect=activate_with_lost_reply),
+              patch.object(host, 'save', side_effect=save),
+              patch.object(host.c, 'no_pending', return_value=True),
+              patch.object(host.c, 'event') as events,
+              patch.object(concurrent.Event.objects, 'filter') as receipts,
+              patch.object(host.transaction, 'on_commit', side_effect=lambda callback: callback())):
+            receipts.return_value.first.return_value = None
+            with self.assertRaisesRegex(Refused, 'response-lost'):
+                concurrent.activate_shared(self.run, initial, {'batch': 'batch'})
+            self.assertEqual(host.ted_web.revision(active), candidate)
+            self.assertTrue(host.state(peer)['candidate_only'])
+            self.assertFalse(events.called)
+            receipt = concurrent.activate_shared(self.run, initial, {'batch': 'batch'})
+            save(self.run, receipt)
+            self.assertEqual(host.ted_web.revision(active), candidate)
+            self.assertEqual(host.ted_web.revision(slot / 'resources'), baseline)
+            self.assertEqual(receipt['shared_batch'], host.state(peer)['shared_batch'])
+            self.assertFalse(host.state(peer)['candidate_only'])
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                proofs = list(pool.map(lambda item: concurrent.verify_shared_web(
+                    item, item['web_active'], item['live_checks']), (receipt, host.state(peer))))
+            self.assertEqual(proofs[0], proofs[1])
+            self.assertEqual(proofs[0]['digest'], candidate)
+            self.assertEqual(events.call_count, 2)
+            self.assertEqual(concurrent.activate_shared(self.run, receipt, {'batch': 'batch'}), receipt)
+            with self.assertRaisesRegex(Refused, 'ted-shared-review-pending'):
+                concurrent.shared_report_ready(self.run, receipt)
+            host.state(peer)['shared_rejected'] = True
+            recovered = concurrent.restore_shared(self.run, receipt, {'batch': 'batch'})
+            self.assertEqual(host.ted_web.revision(active), baseline)
+            self.assertFalse(slot.exists())
+            self.assertEqual(recovered['queue_ticket'], initial['queue_ticket'])
+            self.assertNotIn('queue_ticket', host.state(peer))
+            self.assertTrue(host.state(peer)['candidate_only'])
+
+    def test_shared_target_rejects_an_uncertain_restore(self):
+        record = {**self.record, 'web_active': 'candidate', 'shared_batch': {'id': 'batch'}}
+        with (patch.object(concurrent, 'shared_slot', return_value=(self.run, self.root)),
+              patch.object(host.ted_web, 'trusted'),
+              patch.object(concurrent, 'read_json', return_value={
+                  'source_revision': 'batch', 'candidate': 'candidate', 'restore_requested': True})):
+            with self.assertRaisesRegex(Refused, 'ted-shared-effect-unconfirmed'):
+                concurrent.require_shared_target(self.run, record)
 
 
 class ExpectedTedProbeClosureTests(unittest.TestCase):

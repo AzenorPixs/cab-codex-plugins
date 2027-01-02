@@ -692,8 +692,8 @@ def qualify_web(run, request, *, retry=False, candidate_path=None, previous_file
     from .stage_reservations import deployment_conflict, enabled
     from .workshops import workshop
 
-    c.require(set(request) - {'stateful', 'concurrent'} == {'profile', 'files'}
-              and all(type(request.get(key, False)) is bool for key in ('stateful', 'concurrent')),
+    c.require(set(request) - {'stateful', 'concurrent', 'shared'} == {'profile', 'files'}
+              and all(type(request.get(key, False)) is bool for key in ('stateful', 'concurrent', 'shared')),
               'ted-web-preflight-invalid', 400)
     concurrent = request.get('concurrent', False)
     candidate_only = concurrent and not activation
@@ -702,6 +702,11 @@ def qualify_web(run, request, *, retry=False, candidate_path=None, previous_file
     c.require(isinstance(files, list) and 1 <= len(files) <= 64
               and all(isinstance(item, str) and framed(run, item) for item in files)
               and len(files) == len(set(files)), 'ted-source-outside-framing', 403)
+    if request.get('shared'):
+        from .ted_concurrent import shared_web_paths
+
+        c.require(concurrent and not request.get('stateful'), 'ted-shared-web-only', 400)
+        shared_web_paths(files)
     descriptor = (ted_web.resolve_adapter(run.project_id, stateful=True) if request.get('stateful')
                   else ted_web.resolve_adapter(run.project_id))
     root = Path(descriptor['root'])
@@ -746,6 +751,8 @@ def qualify_web(run, request, *, retry=False, candidate_path=None, previous_file
     if concurrent:
         record.update(concurrent=True, concurrent_stateful=request.get('stateful', False),
                       candidate_only=candidate_only)
+    if request.get('shared'):
+        record['shared'] = True
     if not candidate_only:
         served = ted_web.inventory(root, owner=os.geteuid(), protected=True)
         baseline = ted_package.payload_digest(served)
@@ -1460,6 +1467,8 @@ def deployment_digest(record):
         keys += ('profile', 'marker_digest', 'web_active', 'web_adapter')
     if 'web_slot_epoch' in record:
         keys += ('web_slot_epoch',)
+    if 'shared_batch' in record:
+        keys += ('shared_batch',)
     if 'stateful_current' in record:
         keys += ('stateful_current',)
     if 'template_assets' in record:
@@ -1527,6 +1536,7 @@ def route_operation(run, data):
         return data
     if ted_concurrent.private(record):
         return {**data, 'ted_environment': ted_concurrent.prepared_revision(run, record), 'ted_candidate': True}
+    ted_concurrent.require_shared_target(run, record)
     deployment = inspect_deployment(run, record)
     require_current_web(record, deployment)
     return {**data, 'ted_environment': deployment}
@@ -1535,8 +1545,10 @@ def route_operation(run, data):
 def operation_deployment_resource(run, request):
     from .stage_reservations import deployment_key
 
-    if 'ted_environment' in request and request.get('ted_candidate') is not True:
-        return deployment_key(state(run))
+    record = state(run)
+    if ('ted_environment' in request and request.get('ted_candidate') is not True
+            and not record.get('shared_batch')):
+        return deployment_key(record)
     return None
 
 
@@ -1548,6 +1560,7 @@ def execution_target(run, expected, *, candidate=False):
     if candidate:
         c.require(ted_concurrent.prepared_revision(run, record) == expected, 'ted-test-deployment-changed')
         return record['web_source']
+    ted_concurrent.require_shared_target(run, record)
     c.require(record.get('state') in ('ACTIVE', 'REVIEWED', 'REPORTED')
               and inspect_deployment(run, record) == expected, 'ted-test-deployment-changed')
     require_current_web(record, expected)
@@ -1715,8 +1728,13 @@ def _command(actor, run, action, args):
             c.require(isinstance(proposed, dict) and proposed.get('profile') == ted_web.PROFILE
                       and proposed.get('concurrent') is True, 'ted-recipe-private-profile-required', 400)
     if ted_concurrent.private(record):
-        c.require(action in ('edit', 'prepare_candidate', 'queue_candidate', 'leave_queue', 'admit_candidate'),
+        c.require(action in ('edit', 'prepare_candidate', 'queue_candidate', 'leave_queue', 'admit_candidate',
+                            'prepare_shared', 'activate_shared', 'restore_shared'),
                   'ted-candidate-activation-required')
+        c.require(action != 'admit_candidate' or not record.get('shared'), 'ted-shared-admission-required')
+    if record.get('shared_batch'):
+        c.require(action in ('activate_shared', 'restore_shared', 'live_check', 'review', 'report'),
+                  'ted-shared-generation-protected')
     if action == 'amend_preflight':
         c.require(authority(actor, run), 'ted-preflight-protected', 403)
         return amend_web_preflight(run, record, args)
@@ -1739,10 +1757,11 @@ def _command(actor, run, action, args):
     private_preflight = (action == 'preflight' and isinstance(proposed, dict)
                          and proposed.get('profile') == ted_web.PROFILE and proposed.get('concurrent') is True)
     private_edit = ted_concurrent.private(record) and action in ('edit', 'prepare_candidate')
-    if not (private_preflight or private_edit):
+    private_composition = action == 'prepare_shared' and ted_concurrent.private(record)
+    if not (private_preflight or private_edit or private_composition):
         resource_guard()
     if (action in ('edit', 'review', 'restore', 'report', 'build', 'preview', 'rebase', 'template_assets', 'live_check')
-            and not private_edit
+            and not private_edit and not record.get('shared_batch')
             and (record.get('state') in OPEN or action == 'rebase' and args.get('after_restore') is True)):
         require_uses(run, resources=deployment_keys(record))
     worktree = record.get('profile') == PROJECT_WORKTREE
@@ -1780,6 +1799,19 @@ def _command(actor, run, action, args):
                 from . import __version__
 
                 record['installed_version'] = __version__
+    elif action in ('prepare_shared', 'activate_shared', 'restore_shared'):
+        c.require(record.get('shared') and actor.pk == run.actor_id,
+                  'ted-shared-owner-required', 403)
+        if action == 'prepare_shared':
+            c.require(private_composition and run.stage == 6 and not web_slot(run, record).exists(),
+                      'ted-shared-composition-protected')
+            require_uses(run)
+            record = ted_concurrent.prepare_shared(run, record, args)
+        elif action == 'activate_shared':
+            c.require(run.stage == 6 or record.get('shared_batch'), 'ted-shared-admission-required')
+            record = ted_concurrent.activate_shared(run, record, args)
+        else:
+            record = ted_concurrent.restore_shared(run, record, args)
     elif action in ('prepare_candidate', 'queue_candidate', 'leave_queue', 'admit_candidate'):
         c.require(ted_concurrent.private(record) and not args and actor.pk == run.actor_id
                   and run.stage == 6, 'ted-candidate-action-protected', 403)
@@ -1818,6 +1850,7 @@ def _command(actor, run, action, args):
             ted_concurrent.require_stable_schema([source])
             inspect_files(run, record)
             record.pop('candidate_build', None)
+            record.pop('shared_build', None)
             record.pop('queue_revision', None)
             record.pop('queue_ticket', None)
         else:
@@ -1844,20 +1877,28 @@ def _command(actor, run, action, args):
         c.require(actor.pk == run.actor_id and record.get('state') in OPEN, 'ted-preview-protected')
         record = capture_preview(run, record, args.get('request_id'))
     elif action == 'live_check':
+        ted_concurrent.require_shared_target(run, record)
         c.require(live_contract(run) and record.get('state') == 'ACTIVE'
                   and authority(actor, run) and not args, 'ted-live-check-protected')
         deployment = inspect_deployment(run, record)
         require_current_web(record, deployment)
+        if record.get('shared_batch'):
+            c.require(not record.get('shared_rejected'), 'ted-shared-contribution-rejected')
+            c.require(ted_concurrent.runtime_and_schema(run) == record['shared_batch']['components'],
+                      'ted-shared-runtime-divergent')
         try:
             proof = ted_live_evidence.verify(
                 live_consumer(record), live_revision(record), record['live_checks'], **live_options(record),
             )
         except ted_live_evidence.LiveEvidenceError as error:
             record['live_failure'] = str(error)
-            record = restore(run, record)
             record.pop('live_proof', None)
-            if live_contract(run):
-                record['state'] = 'RESTORE_PENDING'
+            if record.get('shared_batch'):
+                record['shared_rejected'] = True
+            else:
+                record = restore(run, record)
+                if live_contract(run):
+                    record['state'] = 'RESTORE_PENDING'
         else:
             record['live_proof'] = proof
     elif action == 'confirm_live_restore':
@@ -1875,6 +1916,7 @@ def _command(actor, run, action, args):
             c.require(current_consumer(record).digest == live_revision(record), 'ted-live-restore-unverified')
         record['state'] = 'RESTORED'
     elif action == 'review':
+        ted_concurrent.require_shared_target(run, record)
         states = OPEN if worktree else ('ACTIVE',)
         if record.get('profile') == ted_package.PROFILE and record.get('review') != deployment_digest(record):
             states += ('REVIEWED',)
@@ -1882,12 +1924,18 @@ def _command(actor, run, action, args):
         deployment = inspect_deployment(run, record) if worktree else deployment_digest(record)
         c.require(args.get('digest') == deployment and type(args.get('accept')) is bool, 'ted-review-stale')
         if args['accept']:
+            if record.get('shared_batch'):
+                c.require(not record.get('shared_rejected') and passed(run, deployment),
+                          'ted-shared-review-unproven')
             inspect_deployment(run, record)
             require_current_web(record, deployment)
             if not live_contract(run):
                 c.require(passed(run, deployment), 'ted-tests-unproven')
             require_live_proof(run, record)
             record = {**record, 'state': 'REVIEWED', 'review': deployment}
+        elif record.get('shared_batch'):
+            record = {**record, 'shared_rejected': True}
+            record.pop('live_proof', None)
         elif worktree:
             record = {**record, 'state': 'ACTIVE', 'rejected_revision': deployment}
             record.pop('review', None)
@@ -1917,8 +1965,11 @@ def _command(actor, run, action, args):
         if live_contract(run):
             record['state'] = 'RESTORE_PENDING'
     elif action == 'report':
+        ted_concurrent.require_shared_target(run, record)
         c.require(actor.pk == run.actor_id and record.get('state') == 'REVIEWED', 'ted-report-protected')
         require_live_proof(run, record)
+        if record.get('shared_batch'):
+            ted_concurrent.shared_report_ready(run, record)
         if worktree:
             deployment = worktree_snapshot(run, record, verify_writes=True)
             c.require(record['review'] == deployment and passed(run, deployment), 'ted-report-unreviewed')
@@ -1941,7 +1992,13 @@ def _command(actor, run, action, args):
                       and ted_web.stateful_revision(result) == record['stateful_current'],
                       'ted-stateful-receipt-divergent')
     save(run, record)
-    if record.get('profile') == ted_web.PROFILE and record['state'] in ('REPORTED', 'RESTORED'):
+    if action == 'report' and record.get('shared_batch'):
+        members = ted_concurrent.shared_records(run, record)
+        if all(candidate['state'] == 'REPORTED' for _, candidate in members):
+            _, slot = ted_concurrent.shared_slot(run, record)
+            root, revision = Path(record['root']), record['web_active']
+            transaction.on_commit(lambda: prune_web_slot(root, slot, revision))
+    elif record.get('profile') == ted_web.PROFILE and record['state'] in ('REPORTED', 'RESTORED'):
         root, slot, revision = Path(record['root']), web_slot(run, record), record['web_active']
         transaction.on_commit(lambda: prune_web_slot(root, slot, revision))
     details = {'state': record['state'], 'actor': actor.pk,
@@ -1966,13 +2023,18 @@ def require_preflight(run):
 
 
 def require_report(run):
-    from . import ted_recipe
+    from . import ted_concurrent, ted_recipe
 
     if ted_recipe.enabled(run):
         ted_recipe.verified_seal(run)
         return
     if selected(run):
-        c.require(state(run).get('state') in ('FALLBACK', 'RESTORED', 'REPORTED'), 'ted-report-required')
+        record = state(run)
+        c.require(record.get('state') in ('FALLBACK', 'RESTORED', 'REPORTED'), 'ted-report-required')
+        if record.get('shared_batch'):
+            c.require(all(candidate.get('state') == 'REPORTED'
+                          for _, candidate in ted_concurrent.shared_records(run, record)),
+                      'ted-shared-report-pending')
 
 
 GIT_MERGE_PROOF = 'ted-git-merge-qualified'
