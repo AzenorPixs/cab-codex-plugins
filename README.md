@@ -312,7 +312,11 @@ README présente l’utilisation courante du projet.
 le service Docker et les pilotes NVIDIA. Le switch 0/1 reflète la présence des
 cinq paquets et ouvre une confirmation d’installation ou de retrait. Le retrait
 conserve les données, Compose autonome, les comptes et les dépôts. **Éditer**
-ouvre les réglages du daemon et le parcours GitHub de Compose autonome.
+ouvre les réglages du daemon et les opérations sur Docker Compose. Les copies
+locales reconnues de Docker Compose et de Dive peuvent être mises à jour ou
+retirées depuis CAB. Quand Dive appartient au paquet Debian `dive`, CAB
+utilise APT pour le retirer ou installer le `.deb` de la release GitHub
+vérifiée.
 
 Sur une configuration neuve, CAB reprend la journalisation syslog, le tag
 Docker et le mode non bloquant du DIU. Une installation neuve conserve le

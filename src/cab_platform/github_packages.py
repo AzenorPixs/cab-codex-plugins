@@ -41,7 +41,7 @@ TAG = re.compile(r'(?:[A-Za-z][A-Za-z0-9._-]{0,40}-)?v?([0-9]{1,8})\.([0-9]{1,8}
 ASSET = re.compile(r'[A-Za-z0-9._+-]{1,240}')
 BINARY_MAX = 256 * 1024 * 1024
 DOWNLOAD_MAX = 512 * 1024 * 1024
-LOOKUP_REVISION = 2
+LOOKUP_REVISION = 3
 PENDING = {'pending', 'downloading', 'verifying', 'installing', 'removing'}
 PROTECTED = PENDING | {'unknown'}
 ARCHITECTURES = {
@@ -61,6 +61,8 @@ DEFAULTS = {
 }
 # SHA-256 values from the upstream v0.13.1 release's dive_0.13.1_checksums.txt.
 DIVE_0131_DIGESTS = {
+    'dive_0.13.1_linux_amd64.deb': '0c20d18f0cc87e6e982a3289712ac3aa9fc364ba973109d1da3a473232640571',
+    'dive_0.13.1_linux_arm64.deb': '80203401b3d7c4feffd13575755a07834a2d2f35f49e8612f0749b318c3f2fa5',
     'dive_0.13.1_linux_amd64.tar.gz': '0970549eb4a306f8825a84145a2534153badb4d7dcf3febd1967c706367c3d0e',
     'dive_0.13.1_linux_arm64.tar.gz': '2fcd2cf20f634ccdb41efac44048b204bfc867c115641f37a7420693ed480a18',
 }
@@ -247,10 +249,25 @@ def local_state(row):
     if default is None:
         return None
     binary = Path('/usr/local/bin') / default['binary']
-    if row.repository == 'wagoodman/dive' and not binary.is_file():
-        binary = Path('/usr/bin/dive')
+    if row.repository in ('wagoodman/dive', COMPOSE_REPOSITORY) and not binary.is_file():
+        binary = Path('/usr/bin') / default['binary']
     if not binary.is_file():
         return None
+    result = {'managed': False, 'version': probe_version(binary), 'path': str(binary)}
+    from . import docker_package_adoption as adoption
+    if row.repository in adoption.REPOSITORIES:
+        try:
+            snapshot = adoption.observe(row.repository, binary)
+        except (GithubPackageError, OSError, ValueError, subprocess.SubprocessError) as error:
+            result['adoption_error'] = (str(error) if isinstance(error, GithubPackageError)
+                                        else 'github-package-local-conflict')
+        else:
+            if snapshot:
+                result['adoption'] = snapshot
+    return result
+
+
+def probe_version(binary):
     try:
         user = pwd.getpwnam('nobody')
         identity = {'user': user.pw_uid, 'group': user.pw_gid, 'extra_groups': []} if os.geteuid() == 0 else {}
@@ -265,7 +282,7 @@ def local_state(row):
     except (OSError, ValueError, subprocess.SubprocessError):
         output = []
     version = stable_version(output[-1]) if output else None
-    return {'managed': False, 'version': '.'.join(map(str, version)) if version else None, 'path': str(binary)}
+    return '.'.join(map(str, version)) if version else None
 
 
 def file_digest(path):
@@ -344,9 +361,19 @@ def update_metadata(repo, name, asset, member, major, expected_revision):
     return public_row(row)
 
 
+def effective_remote(data, local):
+    if (local or {}).get('adoption', {}).get('kind') == 'debian':
+        return data.get('debian_remote')
+    return data.get('remote')
+
+
 def public_row(row):
+    from .docker_package_adoption import fingerprint
+
     data = row.data or {}
-    local, remote = data.get('local'), data.get('remote')
+    local = data.get('local')
+    remote = effective_remote(data, local)
+    snapshot = (local or {}).get('adoption')
     error = data.get('error')
     config = data.get('config', {})
     outdated = bool(local and remote and stable_version(local.get('version'))
@@ -355,6 +382,8 @@ def public_row(row):
             'name': config['name'], 'major': config.get('major'), 'asset': config['asset'],
             'member': config.get('member'), 'metadata_revision': config.get('metadata_revision', 0),
             'local': local, 'remote': remote, 'outdated': outdated,
+            'update_digest': fingerprint(snapshot, remote['sha256']) if remote else None,
+            'remove_digest': fingerprint(snapshot),
             'error': error, 'checked_at': data.get('checked_at'),
             'refresh_pending': bool(data.get('refresh_pending')), 'operations': data.get('operations', [])}
 
@@ -384,17 +413,35 @@ def queue_operation(repo, action, request_id, confirmed, expected_digest):
             return previous
         if previous['state'] in PROTECTED:
             raise GithubPackageError('github-package-operation-pending')
-    local, remote = data.get('local'), data.get('remote')
+    from . import docker_package_adoption as adoption
+
+    local = local_state(row) if repo in adoption.REPOSITORIES else data.get('local')
+    snapshot = (local or {}).get('adoption')
+    remote = effective_remote(data, local)
     if action == 'uninstall':
-        if not local or not local['managed']:
-            raise GithubPackageError('github-package-unmanaged')
-    elif remote is None or remote['sha256'] != expected_digest:
-        raise GithubPackageError('github-package-release-changed')
-    elif (action == 'install' and local and local['managed']
-          or action == 'update' and not public_row(row)['outdated']):
-        raise GithubPackageError('github-package-action-invalid')
+        if not local or not local['managed'] and not snapshot:
+            raise GithubPackageError((local or {}).get('adoption_error', 'github-package-unmanaged'))
+        if snapshot and expected_digest != adoption.fingerprint(snapshot):
+            raise GithubPackageError('github-package-local-changed')
+    else:
+        if remote is None:
+            raise GithubPackageError('github-package-release-changed')
+        expected = adoption.fingerprint(snapshot, remote['sha256'])
+        batch = request_id.startswith('catalog-') and expected_digest == remote['sha256']
+        if expected_digest != expected and not batch:
+            raise GithubPackageError('github-package-release-changed')
+        if action == 'install' and local and (local['managed'] or snapshot):
+            raise GithubPackageError('github-package-action-invalid')
+        if action == 'update':
+            version = stable_version((local or {}).get('version'))
+            if not version or version >= stable_version(remote['version']):
+                raise GithubPackageError('github-package-action-invalid')
+            if repo in adoption.REPOSITORIES and not (local['managed'] or snapshot):
+                raise GithubPackageError(local.get('adoption_error', 'github-package-unmanaged'))
     operation = {'id': request_id, 'intent': intent, 'state': 'pending', 'release': remote,
                  'created_at': timezone.now().isoformat(), 'history': ['pending']}
+    if snapshot and action != 'install':
+        operation['adoption'] = snapshot
     row.data = {**data, 'operations': [operation, *operations]}
     row.save(update_fields=['data'])
     return operation
@@ -605,7 +652,8 @@ def install_release(row, operation):
     config = row.data['config']
     member = config.get('member') or 'bin/' + config.get('binary', 'application')
     members = [require_member(value) for value in [member, *config.get('companions', [])]]
-    if repo == COMPOSE_REPOSITORY:
+    snapshot = operation.get('adoption')
+    if repo == COMPOSE_REPOSITORY and not snapshot:
         check_compose_paths(compose_links(root / 'current' / member))
     releases = installation_dirs(root)
     target = releases / asset['sha256']
@@ -636,16 +684,67 @@ def install_release(row, operation):
             raise GithubPackageError('github-package-cached-member-conflict')
     progress(repo, identifier, 'installing')
     destination = target.relative_to(root)
-    if repo == COMPOSE_REPOSITORY:
+    if snapshot:
+        from .docker_package_adoption import change_binary
+
+        binary = target / member
+        metadata = json.loads((target / 'receipt.json').read_text(encoding='utf-8'))
+        if (metadata.get('asset') != asset or metadata.get('repository') != repo
+                or binary.is_symlink() or file_digest(binary) != metadata.get('executable_sha256')):
+            raise GithubPackageError('github-package-installation-invalid')
+        change_binary(repo, snapshot, replacement=binary, version=asset['version'])
+    elif repo == COMPOSE_REPOSITORY:
         activate_compose(root, destination, member, asset['version'])
     else:
         switch_release(root, destination)
     return local_state(row)
 
 
+def perform_adoption(row, operation):
+    from . import docker_package_adoption as adoption
+
+    repo, identifier = row.repository, operation['id']
+    snapshot, action = operation['adoption'], operation['intent']['action']
+    adoption.require_current(repo, snapshot)
+    if snapshot['kind'] == 'debian':
+        with adoption.apt_worker_lock() as acquired:
+            if not acquired:
+                return
+            try:
+                if action == 'uninstall':
+                    progress(repo, identifier, 'removing')
+                    adoption.debian_operation(snapshot, action)
+                else:
+                    asset = operation['release']
+                    with tempfile.TemporaryDirectory(prefix='cab-dive-deb-') as scratch:
+                        folder = Path(scratch)
+                        folder.chmod(0o755)
+                        artifact = folder / asset['name']
+                        progress(repo, identifier, 'downloading')
+                        download(repo, asset, artifact)
+                        progress(repo, identifier, 'installing')
+                        adoption.debian_operation(snapshot, action, artifact, asset)
+            except adoption.apt.AptError:
+                progress(repo, identifier, 'unknown', error='github-package-debian-effect-unconfirmed')
+                return
+            except GithubPackageError as error:
+                if str(error) == 'github-package-debian-effect-unconfirmed':
+                    progress(repo, identifier, 'unknown', error=str(error))
+                    return
+                raise
+    elif action == 'uninstall':
+        progress(repo, identifier, 'removing')
+        adoption.change_binary(repo, snapshot)
+    else:
+        install_release(row, operation)
+    progress(repo, identifier, 'completed', local=local_state(row))
+
+
 def perform(row, operation):
     repo, identifier = row.repository, operation['id']
     try:
+        if operation.get('adoption'):
+            return perform_adoption(row, operation)
         if operation['intent']['action'] == 'uninstall':
             progress(repo, identifier, 'removing')
             link = origin(row) / 'current'
@@ -712,6 +811,14 @@ def refresh_row(row, *, force=False):
         if remote is None:
             raise GithubPackageError('github-package-asset-unavailable')
         updated['remote'] = remote
+        if (updated.get('local') or {}).get('adoption', {}).get('kind') == 'debian':
+            from .docker_package_adoption import DIVE_DEB_ASSET
+
+            debian = read_release(row.repository, remote['tag'])
+            updated['debian_remote'] = selected_release(
+                {**data['config'], 'asset': DIVE_DEB_ASSET}, [debian], repository=row.repository)
+        else:
+            updated['debian_remote'] = None
     except GithubPackageError as error:
         updated['error'] = str(error)
     except (OSError, ValueError, KeyError, URLError):
@@ -741,7 +848,11 @@ def cycle(*, refresh_all=False):
             rows = list(GithubPackage.objects.exclude(data=None).order_by('repository'))
             for row in rows:
                 operations = row.data.get('operations', [])
-                if operations and operations[0]['id'].startswith('catalog-') and operations[0]['state'] in {'installing', 'unknown'}:
+                if (operations and operations[0].get('adoption')
+                        and operations[0]['state'] in {'installing', 'removing'}):
+                    progress(row.repository, operations[0]['id'], 'unknown',
+                             error='github-package-operation-unconfirmed')
+                elif operations and operations[0]['id'].startswith('catalog-') and operations[0]['state'] in {'installing', 'unknown'} and not operations[0].get('adoption'):
                     reconcile_catalog_install(row, operations[0])
                     idle.append(row)
                 elif operations and operations[0]['state'] in PENDING:

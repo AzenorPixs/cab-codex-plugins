@@ -1,5 +1,9 @@
 # Historique des versions
 
+    - 2027-01-02-09-55 - adopt-local-compose-and-dive
+        * Permettre la mise à jour et le retrait des copies reconnues de Docker Compose et Dive, avec respect de la propriété Debian de Dive.
+        * Afficher Docker Compose puis Drivers Nvidia en dernière position dans la carte Docker.
+
     - 2027-01-01-23-51 - align-devops-docker-card-width
         * Appliquer au bloc Docker la grille standard des blocs Projet et la même gouttière de défilement.
         * Vérifier l’égalité exacte des largeurs des deux blocs à 390, 1 280 et 1 440 pixels CSS.

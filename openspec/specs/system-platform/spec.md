@@ -6546,6 +6546,12 @@ CAB MUST publier la commande système de Docker Compose et vérifier sa version 
 - **WHEN** un administrateur confirme la désinstallation de Docker Compose
 - **THEN** CAB MUST retirer uniquement les liens qui désignent la copie gérée par CAB.
 
+#### Scenario: Reprise confirmée de Compose détecté
+
+- **WHEN** la copie autonome détectée et ses liens correspondent aux chemins standard et à l’état confirmé
+- **THEN** CAB MUST proposer sa mise à jour et sa désinstallation dans le catalogue et dans Éditer Docker
+- **AND** CAB MUST remplacer ou retirer seulement les chemins contrôlés, vérifier le résultat et restaurer la préimage si la mise à jour échoue.
+
 ### Requirement: Complétion administrative d’une sonde de prévol TED exclusive clôturée
 
 CAB SHALL permettre au propriétaire natif d’une sonde TED exclusive clôturée de compléter administrativement son cycle à partir du reçu de refus attendu et de son reçu terminal d’origine.
@@ -6610,6 +6616,11 @@ CAB MUST présenter sur la page DevOps Docker un titre aligné sur DevOps Base d
 - **THEN** la boîte extérieure du bloc Docker MUST avoir exactement la largeur du bloc Configuration de Projet en utilisant la même grille responsive
 - **AND** CAB MUST réserver la même gouttière verticale dans les deux dispositions pour que la présence de la barre de défilement ne change pas cette égalité.
 
+#### Scenario: Ordre de l’inventaire Docker
+
+- **WHEN** la carte Docker affiche les informations de l’hôte
+- **THEN** ses deux dernières lignes d’inventaire MUST être Docker Compose puis Drivers Nvidia.
+
 ### Requirement: Opérations confirmées sur Docker et Compose
 
 CAB MUST faire confirmer l’installation ou la désinstallation Docker dans un Overview et employer les moteurs APT et GitHub de CAB pour leurs opérations respectives.
@@ -6672,3 +6683,19 @@ CAB MUST fusionner les réglages gérés avec le contenu existant de daemon.json
 
 - **WHEN** la validation ou l’activation de la configuration échoue
 - **THEN** CAB MUST préserver ou restaurer la configuration précédente, selon l’étape atteinte, et rendre l’échec visible.
+
+### Requirement: Reprise de Dive détecté localement
+
+CAB MUST proposer dans le catalogue GitHub de mettre à jour et désinstaller Dive détecté, par confirmation de sa provenance et de sa préimage.
+
+#### Scenario: Dive détenu par Debian
+
+- **WHEN** dpkg atteste la propriété du paquet dive sur l’exécutable
+- **THEN** CAB MUST retirer via APT ou installer via APT le .deb de la release GitHub confirmée et vérifiée
+- **AND** CAB MUST refuser toute mutation de paquets hors du plan Dive.
+
+#### Scenario: Binaire Dive autonome
+
+- **WHEN** CAB reconnaît un binaire Dive autonome fiable au chemin prévu
+- **THEN** CAB MUST permettre la mise à jour et le retrait sur le fichier confirmé
+- **AND** CAB MUST refuser une préimage devenue différente et vérifier le résultat.

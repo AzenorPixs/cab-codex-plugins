@@ -180,16 +180,27 @@ def compose_state():
     row = GithubPackage.objects.filter(pk=github.COMPOSE_REPOSITORY).first()
     data = row.data or {} if row else {}
     receipt = next(iter(data.get('operations', [])), None)
+    from .docker_package_adoption import fingerprint
+
     binary = shutil.which('docker-compose')
-    result = local_command([binary, '--version']) if binary else None
-    version = re.search(r'\bv?(\d+\.\d+\.\d+(?:[-+][\w.-]+)?)\b', result.stdout) if result and not result.returncode else None
     try:
-        observed = github.local_state(row) if row and data.get('config') else None
+        observed = (github.local_state(row) if row and data.get('config') else None) or {}
+        if not binary or not observed or Path(binary).resolve() != Path(observed['path']).resolve():
+            observed = {}
     except (github.GithubPackageError, OSError, ValueError):
-        observed = None
-    return {'version': version[1] if version else None, 'path': binary,
-            'managed': bool(observed and observed.get('managed')),
-            'remote': data.get('remote'), 'receipt': receipt}
+        observed = {}
+    version = observed.get('version')
+    if binary and not observed:
+        version = github.probe_version(Path(binary))
+    remote = data.get('remote')
+    snapshot = observed.get('adoption')
+    controllable = bool(observed.get('managed') or snapshot)
+    local_version = github.stable_version(version)
+    remote_version = github.stable_version(remote['version']) if remote else None
+    return {'version': version, 'path': binary, 'managed': bool(observed.get('managed')),
+            'can_remove': controllable,
+            'can_update': bool(controllable and local_version and remote_version and local_version < remote_version),
+            'remove_digest': fingerprint(snapshot), 'remote': remote, 'receipt': receipt}
 
 
 def observation(admin=False):
@@ -204,7 +215,7 @@ def observation(admin=False):
     return {'admin': admin and github.writes_allowed(),
             'installed': all(name in local for name in PACKAGES),
             'packages': [{'name': name, 'version': local.get(name)} for name in PACKAGES],
-            'compose': {key: value for key, value in compose.items() if key != 'remote'},
+            'compose': {key: value for key, value in compose.items() if key not in ('remote', 'remove_digest')},
             'nvidia': nvidia_inventory(), 'toolkit': local.get(TOOLKIT),
             'service': service_state(), 'settings': configuration,
             'operations': ops, 'busy': any(item['state'] in apt.PROTECTED for item in data.get('operations', []))
@@ -254,9 +265,9 @@ def compose_plan(wanted, compose):
     if wanted is None or wanted is True and compose['version'] or wanted is False and not compose['path']:
         return None
     if not wanted:
-        if not compose['managed']:
+        if not (compose['managed'] or compose.get('can_remove')):
             raise apt.AptError('docker-compose-unmanaged')
-        return {'action': 'uninstall', 'version': compose['version'], 'sha256': None}
+        return {'action': 'uninstall', 'version': compose['version'], 'sha256': compose.get('remove_digest')}
     if compose['path'] or not compose['remote']:
         raise apt.AptError('docker-compose-release-unavailable')
     return {'action': 'install', 'version': compose['remote']['version'], 'sha256': compose['remote']['sha256']}

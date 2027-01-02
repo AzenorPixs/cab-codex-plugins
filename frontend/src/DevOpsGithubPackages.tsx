@@ -11,7 +11,8 @@ type Asset={tag:string;version:string;name:string;sha256:string;size:number}
 type Receipt={id:string;state:string;history:string[];error?:string;intent:{action:Action}}
 type Package={
   repository:string;url:string;name:string;major:number|null;asset:string;member:string|null;metadata_revision:number
-  local:{managed:boolean;version:string|null;path:string}|null;remote:Asset|null
+  local:{managed:boolean;version:string|null;path:string;adoption?:{kind:'binary'|'debian'};adoption_error?:string}|null;remote:Asset|null
+  update_digest?:string|null;remove_digest?:string|null
   outdated:boolean;error:string|null;checked_at:string|null;refresh_pending?:boolean;operations:Receipt[]
 }
 type Catalog={admin:boolean;packages:Package[]}
@@ -48,6 +49,12 @@ const diagnostics:Record<string,string>={
   'github-package-metadata-changed':'La fiche a changé. Rouvrez-la pour repartir des dernières métadonnées.',
   'github-package-cached-member-conflict':'Cet artefact est déjà enregistré avec un autre exécutable.',
   'github-package-operation-pending':'Une opération est déjà en cours pour ce paquet.',
+  'github-package-local-conflict':'La copie au chemin détecté ne peut pas être reprise.',
+  'github-package-local-changed':'La copie locale a changé. Actualisez la fiche avant de confirmer.',
+  'github-package-adopted-version-unverified':'La version est invérifiable. La copie précédente a été restaurée.',
+  'github-package-debian-asset-invalid':'Le fichier Debian ne correspond pas au paquet Dive attendu.',
+  'github-package-debian-plan-changed':'Le plan APT modifierait des paquets hors de Dive.',
+  'github-package-debian-effect-unconfirmed':'L’état de Dive doit être vérifié avant une nouvelle opération.',
   'github-package-operation-failed':'L’opération a échoué. Le dernier relevé est conservé.',
   'github-package-member-invalid':'Le chemin de l’exécutable dans l’archive est invalide.',
 }
@@ -154,7 +161,7 @@ function EditPackage({row,close}:{row:Package;close:()=>void}){
   </Overview>
 }
 
-function PackageOverview({row,action:initial,admin,close}:{row:Package;action?:Action;admin:boolean;close:()=>void}){
+function PackageOverview({row,action:initial,admin,close,onQueued}:{row:Package;action?:Action;admin:boolean;close:()=>void;onQueued?:()=>void}){
   const client=useQueryClient()
   const [action,setAction]=useState(initial)
   const [requestId,setRequestId]=useState('')
@@ -162,9 +169,16 @@ function PackageOverview({row,action:initial,admin,close}:{row:Package;action?:A
   const busy=current&&current.state!=='completed'&&current.state!=='failed'
   const operation=useMutation({
     mutationFn:({selected,id}: {selected:Action;id:string})=>api<Receipt>(endpoint+'/'+row.repository+'/operations',{
-      action:selected,confirmed:true,request_id:id,expected_digest:selected==='uninstall'?null:row.remote?.sha256??null,
+      action:selected,confirmed:true,request_id:id,expected_digest:selected==='uninstall'
+        ?row.remove_digest??null:selected==='update'?row.update_digest??row.remote?.sha256??null:row.remote?.sha256??null,
     }),
-    onSuccess:()=>{setAction(undefined);setRequestId('');void client.invalidateQueries({queryKey:[endpoint]})},
+    onSuccess:()=>{
+      setAction(undefined)
+      setRequestId('')
+      void client.invalidateQueries({queryKey:[endpoint]})
+      if(row.repository==='docker/compose')void client.invalidateQueries({queryKey:['devops/docker']})
+      onQueued?.()
+    },
   })
   function submit(event:FormEvent<HTMLFormElement>){
     event.preventDefault()
@@ -173,26 +187,32 @@ function PackageOverview({row,action:initial,admin,close}:{row:Package;action?:A
     setRequestId(id)
     operation.mutate({selected:action,id})
   }
-  const actionBlocked=action==='uninstall'? !row.local?.managed : !row.remote
+  const canRemove=Boolean(row.local?.managed||row.local?.adoption)
+  const actionBlocked=action==='uninstall'?!canRemove:!row.remote||action==='update'&&!row.outdated
+  const origin=row.local?.managed?'Gérée par CAB':row.local?.adoption?.kind==='debian'?'Paquet Debian':
+    row.local?.adoption?'Binaire local':'Détectée hors CAB'
   return <Overview label={row.name} close={close}>
     <dl>
       <dt>Paquet</dt><dd><a href={row.url}>{row.repository}</a></dd>
       <dt>Version locale</dt><dd>{row.local?.version??'—'}</dd>
-      {row.local&&<><dt>Installation</dt><dd>{row.local.managed?'Gérée par CAB':'Détectée hors CAB'} · {row.local.path}</dd></>}
+      {row.local&&<><dt>Installation</dt><dd>{origin} · {row.local.path}</dd></>}
       <dt>Version Github</dt><dd>{row.remote?.version??'—'}</dd>
       <dt>Canal</dt><dd>{row.major==null?'Stable':row.major+'.x stable'}</dd>
       <dt>Artefact</dt><dd>{row.remote?.name??row.asset}</dd>
     </dl>
     {row.error&&<p role="status">{diagnostics[row.error]??'Dernière vérification en échec.'}</p>}
-    {admin&&!action&&row.local&&!row.local.managed&&row.remote&&!busy&&
+    {admin&&!action&&row.local&&!row.local.managed&&!row.local.adoption&&row.remote&&!busy&&
       <button type="button" onClick={()=>setAction('install')}>Installer une copie gérée par CAB</button>}
     {admin&&action&&<form onSubmit={submit}>
       <h3>{labels[action]}</h3>
       {action==='uninstall'
-        ?<p>{row.local?.managed?'CAB retire le programme actif et conserve la configuration et les données.':
-          'Cette installation est gérée hors CAB. Son emplacement reste sous la responsabilité de son moteur.'}</p>
-        :<p>CAB vérifie l’empreinte de l’artefact et active la version {row.remote?.version??'—'} dans son espace de gestion.
-          {row.local&&!row.local.managed?' Le binaire externe conserve son emplacement.':''}</p>}
+        ?<p>{row.local?.adoption?.kind==='debian'?'CAB retire le paquet dive via APT.':
+          canRemove?'CAB retire la commande affichée et conserve la configuration et les données.':
+          diagnostics[row.local?.adoption_error??'']??'La reprise de cette installation locale est indisponible.'}</p>
+        :<p>CAB vérifie l’empreinte de la version {row.remote?.version??'—'}.
+          {row.local?.adoption?.kind==='debian'?' CAB installe le paquet Dive de cette release via APT.':
+            row.local?.adoption?' CAB remplace et vérifie le binaire au chemin indiqué.':
+            ' CAB active la version dans son espace de gestion.'}</p>}
       <button type="submit" disabled={actionBlocked||Boolean(busy)||operation.isPending}>Confirmer · {labels[action]}</button>
     </form>}
     {operation.isError&&<p role="alert">{failure(operation.error)}</p>}
@@ -224,6 +244,16 @@ function RefreshButton({row}:{row:Package}){
     {pending&&<small role="status">Actualisation en cours…</small>}
     {refresh.isError&&<small role="alert">{failure(refresh.error)}</small>}
   </>
+}
+
+export function ComposePackageOperation({action,close}:{action:'update'|'uninstall';close:()=>void}){
+  const catalog=useQuery({queryKey:[endpoint],queryFn:loadCatalog,networkMode:'always'})
+  const row=catalog.data?.packages.find(item=>item.repository==='docker/compose')
+  if(row)return <PackageOverview row={row} action={action} admin={catalog.data?.admin??false}
+    close={close} onQueued={close}/>
+  return <Overview label="Docker Compose" close={close}>
+    <p role="status">{catalog.isPending?'Lecture du catalogue GitHub…':'La fiche Docker Compose est indisponible.'}</p>
+  </Overview>
 }
 
 export function DevOpsGithubPackages(){

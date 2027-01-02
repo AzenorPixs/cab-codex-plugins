@@ -2,6 +2,7 @@ import {useMutation,useQuery,useQueryClient} from '@tanstack/react-query'
 import {useState,type FormEvent,type ReactNode} from 'react'
 import {api} from './api'
 import {Dialog,message,RepositoryLogo} from './DevOpsAptPackages'
+import {ComposePackageOperation} from './DevOpsGithubPackages'
 
 const endpoint='devops/docker'
 type Action='install'|'uninstall'|'configure'
@@ -11,7 +12,7 @@ type Operation={id:string;state:string;error?:string|null}
 type Package={name:string;version:string|null;architecture?:string}
 type Observation={
   admin:boolean;installed:boolean;busy:boolean;packages:Package[];service:string
-  compose:{version:string|null;path:string|null;managed:boolean;receipt:Operation|null}
+  compose:{version:string|null;path:string|null;can_remove?:boolean;can_update?:boolean;receipt:Operation|null}
   toolkit:string|null;nvidia:{present:boolean;packages:Package[];active_version:string|null}
   settings:{log_driver:string;insecure_registries:string[]}|null;operations:Operation[]
 }
@@ -33,7 +34,7 @@ const errors:Record<string,string>={
   'docker-config-validation-failed':'Docker a rejeté la configuration proposée.',
   'docker-config-activation-failed':'Docker n’a pas redémarré. La configuration précédente a été restaurée.',
   'docker-config-restore-unconfirmed':'Le redémarrage après restauration reste à vérifier.',
-  'docker-compose-unmanaged':'La copie locale de Docker Compose est gérée hors de CAB.',
+  'docker-compose-unmanaged':'Le chemin de Docker Compose ne correspond pas à une copie reconnue.',
   'docker-compose-release-unavailable':'La version GitHub de Docker Compose est indisponible.',
   'docker-compose-operation-unavailable':'Le moteur GitHub n’a pas accepté l’opération Compose.',
   'docker-package-removal-outside-plan':'APT indique que le retrait toucherait des paquets hors du moteur Docker.',
@@ -71,30 +72,35 @@ function Receipt({title,operation}:{title:string;operation:Operation}){
     {operation.error&&<p role="status">{issue(operation.error)}</p>}
   </details>
 }
-function Editor({observation,close,submit}:{
+function Editor({observation,close,submit,operateCompose}:{
   observation:Observation;close:()=>void;submit:(value:Settings)=>void
+  operateCompose:(action:'update'|'uninstall')=>void
 }){
-  const [compose,setCompose]=useState(Boolean(observation.compose.version)||!observation.installed&&!observation.compose.path)
+  const [compose,setCompose]=useState(!observation.installed&&!observation.compose.path)
   const [driver,setDriver]=useState(observation.settings?.log_driver??'syslog')
   const [registries,setRegistries]=useState(
     (observation.settings?.insecure_registries??[]).join('\n'))
-  const thirdParty=Boolean(observation.compose.path&&!observation.compose.managed)
   function save(event:FormEvent<HTMLFormElement>){
     event.preventDefault()
-    submit({compose:thirdParty?undefined:compose,log_driver:driver.trim(),
+    submit({compose:observation.compose.path?undefined:compose,log_driver:driver.trim(),
       insecure_registries:registries.split(/\r?\n/).map(entry=>entry.trim()).filter(Boolean)})
   }
   return <Dialog title="Éditer Docker" close={close} closeLabel="Annuler">
     <form onSubmit={save}>
-      <p><label><input type="checkbox" checked={compose} disabled={thirdParty}
-        onChange={event=>setCompose(event.currentTarget.checked)}/> Installer Docker Compose autonome via GitHub</label></p>
-      {thirdParty&&<p>La copie locale de Compose est gérée hors de CAB.</p>}
+      {observation.compose.path?<div>
+        <p>Docker Compose {observation.compose.version??'· version indisponible'}</p>
+        <button type="button" className="secondary-button" disabled={!observation.compose.can_update}
+          onClick={()=>operateCompose('update')}>Mettre à jour Docker Compose</button>
+        <button type="button" className="secondary-button" disabled={!observation.compose.can_remove}
+          onClick={()=>operateCompose('uninstall')}>Désinstaller Docker Compose</button>
+      </div>:<p><label><input type="checkbox" checked={compose}
+        onChange={event=>setCompose(event.currentTarget.checked)}/> Installer Docker Compose via GitHub</label></p>}
       <p><label>Pilote de journalisation <input required value={driver} maxLength={64}
         onChange={event=>setDriver(event.currentTarget.value)}/></label></p>
       <p><label>Registres non sécurisés <textarea value={registries} rows={4}
         aria-describedby="docker-registry-format" onChange={event=>setRegistries(event.currentTarget.value)}/></label></p>
       <p id="docker-registry-format">Vous pouvez retirer une entrée de la liste détectée sur l’hôte.</p>
-      <p><button type="submit">{observation.installed||observation.compose.managed?'Vérifier le plan':'Préparer l’installation'}</button></p>
+      <p><button type="submit">{observation.installed?'Vérifier le plan':'Préparer l’installation'}</button></p>
     </form>
   </Dialog>
 }
@@ -145,12 +151,13 @@ export function DevOpsDocker(){
   const [editing,setEditing]=useState(false)
   const [showDrivers,setShowDrivers]=useState(false)
   const [confirmation,setConfirmation]=useState<Request|null>(null)
+  const [composeAction,setComposeAction]=useState<'update'|'uninstall'|null>(null)
   const observed=query.data
   const operation=observed?.operations[0]
   const allowed=Boolean(observed?.admin&&!observed.busy&&!query.isError)
   function edit(value:Settings){
     setEditing(false)
-    if(observed?.installed||observed?.compose.managed&&value.compose===false){
+    if(observed?.installed){
       setConfirmation({action:'configure',...value})
     }else{
       setConfirmation({action:'install',...value})
@@ -159,7 +166,7 @@ export function DevOpsDocker(){
   function toggle(){
     if(!observed)return
     if(observed.installed)setConfirmation({action:'uninstall'})
-    else setConfirmation({action:'install',compose:!observed.compose.path})
+    else setConfirmation({action:'install',compose:observed.compose.path?undefined:true})
   }
   function sent(){
     setConfirmation(null)
@@ -182,17 +189,19 @@ export function DevOpsDocker(){
         {observed&&!query.isError&&<>
           <dl className="project-configuration-values">
             <Field label="Service Docker">{services[observed.service]??'Indisponible'}</Field>
-            <Field label="Docker Compose autonome">{observed.compose.version??(observed.compose.path?'Version indisponible':'Absent')}</Field>
+            {observed.packages.map(item=><Field key={item.name} label={item.name}>{item.version??'Absent'}</Field>)}
+            <Field label="Docker Compose">{observed.compose.version??(observed.compose.path?'Version indisponible':'Absent')}</Field>
             <Field label="Drivers Nvidia">{observed.nvidia.present
               ?<button className="text-button" type="button" onClick={()=>setShowDrivers(true)}>Oui</button>
               :'Non'}</Field>
-            {observed.packages.map(item=><Field key={item.name} label={item.name}>{item.version??'Absent'}</Field>)}
           </dl>
           {operation&&operation.state!=='completed'&&<Receipt title="Opération Docker" operation={operation}/>}
           {observed.compose.receipt&&<Receipt title="Docker Compose · GitHub" operation={observed.compose.receipt}/>}
         </>}
       </div>
-      {observed&&editing&&<Editor observation={observed} close={()=>setEditing(false)} submit={edit}/>}
+      {observed&&editing&&<Editor observation={observed} close={()=>setEditing(false)} submit={edit}
+        operateCompose={action=>{setEditing(false);setComposeAction(action)}}/>}
+      {composeAction&&<ComposePackageOperation action={composeAction} close={()=>setComposeAction(null)}/>}
       {observed&&showDrivers&&<Dialog title="Drivers Nvidia" close={()=>setShowDrivers(false)}>
         <dl className="project-configuration-values">
           <Field label="Pilote actif">{observed.nvidia.active_version??'Non détecté'}</Field>

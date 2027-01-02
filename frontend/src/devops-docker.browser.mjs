@@ -66,6 +66,9 @@ async function browserAssertions(){
       'Logo Docker devant le titre')
     const row=[...engine.querySelectorAll('.project-configuration-values dt')]
       .find(label=>label.textContent==='docker-compose-plugin')
+    const labels=[...engine.querySelectorAll('.project-configuration-values dt')].map(e=>e.textContent)
+    check(labels.at(-2)==='Docker Compose'&&labels.at(-1)==='Drivers Nvidia',
+      'Dernières lignes Compose et NVIDIA dans cet ordre')
     const service=[...engine.querySelectorAll('.project-configuration-values dt')]
       .find(label=>label.textContent==='Service Docker')
     const css=node=>docker.contentWindow.getComputedStyle(node)
@@ -82,7 +85,16 @@ async function browserAssertions(){
     activation.previousElementSibling.click()
     const editor=await wait('éditeur',()=>doc.querySelector('dialog[open][aria-label="Éditer Docker"]'))
     check(editor.querySelector('textarea').value==='registry.example.test:5000','Configuration existante reprise')
-    editor.querySelector('button[type="button"]').click()
+    const removeCompose=[...editor.querySelectorAll('button')].find(button=>button.textContent==='Désinstaller Docker Compose')
+    const updateCompose=[...editor.querySelectorAll('button')].find(button=>button.textContent==='Mettre à jour Docker Compose')
+    check(removeCompose&&!removeCompose.disabled&&updateCompose&&!updateCompose.disabled,'Reprise Compose détecté')
+    removeCompose.click()
+    const composeDialog=await wait('confirmation Compose',()=>doc.querySelector('dialog[open][aria-label="Docker Compose"]'))
+    const composeConfirm=await wait('retrait Compose activé',()=>composeDialog.querySelector('button[type="submit"]:enabled'))
+    check(composeConfirm.textContent.includes('Désinstaller'),'Confirmation du retrait de la copie détectée')
+    const composeClose=[...composeDialog.querySelectorAll('button')].find(button=>button.textContent==='Fermer')
+    composeClose.click()
+    await wait('fermeture du retrait Compose',()=>!composeDialog.isConnected)
     activation.click()
     const dialog=await wait('confirmation',()=>doc.querySelector('dialog[open][aria-label="Désinstaller Docker"]'))
     await wait('plan de retrait',()=>dialog.textContent.includes('Compose autonome sont conservés'))
@@ -135,10 +147,20 @@ for(const binary of ['/usr/bin/chromium','/usr/bin/firefox']){
       json({changes:[],has_more:false})
     }else if(path==='/api/v1/devops/docker'){
       json({admin:true,installed:true,busy:false,packages,service:'active',toolkit:'1.20',
-        compose:{version:'5.8.1',path:'/usr/local/bin/docker-compose',managed:false,receipt:null},
+        compose:{version:'5.8.1',path:'/usr/local/bin/docker-compose',can_remove:true,can_update:true,receipt:null},
         nvidia:{present:true,active_version:'620.1',packages:[{name:'nvidia-driver',architecture:'amd64',version:'620.1'}]},
         settings:{log_driver:'syslog',insecure_registries:['registry.example.test:5000']},
         operations:[{id:'docker-fixture-receipt',state:motorState,error:motorState==='failed'?'Erreur APT':null}]})
+    }else if(path==='/api/v1/devops/github-packages'){
+      json({admin:true,packages:[{repository:'docker/compose',url:'https://github.com/docker/compose',
+        name:'Docker Compose',major:null,asset:'docker-compose-linux-{arch}',member:'docker-compose',
+        metadata_revision:0,outdated:true,error:null,checked_at:null,operations:[],
+        local:{managed:false,version:'5.8.1',path:'/usr/local/bin/docker-compose',adoption:{kind:'binary'}},
+        remote:{tag:'v5.8.2',version:'5.8.2',name:'docker-compose-linux-x86_64',sha256:'fixture',size:1},
+        update_digest:'fixture-update',remove_digest:'fixture-remove'}]})
+    }else if(path==='/api/v1/devops/github-packages/docker/compose/operations'){
+      mutations++
+      json({id:'github-fixture',state:'pending'})
     }else if(path==='/api/v1/devops/docker/plan'){
       json({digest:'fixture',plan:{packages:packages.map(row=>row.name),repositories:[],containers:[],changes:[],
         daemon:null,compose:null}})
