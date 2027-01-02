@@ -401,3 +401,85 @@ class LocalFinalizationTests(unittest.TestCase):
                         'from cab_platform.core.tests_local_finalization import historical_sweep; historical_sweep()'],
                        check=True, timeout=20)
         self.assert_terminal(receipt)
+
+
+class PermanentRecoveryEvidenceTests(unittest.TestCase):
+    def setUp(self):
+        from datetime import UTC, datetime, timedelta
+
+        self.start = datetime(2026, 12, 31, 12, tzinfo=UTC)
+        self.end = self.start + timedelta(seconds=2)
+        self.sha = 'a' * 64
+        self.successor = SimpleNamespace(actor_id=7, configuration={}, project=SimpleNamespace(identifier='cab'))
+        self.package = SimpleNamespace(updated=self.start, receipt={'verified': True, 'package_sha256': self.sha})
+        self.delivery = SimpleNamespace(pk=14, version='4.33.0', steps=Mock())
+        self.delivery.steps.filter.return_value.first.return_value = self.package
+        self.receipt = {'receipt_id': 'sealed', 'artifact_groups': {'package': self.sha}}
+
+    def test_existing_manual_installation_is_unique_and_receipt_is_not_modified(self):
+        from . import recovery_replay
+
+        update = SimpleNamespace(pk='manual-cabu')
+        with patch.object(recovery_replay.SystemUpdate.objects, 'filter') as query:
+            manual = query.return_value.filter.return_value.exclude.return_value
+            manual.order_by.return_value = [update]
+            result = recovery_replay.reuse_installation_receipt(self.successor, self.delivery, self.receipt)
+            self.assertEqual(result, update.pk)
+            query.assert_called_once_with(actor_id=7, state='OK', target_version='4.33.0')
+            self.assertEqual(query.return_value.filter.call_args.kwargs['result__package_sha256'], self.sha)
+            manual.order_by.return_value = [update, SimpleNamespace(pk='another')]
+            with self.assertRaisesRegex(commands.Refused, 'recovery-replay-installation-unproven'):
+                recovery_replay.reuse_installation_receipt(self.successor, self.delivery, self.receipt)
+
+    def test_old_zero_duration_uses_only_the_matching_validation_event(self):
+        from cab_platform import cycle_tokens
+
+        entry = {'attempt': 3, 'validated': True, 'cab': {'reused_delivery': {'delivery_id': 14}},
+                 'token_tracking_passage': 8}
+        run = SimpleNamespace(pk=5, cycle_steps=12, configuration={
+            'cycle_profile': 'publication-12-v1', 'stage_protocol': {'active': {'11': entry}}})
+        event = Mock()
+        event.values_list.return_value = [self.end]
+        with (patch.object(cycle_tokens.ChangeStageIteration.objects, 'filter') as passages,
+              patch.object(cycle_tokens.Event.objects, 'filter', return_value=event) as events):
+            row = SimpleNamespace(started_at=self.start, ended_at=self.start)
+            passages.return_value.first.return_value = row
+            self.assertEqual(cycle_tokens.reused_publication_pricing_ends(run), {8: self.end})
+            self.assertEqual(events.call_args.kwargs['data__result__attempt'], 3)
+            self.assertEqual(row.ended_at, self.start)
+            event.values_list.return_value = []
+            self.assertEqual(cycle_tokens.reused_publication_pricing_ends(run), {})
+            event.values_list.return_value = [self.end, self.end]
+            self.assertEqual(cycle_tokens.reused_publication_pricing_ends(run), {})
+
+    def test_retained_archive_links_existing_update_before_creating_the_archive(self):
+        from inspect import unwrap
+
+        from . import run_lifecycle
+
+        run = SimpleNamespace(run_id='reprise', project_id='project', session_id='session', generation=1,
+                              state='CLOSED', configuration={})
+        update = {'state': 'REUSED', 'request_id': 'manual-cabu', 'delivery_id': self.delivery.pk}
+        proof = {'evaluation_digest': self.sha, 'archive_allowed': True, 'reasons': [],
+                 'archive_worktree': {'state': 'RETAINED', 'installation': update}}
+        run.save = Mock()
+
+        def create_archive(**kwargs):
+            self.assertEqual(run.configuration['post_close_update'], update)
+            self.assertEqual(kwargs['evidence']['evaluation'], proof)
+            return SimpleNamespace(pk=1, created=self.end)
+
+        with (patch.object(run_lifecycle, 'scoped', return_value=run),
+              patch.object(run_lifecycle, 'evaluate', return_value=proof),
+              patch.object(run_lifecycle.SessionArchive.objects, 'filter') as existing,
+              patch.object(run_lifecycle.SessionArchive.objects, 'create', side_effect=create_archive),
+              patch('cab_platform.core.models.SessionProjection.objects.get',
+                           return_value=SimpleNamespace(stage_progress={'total':12,'completed':12})),
+              patch('cab_platform.session_stage_progress.require_complete_archive'),
+              patch.object(run_lifecycle.c, 'event')):
+            existing.return_value.first.return_value = None
+            receipt = unwrap(run_lifecycle.archive_session)(object(), {
+                'project_id': 'project', 'run_id': run.run_id, 'request_id': 'archive-retained',
+                'evaluation_digest': self.sha, 'retain_worktree': True})
+            self.assertTrue(receipt['archived'])
+            run.save.assert_called_once_with(update_fields=['configuration'])

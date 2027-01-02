@@ -107,6 +107,63 @@ def _project_coverage(run, stop, delivery, archive, plan):
             'qualifications': _qualifications(run, revision, plan), 'archive_path': origin_archive}
 
 
+def reuse_installation_receipt(successor, delivery, closure, *, requested=None):
+    """Retrouve une installation existante après vérification de son origine."""
+    reason = 'recovery-replay-installation-unproven'
+    digest = closure.get('artifact_groups', {}).get('package')
+    c.require(isinstance(digest, str) and re.fullmatch(r'[0-9a-f]{64}', digest), reason)
+    bound = successor.configuration.get('post_close_update') or {}
+    update_id = bound.get('request_id')
+    c.require(not requested or not update_id or requested == update_id, reason)
+    updates = SystemUpdate.objects.filter(actor_id=successor.actor_id, state='OK',
+                                           target_version=delivery.version)
+    linked_id = update_id or requested
+    linked = updates.filter(pk=linked_id).first() if linked_id else None
+    if linked is not None and linked.result.get('delivery_proof'):
+        reference = linked.result['delivery_proof']
+        c.require(isinstance(reference, dict) and linked.result.get('verified') is True
+                  and reference.get('delivery_id') == delivery.pk
+                  and reference.get('package_sha256') == digest
+                  and reference.get('closure_receipt') == closure['receipt_id'], reason)
+        return linked.pk
+    if update_id:
+        c.require(bound.get('state') == 'REUSED' and bound.get('delivery_id') == delivery.pk
+                  and bound.get('closure_receipt') == closure['receipt_id']
+                  and bound.get('package_sha256') == digest, reason)
+
+    c.require(successor.project.identifier == 'cab', reason)
+    package = delivery.steps.filter(key='verify:package', state='COMPLETED').first()
+    c.require(package is not None and package.receipt.get('verified') is True
+              and package.receipt.get('package_sha256') == digest, reason)
+    # Un reçu étranger, associé à une autre livraison, incomplet ou équivoque ne peut pas servir.
+    manual = updates.filter(created__gte=package.updated, result__verified=True, result__package_state='OK',
+        result__version=delivery.version, result__package_sha256=digest).exclude(result__has_key='delivery_proof')
+    if linked_id:
+        manual = manual.filter(pk=linked_id)
+    matches = list(manual.order_by('pk')[:2])
+    c.require(len(matches) == 1, reason)
+    return matches[0].pk
+
+
+def transferred_workspace_proof(run, successor):
+    """Le successeur conserve la copie physique qui lui a déjà été transférée."""
+    from cab_platform.git_workspaces import KEY as WORKTREE
+
+    original = run.configuration.get(WORKTREE)
+    if not original:
+        return None
+    current = successor.configuration.get(WORKTREE, {})
+    c.require(original.get('state') == 'TRANSFERRED'
+              and original.get('destination_run') == successor.run_id
+              and current.get('run_id') == successor.run_id
+              and all(original.get(key) == current.get(key) for key in ('root', 'branch', 'identity', 'target'))
+              and Event.objects.filter(run=successor, kind='git-worktree-adopted',
+                  data__previous_run=run.run_id, data__root=original['root'],
+                  data__branch=original['branch'], data__identity=original['identity']).exists(),
+              'recovery-replay-worktree-transfer-unproven')
+    return original
+
+
 def delivery_proof(run, successor, *, development=False):
     from .run_lifecycle import archive_state, terminal_proof
 
@@ -163,12 +220,7 @@ def delivery_proof(run, successor, *, development=False):
 
     update_id = None
     if plan.policy.get('post_close_cabu'):
-        update_id = successor.configuration.get('post_close_update', {}).get('request_id')
-        update = SystemUpdate.objects.filter(pk=update_id, state='OK', target_version=delivery.version).first()
-        c.require(update is not None and update.result.get('verified') is True
-                  and update.result.get('delivery_proof', {}).get('delivery_id') == delivery.pk
-                  and update.result['delivery_proof'].get('package_sha256') == closure['artifact_groups'].get('package'),
-                  'recovery-replay-installation-unproven', 409)
+        update_id = reuse_installation_receipt(successor, delivery, closure)
     if development:
         coverage = development_coverage(run, successor, source_plan, closure, archive)
     return {'recovery_run':successor.run_id,'closure_receipt':closure['receipt_id'],
@@ -562,11 +614,13 @@ def admission(run, successor):
               'recovery-replay-original-protected', 409)
     delivered = delivery_proof(run, successor)
     sources = verify_sources(run, delivered, current.get('reservations', {}).get('write_paths', []))
+    transferred = transferred_workspace_proof(run, successor)
     payload = {'project_id':run.project_id,'run_id':run.run_id,'session_id':run.session_id,
                'generation':run.generation,'stage':run.stage,'attempt':current['attempt'],
                'blocked_receipt':closure['receipt_id'],'blocked_digest':c.digest(closure),
                'framing_digest':run.mandate['framing_digest'],'policy_digest':plan.digest,
-               'delivery':delivered,'sources':sources}
+               'delivery':delivered,'sources':sources,
+               **({'transferred_worktree': transferred} if transferred else {})}
     return {**payload,'evidence_digest':c.digest(payload)}
 
 
@@ -606,6 +660,11 @@ def command(actor, data, *, resume=False):
         KEY:{'admission':proof, 'blocked_step':old, 'blocked_receipt':original},
         STAGES:{**protocol, 'current':boundary, 'active':{**protocol['active'],str(run.stage):boundary}}}
     run.configuration.pop('blocked_closure', None)
+    if proof.get('transferred_worktree'):
+        from cab_platform.git_workspaces import KEY as WORKTREE
+
+        # Le pointeur n'est plus une copie active de ce RUN. La preuve scellée le conserve.
+        run.configuration.pop(WORKTREE)
     run.review = {key:value for key,value in run.review.items() if key != 'closure'}
     run.state = 'WORKING'
     run.save(update_fields=['configuration','review','state','updated'])
@@ -620,9 +679,21 @@ def command(actor, data, *, resume=False):
 
 
 def implementation(run):
+    from cab_platform.transports.sandbox import canonical_runtime_roots
+
     record = run.configuration[KEY]
     paths = record['blocked_step'].get('reservations', {}).get('write_paths', [])
-    return verify_sources(run, record['admission']['delivery'], paths)
+    proof = verify_sources(run, record['admission']['delivery'], paths)
+    roots = run.mandate.get('runtime_roots', [])
+    canonical = canonical_runtime_roots(roots)
+    if canonical != roots:
+        c.repair_runtime_roots(run.actor, {
+            'project_id': run.project_id, 'run_id': run.run_id,
+            'request_id': 'RECOVERY-RUNTIME-ROOTS-' + str(run.pk),
+            'expected_framing_digest': run.mandate['framing_digest'], 'runtime_roots': canonical,
+        })
+        run.refresh_from_db(fields=['mandate'])
+    return proof
 
 
 def attach_publication(run, attempt):

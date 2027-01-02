@@ -171,7 +171,59 @@ def blocked_archive_proof(run):
     return {'kind': 'blocked', 'receipt': receipt}
 
 
-def evaluate(run, *, lock_archive_index=False):
+def retained_worktree_evidence(run, worktree, index, installation_id):
+    """Autorise l'archivage explicite d'une session dont la copie doit rester sur place."""
+    from .models import GitDelivery, SystemUpdate
+    from .recovery_replay import reuse_installation_receipt
+    from cab_platform.git_workspaces import sealed_publication_matches, view
+
+    reason = 'session-archive-retained-worktree-unproven'
+    c.require(run.state == 'CLOSED' and run.mode in ('direct', 'piloted')
+              and index is not None and index['state'] == 'RETIRED'
+              and all(worktree.get(key) is True for key in ('on_disk', 'registered', 'private_ref')), reason)
+    plan = run.finalization_plan
+    receipt = terminal_proof(run)['receipt']
+    c.require(plan.phase == 'CLOSED' and plan.receipt == receipt and plan.digest == c.digest(plan.policy)
+              and receipt.get('delivered') is True, reason)
+    deliveries = [item for item in GitDelivery.objects.filter(run=run, state='COMPLETED')
+                  if item.commit_oid and sealed_publication_matches(item, receipt)]
+    c.require(len(deliveries) == 1, reason)
+    delivery = deliveries[0]
+    intent = delivery.plan.get('worktree_retirement', {})
+    deferral = intent.get('deferral', {})
+    current = view(run)
+    c.require(intent.get('state') == 'RETAINED' and intent.get('reason') == 'git-alignment-worktree-local-content'
+              and current.get('state') == 'PREPARED' and intent.get('identity') == current.get('identity')
+              and deferral.get('worktree') == worktree['root'] == current.get('root')
+              and deferral.get('branch') == worktree['branch'] == current.get('branch')
+              and deferral.get('commit') == delivery.commit_oid and intent.get('target') == current.get('target')
+              and Event.objects.filter(run=run, kind='git-worktree-retirement-reconciled',
+                  data__delivery_id=delivery.pk, data__state='RETAINED', data__reason=intent['reason']).exists(), reason)
+
+    evidence = {**worktree, 'state': 'RETAINED', 'identity': current['identity'],
+                'delivery_id': delivery.pk, 'commit': delivery.commit_oid, 'retirement': intent['reason']}
+    if plan.policy.get('post_close_cabu'):
+        if installation_id is not None:
+            c.identifier(installation_id)
+        update = SystemUpdate.objects.get(pk=reuse_installation_receipt(
+            run, delivery, receipt, requested=installation_id))
+        digest = receipt['artifact_groups']['package']
+        evidence['installation'] = {'state': 'REUSED', 'request_id': update.pk, 'version': delivery.version,
+                                    'delivery_id': delivery.pk, 'closure_receipt': receipt['receipt_id'],
+                                    'package_sha256': digest, 'receipt_digest': c.digest(update.result)}
+    else:
+        c.require(installation_id is None, 'session-archive-existing-installation-unexpected')
+    return evidence
+
+
+def retained_archive_arguments(data):
+    keep = data.get('retain_worktree', False)
+    update = data.get('existing_update_request_id')
+    c.require(type(keep) is bool and (keep or update is None), 'session-archive-retention-fields-invalid', 400)
+    return keep, update
+
+
+def evaluate(run, *, lock_archive_index=False, retain_worktree=False, existing_update_request_id=None):
     result={'project_id':run.project_id,'run_id':run.run_id,'state':run.state,'suspension':run.suspension,'action':'blocked','reasons':[],'archive_allowed':False,'historical':False}
     from .models import FinalizationPlan
     from .run_replacement import CANCELLED, closed_recovery
@@ -227,7 +279,11 @@ def evaluate(run, *, lock_archive_index=False):
             worktree = archive_retirement_status(run)
             if worktree is not None:
                 result['archive_worktree'] = worktree
-                c.require(worktree['state'] != 'PENDING', ARCHIVE_WORKTREE_PENDING, details=worktree)
+                if worktree['state'] == 'PENDING' and retain_worktree:
+                    result['archive_worktree'] = retained_worktree_evidence(
+                        run, worktree, index, existing_update_request_id)
+                else:
+                    c.require(worktree['state'] != 'PENDING', ARCHIVE_WORKTREE_PENDING, details=worktree)
         if run.state == 'BLOCKED':
             proof = blocked_archive_proof(run)
             result.update(action='closed', terminal=proof, archive_allowed=True)
@@ -283,6 +339,10 @@ def scoped(actor,data,*,lock=False):
 
 def recheck(actor,data,*,automatic=False):
     run=Run.objects.get(project_id=data['project_id'],run_id=data['run_id']) if automatic else scoped(actor,data)
+    keep, update = retained_archive_arguments(data)
+    if keep:
+        c.require(not automatic and run.state == 'CLOSED', 'session-archive-retained-worktree-unproven')
+        return evaluate(run, retain_worktree=True, existing_update_request_id=update)
     evaluation=evaluate(run)
     if evaluation['action']=='retire-service':
         from .session_cleanup import retire
@@ -315,7 +375,9 @@ def archive_session(actor,data):
     if existing:
         c.require(existing.request_id==request and existing.evidence.get('evaluation', {}).get('evaluation_digest') == data.get('evaluation_digest'),'session-archive-receipt-conflict')
         return {'archived':True,'request_id':request,'run_id':run.run_id,'at':existing.created.isoformat()}
-    evaluation=evaluate(run, lock_archive_index=True)
+    keep, update = retained_archive_arguments(data)
+    evaluation=evaluate(run, lock_archive_index=True, retain_worktree=keep,
+                        existing_update_request_id=update)
     if ARCHIVE_INDEX_OPEN in evaluation['reasons']:
         raise c.Refused(ARCHIVE_INDEX_OPEN, details={'index': evaluation['archive_index']})
     if ARCHIVE_WORKTREE_PENDING in evaluation['reasons']:
@@ -325,6 +387,15 @@ def archive_session(actor,data):
         require_complete_archive(run)
     c.require(run.state in ('CLOSED', 'BLOCKED') and evaluation['archive_allowed'],'session-not-archivable')
     c.require(data.get('evaluation_digest')==evaluation['evaluation_digest'],'closure-evaluation-stale')
+    if keep:
+        retained = evaluation.get('archive_worktree', {})
+        c.require(retained.get('state') == 'RETAINED', 'session-archive-retained-worktree-unproven')
+        installation = retained.get('installation')
+        if installation:
+            # L'archive et le rattachement sont atomiques : le worker ne peut pas redemander CABU.
+            run.configuration = {**run.configuration, 'post_close_update': installation}
+            run.save(update_fields=['configuration'])
+            c.event(run, 'post-close-cabu-existing-receipt-linked', installation)
     row=SessionArchive.objects.create(run=run,actor=actor,request_id=request,evidence={'identity':{'project_id':run.project_id,'run_id':run.run_id,'session_id':run.session_id,'generation':run.generation},'evaluation':evaluation})
     c.event(run,'session-archived',{'request_id':request,'archive_id':row.pk})
     from cab_platform.session_stage_progress import incomplete

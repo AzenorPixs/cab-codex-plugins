@@ -21,6 +21,9 @@ export function ClosedRecoveryLink({projectId,recovery}:{projectId:string;recove
 const reasons:Record<string,string>={
   'session-git-index-protected':'L’index Git de cette session doit être conservé tant que sa livraison n’est pas confirmée.',
   'session-archive-index-open':'L’archivage est bloqué car l’index Git de la session est encore ouvert.',
+  'session-worktree-retirement-pending':'Le worktree est encore présent dans Git.',
+  'session-archive-retained-worktree-unproven':'La conservation du worktree ne dispose pas de preuves concordantes.',
+  'recovery-replay-installation-unproven':'Aucun reçu d’installation vérifié ne correspond de façon unique à la livraison.',
   'session-not-closed':'La session doit être clôturée sur preuves avant suppression.',
   'session-delete-protected':'Les conditions de suppression ne sont pas réunies.',
   'session-delete-preview-stale':'Les liens ont changé. Fermez cette fenêtre et vérifiez à nouveau.',
@@ -175,16 +178,23 @@ export function SessionActions({projectId,runId,evaluation}:{projectId:string;ru
     }
   }
 
-  async function archive(){
-    if(!evaluation?.evaluation_digest)return
+  async function archive(retainWorktree=false){
+    if(!retainWorktree&&!evaluation?.evaluation_digest)return
     setPending(true)
     setError('')
+    let proof=evaluation
     try{
-      await api('command',{name:'session.archive',data:{project_id:projectId,run_id:runId,evaluation_digest:evaluation.evaluation_digest,request_id:'WEB-ARCHIVE-'+request.current}})
+      const data={project_id:projectId,run_id:runId,...(retainWorktree?{retain_worktree:true}:{})}
+      if(retainWorktree)proof=await api<Evaluation>('command',{name:'run.reevaluate',data})
+      if(!proof?.archive_allowed||!proof.evaluation_digest){
+        throw new Error(proof?.reasons.map(reasonText).join(' ')||'Preuves d’archivage indisponibles.')
+      }
+      await api('command',{name:'session.archive',data:{...data,evaluation_digest:proof.evaluation_digest,
+        request_id:(retainWorktree?'WEB-ARCHIVE-RETAIN-':'WEB-ARCHIVE-')+request.current}})
       await refresh()
     }catch(failure){
       setError(failure instanceof Error?reasonText(failure.message):'Archivage refusé.')
-      setView(evaluation)
+      setView(proof)
       showOverview()
     }finally{
       setPending(false)
@@ -228,6 +238,12 @@ export function SessionActions({projectId,runId,evaluation}:{projectId:string;ru
   return <div className="session-actions">
     <button type="button" className={'lifecycle-icon '+tone} disabled={pending} aria-label={'Réactualiser '+runId} title={hint} onClick={()=>void recheck()}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="M20 7V3l-3 3a8 8 0 1 0 3 9M8 12l3 3 5-6"/></svg></button>
     {evaluation?.archive_allowed&&<button type="button" className="lifecycle-icon ready" disabled={pending} aria-label={'Archiver la session '+runId} title="Archiver cette session clôturée" onClick={()=>void archive()}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="M4 8h16v12H4zM3 4h18v4H3zM9 12h6"/></svg></button>}
+    {evaluation?.state==='CLOSED'&&evaluation.reasons.includes('session-worktree-retirement-pending')&&
+      <button type="button" className="lifecycle-icon" disabled={pending}
+        aria-label={'Archiver la session en conservant le worktree '+runId}
+        title="Archiver et conserver le worktree" onClick={()=>void archive(true)}>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="M4 8h16v12H4zM3 4h18v4H3zM9 12h6"/></svg>
+      </button>}
     <SessionTrash projectId={projectId} runId={runId}/>
     <dialog ref={overview} className="lifecycle-dialog session-refresh-overview" aria-label="Réactualisation de la session">
       <h2>Réactualisation de la session</h2>

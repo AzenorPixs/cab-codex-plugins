@@ -29,11 +29,12 @@ Change : `enable-shared-ted-web-generations` · état local : `archived`. Les va
 | coder | codex | N/A | N/A |
 
 
-Provenance : change-periods:66b2b02239931398c0174ed51eb3e11df128f2cdfa31da4b8772a89bf51f963e
+Provenance : change-periods:1151b9ea93fda3f05e6d0cc061be3e5e48948c92cf3111537327e8a6671138a3
 
 | RUN | Rôle | Session | Fin native | Travail (s) | Entrants | Sortants | Cache lu | Cache écrit |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | SCM-SHARED-TED-WEB-GENERATIONS-20270102-REPRISE | coder | 01a2d0e1-bb0e-7a81-81de-83c6d09d4989 | 2027-01-02T10:42:17.589000+00:00 | 1403.1239799999998 | 46283198 | 46336 | 46158854 | 0 |
+| SCM-SHARED-TED-WEB-GENERATIONS-20270102 | coder | 01a2d0e1-bb0e-7a81-81de-83c6d09d4989 | 2027-01-02T11:45:47.362000+00:00 | 4436.740324 | 166574461 | 145282 | 166215955 | 0 |
 
 
 ## 2. Messages et outils
@@ -64,8 +65,8 @@ Provenance : change-periods:66b2b02239931398c0174ed51eb3e11df128f2cdfa31da4b8772
 | Commandes exécutées | N/A | Mesure absente ou périmètre exhaustif non identifiable |
 | Commandes réussies | N/A | Mesure absente ou périmètre exhaustif non identifiable |
 | Commandes en échec | N/A | Mesure absente ou périmètre exhaustif non identifiable |
-| Tests exécutés dans le bilan final | 81 | Reçus de runners unittest terminés, référencés par la revue ; aucune déclaration LLM. |
-| Tests finaux réussis | 81 | Reçus de runners unittest terminés, référencés par la revue ; aucune déclaration LLM. |
+| Tests exécutés dans le bilan final | 135 | Reçus de runners unittest terminés, référencés par la revue ; aucune déclaration LLM. |
+| Tests finaux réussis | 135 | Reçus de runners unittest terminés, référencés par la revue ; aucune déclaration LLM. |
 | Tests finaux échoués | 0 | Reçus de runners unittest terminés, référencés par la revue ; aucune déclaration LLM. |
 | Fichiers ayant passé un contrôle syntaxique | N/A | Mesure absente ou périmètre exhaustif non identifiable |
 | Validations OpenSpec standard réussies | N/A | Mesure absente ou périmètre exhaustif non identifiable |
@@ -97,4 +98,4 @@ Provenance : change-periods:66b2b02239931398c0174ed51eb3e11df128f2cdfa31da4b8772
 
 
 <!-- CAB_STATISTICS_CURRENT_END -->
-<!-- CAB_STATISTICS_DOCUMENT_V1 {"content_sha256": "cf1b441b8ec3ac95a8aeecd17888f0c8e68476165553a7bf1d843b7c07fc404f", "generated_at": "2027-01-02T10:42:56.198299+00:00", "revision": "cf1b441b8ec3ac95a8aeecd17888f0c8e68476165553a7bf1d843b7c07fc404f", "scope": "change"} -->
+<!-- CAB_STATISTICS_DOCUMENT_V1 {"content_sha256": "b92eb4db03c9904a30c0a6743646db75f592dc8be46f2edb1c256a5790aef92b", "generated_at": "2027-01-02T11:46:22.887588+00:00", "revision": "b92eb4db03c9904a30c0a6743646db75f592dc8be46f2edb1c256a5790aef92b", "scope": "change"} -->

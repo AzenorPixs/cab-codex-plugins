@@ -249,6 +249,28 @@ def _cost_counts(run):
     return counts
 
 
+def reused_publication_pricing_ends(run):
+    """Dérive la borne d'un ancien rattachement instantané, sans réécrire son passage."""
+    from .change_stage_metrics import number_for
+    from .core.commands import digest
+
+    number = number_for(run, 'publication')
+    entry = run.configuration.get('stage_protocol', {}).get('active', {}).get(str(number), {})
+    attempt = entry.get('attempt')
+    passage_id = entry.get('token_tracking_passage')
+    if not (entry.get('validated') and entry.get('cab', {}).get('reused_delivery') and attempt and passage_id):
+        return {}
+    reference = digest([run.pk, 'phase', 'publication-stage-' + str(attempt)])
+    row = ChangeStageIteration.objects.filter(run=run, pk=passage_id, reference=reference,
+        asynchronous=True, stage__key='publication', state='COMPLETED').first()
+    if not row or row.started_at is None or row.ended_at != row.started_at:
+        return {}
+    validations = list(Event.objects.filter(run=run, kind='stage-agent-validated',
+        data__result__stage=number, data__result__attempt=attempt, data__result__validated=True,
+        created__gt=row.started_at).values_list('created', flat=True)[:2])
+    return {passage_id: validations[0]} if len(validations) == 1 else {}
+
+
 def store_session_agents(run, sources):
     """Conserve les réglages natifs applicables aux tours qui recoupent un passage."""
     if not sources or not run.coding_session_id:
@@ -256,6 +278,7 @@ def store_session_agents(run, sources):
     passages=ChangeStageIteration.objects.filter(run=run,parent__isnull=True,started_at__isnull=False).exclude(
         state__in=('SKIPPED','NOT_REQUESTED'))
     now=timezone.now()
+    pricing_ends = reused_publication_pricing_ends(run)
     pending={}
     observed=set()
     for role, trace, observations in sources:
@@ -266,9 +289,10 @@ def store_session_agents(run, sources):
         intervals.extend((start,now) for start in unfinished)
         for passage in passages:
             candidates={}
+            passage_end = pricing_ends.get(passage.pk, passage.ended_at)
             for start,end in intervals:
                 beginning=max(start,passage.started_at)
-                ending=min(end,passage.ended_at or now)
+                ending=min(end,passage_end or now)
                 if beginning>=ending:
                     continue
                 left=bisect_left(stamps,beginning)
@@ -285,7 +309,7 @@ def store_session_agents(run, sources):
                     segments.append((stamp,settings))
             for index,(stamp,settings) in enumerate(segments):
                 beginning=stamp if index else passage.started_at
-                ending=segments[index+1][0] if index+1<len(segments) else passage.ended_at
+                ending=segments[index+1][0] if index+1<len(segments) else passage_end
                 pending[(passage.pk,role,*settings,beginning)]=ending
     if not pending:
         return False
@@ -327,14 +351,16 @@ def store_cycle_costs(run, session):
     by_passage = defaultdict(list)
     for agent in agents:
         by_passage[agent.stage_passage_id, agent.role].append(agent)
+    pricing_ends = reused_publication_pricing_ends(run)
     for key, rows in by_passage.items():
         passage = rows[0].stage_passage
+        passage_end = pricing_ends.get(passage.pk, passage.ended_at)
         if (rows[0].observed_at != passage.started_at
-                or rows[-1].ended_at not in (None, passage.ended_at)
+                or rows[-1].ended_at not in (None, passage_end)
                 or any(left.ended_at != right.observed_at for left, right in zip(rows, rows[1:]))):
             continue
         for agent in rows:
-            end = agent.ended_at or passage.ended_at or now
+            end = agent.ended_at or passage_end or now
             duration = (end - agent.observed_at) // microsecond
             if duration <= 0:
                 continue

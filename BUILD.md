@@ -1,4 +1,4 @@
-Version : 4.31.17
+Version : 4.32.0
 
 La migration `0039_ccab_incident_table` renomme la table des incidents en `ccab`. Elle conserve les identifiants, relations, preuves, claims et résolutions. Sauvegarder avant migration et vérifier l’empreinte canonique complète du registre avant/après à une frontière coordonnée.
 
@@ -106,6 +106,25 @@ Quand le dossier d’un RUN bloqué contient déjà les écritures de son
 index PENDING, la préparation du RUN de reprise vérifie le reçu de
 clôture et les empreintes, puis rattache le worktree et l’index ensemble.
 La base et les effets préexistants restent protégés.
+
+### Réutiliser une installation et conserver un worktree archivé
+
+Une reprise après livraison vérifie d'abord le reçu CABU déjà lié. Une
+installation manuelle peut servir de preuve lorsque le propriétaire, la
+version, l'empreinte du paquet vérifié et la chronologie concordent.
+Les reçus et les constats de refus restent consultables dans leur RUN.
+
+Une session clôturée peut être archivée avec l'action « Archiver et
+conserver le worktree » lorsque le dossier de publication atteste sa
+conservation et que l'index est retiré. L'aperçu établit la copie et le
+reçu d'installation retenus. Lorsque CABU a déjà été vérifié, l'association
+du reçu et l'archive sont enregistrées ensemble.
+
+Le coût du passage Publication porte sur les contrôles exécutés dans le
+RUN qui réutilise la livraison. Pour une ancienne fenêtre de durée nulle,
+la projection peut être recalculée par « Réactualiser la session » si les
+événements d'ouverture et de validation concordent. Les reçus et dates
+scellées restent inchangés.
 
 ### Recette TED Web partagée
 

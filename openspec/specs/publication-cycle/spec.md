@@ -534,6 +534,12 @@ CAB MUST calculer le montant en dollars par rôle et catégorie du passage à pa
 - **THEN** CAB répartit les tokens déclarés pour chaque catégorie au prorata de la durée des segments du rôle, applique le tarif de chaque segment et arrondit seulement la somme avant de l’enregistrer et de la diffuser via Electric
 - **AND** une catégorie reste sans montant si des tokens positifs rencontrent un segment de durée positive dont le tarif est indisponible, tandis que zéro token déclaré produit un montant nul.
 
+#### Scenario: Publication déjà effectuée
+
+- **WHEN** un passage rattache une livraison existante et attend la validation de l’agent
+- **THEN** CAB MUST mesurer ce passage jusqu’à sa validation, en préservant la date et les preuves du rattachement
+- **AND** pour une ancienne fenêtre nulle, la projection du coût MUST utiliser exclusivement les événements d’ouverture et de validation concordants du même passage, sans modifier les dates scellées ni les tokens natifs
+
 ### Requirement: Garde-fou de télémétrie par passage
 
 CAB MUST vérifier les modèles et compteurs natifs par rôle et passage. Un temps agent alloué, même inférieur à une seconde, avec un modèle manquant ou aucun compteur positif MUST être signalé. CAB MUST conserver une preuve du signalement. Les valeurs inconnues restent distinctes de zéro.
@@ -1993,7 +1999,7 @@ CAB MUST inscrire le retrait différé dans le reçu d'origine avec le commit in
 #### Scenario: Retrait encore en attente lors de l’archivage définitif
 
 - **GIVEN** la clôture du RUN et l’archive OpenSpec préparée pour un change terminé
-- **WHEN** la copie privée existe sur disque, reste inscrite dans Git ou conserve sa branche de session
+- **WHEN** la copie privée existe sur disque, reste inscrite dans Git ou conserve sa branche de session et aucune conservation explicite n'est admissible
 - **THEN** CAB MUST bloquer l’archivage définitif de la session et afficher le retrait restant
 - **AND** CAB MUST conserver la publication, la copie locale et les reçus existants
 - **AND** CAB MUST reprendre l’archivage et l’activation automatique admissibles après retrait vérifié, sur le même RUN et paquet
@@ -2016,6 +2022,13 @@ CAB MUST inscrire le retrait différé dans le reçu d'origine avec le commit in
 - **WHEN** l’identité, la présence d’un propriétaire, le change ouvert, le reçu successeur, la sauvegarde ou le contenu observé diverge
 - **THEN** CAB MUST refuser l’effet restant et préserver la copie et les reçus
 - **AND** une reprise MUST retrouver le même reçu et vérifier les preuves avant chaque retrait restant.
+
+#### Scenario: Archivage avec conservation explicite
+
+- **WHEN** la session est clôturée, la livraison et la conservation du worktree sont attestées et le demandeur choisit la conservation sur un aperçu valide
+- **THEN** CAB MUST archiver en conservant le dossier, son rattachement et sa branche
+- **AND** si une activation post-clôture est requise et déjà attestée, CAB MUST rattacher le reçu existant dans la même transaction que l’archivage
+- **AND** CAB MUST retrouver le même reçu à demande identique et refuser un aperçu périmé ou un effet non réconcilié
 
 ### Requirement: Reprise de qualification après rétablissement de l’accès au worktree
 

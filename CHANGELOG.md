@@ -1,5 +1,12 @@
 # Historique des versions
 
+## 4.33.0 - 2027-01-02-12-24 - Publié
+
+    - 2027-01-02-12-24 - preserve-evidence-during-run-recovery-and-worktree-retention
+        * Reprendre le RUN d’origine sur les reçus de livraison et d’installation déjà vérifiés.
+        * Archiver sur décision explicite avec conservation attestée du worktree et du reçu CABU existant.
+        * Tarifer la validation qui suit le rattachement d’une livraison et recalculer la projection historique quand ses bornes sont attestées.
+
     - 2027-01-02-11-29 - install-and-manage-dive-from-devops-docker
         * Installer Dive via son paquet Debian issu de GitHub et refléter son état dans DevOps Docker.
         * Ajouter les opérations Dive dans Éditer Docker et nettoyer les téléchargements GitHub sous /tmp.

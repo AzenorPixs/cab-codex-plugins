@@ -4450,6 +4450,18 @@ CAB MUST permettre de rouvrir le RUN d’origine à son étape d’arrêt lorsqu
 - **WHEN** le RUN d’origine est arrêté à Publication et qu’une livraison liée atteste la même révision qualifiée et les artefacts attendus
 - **THEN** CAB MUST lui permettre de contrôler cette livraison et de valider ses étapes restantes sur ses propres preuves.
 
+#### Scenario: Installation existante attestée
+
+- **WHEN** la livraison liée est scellée et le reçu CABU existant atteste le même propriétaire, la version et l’empreinte du paquet vérifié
+- **THEN** CAB MUST pouvoir reconnaître cette installation en conservant le reçu d’origine
+- **AND** un reçu incompatible, antérieur à la vérification ou dont le rapprochement est ambigu MUST empêcher la reprise
+
+#### Scenario: Atelier refusé avant dispatch et worktree transféré
+
+- **WHEN** l'atelier n'a émis aucun effet et les écritures concordent avec la livraison
+- **THEN** CAB MUST pouvoir canoniser les alias dans le même RUN et conserver les reçus refusés
+- **AND** un transfert de worktree prouvé MUST rester rattaché à son bénéficiaire et être cité par la reprise
+
 ### Requirement: Publication déjà effectuée dans un cycle repris
 
 À l’étape Publication d’un RUN repris, CAB MUST vérifier et rattacher le reçu de la livraison liée. CAB MUST tracer le RUN qui a produit le reçu et conserver la révision de cette livraison séparément de la révision requalifiée. Le RUN d’origine MUST obtenir son propre reçu de clôture. La reprise MUST préserver les références publiées et le reçu d’installation existant.

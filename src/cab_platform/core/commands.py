@@ -427,7 +427,7 @@ def repair_runtime_roots(actor, data):
     working(run)
     guard(run, allow_measurement=True, allow_held_resources=True)
     require(run.stage <= 7 and not run.review and not run.mandate.get('native_frozen_at')
-            and not run.mandate.get('legacy_snapshot_id') and not run.finalization_evidence.exists()
+            and not run.mandate.get('legacy_snapshot_id')
             and not run.git_effects.exists() and not GitDelivery.objects.filter(run=run).exists(),
             'atelier-runtime-root-repair-protected')
     old_digest = run.mandate.get('framing_digest')
@@ -436,6 +436,15 @@ def repair_runtime_roots(actor, data):
     require(not operations.exclude(state='FAILED_TO_START', receipt__dispatched=False,
                                    receipt__error='atelier-runtime-root-invalid').exists(),
             'atelier-runtime-root-repair-effects-protected')
+    evidence = run.finalization_evidence
+    if evidence.exists():
+        verified = {operation.pk: operation.receipt_digest for operation in operations
+                    if operation.receipt_digest == digest(operation.receipt)}
+        require(all(row.source == 'cab-operation' and row.payload.get('result') == 'failed'
+                    and row.payload.get('operation_id') in verified
+                    and verified[row.payload['operation_id']] == row.payload.get('receipt_digest')
+                    and row.digest == digest(row.payload) for row in evidence.all()),
+                'atelier-runtime-root-repair-effects-protected')
     roots = run.mandate.get('runtime_roots', [])
     try:
         canonical = canonical_runtime_roots(roots)

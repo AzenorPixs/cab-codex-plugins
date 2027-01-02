@@ -359,7 +359,8 @@ def _begin(actor, data):
             c.require(stage <= recovery['resume_stage'], 'unstarted-delivery-requalification-required',
                       details={'stage': recovery['resume_stage'], 'delivery_id': recovery['delivery_id']})
         c.require(stage>11 or publication.get('state')!='UNKNOWN','stage-return-effects-protected')
-        if stage <= 11 and publication.get('state') in ('QUEUED', 'CHANGELOG_WAITING'):
+        if stage <= 11 and (publication.get('state') in ('QUEUED', 'CHANGELOG_WAITING')
+                            or publication.get('reused_delivery') and not active['11'].get('validated')):
             from .stage_substeps import cancel_publication_attempt
             cancel_publication_attempt(run, active['11']['attempt'])
         kept = {index:value for index,value in active.items() if int(index) < stage}
@@ -500,7 +501,7 @@ def _begin(actor, data):
             delivered = replay['admission']['delivery']
             c.require(not ({'version','scope'} & set(data)), 'recovery-replay-publication-already-selected', 400)
             entry['cab'] = recovery_replay.attach_publication(run, attempt)
-            phase_row = publication_passage(run, attempt, 'COMPLETED')
+            phase_row = publication_passage(run, attempt)
             c.event(run,'stage-recovery-publication-attested',
                     {'attempt':attempt,'delivery_id':delivered['delivery_id'],'recovery_run':delivered['recovery_run']})
         elif changelog is not None:
@@ -770,6 +771,8 @@ def _validate(actor, data):
             old.receipt = {**old.receipt, 'without_effect': True, 'reason': 'vacant-stage'}
             old.save(update_fields=['receipt'])
         finish_iteration(old, timezone.now(), 'agent-validated')
+    if name == 'publication' and current['cab'].get('reused_delivery'):
+        publication_passage(run, current['attempt'], 'COMPLETED')
     current={**current,'validated':True}
     active={**protocol['active'],str(current['stage']):current}
     _save(run,{**protocol,'active':active,'current':current})
