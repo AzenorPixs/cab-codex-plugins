@@ -6625,7 +6625,13 @@ CAB MUST présenter sur la page DevOps Docker un titre aligné sur DevOps Base d
 #### Scenario: Ordre de l’inventaire Docker
 
 - **WHEN** la carte Docker affiche les informations de l’hôte
-- **THEN** ses deux dernières lignes d’inventaire MUST être Docker Compose puis Drivers Nvidia.
+- **THEN** ses trois dernières lignes d’inventaire MUST être Docker Compose, Dive puis Drivers Nvidia.
+
+#### Scenario: Etat et opérations de Dive dans Docker
+
+- **WHEN** CAB lit l’état local de Dive
+- **THEN** CAB MUST calculer DIVE depuis l’exécutable observé et afficher sa version, son absence ou l’état indisponible
+- **AND** CAB MUST proposer les opérations confirmées depuis Éditer et conserver Dive lors du retrait du moteur Docker.
 
 ### Requirement: Opérations confirmées sur Docker et Compose
 
@@ -6706,6 +6712,12 @@ CAB MUST proposer dans le catalogue GitHub de mettre à jour et désinstaller Di
 - **THEN** CAB MUST permettre la mise à jour et le retrait sur le fichier confirmé
 - **AND** CAB MUST refuser une préimage devenue différente et vérifier le résultat.
 
+#### Scenario: Installation neuve de Dive
+
+- **WHEN** un administrateur confirme l’installation de Dive absent depuis le bloc Docker ou le catalogue GitHub
+- **THEN** CAB MUST télécharger le .deb GitHub de la version et de l’architecture confirmées, vérifier son empreinte et son identité puis l’installer via APT
+- **AND** CAB MUST confirmer que le paquet possède /usr/bin/dive et que la commande retourne la version attendue.
+
 ### Requirement: Composition et bascule d’une génération TED Web partagée
 
 CAB MUST construire les contributions compatibles sur une base Web attestée. Une incompatibilité de chemins, de préimages ou de dépendances MUST empêcher la composition des contributions concernées. L’effet atomique MUST comparer la génération attendue au portail actif et conserver un journal de reprise avec la base restaurable et les contributions.
@@ -6729,3 +6741,13 @@ CAB MUST construire les contributions compatibles sur une base Web attestée. Un
 - **WHEN** le résultat d’une émission d’activation ou de restauration est indéterminé
 - **THEN** CAB MUST conserver la protection du portail et réconcilier le journal avec la génération réellement servie
 - **AND** CAB MUST retrouver le même résultat à partir de la même intention, sans réémettre un effet acquis
+
+### Requirement: Téléchargements GitHub temporaires et nettoyés
+
+CAB MUST télécharger les fichiers d’artefacts GitHub dans un espace privé dédié sous /tmp.
+
+#### Scenario: Succès, échec ou interruption du worker
+
+- **WHEN** une tentative se termine ou qu’un worker reprend une tentative abandonnée
+- **THEN** CAB MUST retirer ses seuls fichiers temporaires sous /tmp après avoir exclu un autre téléchargement actif
+- **AND** les installations actives et les reçus MUST rester disponibles.

@@ -55,6 +55,7 @@ const diagnostics:Record<string,string>={
   'github-package-debian-asset-invalid':'Le fichier Debian ne correspond pas au paquet Dive attendu.',
   'github-package-debian-plan-changed':'Le plan APT modifierait des paquets hors de Dive.',
   'github-package-debian-effect-unconfirmed':'L’état de Dive doit être vérifié avant une nouvelle opération.',
+  'github-package-download-directory-invalid':'Le répertoire temporaire des téléchargements GitHub est indisponible.',
   'github-package-operation-failed':'L’opération a échoué. Le dernier relevé est conservé.',
   'github-package-member-invalid':'Le chemin de l’exécutable dans l’archive est invalide.',
 }
@@ -176,7 +177,9 @@ function PackageOverview({row,action:initial,admin,close,onQueued}:{row:Package;
       setAction(undefined)
       setRequestId('')
       void client.invalidateQueries({queryKey:[endpoint]})
-      if(row.repository==='docker/compose')void client.invalidateQueries({queryKey:['devops/docker']})
+      if(row.repository==='docker/compose'||row.repository==='wagoodman/dive'){
+        void client.invalidateQueries({queryKey:['devops/docker']})
+      }
       onQueued?.()
     },
   })
@@ -210,7 +213,8 @@ function PackageOverview({row,action:initial,admin,close,onQueued}:{row:Package;
           canRemove?'CAB retire la commande affichée et conserve la configuration et les données.':
           diagnostics[row.local?.adoption_error??'']??'La reprise de cette installation locale est indisponible.'}</p>
         :<p>CAB vérifie l’empreinte de la version {row.remote?.version??'—'}.
-          {row.local?.adoption?.kind==='debian'?' CAB installe le paquet Dive de cette release via APT.':
+          {row.local?.adoption?.kind==='debian'||row.repository==='wagoodman/dive'&&!row.local
+            ?' CAB installe le paquet Dive de cette release via APT dans /usr/bin/dive.':
             row.local?.adoption?' CAB remplace et vérifie le binaire au chemin indiqué.':
             ' CAB active la version dans son espace de gestion.'}</p>}
       <button type="submit" disabled={actionBlocked||Boolean(busy)||operation.isPending}>Confirmer · {labels[action]}</button>
@@ -246,13 +250,16 @@ function RefreshButton({row}:{row:Package}){
   </>
 }
 
-export function ComposePackageOperation({action,close}:{action:'update'|'uninstall';close:()=>void}){
+export function DockerPackageOperation({repository,action,close}:{
+  repository:'docker/compose'|'wagoodman/dive';action:Action;close:()=>void
+}){
   const catalog=useQuery({queryKey:[endpoint],queryFn:loadCatalog,networkMode:'always'})
-  const row=catalog.data?.packages.find(item=>item.repository==='docker/compose')
+  const row=catalog.data?.packages.find(item=>item.repository===repository)
+  const name=repository==='docker/compose'?'Docker Compose':'Dive'
   if(row)return <PackageOverview row={row} action={action} admin={catalog.data?.admin??false}
     close={close} onQueued={close}/>
-  return <Overview label="Docker Compose" close={close}>
-    <p role="status">{catalog.isPending?'Lecture du catalogue GitHub…':'La fiche Docker Compose est indisponible.'}</p>
+  return <Overview label={name} close={close}>
+    <p role="status">{catalog.isPending?'Lecture du catalogue GitHub…':'La fiche '+name+' est indisponible.'}</p>
   </Overview>
 }
 

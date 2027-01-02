@@ -162,8 +162,16 @@ def apt_worker_lock():
                 cursor.execute('SELECT pg_advisory_unlock(%s)', [apt.WORKER_LOCK])
 
 
+def require_dive_absent():
+    if apt.installed().get('dive') or any(os.path.lexists(path) for path in (DIVE_LOCAL, DIVE_SYSTEM)):
+        raise github.GithubPackageError('github-package-local-changed')
+
+
 def debian_operation(snapshot, action, artifact=None, asset=None):
-    require_current(DIVE, snapshot)
+    if action == 'install':
+        require_dive_absent()
+    else:
+        require_current(DIVE, snapshot)
     if action == 'uninstall':
         targets = ['dive']
         expected = [{'action': 'Remv', 'package': 'dive', 'version': None}]
@@ -179,19 +187,24 @@ def debian_operation(snapshot, action, artifact=None, asset=None):
                 or not apt.VERSION.fullmatch(expected_version)
                 or github.stable_version(upstream) != github.stable_version(asset['version'])):
             raise github.GithubPackageError('github-package-debian-asset-invalid')
-        try:
-            source.run(['/usr/bin/dpkg', '--compare-versions', expected_version, 'gt', snapshot['version']])
-        except apt.AptError as error:
-            raise github.GithubPackageError('github-package-debian-version-not-newer') from error
+        if action == 'update':
+            try:
+                source.run(['/usr/bin/dpkg', '--compare-versions', expected_version, 'gt', snapshot['version']])
+            except apt.AptError as error:
+                raise github.GithubPackageError('github-package-debian-version-not-newer') from error
         targets = [str(artifact)]
         expected = [{'action': 'Inst', 'package': 'dive', 'version': expected_version}]
     changes = apt.simulate(action, targets)
     normalized = [{**change, 'package': apt.normalized(change['package'])} for change in changes]
     if normalized != expected:
         raise github.GithubPackageError('github-package-debian-plan-changed')
+    if action == 'install':
+        require_dive_absent()
+    else:
+        require_current(DIVE, snapshot)
     apt.execute_package({'action': action, 'targets': targets, 'changes': changes})
     if apt.installed().get('dive') != expected_version:
         raise github.GithubPackageError('github-package-debian-effect-unconfirmed')
-    if action != 'uninstall' and (not (package_owner(DIVE_SYSTEM) or '').startswith('dive')
+    if action != 'uninstall' and (apt.normalized(package_owner(DIVE_SYSTEM) or '') != 'dive'
                                  or github.probe_version(DIVE_SYSTEM) != asset['version']):
         raise github.GithubPackageError('github-package-debian-effect-unconfirmed')

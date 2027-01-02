@@ -1,6 +1,6 @@
 # Codex Approval Bridge — CAB
 
-Version : 4.31.17
+Version : 4.32.0
 
 ## Composants
 
@@ -312,11 +312,12 @@ README présente l’utilisation courante du projet.
 le service Docker et les pilotes NVIDIA. Le switch 0/1 reflète la présence des
 cinq paquets et ouvre une confirmation d’installation ou de retrait. Le retrait
 conserve les données, Compose autonome, les comptes et les dépôts. **Éditer**
-ouvre les réglages du daemon et les opérations sur Docker Compose. Les copies
-locales reconnues de Docker Compose et de Dive peuvent être mises à jour ou
-retirées depuis CAB. Quand Dive appartient au paquet Debian `dive`, CAB
-utilise APT pour le retirer ou installer le `.deb` de la release GitHub
-vérifiée.
+ouvre les réglages du daemon et les opérations sur Docker Compose et Dive.
+Les copies locales reconnues peuvent être mises à jour ou retirées depuis
+CAB. CAB installe Dive via APT à partir du `.deb` de la release GitHub
+vérifiée et contrôle la commande `/usr/bin/dive`. Le bloc reprend toujours
+l’état observé de Dive. Les téléchargements du moteur GitHub transitent par
+un espace temporaire sous `/tmp` et sont nettoyés après la tentative.
 
 Sur une configuration neuve, CAB reprend la journalisation syslog, le tag
 Docker et le mode non bloquant du DIU. Une installation neuve conserve le

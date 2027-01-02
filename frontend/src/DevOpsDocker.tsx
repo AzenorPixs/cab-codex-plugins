@@ -2,17 +2,21 @@ import {useMutation,useQuery,useQueryClient} from '@tanstack/react-query'
 import {useState,type FormEvent,type ReactNode} from 'react'
 import {api} from './api'
 import {Dialog,message,RepositoryLogo} from './DevOpsAptPackages'
-import {ComposePackageOperation} from './DevOpsGithubPackages'
+import {DockerPackageOperation} from './DevOpsGithubPackages'
 
 const endpoint='devops/docker'
 type Action='install'|'uninstall'|'configure'
 type Settings={compose?:boolean;log_driver?:string;insecure_registries?:string[]}
 type Request=Settings & {action:Action}
 type Operation={id:string;state:string;error?:string|null}
+type ToolOperation={repository:'docker/compose'|'wagoodman/dive';action:'install'|'update'|'uninstall'}
+type DiveState={installed:boolean|null;version:string|null;path:string|null
+  can_install:boolean;can_remove:boolean;can_update:boolean;receipt:Operation|null}
 type Package={name:string;version:string|null;architecture?:string}
 type Observation={
   admin:boolean;installed:boolean;busy:boolean;packages:Package[];service:string
   compose:{version:string|null;path:string|null;can_remove?:boolean;can_update?:boolean;receipt:Operation|null}
+  dive:DiveState
   toolkit:string|null;nvidia:{present:boolean;packages:Package[];active_version:string|null}
   settings:{log_driver:string;insecure_registries:string[]}|null;operations:Operation[]
 }
@@ -72,11 +76,13 @@ function Receipt({title,operation}:{title:string;operation:Operation}){
     {operation.error&&<p role="status">{issue(operation.error)}</p>}
   </details>
 }
-function Editor({observation,close,submit,operateCompose}:{
+function Editor({observation,close,submit,operateTool}:{
   observation:Observation;close:()=>void;submit:(value:Settings)=>void
-  operateCompose:(action:'update'|'uninstall')=>void
+  operateTool:(operation:ToolOperation)=>void
 }){
   const [compose,setCompose]=useState(!observation.installed&&!observation.compose.path)
+  const dive=observation.dive
+  const diveBusy=Boolean(dive.receipt&&!['completed','failed'].includes(dive.receipt.state))
   const [driver,setDriver]=useState(observation.settings?.log_driver??'syslog')
   const [registries,setRegistries]=useState(
     (observation.settings?.insecure_registries??[]).join('\n'))
@@ -90,11 +96,22 @@ function Editor({observation,close,submit,operateCompose}:{
       {observation.compose.path?<div>
         <p>Docker Compose {observation.compose.version??'· version indisponible'}</p>
         <button type="button" className="secondary-button" disabled={!observation.compose.can_update}
-          onClick={()=>operateCompose('update')}>Mettre à jour Docker Compose</button>
+          onClick={()=>operateTool({repository:'docker/compose',action:'update'})}>Mettre à jour Docker Compose</button>
         <button type="button" className="secondary-button" disabled={!observation.compose.can_remove}
-          onClick={()=>operateCompose('uninstall')}>Désinstaller Docker Compose</button>
+          onClick={()=>operateTool({repository:'docker/compose',action:'uninstall'})}>Désinstaller Docker Compose</button>
       </div>:<p><label><input type="checkbox" checked={compose}
         onChange={event=>setCompose(event.currentTarget.checked)}/> Installer Docker Compose via GitHub</label></p>}
+      <div>
+        <p>Dive · {dive.version??(dive.installed===false?'Absent':'Indisponible')}</p>
+        {dive.installed===false?<button type="button" className="secondary-button"
+          disabled={!dive.can_install||diveBusy}
+          onClick={()=>operateTool({repository:'wagoodman/dive',action:'install'})}>Installer Dive</button>:<>
+          <button type="button" className="secondary-button" disabled={!dive.can_update||diveBusy}
+            onClick={()=>operateTool({repository:'wagoodman/dive',action:'update'})}>Mettre à jour Dive</button>
+          <button type="button" className="secondary-button" disabled={!dive.can_remove||diveBusy}
+            onClick={()=>operateTool({repository:'wagoodman/dive',action:'uninstall'})}>Désinstaller Dive</button>
+        </>}
+      </div>
       <p><label>Pilote de journalisation <input required value={driver} maxLength={64}
         onChange={event=>setDriver(event.currentTarget.value)}/></label></p>
       <p><label>Registres non sécurisés <textarea value={registries} rows={4}
@@ -139,7 +156,7 @@ function Confirmation({request,close,sent}:{
       {plan.containers.length>0&&(plan.restart||request.action==='uninstall')&&
         <p>Conteneurs actifs concernés · {plan.containers.join(', ')}</p>}
       {plan.restart&&<p>Docker redémarrera si la configuration change.</p>}
-      {request.action==='uninstall'&&<p>Les données, les comptes, les dépôts et Compose autonome sont conservés.</p>}
+      {request.action==='uninstall'&&<p>Les données, les comptes, les dépôts, Docker Compose et Dive sont conservés.</p>}
       <p><button type="button" disabled={operation.isPending}
         onClick={()=>operation.mutate(preview.data!.digest)}>Confirmer</button></p>
     </>}
@@ -151,7 +168,7 @@ export function DevOpsDocker(){
   const [editing,setEditing]=useState(false)
   const [showDrivers,setShowDrivers]=useState(false)
   const [confirmation,setConfirmation]=useState<Request|null>(null)
-  const [composeAction,setComposeAction]=useState<'update'|'uninstall'|null>(null)
+  const [toolOperation,setToolOperation]=useState<ToolOperation|null>(null)
   const observed=query.data
   const operation=observed?.operations[0]
   const allowed=Boolean(observed?.admin&&!observed.busy&&!query.isError)
@@ -191,17 +208,20 @@ export function DevOpsDocker(){
             <Field label="Service Docker">{services[observed.service]??'Indisponible'}</Field>
             {observed.packages.map(item=><Field key={item.name} label={item.name}>{item.version??'Absent'}</Field>)}
             <Field label="Docker Compose">{observed.compose.version??(observed.compose.path?'Version indisponible':'Absent')}</Field>
+            <Field label="Dive">{observed.dive.version??(observed.dive.installed===false?'Absent':'Indisponible')}</Field>
             <Field label="Drivers Nvidia">{observed.nvidia.present
               ?<button className="text-button" type="button" onClick={()=>setShowDrivers(true)}>Oui</button>
               :'Non'}</Field>
           </dl>
           {operation&&operation.state!=='completed'&&<Receipt title="Opération Docker" operation={operation}/>}
           {observed.compose.receipt&&<Receipt title="Docker Compose · GitHub" operation={observed.compose.receipt}/>}
+          {observed.dive.receipt&&observed.dive.receipt.state!=='completed'&&
+            <Receipt title="Dive · GitHub" operation={observed.dive.receipt}/>}
         </>}
       </div>
       {observed&&editing&&<Editor observation={observed} close={()=>setEditing(false)} submit={edit}
-        operateCompose={action=>{setEditing(false);setComposeAction(action)}}/>}
-      {composeAction&&<ComposePackageOperation action={composeAction} close={()=>setComposeAction(null)}/>}
+        operateTool={operation=>{setEditing(false);setToolOperation(operation)}}/>}
+      {toolOperation&&<DockerPackageOperation {...toolOperation} close={()=>setToolOperation(null)}/>}
       {observed&&showDrivers&&<Dialog title="Drivers Nvidia" close={()=>setShowDrivers(false)}>
         <dl className="project-configuration-values">
           <Field label="Pilote actif">{observed.nvidia.active_version??'Non détecté'}</Field>

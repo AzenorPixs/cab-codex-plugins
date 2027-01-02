@@ -67,8 +67,8 @@ async function browserAssertions(){
     const row=[...engine.querySelectorAll('.project-configuration-values dt')]
       .find(label=>label.textContent==='docker-compose-plugin')
     const labels=[...engine.querySelectorAll('.project-configuration-values dt')].map(e=>e.textContent)
-    check(labels.at(-2)==='Docker Compose'&&labels.at(-1)==='Drivers Nvidia',
-      'Dernières lignes Compose et NVIDIA dans cet ordre')
+    check(labels.at(-3)==='Docker Compose'&&labels.at(-2)==='Dive'&&labels.at(-1)==='Drivers Nvidia',
+      'Dernières lignes Compose, Dive et NVIDIA dans cet ordre')
     const service=[...engine.querySelectorAll('.project-configuration-values dt')]
       .find(label=>label.textContent==='Service Docker')
     const css=node=>docker.contentWindow.getComputedStyle(node)
@@ -97,7 +97,7 @@ async function browserAssertions(){
     await wait('fermeture du retrait Compose',()=>!composeDialog.isConnected)
     activation.click()
     const dialog=await wait('confirmation',()=>doc.querySelector('dialog[open][aria-label="Désinstaller Docker"]'))
-    await wait('plan de retrait',()=>dialog.textContent.includes('Compose autonome sont conservés'))
+    await wait('plan de retrait',()=>dialog.textContent.includes('Docker Compose et Dive sont conservés'))
     const cancel=[...dialog.querySelectorAll('button')].find(button=>button.textContent==='Annuler')
     cancel.click()
     await wait('fermeture du plan',()=>!dialog.isConnected)
@@ -114,6 +114,26 @@ async function browserAssertions(){
     check(receipt.parentElement.textContent.includes('docker-fixture-receipt'),'Reçu accessible pendant '+state)
     docker.remove()
   }
+  await fetch('/fixture/dive/absent',{method:'POST'})
+  const absent=await page('/devops/docker',390)
+  const absentDoc=absent.contentDocument
+  const diveIsAbsent=await wait('lecteur local Dive absent',()=>[...absentDoc.querySelectorAll('dt')]
+    .find(item=>item.textContent==='Dive')?.nextElementSibling)
+  check(diveIsAbsent.textContent==='Absent','État local Dive absent')
+  const editDive=[...absentDoc.querySelectorAll('button')].find(item=>item.textContent==='Éditer')
+  editDive.click()
+  const editDialog=await wait('éditeur Dive',()=>absentDoc.querySelector('dialog[open][aria-label="Éditer Docker"]'))
+  const installDive=[...editDialog.querySelectorAll('button')].find(item=>item.textContent==='Installer Dive')
+  check(installDive&&!installDive.disabled,'Installation disponible pour Dive absent')
+  installDive.click()
+  const diveDialog=await wait('confirmation Dive',()=>absentDoc.querySelector('dialog[open][aria-label="Dive"]'))
+  const diveConfirm=await wait('installation confirmable',()=>diveDialog.querySelector('button[type="submit"]:enabled'))
+  check(diveConfirm.textContent.includes('Installer')&&diveDialog.textContent.includes('/usr/bin/dive'),
+    'Confirmation du paquet GitHub et du chemin système')
+  const closeDive=[...diveDialog.querySelectorAll('button')].find(item=>item.textContent==='Fermer')
+  closeDive.click()
+  await wait('fermeture du plan Dive',()=>!diveDialog.isConnected)
+  absent.remove()
   return widths
 }
 
@@ -123,6 +143,7 @@ for(const binary of ['/usr/bin/chromium','/usr/bin/firefox']){
   const report=new Promise(resolve=>{settle=resolve})
   let mutations=0
   let motorState='completed'
+  let diveInstalled=true
   const server=createServer(async(req,res)=>{
     const path=new URL(req.url,'http://127.0.0.1').pathname
     const send=(type,body)=>{res.setHeader('content-type',type);res.end(body)}
@@ -137,6 +158,9 @@ for(const binary of ['/usr/bin/chromium','/usr/bin/firefox']){
         ')().then(widths=>fetch("/result",{method:"POST",body:JSON.stringify(widths)}),error=>fetch("/result",{method:"POST",body:String(error)}))</script>')
     }else if(path==='/api/v1/health'){
       json({state:'READY',initialized:true,csrf_token:'docker-fixture'})
+    }else if(path==='/fixture/dive/absent'&&req.method==='POST'){
+      diveInstalled=false
+      json({installed:false})
     }else if(path.startsWith('/fixture/motor/')&&req.method==='POST'){
       motorState=path.split('/').at(-1)
       json({state:motorState})
@@ -148,6 +172,8 @@ for(const binary of ['/usr/bin/chromium','/usr/bin/firefox']){
     }else if(path==='/api/v1/devops/docker'){
       json({admin:true,installed:true,busy:false,packages,service:'active',toolkit:'1.20',
         compose:{version:'5.8.1',path:'/usr/local/bin/docker-compose',can_remove:true,can_update:true,receipt:null},
+        dive:{installed:diveInstalled,version:diveInstalled?'0.13.1':null,path:diveInstalled?'/usr/bin/dive':null,
+          can_install:!diveInstalled,can_remove:diveInstalled,can_update:false,receipt:null},
         nvidia:{present:true,active_version:'620.1',packages:[{name:'nvidia-driver',architecture:'amd64',version:'620.1'}]},
         settings:{log_driver:'syslog',insecure_registries:['registry.example.test:5000']},
         operations:[{id:'docker-fixture-receipt',state:motorState,error:motorState==='failed'?'Erreur APT':null}]})
@@ -157,8 +183,12 @@ for(const binary of ['/usr/bin/chromium','/usr/bin/firefox']){
         metadata_revision:0,outdated:true,error:null,checked_at:null,operations:[],
         local:{managed:false,version:'5.8.1',path:'/usr/local/bin/docker-compose',adoption:{kind:'binary'}},
         remote:{tag:'v5.8.2',version:'5.8.2',name:'docker-compose-linux-x86_64',sha256:'fixture',size:1},
-        update_digest:'fixture-update',remove_digest:'fixture-remove'}]})
-    }else if(path==='/api/v1/devops/github-packages/docker/compose/operations'){
+        update_digest:'fixture-update',remove_digest:'fixture-remove'},
+        {repository:'wagoodman/dive',url:'https://github.com/wagoodman/dive',name:'Dive',major:null,
+          asset:'dive_{version}_linux_{debian_arch}.deb',member:'dive',metadata_revision:0,outdated:false,
+          error:null,checked_at:null,operations:[],local:null,
+          remote:{tag:'v0.13.1',version:'0.13.1',name:'dive_0.13.1_linux_amd64.deb',sha256:'dive-fixture',size:1}}]})
+    }else if(/^\/api\/v1\/devops\/github-packages\/(docker\/compose|wagoodman\/dive)\/operations$/.test(path)){
       mutations++
       json({id:'github-fixture',state:'pending'})
     }else if(path==='/api/v1/devops/docker/plan'){

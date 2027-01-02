@@ -203,10 +203,37 @@ def compose_state():
             'remove_digest': fingerprint(snapshot), 'remote': remote, 'receipt': receipt}
 
 
+def dive_state():
+    from types import SimpleNamespace
+    from .docker_package_adoption import DIVE
+
+    row = GithubPackage.objects.filter(pk=DIVE).first()
+    data = (row.data or {}) if row else {}
+    receipt = next(iter(data.get('operations', [])), None)
+    try:
+        local = github.local_state(row or SimpleNamespace(repository=DIVE))
+    except (github.GithubPackageError, OSError, ValueError):
+        return {'installed': None, 'version': None, 'path': None, 'can_install': False,
+                'can_remove': False, 'can_update': False, 'receipt': receipt}
+    detected = local or {}
+    version = detected.get('version')
+    remote = github.effective_remote(data, local, DIVE) or {}
+    version_key = github.stable_version(version)
+    target_key = github.stable_version(remote.get('version'))
+    manageable = bool(detected.get('managed') or detected.get('adoption'))
+    return {'installed': False if local is None else True if version else None,
+            'version': version, 'path': detected.get('path'),
+            'can_install': local is None and bool(remote),
+            'can_remove': manageable,
+            'can_update': bool(manageable and version_key and target_key and version_key < target_key),
+            'receipt': receipt}
+
+
 def observation(admin=False):
     data = apt.catalog().data
     local = apt.installed()
     compose = compose_state()
+    dive = dive_state()
     try:
         configuration = settings(*daemon_state())
     except apt.AptError:
@@ -216,6 +243,7 @@ def observation(admin=False):
             'installed': all(name in local for name in PACKAGES),
             'packages': [{'name': name, 'version': local.get(name)} for name in PACKAGES],
             'compose': {key: value for key, value in compose.items() if key not in ('remote', 'remove_digest')},
+            'dive': dive,
             'nvidia': nvidia_inventory(), 'toolkit': local.get(TOOLKIT),
             'service': service_state(), 'settings': configuration,
             'operations': ops, 'busy': any(item['state'] in apt.PROTECTED for item in data.get('operations', []))

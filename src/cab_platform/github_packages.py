@@ -31,6 +31,7 @@ from .paths import STATE
 
 log = logging.getLogger(__name__)
 ROOT = STATE / 'github-packages'
+DOWNLOAD_ROOT = Path('/tmp/cab-github-downloads')
 INSTALLATIONS = Path('/usr/local/lib/cab-github-packages')
 COMPOSE_REPOSITORY = 'docker/compose'
 COMPOSE_LOCAL = Path('/usr/local/bin/docker-compose')
@@ -41,7 +42,7 @@ TAG = re.compile(r'(?:[A-Za-z][A-Za-z0-9._-]{0,40}-)?v?([0-9]{1,8})\.([0-9]{1,8}
 ASSET = re.compile(r'[A-Za-z0-9._+-]{1,240}')
 BINARY_MAX = 256 * 1024 * 1024
 DOWNLOAD_MAX = 512 * 1024 * 1024
-LOOKUP_REVISION = 3
+LOOKUP_REVISION = 4
 PENDING = {'pending', 'downloading', 'verifying', 'installing', 'removing'}
 PROTECTED = PENDING | {'unknown'}
 ARCHITECTURES = {
@@ -361,8 +362,9 @@ def update_metadata(repo, name, asset, member, major, expected_revision):
     return public_row(row)
 
 
-def effective_remote(data, local):
-    if (local or {}).get('adoption', {}).get('kind') == 'debian':
+def effective_remote(data, local, repository=None):
+    if (repository == 'wagoodman/dive' and not local
+            or (local or {}).get('adoption', {}).get('kind') == 'debian'):
         return data.get('debian_remote')
     return data.get('remote')
 
@@ -372,7 +374,7 @@ def public_row(row):
 
     data = row.data or {}
     local = data.get('local')
-    remote = effective_remote(data, local)
+    remote = effective_remote(data, local, row.repository)
     snapshot = (local or {}).get('adoption')
     error = data.get('error')
     config = data.get('config', {})
@@ -417,7 +419,12 @@ def queue_operation(repo, action, request_id, confirmed, expected_digest):
 
     local = local_state(row) if repo in adoption.REPOSITORIES else data.get('local')
     snapshot = (local or {}).get('adoption')
-    remote = effective_remote(data, local)
+    debian_install = repo == adoption.DIVE and action == 'install'
+    if debian_install:
+        if local:
+            raise GithubPackageError('github-package-action-invalid')
+        adoption.require_dive_absent()
+    remote = effective_remote(data, local, repo)
     if action == 'uninstall':
         if not local or not local['managed'] and not snapshot:
             raise GithubPackageError((local or {}).get('adoption_error', 'github-package-unmanaged'))
@@ -440,6 +447,8 @@ def queue_operation(repo, action, request_id, confirmed, expected_digest):
                 raise GithubPackageError(local.get('adoption_error', 'github-package-unmanaged'))
     operation = {'id': request_id, 'intent': intent, 'state': 'pending', 'release': remote,
                  'created_at': timezone.now().isoformat(), 'history': ['pending']}
+    if debian_install:
+        operation['debian_install'] = True
     if snapshot and action != 'install':
         operation['adoption'] = snapshot
     row.data = {**data, 'operations': [operation, *operations]}
@@ -465,6 +474,33 @@ def progress(repo, request_id, state, *, error=None, local=None):
         data = {**data, 'error': error, 'checked_at': stamp}
     row.data = {**data, 'operations': [receipt, *past]}
     row.save(update_fields=['data'])
+
+
+def download_root():
+    try:
+        DOWNLOAD_ROOT.mkdir(mode=0o711)
+    except FileExistsError:
+        pass
+    else:
+        DOWNLOAD_ROOT.chmod(0o711)
+    info = DOWNLOAD_ROOT.lstat()
+    if (not stat.S_ISDIR(info.st_mode) or info.st_uid != os.geteuid()
+            or info.st_mode & 0o066):
+        raise GithubPackageError('github-package-download-directory-invalid')
+    return DOWNLOAD_ROOT
+
+
+def download_workspace():
+    return tempfile.TemporaryDirectory(prefix='asset-', dir=download_root())
+
+
+def cleanup_downloads():
+    # Called only by the worker holding the GitHub package lock.
+    for folder in download_root().iterdir():
+        if re.fullmatch(r'asset-[a-z0-9_]{8}', folder.name):
+            info = folder.lstat()
+            if stat.S_ISDIR(info.st_mode) and info.st_uid == os.geteuid():
+                shutil.rmtree(folder)
 
 
 def download(repository, asset, target):
@@ -659,11 +695,13 @@ def install_release(row, operation):
     target = releases / asset['sha256']
     if not target.exists():
         with tempfile.TemporaryDirectory(dir=root) as scratch:
-            artifact, extracted = Path(scratch) / 'asset', Path(scratch) / 'release'
-            progress(repo, identifier, 'downloading')
-            download(repo, asset, artifact)
-            progress(repo, identifier, 'verifying')
-            extract_executables(artifact, asset['name'], extracted, members)
+            extracted = Path(scratch) / 'release'
+            with download_workspace() as transfer:
+                artifact = Path(transfer) / 'asset'
+                progress(repo, identifier, 'downloading')
+                download(repo, asset, artifact)
+                progress(repo, identifier, 'verifying')
+                extract_executables(artifact, asset['name'], extracted, members)
             extracted.chmod(0o755)
             for selected in members:
                 binary = extracted / selected
@@ -700,39 +738,51 @@ def install_release(row, operation):
     return local_state(row)
 
 
+def perform_debian(row, operation):
+    from . import docker_package_adoption as adoption
+
+    repo, identifier = row.repository, operation['id']
+    snapshot, action = operation.get('adoption'), operation['intent']['action']
+    with adoption.apt_worker_lock() as acquired:
+        if not acquired:
+            return
+        try:
+            if action == 'uninstall':
+                progress(repo, identifier, 'removing')
+                adoption.debian_operation(snapshot, action)
+            else:
+                asset = operation['release']
+                if asset['name'] != asset_name(adoption.DIVE_DEB_ASSET, asset):
+                    raise GithubPackageError('github-package-debian-asset-invalid')
+                with download_workspace() as scratch:
+                    folder = Path(scratch)
+                    artifact = folder / asset['name']
+                    progress(repo, identifier, 'downloading')
+                    download(repo, asset, artifact)
+                    folder.chmod(0o755)
+                    artifact.chmod(0o644)
+                    progress(repo, identifier, 'installing')
+                    adoption.debian_operation(snapshot, action, artifact, asset)
+        except adoption.apt.AptError:
+            progress(repo, identifier, 'unknown', error='github-package-debian-effect-unconfirmed')
+            return
+        except GithubPackageError as error:
+            if str(error) == 'github-package-debian-effect-unconfirmed':
+                progress(repo, identifier, 'unknown', error=str(error))
+                return
+            raise
+    progress(repo, identifier, 'completed', local=local_state(row))
+
+
 def perform_adoption(row, operation):
     from . import docker_package_adoption as adoption
 
     repo, identifier = row.repository, operation['id']
     snapshot, action = operation['adoption'], operation['intent']['action']
-    adoption.require_current(repo, snapshot)
     if snapshot['kind'] == 'debian':
-        with adoption.apt_worker_lock() as acquired:
-            if not acquired:
-                return
-            try:
-                if action == 'uninstall':
-                    progress(repo, identifier, 'removing')
-                    adoption.debian_operation(snapshot, action)
-                else:
-                    asset = operation['release']
-                    with tempfile.TemporaryDirectory(prefix='cab-dive-deb-') as scratch:
-                        folder = Path(scratch)
-                        folder.chmod(0o755)
-                        artifact = folder / asset['name']
-                        progress(repo, identifier, 'downloading')
-                        download(repo, asset, artifact)
-                        progress(repo, identifier, 'installing')
-                        adoption.debian_operation(snapshot, action, artifact, asset)
-            except adoption.apt.AptError:
-                progress(repo, identifier, 'unknown', error='github-package-debian-effect-unconfirmed')
-                return
-            except GithubPackageError as error:
-                if str(error) == 'github-package-debian-effect-unconfirmed':
-                    progress(repo, identifier, 'unknown', error=str(error))
-                    return
-                raise
-    elif action == 'uninstall':
+        return perform_debian(row, operation)
+    adoption.require_current(repo, snapshot)
+    if action == 'uninstall':
         progress(repo, identifier, 'removing')
         adoption.change_binary(repo, snapshot)
     else:
@@ -743,6 +793,8 @@ def perform_adoption(row, operation):
 def perform(row, operation):
     repo, identifier = row.repository, operation['id']
     try:
+        if operation.get('debian_install'):
+            return perform_debian(row, operation)
         if operation.get('adoption'):
             return perform_adoption(row, operation)
         if operation['intent']['action'] == 'uninstall':
@@ -811,7 +863,7 @@ def refresh_row(row, *, force=False):
         if remote is None:
             raise GithubPackageError('github-package-asset-unavailable')
         updated['remote'] = remote
-        if (updated.get('local') or {}).get('adoption', {}).get('kind') == 'debian':
+        if row.repository == 'wagoodman/dive':
             from .docker_package_adoption import DIVE_DEB_ASSET
 
             debian = read_release(row.repository, remote['tag'])
@@ -843,12 +895,13 @@ def cycle(*, refresh_all=False):
                 fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
             except BlockingIOError:
                 return
+            cleanup_downloads()
             seed()
             idle = []
             rows = list(GithubPackage.objects.exclude(data=None).order_by('repository'))
             for row in rows:
                 operations = row.data.get('operations', [])
-                if (operations and operations[0].get('adoption')
+                if (operations and (operations[0].get('adoption') or operations[0].get('debian_install'))
                         and operations[0]['state'] in {'installing', 'removing'}):
                     progress(row.repository, operations[0]['id'], 'unknown',
                              error='github-package-operation-unconfirmed')

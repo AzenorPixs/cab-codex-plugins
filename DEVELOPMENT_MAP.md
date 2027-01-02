@@ -2,7 +2,7 @@
 
 [allow-amending-run-browser-resources](openspec/changes/archive/2026-12-28-allow-amending-run-browser-resources/), code non attribué. Correctif CCAB du cadrage des navigateurs d’un RUN existant. Onze tests PostgreSQL réussis et OpenSpec strict contrôlé. Livraison, activation et retour via l’incident CCAB.
 
-Version : 4.31.17
+Version : 4.32.0
 
 ## Reprise d’un worktree après remplacement au prévol
 
@@ -382,6 +382,8 @@ La publication Git à version constante suit son reçu CAB.
 [align-devops-package-pages-with-cab](openspec/changes/archive/2026-12-22-align-devops-package-pages-with-cab/), code non attribué. Les cinq titres suivent Incidents, les onglets et clés APT ainsi que les blocs et états des moteurs sont alignés. Portail actif vérifié à 390 et 1 440 px dans le RUN `SCM-DEVOPS-PACKAGE-PAGES-20261222`. Publication Git à version constante.
 
 [manage-apt-packages-and-repositories-from-devops](openspec/changes/archive/2026-12-22-manage-apt-packages-and-repositories-from-devops/), code non attribué. Catalogue APT, Codex, dépôts et cycle des paquets liés. Le RUN `SCM-DEVOPS-APT-PACKAGES-20261222` qualifie le moteur APT et PostgreSQL en atelier, ainsi que Chromium et Firefox. La livraison et l’activation suivent les reçus CAB.
+
+[install-and-manage-dive-from-devops-docker](openspec/changes/archive/2027-01-02-install-and-manage-dive-from-devops-docker/), code non attribué. Installation initiale de Dive via le .deb GitHub contrôlé et APT, observation de l’hôte et opérations dans Éditer Docker, nettoyage des téléchargements GitHub sous /tmp.
 
 [adopt-local-compose-and-dive](openspec/changes/archive/2027-01-02-adopt-local-compose-and-dive/), code non attribué. Reprise confirmée des copies locales Compose et Dive, protection des chemins, gestion APT de Dive installé par paquet et ordre des lignes Docker.
 
