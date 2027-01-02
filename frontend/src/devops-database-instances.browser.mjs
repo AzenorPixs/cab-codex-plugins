@@ -37,12 +37,42 @@ async function assertPage(instanceDirectory, switchesOnly) {
     }
     throw Error(label)
   }
+  const loadInstances = async count => {
+    const previousDocument = iframe.contentDocument
+    iframe.src = count === 1 ? '/devops/database?fixture=single' : '/devops/database'
+    return wait('Instances', () => iframe.contentDocument !== previousDocument &&
+      iframe.contentDocument?.querySelector('h1')?.textContent === 'Instances' && iframe.contentDocument)
+  }
+  const checkCardWidths = async (doc, count, viewport) => {
+    const cards = await wait('Cartes PostgreSQL', () => {
+      const visibleCards = [...doc.querySelectorAll('#instance-panel-postgresql article.devops-system-card')]
+      return visibleCards.length === count && visibleCards
+    })
+    const grid = cards[0].parentElement
+    const reference = doc.createElement('div')
+    reference.className = 'agents-grid project-forges'
+    reference.style.position = 'fixed'
+    reference.style.inset = '0 auto auto 0'
+    reference.style.visibility = 'hidden'
+    reference.style.width = grid.getBoundingClientRect().width + 'px'
+    for (const card of cards) reference.append(card.cloneNode(false))
+    grid.after(reference)
+    try {
+      cards.forEach((card, index) => {
+        const measured = card.getBoundingClientRect().width
+        const expected = reference.children[index].getBoundingClientRect().width
+        check(measured > 0 && Math.abs(measured - expected) < 1,
+          'Largeur standard à '+viewport+' px avec '+count+' carte(s) : '+measured+' px, attendu '+expected+' px')
+      })
+    } finally {
+      reference.remove()
+    }
+  }
   for (const width of [390,1440]) {
     iframe.style.cssText = 'width:'+width+'px;height:930px;border:0'
-    const previousDocument = iframe.contentDocument
-    iframe.src = '/devops/database'
-    const doc = await wait('Instances', () => iframe.contentDocument !== previousDocument &&
-      iframe.contentDocument?.querySelector('h1')?.textContent==='Instances' && iframe.contentDocument)
+    await checkCardWidths(await loadInstances(1), 1, width)
+    const doc = await loadInstances(3)
+    await checkCardWidths(doc, 3, width)
     const tabList = doc.querySelector('[role="tablist"][aria-label="Catégories d’instances"]')
     check(tabList?.previousElementSibling?.textContent === 'Instances', 'Onglets sous le titre Instances')
     const tabs = [...tabList.querySelectorAll('[role="tab"]')]
@@ -394,7 +424,9 @@ for (const binary of ['/usr/bin/chromium','/usr/bin/firefox']) {
       }else if(path==='/verify.js'){
         send('text/javascript','('+assertPage.toString()+')('+JSON.stringify(fixture.directory)+','+switchesOnly+').then(()=>({ok:true}),error=>({error:error.message})).then(value=>fetch("/result",{method:"POST",body:JSON.stringify(value)}))')
       }else if(path==='/api/v1/devops/database-instances'){
-        send('application/json',JSON.stringify([{...modifiable,status:serviceState},fixture,independent]))
+        const single = new URL(req.headers.referer ?? '/', url).searchParams.get('fixture') === 'single'
+        const inventory = single ? [fixture] : [{...modifiable,status:serviceState},fixture,independent]
+        send('application/json',JSON.stringify(inventory))
       }else if(path==='/api/v1/devops/database-instances/defaults'){
         send('application/json',JSON.stringify({server:'127.0.0.1',port:5434}))
       }else if(path==='/api/v1/devops/apt-packages'){

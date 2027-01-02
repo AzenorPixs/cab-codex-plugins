@@ -6359,6 +6359,12 @@ Le titre Instances MUST reprendre l’espace sous le menu horizontal des pages P
 - **THEN** CAB indique que l’instance est protégée et permet de consulter ses bases
 - **AND** l’API MUST refuser toute mutation de ses réglages d’écoute et toute modification d’un rôle existant avant tout effet sur ce cluster. Les actions sur ses bases ordinaires suivent les scénarios d’édition et de suppression. La création d’une base et de son nouveau rôle dédié suit le scénario de création
 
+#### Scenario: Aligner la largeur des cartes d’instances sur les blocs standard
+
+- **WHEN** le panneau PostgreSQL affiche une ou plusieurs instances
+- **THEN** les cartes MUST suivre la même grille et les mêmes règles de largeur que les blocs de la fiche Projet, pour une largeur disponible et un nombre de blocs équivalents
+- **AND** la grille MUST appliquer les réglages de largeur minimale, d’espacement, de nombre maximal par ligne et d’empilement du profil actif
+
 ### Requirement: Bases et utilisateurs d’une instance PostgreSQL
 
 La fiche du cluster MUST avoir pour titre Base de données et afficher une ligne par base dans le tableau Nom, Utilisateur(s), Chemin, Taille, Devops et Actions. Chemin MUST indiquer les chemins propres à la base dans ses tablespaces. Taille MUST indiquer sa taille mesurée. Sur le cluster utilisé par CAB, les identifiants des rôles MUST être présentés en lecture seule.

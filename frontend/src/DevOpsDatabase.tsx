@@ -207,7 +207,7 @@ function PostgreSQLInstances(){
     {query.data.error&&<p role="alert">{message(query.data.error)}</p>}
     {instances.isError&&<p role="alert">Inventaire des instances indisponible.</p>}
     {!instances.isError&&groups.every(group=>!group.clusters.length)&&<p>Aucune instance PostgreSQL installée.</p>}
-    <div className="agent-administration-grid">
+    <div className="agents-grid project-forges">
       {groups.flatMap(({variants:available,clusters})=>clusters.map((instance,index)=>
         <Card key={instance.id} variants={available} catalog={query.data} instance={instance}
           instances={inventory} groupSize={clusters.length} packageActions={index===0}/>))}

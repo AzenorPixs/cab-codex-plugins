@@ -1,5 +1,9 @@
 # Historique des versions
 
+    - 2027-01-02-11-03 - align-devops-database-instance-card-width
+        * Appliquer aux cartes PostgreSQL la grille responsive des blocs Projet.
+        * Vérifier les largeurs sur les ressources Web actives dans Chromium et Firefox à 390 et 1440 pixels.
+
 ## 4.32.0 - 2027-01-02-10-36 - Publié
 
     - 2027-01-02-10-36 - enable-shared-ted-web-generations
